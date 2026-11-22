@@ -2,7 +2,7 @@ import { and, asc, eq, gt, inArray } from 'drizzle-orm'
 import { raw, Router } from 'express'
 import { z } from 'zod'
 import { database } from '../../database/connection.js'
-import { marketplaceAdminUsers, marketplaceCategories, marketplaceCounties, marketplaceProductAccess, marketplaceProductImages, marketplaceProducts, marketplaceSellers, marketplaceSettings, marketplaceSubcategories } from '../../database/schema.js'
+import { marketplaceAdminUsers, marketplaceCategories, marketplaceCounties, marketplaceProductAccess, marketplaceProductImages, marketplaceProducts, marketplaceSellers, marketplaceSettings, marketplaceShops, marketplaceSubcategories } from '../../database/schema.js'
 import { deleteMarketplaceImage, getMarketplaceImageStorageReadiness, MarketplaceImageStorageError, uploadMarketplaceImage } from './images.js'
 import { calculateFeeKes, createListingReference, createListingSlug, createSecret, hashSecret, normalizeKenyanPhone } from './security.js'
 import { optionalMarketplaceSeller, type MarketplaceSellerSession } from './seller-portal.js'
@@ -119,6 +119,10 @@ submissionRouter.post('/submissions', listingSubmissionLimiter, optionalMarketpl
         sellerId = seller?.id
       }
       if (!sellerId) throw new Error('Marketplace seller profile was not found.')
+      const [ownedShop] = sellerSession
+        ? await transaction.select({ id: marketplaceShops.id }).from(marketplaceShops)
+          .where(and(eq(marketplaceShops.sellerAccountId, sellerSession.id), eq(marketplaceShops.status, 'active'))).limit(1)
+        : []
       const [product] = await transaction.insert(marketplaceProducts).values({
         reference,
         slug,
@@ -127,6 +131,7 @@ submissionRouter.post('/submissions', listingSubmissionLimiter, optionalMarketpl
         categoryId: category.id,
         subcategoryId: submission.subcategoryId ?? null,
         sellerId,
+        shopId: ownedShop?.id ?? null,
         condition: submission.condition,
         priceKes: submission.priceKes,
         negotiable: submission.negotiable,

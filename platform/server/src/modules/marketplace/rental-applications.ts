@@ -1,6 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import bcrypt from 'bcryptjs'
-import { and, desc, eq, ilike, isNull, or } from 'drizzle-orm'
+import { and, desc, eq, ilike, inArray, isNull, or } from 'drizzle-orm'
 import { Router, type Response } from 'express'
 import { z } from 'zod'
 import { database } from '../../database/connection.js'
@@ -54,6 +54,10 @@ export function shopSlugFromName(name: string) {
   return name.trim().toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 180)
 }
 
+export function shopApplicationDuplicateKey(email: string, preferredSlug: string) {
+  return `native-${createHash('sha256').update(`${email.trim().toLowerCase()}|${preferredSlug}`).digest('hex')}`
+}
+
 function tokenHash(token: string) {
   return createHash('sha256').update(token).digest('hex')
 }
@@ -73,6 +77,117 @@ rentalApplicationRouter.get('/shop-rental/configuration', (_request, response) =
   } catch { /* Configuration remains unavailable. */ }
   response.setHeader('Cache-Control', 'no-store')
   response.json({ data: { formUrl, intakeConfigured: Boolean(process.env.MARKETPLACE_SHOP_APPLICATION_INTAKE_SECRET) } })
+})
+
+rentalApplicationRouter.post('/shop-rental/applications', async (request, response, next) => {
+  if (!database) {
+    response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Shop rental applications are temporarily unavailable.' } })
+    return
+  }
+  const parsed = applicationSchema.safeParse({
+    ...request.body,
+    sourceSubmissionId: 'native-pending',
+  })
+  if (!parsed.success) {
+    response.status(400).json({ error: { code: 'INVALID_SHOP_APPLICATION', message: 'Check the shop application fields and declarations.' } })
+    return
+  }
+  try {
+    const phone = normalizeKenyanPhone(parsed.data.phone)
+    const businessPhone = normalizeKenyanPhone(parsed.data.businessPhone)
+    const alternativePhone = parsed.data.alternativePhone ? normalizeKenyanPhone(parsed.data.alternativePhone) : null
+    const duplicateKey = shopApplicationDuplicateKey(parsed.data.email, parsed.data.preferredSlug)
+    const [existing] = await database.select({ id: marketplaceShopRentalApplications.id, applicationReference: marketplaceShopRentalApplications.applicationReference, status: marketplaceShopRentalApplications.status })
+      .from(marketplaceShopRentalApplications)
+      .where(and(eq(marketplaceShopRentalApplications.sourceSubmissionId, duplicateKey), inArray(marketplaceShopRentalApplications.status, ['submitted', 'under_review', 'additional_info_required', 'approved'])))
+      .limit(1)
+    if (existing) {
+      response.status(200).json({ data: { id: existing.id, applicationReference: existing.applicationReference, status: existing.status, duplicate: true } })
+      return
+    }
+    const created = await database.transaction(async (transaction) => {
+      const [application] = await transaction.insert(marketplaceShopRentalApplications).values({
+        applicationReference: applicationReference(),
+        sourceSubmissionId: parsed.data.sourceSubmissionId,
+        fullName: parsed.data.fullName,
+        email: parsed.data.email,
+        phone,
+        alternativePhone,
+        county: parsed.data.county,
+        town: parsed.data.town,
+        businessName: parsed.data.businessName,
+        businessCategory: parsed.data.businessCategory,
+        businessDescription: parsed.data.businessDescription,
+        hasPhysicalShop: parsed.data.hasPhysicalShop,
+        businessLocation: parsed.data.businessLocation,
+        preferredShopName: parsed.data.preferredShopName,
+        preferredSlug: parsed.data.preferredSlug,
+        businessPhone,
+        businessEmail: parsed.data.businessEmail,
+        preferredPlanCode: parsed.data.preferredPlanCode,
+        launchDate: parsed.data.launchDate ? new Date(parsed.data.launchDate) : null,
+        productCategories: parsed.data.productCategories,
+        estimatedProductCount: parsed.data.estimatedProductCount,
+        additionalInformation: parsed.data.additionalInformation ?? null,
+        documents: parsed.data.documents,
+        declarations: parsed.data.declarations ?? {},
+        status: 'submitted',
+      }).returning({ id: marketplaceShopRentalApplications.id, applicationReference: marketplaceShopRentalApplications.applicationReference })
+      if (!application) throw new Error('Shop application was not created.')
+      await transaction.insert(marketplaceShopRentalApplicationHistory).values({ applicationId: application.id, fromStatus: null, toStatus: 'submitted', note: 'Received through the MarketHub native application form.' })
+      await enqueueMarketplaceEmail(transaction, {
+        eventKey: `shop-rental:${application.id}:received`,
+        to: parsed.data.email,
+        kind: 'shop_rental_application_received',
+        data: { name: parsed.data.fullName, businessName: parsed.data.businessName, applicationReference: application.applicationReference },
+      })
+      return application
+    })
+    response.status(201).json({
+      data: {
+        id: created.id,
+        applicationReference: created.applicationReference,
+        status: 'submitted',
+        duplicate: false,
+      },
+    })
+  } catch (error) {
+    if (error instanceof Error && /valid Kenyan mobile number/.test(error.message)) {
+      response.status(400).json({ error: { code: 'INVALID_PHONE', message: error.message } })
+      return
+    }
+    next(error)
+  }
+})
+
+rentalApplicationRouter.get('/shop-rental/applications/:reference/status', async (request, response, next) => {
+  const reference = z.string().regex(/^MR-[A-F0-9]{16}$/).safeParse(request.params.reference)
+  const query = z.object({ email: z.string().trim().email().max(254).transform((value) => value.toLowerCase()) }).safeParse(request.query)
+  if (!reference.success || !query.success) {
+    response.status(404).json({ error: { code: 'SHOP_APPLICATION_NOT_FOUND', message: 'The application could not be found.' } })
+    return
+  }
+  if (!database) {
+    response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Application tracking is temporarily unavailable.' } })
+    return
+  }
+  try {
+    const [application] = await database.select({
+      applicationReference: marketplaceShopRentalApplications.applicationReference,
+      status: marketplaceShopRentalApplications.status,
+      adminNotes: marketplaceShopRentalApplications.adminNotes,
+      createdAt: marketplaceShopRentalApplications.createdAt,
+      updatedAt: marketplaceShopRentalApplications.updatedAt,
+    }).from(marketplaceShopRentalApplications)
+      .where(and(eq(marketplaceShopRentalApplications.applicationReference, reference.data), eq(marketplaceShopRentalApplications.email, query.data.email)))
+      .limit(1)
+    if (!application) {
+      response.status(404).json({ error: { code: 'SHOP_APPLICATION_NOT_FOUND', message: 'The application could not be found.' } })
+      return
+    }
+    response.setHeader('Cache-Control', 'no-store')
+    response.json({ data: application })
+  } catch (error) { next(error) }
 })
 
 rentalApplicationRouter.post('/shop-rental/applications/intake', async (request, response, next) => {
@@ -125,10 +240,10 @@ rentalApplicationRouter.post('/shop-rental/applications/intake', async (request,
         additionalInformation: parsed.data.additionalInformation ?? null,
         documents: parsed.data.documents,
         declarations: parsed.data.declarations ?? {},
-        status: 'pending',
+        status: 'submitted',
       }).returning({ id: marketplaceShopRentalApplications.id, applicationReference: marketplaceShopRentalApplications.applicationReference })
       if (!application) throw new Error('Shop application was not created.')
-      await transaction.insert(marketplaceShopRentalApplicationHistory).values({ applicationId: application.id, fromStatus: null, toStatus: 'pending', note: 'Received through secure Google Forms intake.' })
+      await transaction.insert(marketplaceShopRentalApplicationHistory).values({ applicationId: application.id, fromStatus: null, toStatus: 'submitted', note: 'Received through secure Google Forms intake.' })
       await enqueueMarketplaceEmail(transaction, {
         eventKey: `shop-rental:${application.id}:received`,
         to: parsed.data.email,
@@ -137,7 +252,14 @@ rentalApplicationRouter.post('/shop-rental/applications/intake', async (request,
       })
       return application
     })
-    response.status(201).json({ data: { id: created.id, applicationReference: created.applicationReference, status: 'pending', duplicate: false } })
+    response.status(201).json({
+      data: {
+        id: created.id,
+        applicationReference: created.applicationReference,
+        status: 'submitted',
+        duplicate: false,
+      },
+    })
   } catch (error) {
     next(error)
   }
@@ -145,7 +267,7 @@ rentalApplicationRouter.post('/shop-rental/applications/intake', async (request,
 
 rentalAdminRouter.get('/shop-rental/applications', requireMarketplacePermission(['support:manage', 'settings:manage']), async (request, response, next) => {
   if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Shop applications are temporarily unavailable.' } })
-  const parsed = z.object({ status: z.enum(['pending', 'under_review', 'approved', 'declined']).optional(), q: z.string().trim().max(160).optional(), page: z.coerce.number().int().min(1).default(1) }).safeParse(request.query)
+  const parsed = z.object({ status: z.enum(['draft', 'submitted', 'under_review', 'additional_info_required', 'approved', 'rejected', 'withdrawn']).optional(), q: z.string().trim().max(160).optional(), page: z.coerce.number().int().min(1).default(1) }).safeParse(request.query)
   if (!parsed.success) return response.status(400).json({ error: { code: 'INVALID_APPLICATION_QUERY', message: 'Shop application filters are invalid.' } })
   try {
     const conditions = []
@@ -170,6 +292,51 @@ rentalAdminRouter.get('/shop-rental/applications/:id', requireMarketplacePermiss
   } catch (error) { next(error) }
 })
 
+rentalAdminRouter.post('/shop-rental/applications/:id/review', requireMarketplacePermission(['support:manage', 'settings:manage']), async (request, response, next) => {
+  if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Shop applications are temporarily unavailable.' } })
+  const id = z.string().uuid().safeParse(request.params.id)
+  if (!id.success) return response.status(400).json({ error: { code: 'INVALID_APPLICATION', message: 'The application identifier is invalid.' } })
+  const actor = adminSession(response)
+  try {
+    const updated = await database.transaction(async (transaction) => {
+      const [application] = await transaction.select().from(marketplaceShopRentalApplications).where(eq(marketplaceShopRentalApplications.id, id.data)).for('update').limit(1)
+      if (!application || !['submitted', 'under_review', 'additional_info_required'].includes(application.status)) return null
+      await transaction.update(marketplaceShopRentalApplications).set({ status: 'under_review', updatedAt: new Date() }).where(eq(marketplaceShopRentalApplications.id, id.data))
+      await transaction.insert(marketplaceShopRentalApplicationHistory).values({ applicationId: id.data, adminUserId: actor.id, fromStatus: application.status, toStatus: 'under_review', note: 'Application moved into administrator review.' })
+      await transaction.insert(marketplaceAuditLogs).values({ adminUserId: actor.id, action: 'shop_rental.application_under_review', resourceType: 'shop_rental_application', resourceId: id.data, metadata: {} })
+      return application
+    })
+    if (!updated) return response.status(409).json({ error: { code: 'SHOP_APPLICATION_NOT_REVIEWABLE', message: 'This application cannot be moved into review.' } })
+    response.json({ data: { id: id.data, status: 'under_review' } })
+  } catch (error) { next(error) }
+})
+
+rentalAdminRouter.post('/shop-rental/applications/:id/request-information', requireMarketplacePermission(['support:manage', 'settings:manage']), async (request, response, next) => {
+  if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Shop applications are temporarily unavailable.' } })
+  const id = z.string().uuid().safeParse(request.params.id)
+  const input = z.object({ message: z.string().trim().min(5).max(1000) }).strict().safeParse(request.body)
+  if (!id.success || !input.success) return response.status(400).json({ error: { code: 'INVALID_INFORMATION_REQUEST', message: 'Provide a valid application and request message.' } })
+  const actor = adminSession(response)
+  try {
+    const updated = await database.transaction(async (transaction) => {
+      const [application] = await transaction.select().from(marketplaceShopRentalApplications).where(eq(marketplaceShopRentalApplications.id, id.data)).for('update').limit(1)
+      if (!application || ['approved', 'rejected', 'withdrawn'].includes(application.status)) return null
+      await transaction.update(marketplaceShopRentalApplications).set({ status: 'additional_info_required', adminNotes: input.data.message, updatedAt: new Date() }).where(eq(marketplaceShopRentalApplications.id, id.data))
+      await transaction.insert(marketplaceShopRentalApplicationHistory).values({ applicationId: id.data, adminUserId: actor.id, fromStatus: application.status, toStatus: 'additional_info_required', note: input.data.message })
+      await transaction.insert(marketplaceAuditLogs).values({ adminUserId: actor.id, action: 'shop_rental.application_information_requested', resourceType: 'shop_rental_application', resourceId: id.data, metadata: { message: input.data.message } })
+      await enqueueMarketplaceEmail(transaction, {
+        eventKey: `shop-rental:${id.data}:information-required`,
+        to: application.email,
+        kind: 'shop_rental_application_information_required',
+        data: { name: application.fullName, businessName: application.businessName, applicationReference: application.applicationReference, message: input.data.message },
+      })
+      return application
+    })
+    if (!updated) return response.status(409).json({ error: { code: 'SHOP_APPLICATION_NOT_REVIEWABLE', message: 'This application cannot request additional information.' } })
+    response.json({ data: { id: id.data, status: 'additional_info_required' } })
+  } catch (error) { next(error) }
+})
+
 rentalAdminRouter.post('/shop-rental/applications/:id/decline', requireMarketplacePermission(['support:manage', 'settings:manage']), async (request, response, next) => {
   if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Shop applications are temporarily unavailable.' } })
   const id = z.string().uuid().safeParse(request.params.id)
@@ -180,14 +347,14 @@ rentalAdminRouter.post('/shop-rental/applications/:id/decline', requireMarketpla
     const updated = await database.transaction(async (transaction) => {
       const [application] = await transaction.select().from(marketplaceShopRentalApplications).where(eq(marketplaceShopRentalApplications.id, id.data)).for('update').limit(1)
       if (!application || application.status === 'approved') return null
-      await transaction.update(marketplaceShopRentalApplications).set({ status: 'declined', adminNotes: input.data.reason, updatedAt: new Date() }).where(eq(marketplaceShopRentalApplications.id, id.data))
-      await transaction.insert(marketplaceShopRentalApplicationHistory).values({ applicationId: id.data, adminUserId: actor.id, fromStatus: application.status, toStatus: 'declined', note: input.data.reason })
+      await transaction.update(marketplaceShopRentalApplications).set({ status: 'rejected', adminNotes: input.data.reason, updatedAt: new Date() }).where(eq(marketplaceShopRentalApplications.id, id.data))
+      await transaction.insert(marketplaceShopRentalApplicationHistory).values({ applicationId: id.data, adminUserId: actor.id, fromStatus: application.status, toStatus: 'rejected', note: input.data.reason })
       await transaction.insert(marketplaceAuditLogs).values({ adminUserId: actor.id, action: 'shop_rental.application_declined', resourceType: 'shop_rental_application', resourceId: id.data, metadata: { reason: input.data.reason } })
       await enqueueMarketplaceEmail(transaction, { eventKey: `shop-rental:${id.data}:declined`, to: application.email, kind: 'shop_rental_application_declined', data: { name: application.fullName, businessName: application.businessName, applicationReference: application.applicationReference, reason: input.data.reason } })
       return application
     })
     if (!updated) return response.status(409).json({ error: { code: 'SHOP_APPLICATION_NOT_REVIEWABLE', message: 'This application is already approved or could not be found.' } })
-    response.json({ data: { id: id.data, status: 'declined' } })
+    response.json({ data: { id: id.data, status: 'rejected' } })
   } catch (error) { next(error) }
 })
 
@@ -205,7 +372,7 @@ rentalAdminRouter.post('/shop-rental/applications/:id/approve', requireMarketpla
         const [existingShop] = await transaction.select({ id: marketplaceShops.id }).from(marketplaceShops).where(eq(marketplaceShops.sellerAccountId, application.sellerAccountId ?? '00000000-0000-0000-0000-000000000000')).limit(1)
         return { kind: 'already-approved' as const, shopId: existingShop?.id ?? application.shopId }
       }
-      if (application.status === 'declined') return { kind: 'declined' as const }
+      if (application.status === 'rejected' || application.status === 'withdrawn') return { kind: 'declined' as const }
       const planCode = input.data.planCode ?? application.preferredPlanCode
       const [plan] = await transaction.select().from(marketplaceRentalPlans).where(and(eq(marketplaceRentalPlans.code, planCode), eq(marketplaceRentalPlans.active, true))).limit(1)
       if (!plan) return { kind: 'plan-not-found' as const }

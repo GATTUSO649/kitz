@@ -147,6 +147,7 @@ marketplaceRouter.get('/products', productSearchLimiter, async (request, respons
         .leftJoin(marketplaceSubcategories, eq(marketplaceProducts.subcategoryId, marketplaceSubcategories.id))
         .innerJoin(marketplaceSellers, eq(marketplaceProducts.sellerId, marketplaceSellers.id))
         .innerJoin(marketplaceCounties, eq(marketplaceSellers.countyId, marketplaceCounties.id))
+        .leftJoin(marketplaceShops, eq(marketplaceProducts.shopId, marketplaceShops.id))
         .where(where),
     ])
     const images = rows.length
@@ -291,7 +292,7 @@ marketplaceRouter.get('/shops', async (_request, response, next) => {
       categorySlug: marketplaceShopCategories.slug,
     }).from(marketplaceShops)
       .leftJoin(marketplaceShopCategories, eq(marketplaceShops.categoryId, marketplaceShopCategories.id))
-      .where(and(eq(marketplaceShops.status, 'active'), eq(marketplaceShopCategories.active, true)))
+      .where(and(eq(marketplaceShops.status, 'active'), or(isNull(marketplaceShopCategories.id), eq(marketplaceShopCategories.active, true))))
       .orderBy(desc(marketplaceShops.createdAt)).limit(100)
     response.setHeader('Cache-Control', 'no-store')
     response.json({ data: shops })

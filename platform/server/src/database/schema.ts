@@ -96,7 +96,7 @@ export const marketplaceShopRentalApplications = marketplaceSchema.table('market
   uniqueIndex('marketplace_shop_rental_application_source_uq').on(table.sourceSubmissionId),
   index('marketplace_shop_rental_application_status_idx').on(table.status, table.createdAt),
   index('marketplace_shop_rental_application_email_idx').on(table.email),
-  check('marketplace_shop_rental_application_status_ck', sql`${table.status} IN ('pending', 'under_review', 'approved', 'declined')`),
+  check('marketplace_shop_rental_application_status_ck', sql`${table.status} IN ('draft', 'submitted', 'under_review', 'additional_info_required', 'approved', 'rejected', 'withdrawn')`),
 ])
 
 export const marketplaceShopRentalApplicationHistory = marketplaceSchema.table('marketplace_shop_rental_application_history', {

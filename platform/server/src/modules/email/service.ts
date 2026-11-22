@@ -26,6 +26,7 @@ export type MarketplaceEmailKind =
   | 'shop_rental_application_received'
   | 'shop_rental_application_approved'
   | 'shop_rental_application_declined'
+  | 'shop_rental_application_information_required'
   | 'shop_account_activation'
 
 export type MarketplaceEmailInput = {
@@ -75,6 +76,7 @@ const eventCopy: Record<MarketplaceEmailKind, { subject: string; intro: string }
   shop_rental_application_received: { subject: 'We received your MarketHub shop rental application', intro: 'Your application has been received and is awaiting review.' },
   shop_rental_application_approved: { subject: 'Your MarketHub Online Shop Application Has Been Approved', intro: 'Your shop rental application has been approved.' },
   shop_rental_application_declined: { subject: 'An update on your MarketHub shop rental application', intro: 'Your application was not approved at this time.' },
+  shop_rental_application_information_required: { subject: 'More information needed for your MarketHub shop application', intro: 'The review team needs additional information before continuing.' },
   shop_account_activation: { subject: 'Activate your MarketHub shop account', intro: 'Open your secure activation link to set up your shop account.' },
 }
 
@@ -134,12 +136,13 @@ function renderContactUnlockConfirmation(input: MarketplaceEmailInput): { subjec
 export function renderMarketplaceEmail(input: MarketplaceEmailInput): { subject: string; text: string; html: string } {
   const copy = eventCopy[input.kind]
   if (input.kind === 'contact_unlock_payment_success') return renderContactUnlockConfirmation(input)
-  if (input.kind === 'shop_rental_application_received' || input.kind === 'shop_rental_application_approved' || input.kind === 'shop_rental_application_declined' || input.kind === 'shop_account_activation') {
+  if (input.kind === 'shop_rental_application_received' || input.kind === 'shop_rental_application_approved' || input.kind === 'shop_rental_application_declined' || input.kind === 'shop_rental_application_information_required' || input.kind === 'shop_account_activation') {
     const name = safeValue(input.data.name, 160)
     const businessName = safeValue(input.data.businessName, 160)
     const shopName = safeValue(input.data.shopName, 160)
     const applicationReference = safeValue(input.data.applicationReference, 32)
     const reason = safeValue(input.data.reason, 1000)
+    const message = safeValue(input.data.message, 1000)
     const actionUrl = safeValue(input.data.actionUrl, 2048)
     let safeActionUrl = ''
     try {
@@ -153,6 +156,7 @@ export function renderMarketplaceEmail(input: MarketplaceEmailInput): { subject:
       ...(shopName ? [`Shop: ${shopName}`] : []),
       ...(applicationReference ? [`Application: ${applicationReference}`] : []),
       ...(reason ? [`Reason: ${reason}`] : []),
+      ...(message ? [`Information requested: ${message}`] : []),
       ...(safeActionUrl ? [`Continue: ${safeActionUrl}`] : []),
     ]
     const actionLabel = input.kind === 'shop_account_activation' ? 'Activate shop account' : 'View application status'
