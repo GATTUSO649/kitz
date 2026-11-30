@@ -157,7 +157,7 @@ marketplaceAdminRouter.post('/admins/invitations', requireMarketplacePermission(
       }).returning({ id: marketplaceAdminUsers.id })
       if (!created) throw new Error('Second-hand admin account was not created.')
       await transaction.insert(marketplaceAdminInvitations).values({ adminUserId: created.id, tokenHash: tokenHash(rawToken), expiresAt: new Date(Date.now() + 72 * 60 * 60_000) })
-      const origin = process.env.PLATFORM_ORIGIN || 'http://127.0.0.1:5173'
+      const origin = process.env.PLATFORM_ORIGIN || 'http://127.0.0.1:5178'
       const url = new URL('/admin/marketplace/activate', origin)
       url.searchParams.set('token', rawToken)
       await enqueueMarketplaceEmail(transaction, {
@@ -205,7 +205,7 @@ marketplaceAdminRouter.post('/invitations/activate', activationLimiter, async (r
       await transaction.insert(marketplaceAdminVerificationTokens).values({ adminUserId: invitation.adminUserId, tokenHash: tokenHash(rawVerificationToken), expiresAt: new Date(Date.now() + 60 * 60_000) })
       const [admin] = await transaction.select({ email: marketplaceAdminUsers.email, fullName: marketplaceAdminUsers.fullName }).from(marketplaceAdminUsers).where(eq(marketplaceAdminUsers.id, invitation.adminUserId)).limit(1)
       if (!admin) return false
-      const origin = process.env.PLATFORM_ORIGIN || 'http://127.0.0.1:5173'
+      const origin = process.env.PLATFORM_ORIGIN || 'http://127.0.0.1:5178'
       const url = new URL('/admin/marketplace/verify', origin)
       url.searchParams.set('token', rawVerificationToken)
       await enqueueMarketplaceEmail(transaction, {

@@ -145,7 +145,7 @@ export function SellerSignupPage() {
   </main></div>
 }
 
-export function SellerLoginPage() {
+export function SellerLoginPage({ shopOwner = false }: { shopOwner?: boolean } = {}) {
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -159,7 +159,7 @@ export function SellerLoginPage() {
     try {
       const response = await marketplaceFetch(`${sellerApi}/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) })
       if (!response.ok) throw new Error(await getError(response, 'Sign in failed.'))
-      navigate('/marketplace/seller', { replace: true })
+      navigate(shopOwner ? '/marketplace/shop-owner' : '/marketplace/seller', { replace: true })
     } catch {
       setError('Sign in failed. Please check your details and try again.')
     } finally {
@@ -167,11 +167,11 @@ export function SellerLoginPage() {
     }
   }
   return <div className="seller-auth-page"><SellerAuthBrand /><main className="seller-auth-main"><Link to="/marketplace" className="back-link"><ArrowLeft size={15} /> Marketplace</Link><section className="seller-auth-card">
-    <span className="seller-eyebrow">SELLER ACCOUNT</span><h1>Welcome back</h1><p>Sign in to manage your products and browse the marketplace.</p>
+    <span className="seller-eyebrow">{shopOwner ? 'SHOP SELLER ACCOUNT' : 'SELLER ACCOUNT'}</span><h1>{shopOwner ? 'Manage your shop' : 'Welcome back'}</h1><p>{shopOwner ? 'Sign in with the account created for your approved shop rental.' : 'Sign in to manage your products and browse the marketplace.'}</p>
     {error && <div className="seller-error" role="alert"><CircleAlert size={16} />{error}</div>}
     <form className="seller-account-form" onSubmit={submit}><label>Email address<input required type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} /></label><label>Password<span className="seller-auth-password"><input required type={showPassword ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} /><button type="button" className="seller-auth-password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword((shown) => !shown)}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></span></label><button className="seller-primary-button" disabled={busy}>{busy ? 'Signing in…' : <>Sign in <ArrowRight size={16} /></>}</button></form>
     <p className="seller-auth-reset-link"><Link to="/marketplace/seller/forgot-password">Forgot password?</Link></p>
-    <p className="seller-auth-switch">New to selling? <Link to="/marketplace/seller/signup">Create seller account</Link></p>
+    {shopOwner ? <p className="seller-auth-switch">Need a rented shop? <Link to="/marketplace/shops/rent">Apply for a shop</Link></p> : <p className="seller-auth-switch">New to selling? <Link to="/marketplace/seller/signup">Create seller account</Link></p>}
   </section></main></div>
 }
 
@@ -443,19 +443,33 @@ export function SellerPortalPage() {
   }
 
   async function retryPublicationPayment(product: SellerProduct) {
-    const phone = window.prompt('M-Pesa phone number for the payment prompt:', profile?.phone ?? '')
-    if (!phone?.trim()) return
     setBusy(true)
     setError('')
     setNotice('Starting or checking the publication payment…')
     try {
-      const response = await marketplaceFetch('/api/v1/marketplace/payments/publication', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reference: product.reference, phone }),
-      })
-      const result = await response.json() as { data?: { paymentReference: string; status: string; amountKes: number; existing?: boolean }; error?: { message?: string } }
+      const requestPayment = async (phone: string) => {
+        const response = await marketplaceFetch('/api/v1/marketplace/payments/publication', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reference: product.reference, phone }),
+        })
+        const result = await response.json() as { data?: { paymentReference?: string; status: string; amountKes: number; existing?: boolean; free?: boolean }; error?: { code?: string; message?: string } }
+        return { response, result }
+      }
+      let attempt = await requestPayment('')
+      if (!attempt.response.ok && attempt.result.error?.code === 'INVALID_PHONE') {
+        const phone = window.prompt('M-Pesa phone number for the payment prompt:', profile?.phone ?? '')
+        if (!phone?.trim()) { setNotice('Publication payment was not started.'); return }
+        attempt = await requestPayment(phone)
+      }
+      const { response, result } = attempt
       if (!response.ok || !result.data) throw new Error(result.error?.message ?? 'The publication payment could not be started.')
+      if (result.data.free || result.data.amountKes === 0) {
+        setNotice('This price range is free. The product is now published.')
+        await refresh()
+        return
+      }
+      if (!result.data.paymentReference) throw new Error('The publication payment could not be started.')
       setNotice(result.data.existing ? 'An existing payment is being checked. No duplicate M-Pesa prompt was sent.' : 'Approve the M-Pesa prompt on your phone.')
       for (let attempt = 0; attempt < 36; attempt += 1) {
         await new Promise((resolve) => window.setTimeout(resolve, 2500))

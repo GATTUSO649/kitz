@@ -15,7 +15,7 @@ const resetTokenHash = (token: string) => hashSecret(token)
 const passwordSchema = z.string().min(12).max(128).refine((value) => Buffer.byteLength(value, 'utf8') <= 72, { message: 'Use a password of no more than 72 UTF-8 bytes.' })
 
 function resetUrl(token: string): string {
-  const origin = process.env.PLATFORM_ORIGIN || 'http://127.0.0.1:5173'
+  const origin = process.env.PLATFORM_ORIGIN || 'http://127.0.0.1:5178'
   const url = new URL('/marketplace/seller/reset-password', origin)
   url.searchParams.set('token', token)
   return url.toString()

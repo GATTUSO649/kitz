@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BadgeCheck, Check, LoaderCircle, Menu, Trash2, Upload } from 'lucide-react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { SellerPortalSidebar } from './SellerPortal'
 import { marketplaceFetch } from './api'
 import { SiteImage } from './SiteImages'
@@ -22,6 +22,9 @@ const initialValues: SellerFormValues = {
 const formatKes = (value: number) => `KSh ${new Intl.NumberFormat('en-KE').format(value)}`
 
 export function SellListingPage() {
+  const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const shopListing = searchParams.get('shop') === '1'
   const [values, setValues] = useState(initialValues)
   const [menuOpen, setMenuOpen] = useState(false)
   const [categories, setCategories] = useState<Category[]>([])
@@ -56,16 +59,23 @@ export function SellListingPage() {
         setCounties(result.data)
       }),
       marketplaceFetch('/api/v1/marketplace/seller/session', { signal: controller.signal }).then(async (response) => {
-        if (response.status === 401) return
+        if (response.status === 401) {
+          if (shopListing) navigate('/marketplace/shop-owner/login', { replace: true })
+          return
+        }
         const result = await response.json() as { data?: SellerAccountProfile; error?: { message?: string } }
         if (!response.ok || !result.data) throw new Error(result.error?.message ?? 'Seller account could not be loaded.')
         setSellerProfile(result.data)
         setValues((current) => ({ ...current, name: result.data!.name, email: result.data!.email, phone: result.data!.phone, whatsapp: result.data!.whatsapp ?? '', countyCode: result.data!.countyCode, subcounty: result.data!.subcounty, town: result.data!.town, area: result.data!.area ?? '' }))
+        if (shopListing) {
+          const shopResponse = await marketplaceFetch('/api/v1/marketplace/seller/shop', { signal: controller.signal })
+          if (!shopResponse.ok) throw new Error('An active rented shop is required to post shop products.')
+        }
       }),
     ]).catch(() => { if (!controller.signal.aborted) setPageError('Marketplace data is unavailable.') })
       .finally(() => { if (!controller.signal.aborted) setLoadingData(false) })
     return () => controller.abort()
-  }, [])
+  }, [navigate, shopListing])
 
   useEffect(() => {
     const urls = files.map((file) => URL.createObjectURL(file))
@@ -151,6 +161,7 @@ export function SellListingPage() {
           condition: values.condition,
           priceKes: Number(values.priceKes),
           negotiable: values.negotiable,
+          shopListing,
           seller: { name: values.name, phone: values.phone, whatsapp: values.whatsapp || undefined, email: values.email, countyCode: values.countyCode, subcounty: values.subcounty, town: values.town, area: values.area || undefined },
         }),
       })
@@ -178,8 +189,14 @@ export function SellListingPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ reference: submission.reference, phone: paymentPhone, submissionToken: submission.statusToken }),
       })
-      const result = await response.json() as { data?: { paymentReference: string; status: string; amountKes: number }; error?: { message?: string } }
+      const result = await response.json() as { data?: { paymentReference?: string; status: string; amountKes: number; free?: boolean }; error?: { message?: string } }
       if (!response.ok || !result.data) throw new Error(result.error?.message ?? 'Payment could not be started.')
+      if (result.data.free || result.data.amountKes === 0) {
+        setPublished(true)
+        setPaymentMessage('Your product is published at no charge for this price range.')
+        return
+      }
+      if (!result.data.paymentReference) throw new Error('Payment could not be started.')
       setPaymentMessage(result.data.status === 'ambiguous' ? 'Payment status is unclear. Use the status check before trying again.' : 'Approve the M-Pesa prompt on your phone. The listing stays unpublished until payment is verified.')
       for (let attempt = 0; attempt < 36; attempt += 1) {
         await new Promise((resolve) => window.setTimeout(resolve, 2500))
@@ -209,17 +226,17 @@ export function SellListingPage() {
     <SellerPortalSidebar activeSection="add" menuOpen={menuOpen} onClose={() => setMenuOpen(false)} />
     <div className="seller-dashboard-body">
     <div className="sell-page">
-    <header><button className="seller-menu-button seller-posting-menu-button" type="button" aria-label="Open seller navigation" onClick={() => setMenuOpen((open) => !open)}><Menu size={19} /></button><Link className="market-brand" to="/marketplace" aria-label="MATRIX marketplace"><SiteImage slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" /></Link>{sellerProfile ? <Link to="/marketplace/seller">Seller dashboard</Link> : <Link to="/marketplace/seller/login">Seller sign in</Link>}</header>
+    <header><button className="seller-menu-button seller-posting-menu-button" type="button" aria-label="Open seller navigation" onClick={() => setMenuOpen((open) => !open)}><Menu size={19} /></button><Link className="market-brand" to="/marketplace" aria-label="MATRIX marketplace"><SiteImage slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" /></Link>{sellerProfile ? <Link to={shopListing ? '/marketplace/shop-owner' : '/marketplace/seller'}>{shopListing ? 'Shop dashboard' : 'Seller dashboard'}</Link> : <Link to={shopListing ? '/marketplace/shop-owner/login' : '/marketplace/seller/login'}>{shopListing ? 'Shop seller sign in' : 'Seller sign in'}</Link>}</header>
     <main className="sell-main">
       <Link to="/marketplace" className="back-link"><ArrowLeft size={15} /> Marketplace</Link>
-      <div className="sell-heading"><div><span>MARKETPLACE LISTING</span><h1>{published ? 'Your listing is live' : 'Sell an item'}</h1></div><p>Machakos County · Kenya</p></div>
+      <div className="sell-heading"><div><span>{shopListing ? 'SHOP MARKETPLACE PRODUCT' : 'MARKETPLACE LISTING'}</span><h1>{published ? 'Your listing is live' : shopListing ? 'Add a shop product' : 'Sell an item'}</h1></div><p>Machakos County · Kenya</p></div>
       {!published && <ol className="sell-stepper">{stepTitles.map((title, index) => <li className={step === index + 1 ? 'active' : step > index + 1 ? 'complete' : ''} key={title}><b>{step > index + 1 ? <Check size={15} /> : index + 1}</b><span>{title}</span></li>)}</ol>}
       {pageError && <p className="sell-error" role="alert">{pageError}</p>}
       {loadingData && step === 1 ? <div className="sell-loading"><LoaderCircle /> Loading marketplace data…</div> : published ? <section className="sell-success"><Check /><h2>Published</h2><p>{submission?.reference} is now searchable on the marketplace.</p><Link to={`/marketplace/products/${submission?.slug}`}>View listing <ArrowRight size={15} /></Link></section> : <form className="sell-form" onSubmit={createSubmission}>
   {step === 1 && <section><h2>What are you selling?</h2><label>Product title<input required minLength={5} maxLength={160} value={values.title} onChange={(event) => update('title', event.target.value)} placeholder="e.g. HP Pavilion laptop" /></label><div className="sell-two-col"><label>Category<select required value={values.categoryId} onChange={(event) => { update('categoryId', event.target.value); update('subcategoryId', '') }}><option value="">Select a category</option>{categories.map((category) => <option value={category.id} key={category.id}>{category.name}</option>)}</select></label><label>Subcategory<select value={values.subcategoryId} onChange={(event) => update('subcategoryId', event.target.value)} disabled={!selectedCategory?.subcategories.length}><option value="">Choose if available</option>{selectedCategory?.subcategories.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label></div><label>Description<textarea required minLength={30} maxLength={5000} rows={5} value={values.description} onChange={(event) => update('description', event.target.value)} /></label><div className="sell-three-col"><label>Condition<select value={values.condition} onChange={(event) => update('condition', event.target.value)}><option value="new">New</option><option value="like_new">Like new</option><option value="good">Good</option><option value="fair">Fair</option><option value="used">Used</option></select></label><label>Price (KSh)<input required type="number" min="1" max="100000000" step="1" value={values.priceKes} onChange={(event) => update('priceKes', event.target.value)} /></label><label className="sell-check"><input type="checkbox" checked={values.negotiable} onChange={(event) => update('negotiable', event.target.checked)} /> Negotiable</label></div></section>}
   {step === 2 && <section><h2>Product images</h2><label className="upload-zone"><Upload /><strong>Choose up to five product photos</strong><small>JPEG, PNG or WebP · maximum 8 MB per image</small><input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(event) => changeFiles(event.target.files)} /></label>{imageError && <p className="sell-error" role="alert">{imageError}</p>}<div className="upload-previews">{previews.map((url, index) => <article key={`${url}-${index}`}><img src={url} alt={`Listing image ${index + 1}`} /><div><button type="button" title="Move image up" aria-label="Move image up" onClick={() => moveFile(index, -1)} disabled={index === 0}><ArrowUp size={15} /></button><button type="button" title="Move image down" aria-label="Move image down" onClick={() => moveFile(index, 1)} disabled={index === files.length - 1}><ArrowDown size={15} /></button><button type="button" title="Remove image" aria-label="Remove image" onClick={() => setFiles((current) => current.filter((_, position) => position !== index))}><Trash2 size={15} /></button></div>{index === 0 && <b>Primary</b>}</article>)}</div></section>}
   {step === 3 && <section className={sellerProfile ? 'seller-profile-confirmation' : undefined}><h2>{sellerProfile ? 'Your verified seller details' : 'How can buyers find you?'}</h2>{sellerProfile && <div className="seller-profile-summary"><BadgeCheck size={18} /><div><strong>{sellerProfile.name}</strong><span>{sellerProfile.email} · {sellerProfile.phone}</span><small>{sellerProfile.town}, {sellerProfile.subcounty}, {sellerProfile.county}</small></div></div>}<label>Your name<input required minLength={2} maxLength={120} value={values.name} onChange={(event) => update('name', event.target.value)} /></label><div className="sell-two-col"><label>Phone number<input required inputMode="tel" autoComplete="tel" value={values.phone} onChange={(event) => update('phone', event.target.value)} placeholder="0712 345 678" /></label><label>WhatsApp number (optional)<input inputMode="tel" value={values.whatsapp} onChange={(event) => update('whatsapp', event.target.value)} /></label></div><label>Email (optional)<input type="email" autoComplete="email" value={values.email} onChange={(event) => update('email', event.target.value)} /></label><div className="sell-two-col"><label>County<select required value={values.countyCode} onChange={(event) => update('countyCode', event.target.value)}>{counties.map((county) => <option value={county.code} key={county.code}>{county.name}</option>)}</select></label><label>Subcounty<input required maxLength={100} value={values.subcounty} onChange={(event) => update('subcounty', event.target.value)} /></label></div><div className="sell-two-col"><label>Town<input required maxLength={100} value={values.town} onChange={(event) => update('town', event.target.value)} /></label><label>Area or neighbourhood (optional)<input maxLength={120} value={values.area} onChange={(event) => update('area', event.target.value)} /></label></div><p className="privacy-note">Your contact details are not shown publicly. Buyers can access them only after a verified contact-unlock payment.</p></section>}
-  {step === 4 && submission && <section><h2>Publication payment</h2><div className="payment-summary"><div><span>Advertised price</span><strong>{formatKes(Number(values.priceKes))}</strong></div><div><span>Publication fee</span><strong>{formatKes(submission.publicationFeeKes)}</strong></div><div className="payment-total"><span>Pay now</span><strong>{formatKes(submission.publicationFeeKes)}</strong></div></div>{uploading ? <p className="upload-status"><LoaderCircle /> Uploading image {uploadedCount + 1} of {files.length}…</p> : imageError ? <><p className="sell-error" role="alert">{imageError}</p><button className="sell-secondary" type="button" onClick={() => void uploadPendingImages(submission, uploadedCount)}>Retry image upload</button></> : <p className="upload-status"><Check /> {files.length} images stored</p>}<label>M-Pesa phone number<input required inputMode="tel" value={paymentPhone} onChange={(event) => setPaymentPhone(event.target.value)} placeholder="0712 345 678" /></label><button className="pay-button" type="button" onClick={() => void startPublicationPayment()} disabled={paying || uploading || uploadedCount !== files.length}>{paying ? <><LoaderCircle /> Checking payment…</> : <>Pay publication fee <ArrowRight size={16} /></>}</button>{paymentMessage && <p className="payment-message" role="status">{paymentMessage}</p>}<p className="submission-reference">Listing reference: <strong>{submission.reference}</strong> · <Link to={`/marketplace/status?reference=${submission.reference}`}>Check status</Link></p></section>}
+  {step === 4 && submission && <section><h2>{submission.publicationFeeKes === 0 ? 'Publish for free' : 'Publication payment'}</h2><div className="payment-summary"><div><span>Advertised price</span><strong>{formatKes(Number(values.priceKes))}</strong></div><div><span>Publication fee</span><strong>{submission.publicationFeeKes === 0 ? 'Free' : formatKes(submission.publicationFeeKes)}</strong></div><div className="payment-total"><span>Due now</span><strong>{submission.publicationFeeKes === 0 ? 'Free' : formatKes(submission.publicationFeeKes)}</strong></div></div>{uploading ? <p className="upload-status"><LoaderCircle /> Uploading image {uploadedCount + 1} of {files.length}…</p> : imageError ? <><p className="sell-error" role="alert">{imageError}</p><button className="sell-secondary" type="button" onClick={() => void uploadPendingImages(submission, uploadedCount)}>Retry image upload</button></> : <p className="upload-status"><Check /> {files.length} images stored</p>}{submission.publicationFeeKes > 0 && <label>M-Pesa phone number<input required inputMode="tel" value={paymentPhone} onChange={(event) => setPaymentPhone(event.target.value)} placeholder="0712 345 678" /></label>}<button className="pay-button" type="button" onClick={() => void startPublicationPayment()} disabled={paying || uploading || uploadedCount !== files.length}>{paying ? <><LoaderCircle /> Checking payment…</> : submission.publicationFeeKes === 0 ? <>Publish product <ArrowRight size={16} /></> : <>Pay publication fee <ArrowRight size={16} /></>}</button>{paymentMessage && <p className="payment-message" role="status">{paymentMessage}</p>}<p className="submission-reference">Listing reference: <strong>{submission.reference}</strong> · <Link to={`/marketplace/status?reference=${submission.reference}`}>Check status</Link></p></section>}
   {!published && <div className="sell-form-actions">{step > 1 && step < 4 && <button className="sell-secondary" type="button" onClick={() => setStep((current) => current - 1)}><ArrowLeft size={15} /> Back</button>}{step === 4 && <Link className="sell-secondary" to={sellerProfile ? '/marketplace/seller' : '/marketplace'}><ArrowLeft size={15} /> {sellerProfile ? 'Back to seller portal' : 'Back to marketplace'}</Link>}{step < 3 && <button className="sell-primary" type="submit">Continue <ArrowRight size={15} /></button>}{step === 3 && <button className="sell-primary" type="submit" disabled={loadingData}>{loadingData ? <><LoaderCircle /> Creating listing…</> : <>Create listing <ArrowRight size={15} /></>}</button>}</div>}
   </form>}
     </main>

@@ -5,8 +5,8 @@ export default defineConfig({
   plugins: [react()],
   server: {
     host: '127.0.0.1',
-    port: 5173,
-    strictPort: false,
+    port: 5178,
+    strictPort: true,
     proxy: {
       '/api': 'http://127.0.0.1:4001',
       '/health': 'http://127.0.0.1:4001',

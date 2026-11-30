@@ -1,10 +1,10 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import bcrypt from 'bcryptjs'
-import { and, desc, eq, ilike, inArray, isNull, or } from 'drizzle-orm'
+import { and, count, desc, eq, ilike, inArray, isNull, or } from 'drizzle-orm'
 import { Router, type Response } from 'express'
 import { z } from 'zod'
 import { database } from '../../database/connection.js'
-import { marketplaceAdminUsers, marketplaceAuditLogs, marketplaceCounties, marketplaceRentalPlans, marketplaceSellerAccounts, marketplaceSellers, marketplaceShopActivationTokens, marketplaceShopCategories, marketplaceShopRentalApplicationHistory, marketplaceShopRentalApplications, marketplaceShops, marketplaceShopSubscriptions } from '../../database/schema.js'
+import { marketplaceAdminUsers, marketplaceAuditLogs, marketplaceCounties, marketplaceProducts, marketplaceRentalPlans, marketplaceSellerAccounts, marketplaceSellers, marketplaceShopActivationTokens, marketplaceShopCategories, marketplaceShopRentalApplicationHistory, marketplaceShopRentalApplications, marketplaceShops, marketplaceShopSubscriptions } from '../../database/schema.js'
 import { normalizeKenyanPhone } from './security.js'
 import { enqueueMarketplaceEmail } from '../email/outbox.js'
 import { requireMarketplacePermission, type MarketplaceAdminSession } from '../admin/marketplace-auth.js'
@@ -265,6 +265,76 @@ rentalApplicationRouter.post('/shop-rental/applications/intake', async (request,
   }
 })
 
+rentalAdminRouter.get('/shop-rental/shops', requireMarketplacePermission(['support:manage', 'settings:manage']), async (request, response, next) => {
+  if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Shop accounts are temporarily unavailable.' } })
+  const parsed = z.object({ q: z.string().trim().max(160).optional(), page: z.coerce.number().int().min(1).default(1) }).safeParse(request.query)
+  if (!parsed.success) return response.status(400).json({ error: { code: 'INVALID_SHOP_QUERY', message: 'Shop account filters are invalid.' } })
+  try {
+    const conditions = parsed.data.q ? [or(
+      ilike(marketplaceShops.name, `%${parsed.data.q}%`),
+      ilike(marketplaceSellerAccounts.email, `%${parsed.data.q}%`),
+      ilike(marketplaceSellers.name, `%${parsed.data.q}%`),
+    )!] : []
+    const shops = await database.select({
+      id: marketplaceShops.id,
+      name: marketplaceShops.name,
+      slug: marketplaceShops.slug,
+      status: marketplaceShops.status,
+      createdAt: marketplaceShops.createdAt,
+      sellerAccountId: marketplaceSellerAccounts.id,
+      accountEmail: marketplaceSellerAccounts.email,
+      accountStatus: marketplaceSellerAccounts.status,
+      emailVerifiedAt: marketplaceSellerAccounts.emailVerifiedAt,
+      sellerName: marketplaceSellers.name,
+      phone: marketplaceSellers.phone,
+      county: marketplaceCounties.name,
+      town: marketplaceSellers.town,
+    }).from(marketplaceShops)
+      .innerJoin(marketplaceSellerAccounts, eq(marketplaceShops.sellerAccountId, marketplaceSellerAccounts.id))
+      .leftJoin(marketplaceSellers, eq(marketplaceShops.sellerId, marketplaceSellers.id))
+      .leftJoin(marketplaceCounties, eq(marketplaceSellers.countyId, marketplaceCounties.id))
+      .where(conditions.length ? and(...conditions) : undefined)
+      .orderBy(desc(marketplaceShops.createdAt)).limit(50).offset((parsed.data.page - 1) * 50)
+    const shopIds = shops.map((shop) => shop.id)
+    const [productCounts, subscriptions] = shopIds.length ? await Promise.all([
+      database.select({ shopId: marketplaceProducts.shopId, total: count() }).from(marketplaceProducts)
+        .where(inArray(marketplaceProducts.shopId, shopIds)).groupBy(marketplaceProducts.shopId),
+      database.select({ shopId: marketplaceShopSubscriptions.shopId, status: marketplaceShopSubscriptions.status, startsAt: marketplaceShopSubscriptions.startsAt, expiresAt: marketplaceShopSubscriptions.expiresAt, planName: marketplaceRentalPlans.name, monthlyPriceKes: marketplaceRentalPlans.monthlyPriceKes, listingAllowance: marketplaceRentalPlans.listingAllowance })
+        .from(marketplaceShopSubscriptions).innerJoin(marketplaceRentalPlans, eq(marketplaceShopSubscriptions.planId, marketplaceRentalPlans.id))
+        .where(inArray(marketplaceShopSubscriptions.shopId, shopIds)).orderBy(desc(marketplaceShopSubscriptions.createdAt)),
+    ]) : [[], []]
+    const productCountByShop = new Map(productCounts.map((item) => [item.shopId, Number(item.total)]))
+    const subscriptionByShop = new Map<string, typeof subscriptions[number]>()
+    for (const subscription of subscriptions) if (!subscriptionByShop.has(subscription.shopId)) subscriptionByShop.set(subscription.shopId, subscription)
+    response.setHeader('Cache-Control', 'no-store')
+    response.json({ data: shops.map((shop) => ({ ...shop, productCount: productCountByShop.get(shop.id) ?? 0, subscription: subscriptionByShop.get(shop.id) ?? null })), pagination: { page: parsed.data.page, limit: 50 } })
+  } catch (error) { next(error) }
+})
+
+rentalAdminRouter.patch('/shop-rental/shops/:id/status', requireMarketplacePermission(['support:manage', 'settings:manage']), async (request, response, next) => {
+  if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Shop accounts are temporarily unavailable.' } })
+  const id = z.string().uuid().safeParse(request.params.id)
+  const input = z.object({ status: z.enum(['active', 'suspended']) }).strict().safeParse(request.body)
+  if (!id.success || !input.success) return response.status(400).json({ error: { code: 'INVALID_SHOP_STATUS', message: 'Choose a valid shop account status.' } })
+  const actor = adminSession(response)
+  try {
+    const updated = await database.transaction(async (transaction) => {
+      const [shop] = await transaction.select({ id: marketplaceShops.id, name: marketplaceShops.name, status: marketplaceShops.status, sellerAccountId: marketplaceSellerAccounts.id, accountStatus: marketplaceSellerAccounts.status, emailVerifiedAt: marketplaceSellerAccounts.emailVerifiedAt })
+        .from(marketplaceShops).innerJoin(marketplaceSellerAccounts, eq(marketplaceShops.sellerAccountId, marketplaceSellerAccounts.id))
+        .where(eq(marketplaceShops.id, id.data)).for('update').limit(1)
+      if (!shop) return { kind: 'not-found' as const }
+      if (input.data.status === 'active' && !shop.emailVerifiedAt) return { kind: 'unverified' as const }
+      await transaction.update(marketplaceShops).set({ status: input.data.status, updatedAt: new Date() }).where(eq(marketplaceShops.id, id.data))
+      await transaction.update(marketplaceSellerAccounts).set({ status: input.data.status, updatedAt: new Date() }).where(eq(marketplaceSellerAccounts.id, shop.sellerAccountId))
+      await transaction.insert(marketplaceAuditLogs).values({ adminUserId: actor.id, action: `shop_account.${input.data.status === 'active' ? 'reactivated' : 'suspended'}`, resourceType: 'marketplace_shop', resourceId: id.data, metadata: { name: shop.name, previousShopStatus: shop.status, previousAccountStatus: shop.accountStatus } })
+      return { kind: 'updated' as const }
+    })
+    if (updated.kind === 'not-found') return response.status(404).json({ error: { code: 'SHOP_NOT_FOUND', message: 'The shop account could not be found.' } })
+    if (updated.kind === 'unverified') return response.status(409).json({ error: { code: 'SHOP_ACCOUNT_UNVERIFIED', message: 'The seller must verify their email before the account can be reactivated.' } })
+    response.json({ data: { id: id.data, status: input.data.status } })
+  } catch (error) { next(error) }
+})
+
 rentalAdminRouter.get('/shop-rental/applications', requireMarketplacePermission(['support:manage', 'settings:manage']), async (request, response, next) => {
   if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Shop applications are temporarily unavailable.' } })
   const parsed = z.object({ status: z.enum(['draft', 'submitted', 'under_review', 'additional_info_required', 'approved', 'rejected', 'withdrawn']).optional(), q: z.string().trim().max(160).optional(), page: z.coerce.number().int().min(1).default(1) }).safeParse(request.query)
@@ -399,7 +469,7 @@ rentalAdminRouter.post('/shop-rental/applications/:id/approve', requireMarketpla
         const [existingSeller] = await transaction.select({ id: marketplaceSellers.id }).from(marketplaceSellers).where(eq(marketplaceSellers.accountId, accountId)).limit(1)
         sellerId = existingSeller?.id
       }
-      const [shop] = await transaction.insert(marketplaceShops).values({ sellerAccountId: accountId, sellerId: sellerId ?? null, name: shopName, slug, description: application.businessDescription, categoryId: shopCategory?.id ?? null, category: shopCategory ? application.businessCategory : null, status: 'active' }).returning({ id: marketplaceShops.id })
+      const [shop] = await transaction.insert(marketplaceShops).values({ sellerAccountId: accountId, sellerId: sellerId ?? null, name: shopName, slug, description: application.businessDescription, categoryId: shopCategory?.id ?? null, category: application.businessCategory, status: 'active' }).returning({ id: marketplaceShops.id })
       if (!shop) throw new Error('Shop was not created.')
       await transaction.insert(marketplaceShopSubscriptions).values({ shopId: shop.id, planId: plan.id, status: 'pending', startsAt: null, expiresAt: null })
       const rawToken = randomBytes(32).toString('base64url')
@@ -407,7 +477,7 @@ rentalAdminRouter.post('/shop-rental/applications/:id/approve', requireMarketpla
       await transaction.update(marketplaceShopRentalApplications).set({ status: 'approved', sellerAccountId: accountId, shopId: shop.id, preferredSlug: slug, preferredShopName: shopName, updatedAt: new Date() }).where(eq(marketplaceShopRentalApplications.id, application.id))
       await transaction.insert(marketplaceShopRentalApplicationHistory).values({ applicationId: application.id, adminUserId: actor.id, fromStatus: application.status, toStatus: 'approved', note: `Approved with plan ${plan.code} and shop ${shopName}.` })
       await transaction.insert(marketplaceAuditLogs).values({ adminUserId: actor.id, action: 'shop_rental.application_approved', resourceType: 'shop_rental_application', resourceId: application.id, metadata: { shopId: shop.id, planCode: plan.code, accountId } })
-      const baseUrl = process.env.PLATFORM_ORIGIN || 'http://127.0.0.1:5173'
+      const baseUrl = process.env.PLATFORM_ORIGIN || 'http://127.0.0.1:5178'
       await enqueueMarketplaceEmail(transaction, { eventKey: `shop-rental:${application.id}:approved`, to: application.email, kind: 'shop_rental_application_approved', data: { name: application.fullName, businessName: application.businessName, shopName, applicationReference: application.applicationReference } })
       await enqueueMarketplaceEmail(transaction, { eventKey: `shop-rental:${application.id}:activation`, to: application.email, kind: 'shop_account_activation', data: { name: application.fullName, businessName: application.businessName, shopName, applicationReference: application.applicationReference, actionUrl: `${baseUrl}/marketplace/shops/activate?token=${encodeURIComponent(rawToken)}` } })
       return { kind: 'approved' as const, accountId, shopId: shop.id }
@@ -438,6 +508,6 @@ rentalApplicationRouter.post('/shop-rental/activate', async (request, response, 
       return true
     })
     if (!activated) return response.status(400).json({ error: { code: 'SHOP_ACTIVATION_INVALID', message: 'The activation link is invalid, expired, or already used.' } })
-    response.json({ data: { activated: true, loginPath: '/marketplace/seller/login' } })
+    response.json({ data: { activated: true, loginPath: '/marketplace/shop-owner/login' } })
   } catch (error) { next(error) }
 })

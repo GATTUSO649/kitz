@@ -6,7 +6,7 @@ import { database } from '../../database/connection.js'
 import { marketplaceAdminSessions, marketplaceAdminUsers, marketplaceAuditLogs, marketplaceCategories, marketplaceContactUnlocks, marketplaceCounties, marketplaceEmailEvents, marketplaceNotifications, marketplacePaymentCallbacks, marketplacePayments, marketplaceProductReports, marketplaceProductViews, marketplaceProducts, marketplaceSettings, marketplaceSellerAccounts, marketplaceSellerSessions, marketplaceSellers } from '../../database/schema.js'
 import { getKitzAdminServiceStatus, requireMarketplacePermission, type MarketplaceAdminSession } from './marketplace-auth.js'
 import { getDarajaReadiness, parseDarajaTimestamp, queryStkPayment } from '../payments/daraja.js'
-import { normalizeKenyanPhone } from '../marketplace/security.js'
+import { defaultMarketplaceFeeRanges, isValidFeePriceBands, normalizeKenyanPhone, type MarketplaceFeeRanges } from '../marketplace/security.js'
 import { listingExpiryAt, resolveListingExpiryDays } from '../marketplace/expiry.js'
 import { parseMarketplaceSocialLinks } from '../marketplace/social-links.js'
 import { enqueueMarketplaceEmail } from '../email/outbox.js'
@@ -596,12 +596,17 @@ marketplaceAdminDataRouter.get('/settings/fees', requireMarketplacePermission('s
   }
   try {
     const settings = await database.select({ key: marketplaceSettings.key, value: marketplaceSettings.value }).from(marketplaceSettings)
-      .where(inArray(marketplaceSettings.key, ['publication_fee_basis_points', 'contact_unlock_fee_basis_points', 'listing_expiry_days']))
+      .where(inArray(marketplaceSettings.key, ['marketplace_fee_ranges', 'listing_expiry_days']))
+    const rangeValue = settings.find(({ key }) => key === 'marketplace_fee_ranges')?.value
+    const feeRanges = rangeValue === undefined ? defaultMarketplaceFeeRanges : rangeValue as MarketplaceFeeRanges
+    if (!isValidFeePriceBands(feeRanges.publication) || !isValidFeePriceBands(feeRanges.contactUnlock)) {
+      return response.status(500).json({ error: { code: 'INVALID_STORED_FEE_RANGES', message: 'Saved marketplace fee ranges need administrator review.' } })
+    }
     const values = new Map(settings.map(({ key, value }) => [key, Number(value)]))
     response.setHeader('Cache-Control', 'no-store')
     response.json({ data: {
-      publicationFeeBasisPoints: values.get('publication_fee_basis_points') ?? 1_000,
-      contactUnlockFeeBasisPoints: values.get('contact_unlock_fee_basis_points') ?? 500,
+      publication: feeRanges.publication,
+      contactUnlock: feeRanges.contactUnlock,
       listingExpiryDays: resolveListingExpiryDays(values.get('listing_expiry_days')),
     } })
   } catch (error) {
@@ -729,9 +734,18 @@ marketplaceAdminDataRouter.patch('/categories/:id', requireMarketplacePermission
 })
 
 marketplaceAdminDataRouter.patch('/settings/fees', requireMarketplacePermission('settings:manage'), async (request, response, next) => {
-  const parsed = z.object({ publicationFeeBasisPoints: z.number().int().min(1).max(10_000), contactUnlockFeeBasisPoints: z.number().int().min(1).max(10_000), listingExpiryDays: z.number().int().min(1).max(365) }).safeParse(request.body)
-  if (!parsed.success) {
-    response.status(400).json({ error: { code: 'INVALID_FEE_SETTINGS', message: 'Fee rates must be between 0.01% and 100%.' } })
+  const feeBandSchema = z.object({
+    minPriceKes: z.number().int().min(1).max(100_000_000),
+    maxPriceKes: z.number().int().min(1).max(100_000_000).nullable(),
+    feeKes: z.number().int().min(0).max(100_000).nullable(),
+  }).strict()
+  const parsed = z.object({
+    publication: z.array(feeBandSchema).min(1).max(12),
+    contactUnlock: z.array(feeBandSchema).min(1).max(12),
+    listingExpiryDays: z.number().int().min(1).max(365),
+  }).strict().safeParse(request.body)
+  if (!parsed.success || !isValidFeePriceBands(parsed.data.publication) || !isValidFeePriceBands(parsed.data.contactUnlock)) {
+    response.status(400).json({ error: { code: 'INVALID_FEE_SETTINGS', message: 'Fee ranges must start at KSh 1, use contiguous price bands, and end with an open-ended band.' } })
     return
   }
   if (!database) {
@@ -742,8 +756,7 @@ marketplaceAdminDataRouter.patch('/settings/fees', requireMarketplacePermission(
   try {
     await database.transaction(async (transaction) => {
       await transaction.insert(marketplaceSettings).values([
-        { key: 'publication_fee_basis_points', value: parsed.data.publicationFeeBasisPoints },
-        { key: 'contact_unlock_fee_basis_points', value: parsed.data.contactUnlockFeeBasisPoints },
+        { key: 'marketplace_fee_ranges', value: { publication: parsed.data.publication, contactUnlock: parsed.data.contactUnlock } },
         { key: 'listing_expiry_days', value: parsed.data.listingExpiryDays },
       ]).onConflictDoUpdate({ target: marketplaceSettings.key, set: { value: sql`excluded.value`, updatedAt: new Date() } })
       await transaction.update(marketplaceProducts).set({

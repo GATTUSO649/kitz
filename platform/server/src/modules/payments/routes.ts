@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { database } from '../../database/connection.js'
 import { marketplaceAdminUsers, marketplaceContactUnlocks, marketplaceCounties, marketplacePaymentCallbacks, marketplacePayments, marketplaceProductAccess, marketplaceProducts, marketplaceSellers, marketplaceSettings } from '../../database/schema.js'
 import { optionalMarketplaceSeller, type MarketplaceSellerSession } from '../marketplace/seller-portal.js'
-import { calculateFeeKes, createListingReference, createSecret, hashSecret, normalizeKenyanPhone } from '../marketplace/security.js'
+import { createListingReference, createSecret, hashSecret, normalizeKenyanPhone, parseMarketplaceFeeRanges, resolveFeeForPrice } from '../marketplace/security.js'
 import { enqueueMarketplaceEmail } from '../email/outbox.js'
 import { listingExpiryAt } from '../marketplace/expiry.js'
 import { assertDarajaConfigured, callbackFailureStatus, DarajaRequestError, DarajaUnavailableError, initiateStkPush, parseDarajaTimestamp, paymentCallbackFingerprint, queryStkPayment, verifyCallbackToken, verifyMarketplaceStkCallback } from './daraja.js'
@@ -23,7 +23,7 @@ const paymentInitiationLimiter = createAccountRateLimiter('payments.initiation.a
 }, (request) => request.body?.reference ?? request.body?.slug ?? request.body?.phone)
 const paymentStatusLimiter = createSecurityRateLimiter('payments.status', { windowMs: 60_000, limit: 30 })
 
-const publicationInput = z.object({ reference: z.string().regex(/^MH-[A-F0-9]{16}$/), phone: z.string().max(24), submissionToken: z.string().min(20).max(100).optional() })
+const publicationInput = z.object({ reference: z.string().regex(/^MH-[A-F0-9]{16}$/), phone: z.string().max(24).default(''), submissionToken: z.string().min(20).max(100).optional() })
 const unlockInput = z.object({ slug: z.string().min(1).max(180), name: z.string().trim().min(2).max(120), phone: z.string().max(24), email: z.string().trim().email().max(254) })
 const callbackSchema = z.object({
   Body: z.object({ stkCallback: z.object({
@@ -35,12 +35,10 @@ const callbackSchema = z.object({
   }) }),
 })
 
-async function getFeeBasisPoints(key: string, fallback: number): Promise<number> {
-  if (!database) return fallback
-  const [setting] = await database.select({ value: marketplaceSettings.value }).from(marketplaceSettings).where(eq(marketplaceSettings.key, key)).limit(1)
-  const value = Number(setting?.value ?? fallback)
-  if (!Number.isSafeInteger(value) || value < 1 || value > 10_000) throw new Error('Marketplace fee configuration is invalid.')
-  return value
+async function getMarketplaceFeeRanges() {
+  if (!database) return parseMarketplaceFeeRanges(undefined)
+  const [setting] = await database.select({ value: marketplaceSettings.value }).from(marketplaceSettings).where(eq(marketplaceSettings.key, 'marketplace_fee_ranges')).limit(1)
+  return parseMarketplaceFeeRanges(setting?.value)
 }
 
 function sendPaymentError(response: import('express').Response, error: unknown): void {
@@ -214,8 +212,6 @@ paymentRouter.post('/publication', paymentInitiationLimiter, optionalMarketplace
     return
   }
   try {
-    assertDarajaConfigured()
-    const phone = normalizeKenyanPhone(parsed.data.phone)
     const sellerSession = response.locals.marketplaceSeller as MarketplaceSellerSession | undefined
     if (!sellerSession && !parsed.data.submissionToken) {
       response.status(400).json({ error: { code: 'SUBMISSION_TOKEN_REQUIRED', message: 'The secure submission token is required to pay for this listing.' } })
@@ -238,7 +234,25 @@ paymentRouter.post('/publication', paymentInitiationLimiter, optionalMarketplace
       response.status(409).json({ error: { code: 'SUBMISSION_NOT_PAYABLE', message: 'This listing is not awaiting publication payment.' } })
       return
     }
-    const fee = calculateFeeKes(product.priceKes, await getFeeBasisPoints('publication_fee_basis_points', 1_000))
+    let fee: number | null
+    try { fee = resolveFeeForPrice(product.priceKes, (await getMarketplaceFeeRanges()).publication) }
+    catch { return response.status(503).json({ error: { code: 'FEE_RANGES_UNAVAILABLE', message: 'Publication fee ranges are unavailable.' } }) }
+    if (fee === null) return response.status(503).json({ error: { code: 'FEE_RANGE_UNCONFIGURED', message: 'A publication fee has not been configured for this product price.' } })
+    if (fee === 0) {
+      const now = new Date()
+      const published = await database.transaction(async (transaction) => {
+        const [expirySetting] = await transaction.select({ value: marketplaceSettings.value }).from(marketplaceSettings).where(eq(marketplaceSettings.key, 'listing_expiry_days')).limit(1)
+        const [updated] = await transaction.update(marketplaceProducts).set({ status: 'published', publishedAt: now, expiresAt: listingExpiryAt(now, expirySetting?.value), updatedAt: now })
+          .where(and(eq(marketplaceProducts.id, product.id), eq(marketplaceProducts.status, 'pending_payment'))).returning({ id: marketplaceProducts.id })
+        if (!updated) return false
+        if (product.sellerEmail) await enqueueMarketplaceEmail(transaction, { eventKey: `listing:${product.reference}:published-free`, to: product.sellerEmail, kind: 'product_published', data: { name: product.sellerName, title: product.title, reference: product.reference, amountKes: 0 } })
+        return true
+      })
+      if (!published) return response.status(409).json({ error: { code: 'SUBMISSION_NOT_PAYABLE', message: 'This listing is no longer awaiting publication.' } })
+      return response.json({ data: { status: 'succeeded', amountKes: 0, currency: 'KES', paymentPurpose: 'PRODUCT_PUBLICATION', free: true } })
+    }
+    assertDarajaConfigured()
+    const phone = normalizeKenyanPhone(parsed.data.phone)
     const paymentStatusToken = parsed.data.submissionToken ?? createSecret()
     const reservation = await reservePayment({ purpose: 'PRODUCT_PUBLICATION', productId: product.id, phone, amountKes: fee, accessToken: paymentStatusToken, customerEmail: product.sellerEmail, recipientName: product.sellerName })
     if (reservation.kind === 'not_payable') {
@@ -271,15 +285,23 @@ paymentRouter.post('/contact-unlock', paymentInitiationLimiter, async (request, 
     return
   }
   try {
-    assertDarajaConfigured()
-    const phone = normalizeKenyanPhone(parsed.data.phone)
-    const [product] = await database.select({ id: marketplaceProducts.id, status: marketplaceProducts.status, priceKes: marketplaceProducts.priceKes })
-      .from(marketplaceProducts).where(and(eq(marketplaceProducts.slug, parsed.data.slug), eq(marketplaceProducts.status, 'published'), gt(marketplaceProducts.expiresAt, new Date()))).limit(1)
+    const [product] = await database.select({ id: marketplaceProducts.id, status: marketplaceProducts.status, priceKes: marketplaceProducts.priceKes, name: marketplaceSellers.name, phone: marketplaceSellers.phone, whatsapp: marketplaceSellers.whatsapp, email: marketplaceSellers.email })
+      .from(marketplaceProducts).innerJoin(marketplaceSellers, eq(marketplaceProducts.sellerId, marketplaceSellers.id))
+      .where(and(eq(marketplaceProducts.slug, parsed.data.slug), eq(marketplaceProducts.status, 'published'), gt(marketplaceProducts.expiresAt, new Date()))).limit(1)
     if (!product) {
       response.status(404).json({ error: { code: 'LISTING_NOT_FOUND', message: 'This listing is not available.' } })
       return
     }
-    const fee = calculateFeeKes(product.priceKes, await getFeeBasisPoints('contact_unlock_fee_basis_points', 500))
+    let fee: number | null
+    try { fee = resolveFeeForPrice(product.priceKes, (await getMarketplaceFeeRanges()).contactUnlock) }
+    catch { return response.status(503).json({ error: { code: 'FEE_RANGES_UNAVAILABLE', message: 'Contact unlock fee ranges are unavailable.' } }) }
+    if (fee === null) return response.status(503).json({ error: { code: 'FEE_RANGE_UNCONFIGURED', message: 'A contact unlock fee has not been configured for this product price.' } })
+    if (fee === 0) {
+      response.setHeader('Cache-Control', 'no-store')
+      return response.json({ data: { free: true, contact: { name: product.name, phone: product.phone, whatsapp: product.whatsapp, email: product.email } } })
+    }
+    assertDarajaConfigured()
+    const phone = normalizeKenyanPhone(parsed.data.phone)
     const accessToken = createSecret()
     const reservation = await reservePayment({ purpose: 'CONTACT_UNLOCK', productId: product.id, phone, amountKes: fee, accessToken, customerEmail: parsed.data.email.toLowerCase(), payerName: parsed.data.name })
     if (reservation.kind === 'not_payable') {

@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { database } from '../../database/connection.js'
 import { marketplaceAdminUsers, marketplaceCategories, marketplaceCounties, marketplaceProductAccess, marketplaceProductImages, marketplaceProducts, marketplaceSellers, marketplaceSettings, marketplaceShops, marketplaceSubcategories } from '../../database/schema.js'
 import { deleteMarketplaceImage, getMarketplaceImageStorageReadiness, MarketplaceImageStorageError, uploadMarketplaceImage } from './images.js'
-import { calculateFeeKes, createListingReference, createListingSlug, createSecret, hashSecret, normalizeKenyanPhone } from './security.js'
+import { createListingReference, createListingSlug, createSecret, hashSecret, normalizeKenyanPhone, parseMarketplaceFeeRanges, resolveFeeForPrice } from './security.js'
 import { optionalMarketplaceSeller, type MarketplaceSellerSession } from './seller-portal.js'
 import { enqueueMarketplaceEmail } from '../email/outbox.js'
 import { createAccountRateLimiter, createSecurityRateLimiter } from '../../security/distributed-rate-limit.js'
@@ -23,6 +23,7 @@ const submissionSchema = z.object({
   condition: z.enum(['new', 'like_new', 'good', 'fair', 'used']),
   priceKes: z.number().int().positive().max(100_000_000),
   negotiable: z.boolean(),
+  shopListing: z.boolean().optional(),
   seller: z.object({
     name: z.string().trim().min(2).max(120),
     phone: z.string().trim().max(24),
@@ -35,12 +36,10 @@ const submissionSchema = z.object({
   }).optional(),
 })
 
-async function getFeeBasisPoints(key: string, fallback: number): Promise<number> {
-  if (!database) return fallback
-  const [setting] = await database.select({ value: marketplaceSettings.value }).from(marketplaceSettings).where(eq(marketplaceSettings.key, key)).limit(1)
-  const value = Number(setting?.value ?? fallback)
-  if (!Number.isSafeInteger(value) || value < 1 || value > 10_000) throw new Error('Marketplace fee configuration is invalid.')
-  return value
+async function getMarketplaceFeeRanges() {
+  if (!database) return parseMarketplaceFeeRanges(undefined)
+  const [setting] = await database.select({ value: marketplaceSettings.value }).from(marketplaceSettings).where(eq(marketplaceSettings.key, 'marketplace_fee_ranges')).limit(1)
+  return parseMarketplaceFeeRanges(setting?.value)
 }
 
 submissionRouter.get('/locations/counties', async (_request, response, next) => {
@@ -70,6 +69,10 @@ submissionRouter.post('/submissions', listingSubmissionLimiter, optionalMarketpl
   try {
     const submission = parsed.data
     const sellerSession = response.locals.marketplaceSeller as MarketplaceSellerSession | undefined
+    if (submission.shopListing && !sellerSession) {
+      response.status(401).json({ error: { code: 'SELLER_UNAUTHENTICATED', message: 'Sign in with your shop account to post a shop product.' } })
+      return
+    }
     if (!sellerSession && !submission.seller) {
       response.status(400).json({ error: { code: 'INVALID_SUBMISSION', message: 'Seller contact information is required.' } })
       return
@@ -98,8 +101,17 @@ submissionRouter.post('/submissions', listingSubmissionLimiter, optionalMarketpl
     }
     const reference = createListingReference()
     const statusToken = createSecret()
-    const feeBasisPoints = await getFeeBasisPoints('publication_fee_basis_points', 1_000)
-    const publicationFeeKes = calculateFeeKes(submission.priceKes, feeBasisPoints)
+    let publicationFeeKes: number | null
+    try {
+      publicationFeeKes = resolveFeeForPrice(submission.priceKes, (await getMarketplaceFeeRanges()).publication)
+    } catch {
+      response.status(503).json({ error: { code: 'FEE_RANGES_UNAVAILABLE', message: 'Shop listing fees are not configured for this price. Contact marketplace support.' } })
+      return
+    }
+    if (publicationFeeKes === null) {
+      response.status(503).json({ error: { code: 'FEE_RANGE_UNCONFIGURED', message: 'A publication fee has not been configured for this product price.' } })
+      return
+    }
     const slug = createListingSlug(submission.title, reference)
     const expiresAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000)
     await database.transaction(async (transaction) => {
@@ -123,6 +135,7 @@ submissionRouter.post('/submissions', listingSubmissionLimiter, optionalMarketpl
         ? await transaction.select({ id: marketplaceShops.id }).from(marketplaceShops)
           .where(and(eq(marketplaceShops.sellerAccountId, sellerSession.id), eq(marketplaceShops.status, 'active'))).limit(1)
         : []
+      if (submission.shopListing && !ownedShop) throw new Error('SHOP_ACCOUNT_REQUIRED')
       const [product] = await transaction.insert(marketplaceProducts).values({
         reference,
         slug,
@@ -165,6 +178,10 @@ submissionRouter.post('/submissions', listingSubmissionLimiter, optionalMarketpl
       expiresAt: expiresAt.toISOString(),
     } })
   } catch (error) {
+    if (error instanceof Error && error.message === 'SHOP_ACCOUNT_REQUIRED') {
+      response.status(403).json({ error: { code: 'SHOP_ACCOUNT_REQUIRED', message: 'An active rented shop is required to post shop products.' } })
+      return
+    }
     if (error instanceof Error && /valid Kenyan mobile number/.test(error.message)) {
       response.status(400).json({ error: { code: 'INVALID_PHONE', message: error.message } })
       return

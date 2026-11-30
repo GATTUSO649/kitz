@@ -8,6 +8,7 @@ type AdminUser = { id: string; email: string; role: string; permissions: string[
 type Listing = { reference: string; title: string; status: string; priceKes: number; category: string; county: string; town: string }
 type MarketplaceSellerAccount = { id: string; email: string; status: 'pending' | 'active' | 'suspended'; emailVerifiedAt: string | null; createdAt: string; sellerName: string | null; town: string | null; county: string | null }
 type RentalApplication = { id: string; applicationReference: string; fullName: string; email: string; phone: string; county: string; town: string; businessName: string; businessCategory: string; preferredShopName: string; preferredPlanCode: string; status: 'draft' | 'submitted' | 'under_review' | 'additional_info_required' | 'approved' | 'rejected' | 'withdrawn'; createdAt: string }
+type ShopAccount = { id: string; name: string; slug: string; status: string; createdAt: string; accountEmail: string; accountStatus: string; emailVerifiedAt: string | null; sellerName: string | null; phone: string | null; county: string | null; town: string | null; productCount: number; subscription: { status: string; startsAt: string | null; expiresAt: string | null; planName: string; monthlyPriceKes: number; listingAllowance: number } | null }
 
 type Category = { id: string; name: string; slug: string; active: boolean; sortOrder: number }
 type Payment = { reference: string; transactionId: string; merchantRequestId: string; checkoutRequestId: string | null; purpose: string; amountKes: number; currency: string; status: string; phone: string; createdAt: string; updatedAt: string; stkPushSubmittedAt: string | null; stkPushResponseAt: string | null; callbackReceivedAt: string | null; verificationCompletedAt: string | null; finalizedAt: string | null; providerResponseCode: string | null; providerResponseDescription: string | null; failureCategory: string | null; failureReason: string | null; providerReceipt: string | null; transactionAt: string | null; verifiedAt: string | null; listingReference: string | null }
@@ -23,15 +24,42 @@ type PaymentSummary = { transactions: number; states: { status: string; transact
 type PaymentEvent = { kind: string; at: string; outcome?: string; status?: string; metadata?: Record<string, unknown> }
 type PaymentDetail = Payment & { merchantRequestId: string; checkoutRequestId: string | null; callbackReceived: boolean; reconciliationRequired: boolean; events: PaymentEvent[] }
 type ListingReport = { id: string; reference: string; title: string; reason: string; details: string | null; reporterEmail: string | null; status: string; createdAt: string }
-type FeeSettings = { publicationFeeBasisPoints: number; contactUnlockFeeBasisPoints: number; listingExpiryDays: number }
+type FeePriceBand = { minPriceKes: number; maxPriceKes: number | null; feeKes: number | null }
+type FeeSettings = { publication: FeePriceBand[]; contactUnlock: FeePriceBand[]; listingExpiryDays: number }
 type FooterSocialSettings = { facebookUrl: string; xUrl: string; youtubeUrl: string; whatsappPhone: string; contactEmail: string; contactPhone: string }
 type Dashboard = { listings: { total: number; published: number; pendingPayment: number; sold: number; expired: number; suspended: number }; payments: { successful: number; failed: number; pending: number; ambiguous: number }; reports: { open: number }; revenueKes?: { publication: number; contactUnlock: number }; recentListings: Listing[] }
 
 const adminApi = '/api/v1/admin/marketplace'
-const sectionTitles: Record<string, string> = { dashboard: 'Dashboard', listings: 'Listings', payments: 'All Transactions', buyers: 'Buyers', reports: 'Reports', sellers: 'Sellers', 'rental-applications': 'Rental Applications', categories: 'Categories', admins: 'Admin Users', settings: 'Settings', revenue: 'Revenue Overview', 'publication-fees': 'Publication Fees', 'contact-unlock-fees': 'Contact Unlock Fees', analytics: 'Marketplace Analytics', 'listing-performance': 'Listing Performance', 'payment-reports': 'Payment Reports', reconciliation: 'M-Pesa Reconciliation', activity: 'Activity Logs', notifications: 'Notifications', 'email-dashboard': 'Email Dashboard', 'email-compose': 'Compose Email', 'email-sent': 'Sent Emails', 'email-failed': 'Failed Emails', 'email-queue': 'Email Queue' }
+const sectionTitles: Record<string, string> = { dashboard: 'Dashboard', listings: 'Listings', payments: 'All Transactions', buyers: 'Buyers', reports: 'Reports', sellers: 'Sellers', shops: 'Shop Accounts', 'rental-applications': 'Rental Applications', categories: 'Categories', admins: 'Admin Users', settings: 'Settings', revenue: 'Revenue Overview', 'publication-fees': 'Publication Fees', 'contact-unlock-fees': 'Contact Unlock Fees', analytics: 'Marketplace Analytics', 'listing-performance': 'Listing Performance', 'payment-reports': 'Payment Reports', reconciliation: 'M-Pesa Reconciliation', activity: 'Activity Logs', notifications: 'Notifications', 'email-dashboard': 'Email Dashboard', 'email-compose': 'Compose Email', 'email-sent': 'Sent Emails', 'email-failed': 'Failed Emails', 'email-queue': 'Email Queue' }
 const kitzAdminOrigin = import.meta.env.VITE_KITZ_ORIGIN || 'https://kitz.onrender.com'
 const kes = (value: number) => `KSh ${new Intl.NumberFormat('en-KE').format(value)}`
 const formatEAT = (value: string | null | undefined) => value ? new Intl.DateTimeFormat('en-KE', { timeZone: 'Africa/Nairobi', day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZoneName: 'short' }).format(new Date(value)) : 'Not recorded'
+
+function FeePriceBandsEditor({ title, bands, disabled, onChange }: { title: string; bands: FeePriceBand[]; disabled: boolean; onChange: (bands: FeePriceBand[]) => void }) {
+  const updateBand = (index: number, patch: Partial<FeePriceBand>) => {
+    const updated = bands.map((band, row) => row === index ? { ...band, ...patch } : band)
+    if (typeof patch.maxPriceKes === 'number') {
+      for (let row = index + 1; row < updated.length; row += 1) {
+        const previous = updated[row - 1]!
+        if (previous.maxPriceKes === null) break
+        updated[row] = { ...updated[row]!, minPriceKes: previous.maxPriceKes + 1 }
+      }
+    }
+    onChange(updated)
+  }
+  const addBand = () => {
+    const last = bands[bands.length - 1]
+    if (!last || last.maxPriceKes === null) return
+    onChange([...bands, { minPriceKes: last.maxPriceKes + 1, maxPriceKes: null, feeKes: null }])
+  }
+  const removeLastBand = () => {
+    if (bands.length < 2) return
+    const previous = bands[bands.length - 2]!
+    onChange([...bands.slice(0, -2), { ...previous, maxPriceKes: null }])
+  }
+
+  return <section className="fee-bands-editor"><header><h3>{title}</h3><span>Fixed fee in KSh</span></header>{bands.map((band, index) => <div className="fee-band-row" key={`${title}-${index}`}><strong>Band {index + 1}</strong><label>From<input type="number" min="1" max="100000000" value={band.minPriceKes} readOnly /></label><label>To<input type="number" min={band.minPriceKes} max="100000000" placeholder="No limit" value={band.maxPriceKes ?? ''} onChange={(event) => { if (event.target.value || index === bands.length - 1) updateBand(index, { maxPriceKes: event.target.value ? Number(event.target.value) : null }) }} /></label><label>Fee<input type="number" min="0" max="100000" placeholder="Set fee" value={band.feeKes ?? ''} onChange={(event) => updateBand(index, { feeKes: event.target.value === '' ? null : Number(event.target.value) })} /></label>{index === bands.length - 1 && bands.length > 1 && <button className="admin-reconcile is-danger" type="button" disabled={disabled} onClick={removeLastBand}>Remove</button>}</div>)}<button className="admin-reconcile" type="button" disabled={disabled || bands.at(-1)?.maxPriceKes === null} onClick={addBand}>Add price range</button></section>
+}
 
 function MarketplaceAdminSidebar({ section, permissions, onLogout }: { section: string; permissions: string[]; onLogout: () => void }) {
   const [collapsedGroups, setCollapsedGroups] = useState<string[]>(() => {
@@ -49,7 +77,7 @@ function MarketplaceAdminSidebar({ section, permissions, onLogout }: { section: 
       {group('MARKETPLACE', [
         ...(permissions.includes('listings:read') || permissions.includes('listings:manage') ? [link('listings', 'Listings', Box)] : []),
         ...(permissions.includes('categories:manage') ? [link('categories', 'Categories', Tags)] : []),
-        ...(permissions.includes('support:manage') ? [link('rental-applications', 'Rental Applications', Store), link('sellers', 'Sellers', ShieldCheck), link('buyers', 'Buyers', BadgeDollarSign)] : []),
+        ...(permissions.includes('support:manage') ? [link('shops', 'Shop Accounts', Store), link('rental-applications', 'Rental Applications', Store), link('sellers', 'Sellers', ShieldCheck), link('buyers', 'Buyers', BadgeDollarSign)] : []),
       ])}
       {permissions.includes('finance:read') && group('PAYMENTS', [
         link('payments', 'All Transactions', CreditCard),
@@ -124,9 +152,10 @@ export function MarketplaceAdminPage() {
   const [paymentSummary, setPaymentSummary] = useState<PaymentSummary | null>(null)
   const [reports, setReports] = useState<ListingReport[]>([])
   const [sellerAccounts, setSellerAccounts] = useState<MarketplaceSellerAccount[]>([])
+  const [shopAccounts, setShopAccounts] = useState<ShopAccount[]>([])
   const [rentalApplications, setRentalApplications] = useState<RentalApplication[]>([])
   const [rentalStatusFilter, setRentalStatusFilter] = useState('')
-  const [feeSettings, setFeeSettings] = useState<FeeSettings>({ publicationFeeBasisPoints: 1_000, contactUnlockFeeBasisPoints: 500, listingExpiryDays: 7 })
+  const [feeSettings, setFeeSettings] = useState<FeeSettings>({ publication: [{ minPriceKes: 1, maxPriceKes: 50, feeKes: 0 }, { minPriceKes: 51, maxPriceKes: null, feeKes: null }], contactUnlock: [{ minPriceKes: 1, maxPriceKes: 50, feeKes: 0 }, { minPriceKes: 51, maxPriceKes: null, feeKes: null }], listingExpiryDays: 7 })
   const [footerSocialSettings, setFooterSocialSettings] = useState<FooterSocialSettings>({ facebookUrl: '', xUrl: '', youtubeUrl: '', whatsappPhone: '', contactEmail: '', contactPhone: '' })
   const [categories, setCategories] = useState<Category[]>([])
   const [notice, setNotice] = useState('')
@@ -186,13 +215,14 @@ export function MarketplaceAdminPage() {
                     : section === 'payment-reports' ? `${adminApi}/payments/summary`
           : section === 'reports' ? `${adminApi}/reports?status=open`
             : section === 'sellers' ? `${adminApi}/seller-accounts`
+              : section === 'shops' ? `${adminApi}/shop-rental/shops`
               : section === 'rental-applications' ? `${adminApi}/shop-rental/applications${rentalStatusFilter ? `?status=${encodeURIComponent(rentalStatusFilter)}` : ''}`
               : section.startsWith('email-') ? `${adminApi}/emails?${emailQuery}`
                 : section === 'settings' ? `${adminApi}/settings/fees`
                 : section === 'categories' ? `${adminApi}/categories`
                   : `${adminApi}/dashboard`
       const response = await marketplaceFetch(endpoint, { signal: controller.signal })
-      const result = await response.json() as { data?: Dashboard | Listing[] | Payment[] | ListingReport[] | MarketplaceSellerAccount[] | RentalApplication[] | Category[] | FeeSettings | FooterSocialSettings | BuyerRecord[] | ActivityRecord[] | NotificationRecord[] | EmailConsole | RevenueRecord[] | MarketplaceAnalytics | PaymentSummary; pagination?: PaymentPagination; error?: { message?: string } }
+      const result = await response.json() as { data?: Dashboard | Listing[] | Payment[] | ListingReport[] | MarketplaceSellerAccount[] | ShopAccount[] | RentalApplication[] | Category[] | FeeSettings | FooterSocialSettings | BuyerRecord[] | ActivityRecord[] | NotificationRecord[] | EmailConsole | RevenueRecord[] | MarketplaceAnalytics | PaymentSummary; pagination?: PaymentPagination; error?: { message?: string } }
       if (!response.ok || !result.data) throw new Error(result.error?.message ?? 'Marketplace data could not be loaded.')
       if (section === 'listings') setListings(result.data as Listing[])
       else if (section === 'payments') { setPayments(result.data as Payment[]); setPaymentPagination(result.pagination ?? null) }
@@ -205,6 +235,7 @@ export function MarketplaceAdminPage() {
       else if (section === 'payment-reports') setPaymentSummary(result.data as PaymentSummary)
       else if (section === 'reports') setReports(result.data as ListingReport[])
       else if (section === 'sellers') setSellerAccounts(result.data as MarketplaceSellerAccount[])
+      else if (section === 'shops') setShopAccounts(result.data as ShopAccount[])
       else if (section === 'rental-applications') setRentalApplications(result.data as RentalApplication[])
       else if (section === 'settings') {
         setFeeSettings(result.data as FeeSettings)
@@ -251,6 +282,25 @@ export function MarketplaceAdminPage() {
       setNotice(status === 'suspended' ? 'Seller account suspended and sessions revoked.' : 'Seller account reactivated.')
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Seller status could not be updated.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function updateShopStatus(shop: ShopAccount) {
+    const status = shop.status === 'active' ? 'suspended' : 'active'
+    if (!window.confirm(`${status === 'suspended' ? 'Suspend' : 'Reactivate'} ${shop.name} and its seller account?`)) return
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      const response = await marketplaceFetch(`${adminApi}/shop-rental/shops/${shop.id}/status`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) })
+      const result = await response.json() as { error?: { message?: string } }
+      if (!response.ok) throw new Error(result.error?.message ?? 'Shop account status could not be updated.')
+      setShopAccounts((current) => current.map((item) => item.id === shop.id ? { ...item, status, accountStatus: status } : item))
+      setNotice(status === 'suspended' ? 'Shop and seller access suspended.' : 'Shop and seller access reactivated.')
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Shop account status could not be updated.')
     } finally {
       setBusy(false)
     }
@@ -310,7 +360,7 @@ export function MarketplaceAdminPage() {
         return
       }
       setPassword('')
-      navigate('/admin/marketplace/dashboard', { replace: true })
+      navigate(`/admin/marketplace/dashboard${searchParams.get('section') === 'shops' ? '?section=shops' : ''}`, { replace: true })
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Sign in failed.')
     } finally {
@@ -464,11 +514,13 @@ export function MarketplaceAdminPage() {
     event.preventDefault()
     setBusy(true)
     setError('')
+    setNotice('')
     try {
       const response = await marketplaceFetch(`${adminApi}/settings/fees`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(feeSettings) })
       const result = await response.json() as { data?: FeeSettings; error?: { message?: string } }
       if (!response.ok || !result.data) throw new Error(result.error?.message ?? 'Fee settings could not be saved.')
       setFeeSettings(result.data)
+      setNotice('Marketplace fee ranges saved.')
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Fee settings could not be saved.')
     } finally {
@@ -636,6 +688,11 @@ export function MarketplaceAdminPage() {
     <main className="admin-main"><header className="admin-topbar"><Link to="/admin/marketplace/dashboard">Marketplace dashboard</Link><span className="admin-user"><b>{admin?.role.replaceAll('_', ' ')}</b><small>{admin?.email}</small></span></header><section className="admin-workspace"><div className="admin-page-title"><div><span>SELLER SUPPORT</span><h1>Seller accounts</h1></div></div>{error && <div className="admin-alert" role="alert"><CircleAlert size={16} />{error}</div>}{notice && <p className="admin-success-message" role="status">{notice}</p>}<div className="admin-panel"><header><h2>Verified seller access</h2><span>{sellerAccounts.length} accounts</span></header><div className="admin-table-wrap"><table><thead><tr><th>Seller</th><th>Email</th><th>Location</th><th>Verification</th><th>Status</th><th>Action</th></tr></thead><tbody>{sellerAccounts.map((account) => <tr key={account.id}><td>{account.sellerName ?? 'Seller account'}</td><td>{account.email}</td><td>{account.town && account.county ? `${account.town}, ${account.county}` : '—'}</td><td>{account.emailVerifiedAt ? 'Verified' : 'Pending'}</td><td><span className={`status-pill status-${account.status}`}>{account.status}</span></td><td>{account.emailVerifiedAt && ['active', 'suspended'].includes(account.status) && <button className="admin-reconcile" type="button" disabled={busy} onClick={() => void updateSellerStatus(account)}>{account.status === 'active' ? 'Suspend' : 'Reactivate'}</button>}</td></tr>)}{!sellerAccounts.length && !loading && <tr><td colSpan={6}>No seller accounts found.</td></tr>}</tbody></table></div></div></section></main>
   </div>
 
+  if (section === 'shops') return <div className="admin-app">
+    <MarketplaceAdminSidebar section={section} permissions={admin?.permissions ?? []} onLogout={() => void logout()} />
+    <main className="admin-main"><header className="admin-topbar"><Link to="/admin/marketplace/dashboard">Marketplace dashboard</Link><span className="admin-user"><b>{admin?.role.replaceAll('_', ' ')}</b><small>{admin?.email}</small></span></header><section className="admin-workspace"><div className="admin-page-title"><div><span>RENTED SHOP MANAGEMENT</span><h1>Shop accounts</h1></div><span>{shopAccounts.length} shops</span></div>{error && <div className="admin-alert" role="alert"><CircleAlert size={16} />{error}</div>}{notice && <p className="admin-success-message" role="status">{notice}</p>}<div className="admin-panel"><header><div><h2>Rented shops</h2><span>Seller access, rental plan and catalogue status</span></div><Store /></header><div className="admin-table-wrap"><table><thead><tr><th>Shop</th><th>Owner</th><th>Location</th><th>Rental plan</th><th>Products</th><th>Subscription</th><th>Access</th><th>Action</th></tr></thead><tbody>{shopAccounts.map((shop) => <tr key={shop.id}><td><strong>{shop.name}</strong><small><a href={`/marketplace/shops/${encodeURIComponent(shop.slug)}`} target="_blank" rel="noreferrer">/{shop.slug}</a></small><small>{formatEAT(shop.createdAt)}</small></td><td>{shop.sellerName ?? 'Shop owner'}<small>{shop.accountEmail}</small><small>{shop.emailVerifiedAt ? 'Email verified' : 'Email pending'}</small></td><td>{shop.town && shop.county ? `${shop.town}, ${shop.county}` : shop.county ?? '—'}{shop.phone && <small>{shop.phone}</small>}</td><td>{shop.subscription?.planName ?? 'Not assigned'}<small>{shop.subscription ? `${shop.subscription.listingAllowance} products · ${kes(shop.subscription.monthlyPriceKes)}/month` : 'Plan unavailable'}</small></td><td>{shop.productCount}</td><td><span className={`status-pill status-${shop.subscription?.status ?? 'pending'}`}>{shop.subscription?.status ?? 'not assigned'}</span>{shop.subscription?.expiresAt && <small>Until {formatEAT(shop.subscription.expiresAt)}</small>}</td><td><span className={`status-pill status-${shop.status}`}>Shop {shop.status}</span><small>Account {shop.accountStatus}</small></td><td>{['active', 'suspended'].includes(shop.status) && <button className="admin-reconcile" type="button" disabled={busy} onClick={() => void updateShopStatus(shop)}>{shop.status === 'active' ? 'Suspend' : 'Reactivate'}</button>}</td></tr>)}{!shopAccounts.length && !loading && <tr><td colSpan={8}>No rented shop accounts found.</td></tr>}</tbody></table></div></div></section></main>
+  </div>
+
   if (section === 'categories') return <div className="admin-app">
     <MarketplaceAdminSidebar section={section} permissions={admin?.permissions ?? []} onLogout={() => void logout()} />
     <main className="admin-main"><header className="admin-topbar"><Link to="/admin/marketplace/dashboard">Marketplace dashboard</Link><span className="admin-user"><b>{admin?.role.replaceAll('_', ' ')}</b><small>{admin?.email}</small></span></header><section className="admin-workspace"><div className="admin-page-title"><div><span>MARKETPLACE OPERATIONS</span><h1>Categories</h1></div></div>{error && <div className="admin-alert" role="alert">{error}</div>}<div className="admin-panel"><header><h2>Marketplace categories</h2><span>Manage listing taxonomy</span></header><form className="admin-category-form" onSubmit={createCategory}><label>New category<input required value={categoryName} onChange={(event) => setCategoryName(event.target.value)} placeholder="Category name" /></label><button><Plus size={15} />Add category</button></form>{categoryError && <p className="admin-alert">{categoryError}</p>}<div className="admin-table-wrap"><table><thead><tr><th>Category</th><th>Slug</th><th>State</th><th>Action</th></tr></thead><tbody>{categories.map((category) => <tr key={category.id}><td>{category.name}</td><td>{category.slug}</td><td>{category.active ? 'Active' : 'Disabled'}</td><td><button className="admin-reconcile" onClick={() => void toggleCategory(category)}>{category.active ? 'Disable' : 'Enable'}</button></td></tr>)}</tbody></table></div></div></section></main>
@@ -643,7 +700,7 @@ export function MarketplaceAdminPage() {
 
   if (section === 'settings') return <div className="admin-app">
     <MarketplaceAdminSidebar section={section} permissions={admin?.permissions ?? []} onLogout={() => void logout()} />
-    <main className="admin-main"><header className="admin-topbar"><Link to="/admin/marketplace/dashboard">Marketplace dashboard</Link><span className="admin-user"><b>{admin?.role.replaceAll('_', ' ')}</b><small>{admin?.email}</small></span></header><section className="admin-workspace"><div className="admin-page-title"><div><span>MARKETPLACE OPERATIONS</span><h1>Settings</h1></div></div>{error && <div className="admin-alert" role="alert">{error}</div>}<div className="admin-panel admin-settings-panel"><header><h2>Marketplace fees and listing visibility</h2><span>Listing duration begins after verified publication</span></header><form onSubmit={saveFees}><label>Publication fee (basis points)<input type="number" min="1" max="10000" step="1" value={feeSettings.publicationFeeBasisPoints} onChange={(event) => setFeeSettings((current) => ({ ...current, publicationFeeBasisPoints: Number(event.target.value) }))} /></label><small>Basis points: 100 = 1%. Current rate: {feeSettings.publicationFeeBasisPoints / 100}%.</small><label>Contact unlock fee (basis points)<input type="number" min="1" max="10000" step="1" value={feeSettings.contactUnlockFeeBasisPoints} onChange={(event) => setFeeSettings((current) => ({ ...current, contactUnlockFeeBasisPoints: Number(event.target.value) }))} /></label><small>Current rate: {feeSettings.contactUnlockFeeBasisPoints / 100}%.</small><label>Listing visibility (days)<input type="number" min="1" max="365" step="1" value={feeSettings.listingExpiryDays} onChange={(event) => setFeeSettings((current) => ({ ...current, listingExpiryDays: Number(event.target.value) }))} /></label><small>Published listings become unavailable when this period ends.</small><button disabled={busy}>{busy ? 'Saving…' : 'Save fee settings'}</button></form></div><div className="admin-panel admin-settings-panel"><header><h2>Footer social links</h2><span>Only configured destinations are clickable</span></header><form onSubmit={saveFooterSocialSettings}><label>Facebook profile URL<input type="url" value={footerSocialSettings.facebookUrl} onChange={(event) => setFooterSocialSettings((current) => ({ ...current, facebookUrl: event.target.value }))} placeholder="https://facebook.com/your-page" /></label><label>X profile URL<input type="url" value={footerSocialSettings.xUrl} onChange={(event) => setFooterSocialSettings((current) => ({ ...current, xUrl: event.target.value }))} placeholder="https://x.com/your-profile" /></label><label>YouTube channel URL<input type="url" value={footerSocialSettings.youtubeUrl} onChange={(event) => setFooterSocialSettings((current) => ({ ...current, youtubeUrl: event.target.value }))} placeholder="https://youtube.com/@your-channel" /></label><label>WhatsApp mobile number (Kenya)<input type="tel" inputMode="tel" value={footerSocialSettings.whatsappPhone} onChange={(event) => setFooterSocialSettings((current) => ({ ...current, whatsappPhone: event.target.value }))} placeholder="0712 345 678" /></label><label>Public contact email<input type="email" autoComplete="email" value={footerSocialSettings.contactEmail} onChange={(event) => setFooterSocialSettings((current) => ({ ...current, contactEmail: event.target.value }))} placeholder="hello@example.co.ke" /></label><label>Public contact phone (Kenya)<input type="tel" inputMode="tel" value={footerSocialSettings.contactPhone} onChange={(event) => setFooterSocialSettings((current) => ({ ...current, contactPhone: event.target.value }))} placeholder="0712 345 678" /></label><small>Configured social profiles and contact details are linked on the public landing and marketplace footers.</small><button disabled={busy}>{busy ? 'Saving…' : 'Save footer links'}</button></form></div></section></main>
+    <main className="admin-main"><header className="admin-topbar"><Link to="/admin/marketplace/dashboard">Marketplace dashboard</Link><span className="admin-user"><b>{admin?.role.replaceAll('_', ' ')}</b><small>{admin?.email}</small></span></header><section className="admin-workspace"><div className="admin-page-title"><div><span>MARKETPLACE OPERATIONS</span><h1>Settings</h1></div></div>{error && <div className="admin-alert" role="alert">{error}</div>}{notice && <p className="admin-success-message" role="status">{notice}</p>}<div className="admin-panel admin-settings-panel"><header><div><h2>Price-based fees</h2><span>Fixed KSh charges by product price. The 1–50 KSh band is free by default.</span></div></header><form className="marketplace-fee-form" onSubmit={saveFees}><FeePriceBandsEditor title="Product posting" bands={feeSettings.publication} disabled={busy} onChange={(publication) => setFeeSettings((current) => ({ ...current, publication }))} /><FeePriceBandsEditor title="Contact viewing" bands={feeSettings.contactUnlock} disabled={busy} onChange={(contactUnlock) => setFeeSettings((current) => ({ ...current, contactUnlock }))} /><label>Listing visibility (days)<input type="number" min="1" max="365" step="1" value={feeSettings.listingExpiryDays} onChange={(event) => setFeeSettings((current) => ({ ...current, listingExpiryDays: Number(event.target.value) }))} /></label><small>Published listings become unavailable when this period ends. Leave a fee blank only while configuring the remaining price ranges.</small><button disabled={busy}>{busy ? 'Saving...' : 'Save fee ranges'}</button></form></div><div className="admin-panel admin-settings-panel"><header><h2>Footer social links</h2><span>Only configured destinations are clickable</span></header><form onSubmit={saveFooterSocialSettings}><label>Facebook profile URL<input type="url" value={footerSocialSettings.facebookUrl} onChange={(event) => setFooterSocialSettings((current) => ({ ...current, facebookUrl: event.target.value }))} placeholder="https://facebook.com/your-page" /></label><label>X profile URL<input type="url" value={footerSocialSettings.xUrl} onChange={(event) => setFooterSocialSettings((current) => ({ ...current, xUrl: event.target.value }))} placeholder="https://x.com/your-profile" /></label><label>YouTube channel URL<input type="url" value={footerSocialSettings.youtubeUrl} onChange={(event) => setFooterSocialSettings((current) => ({ ...current, youtubeUrl: event.target.value }))} placeholder="https://youtube.com/@your-channel" /></label><label>WhatsApp mobile number (Kenya)<input type="tel" inputMode="tel" value={footerSocialSettings.whatsappPhone} onChange={(event) => setFooterSocialSettings((current) => ({ ...current, whatsappPhone: event.target.value }))} placeholder="0712 345 678" /></label><label>Public contact email<input type="email" autoComplete="email" value={footerSocialSettings.contactEmail} onChange={(event) => setFooterSocialSettings((current) => ({ ...current, contactEmail: event.target.value }))} placeholder="hello@example.co.ke" /></label><label>Public contact phone (Kenya)<input type="tel" inputMode="tel" value={footerSocialSettings.contactPhone} onChange={(event) => setFooterSocialSettings((current) => ({ ...current, contactPhone: event.target.value }))} placeholder="0712 345 678" /></label><small>Configured social profiles and contact details are linked on the public landing and marketplace footers.</small><button disabled={busy}>{busy ? 'Saving...' : 'Save footer links'}</button></form></div></section></main>
   </div>
 
   const title = sectionTitles[section] ?? 'Dashboard'

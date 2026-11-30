@@ -1,10 +1,10 @@
-import { and, asc, count, desc, eq, gte, gt, ilike, inArray, isNull, lte, lt, or } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gte, gt, ilike, inArray, isNull, lte, lt, or, sql } from 'drizzle-orm'
 import { Router } from 'express'
 import { z } from 'zod'
 import { createSecurityRateLimiter } from '../../security/distributed-rate-limit.js'
 import { database } from '../../database/connection.js'
 import { marketplaceAdminUsers, marketplaceCategories, marketplaceCounties, marketplaceProductImages, marketplaceProductReports, marketplaceProductViews, marketplaceProducts, marketplaceSellers, marketplaceSettings, marketplaceShopCategories, marketplaceShops, marketplaceSubcategories } from '../../database/schema.js'
-import { calculateFeeKes } from './security.js'
+import { parseMarketplaceFeeRanges, resolveFeeForPrice } from './security.js'
 import { parseMarketplaceSocialLinks } from './social-links.js'
 import { enqueueMarketplaceEmail } from '../email/outbox.js'
 import { downloadMarketplaceShareImage, marketplaceImageDeliveryUrl } from './images.js'
@@ -213,9 +213,10 @@ marketplaceRouter.get('/products/:slug', async (request, response, next) => {
       .from(marketplaceProductImages)
       .where(eq(marketplaceProductImages.productId, product.id))
       .orderBy(desc(marketplaceProductImages.isPrimary), asc(marketplaceProductImages.sortOrder))
-    const [feeSetting] = await database.select({ value: marketplaceSettings.value }).from(marketplaceSettings).where(eq(marketplaceSettings.key, 'contact_unlock_fee_basis_points')).limit(1)
-    const feeBasisPoints = Number(feeSetting?.value ?? 500)
-    const contactUnlockFeeKes = calculateFeeKes(product.priceKes, feeBasisPoints)
+    const [feeSetting] = await database.select({ value: marketplaceSettings.value }).from(marketplaceSettings).where(eq(marketplaceSettings.key, 'marketplace_fee_ranges')).limit(1)
+    let contactUnlockFeeKes: number | null
+    try { contactUnlockFeeKes = resolveFeeForPrice(product.priceKes, parseMarketplaceFeeRanges(feeSetting?.value).contactUnlock) }
+    catch { return response.status(503).json({ error: { code: 'FEE_RANGES_UNAVAILABLE', message: 'Contact unlock fee ranges are unavailable.' } }) }
     const publicProduct = {
       reference: product.reference,
       slug: product.slug,
@@ -288,7 +289,7 @@ marketplaceRouter.get('/shops', async (_request, response, next) => {
       description: marketplaceShops.description,
       logoUrl: marketplaceShops.logoUrl,
       coverUrl: marketplaceShops.coverUrl,
-      categoryName: marketplaceShopCategories.name,
+      categoryName: sql<string | null>`coalesce(${marketplaceShopCategories.name}, ${marketplaceShops.category})`,
       categorySlug: marketplaceShopCategories.slug,
     }).from(marketplaceShops)
       .leftJoin(marketplaceShopCategories, eq(marketplaceShops.categoryId, marketplaceShopCategories.id))
@@ -311,7 +312,7 @@ marketplaceRouter.get('/shops/:slug', async (request, response, next) => {
       description: marketplaceShops.description,
       logoUrl: marketplaceShops.logoUrl,
       coverUrl: marketplaceShops.coverUrl,
-      categoryName: marketplaceShopCategories.name,
+      categoryName: sql<string | null>`coalesce(${marketplaceShopCategories.name}, ${marketplaceShops.category})`,
       categorySlug: marketplaceShopCategories.slug,
       status: marketplaceShops.status,
     }).from(marketplaceShops)

@@ -1,4 +1,4 @@
-import { ArrowRight, BadgeCheck, CalendarDays, CheckCircle2, CircleHelp, Clock3, Compass, House, LayoutGrid, List as ListIcon, LoaderCircle, Mail, MapPin, PackageCheck, Phone, Search, ShieldCheck, ShoppingBag, Shirt, SlidersHorizontal, Sparkles, Store, Truck, X, Zap } from 'lucide-react'
+import { ArrowRight, BadgeCheck, CalendarDays, CheckCircle2, CircleHelp, Clock3, Compass, House, LayoutGrid, List as ListIcon, LoaderCircle, Mail, MapPin, Menu, PackageCheck, Phone, Search, ShieldCheck, ShoppingBag, Shirt, SlidersHorizontal, Sparkles, Store, Truck, X, Zap } from 'lucide-react'
 import { FaFacebookF, FaWhatsapp, FaXTwitter, FaYoutube } from 'react-icons/fa6'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -7,6 +7,7 @@ import { SiteContentParagraphs, SiteContentValue, SiteImage, usePlatformSiteCont
 import { SellListingPage, SubmissionStatusPage } from './SellListingPage'
 import { MarketplaceAdminPage } from './MarketplaceAdmin'
 import { SellerForgotPasswordPage, SellerLoginPage, SellerPortalPage, SellerResetPasswordPage, SellerSignupPage, SellerVerifyPage } from './SellerPortal'
+import { ShopOwnerPortalPage } from './ShopOwnerPortal'
 
 const kitzOrigin = import.meta.env.VITE_KITZ_ORIGIN || 'https://kitz.onrender.com'
 const matrixIntroStorageKey = 'matrix-intro-seen'
@@ -39,7 +40,7 @@ type Listing = {
   shopName?: string | null
   shopSlug?: string | null
   shop?: { id: string; name: string; slug: string } | null
-  contactUnlockFeeKes?: number
+  contactUnlockFeeKes?: number | null
 }
 
 type LaundryPageSettings = {
@@ -833,7 +834,7 @@ function MarketplaceProductPage() {
   const { slug = '' } = useParams()
   const [searchParams] = useSearchParams()
   const whatsappIntent = searchParams.get('intent') === 'whatsapp'
-  const [listing, setListing] = useState<(Listing & { images: string[]; contactUnlockFeeKes: number }) | null>(null)
+  const [listing, setListing] = useState<(Listing & { images: string[]; contactUnlockFeeKes: number | null }) | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [selectedImage, setSelectedImage] = useState(0)
@@ -854,7 +855,7 @@ function MarketplaceProductPage() {
     setError('')
     marketplaceFetch(`/api/v1/marketplace/products/${encodeURIComponent(slug)}`, { signal: controller.signal })
       .then(async (response) => {
-        const result = await response.json() as { data?: Listing & { images: string[]; contactUnlockFeeKes: number }; error?: { message?: string } }
+        const result = await response.json() as { data?: Listing & { images: string[]; contactUnlockFeeKes: number | null }; error?: { message?: string } }
         if (!response.ok || !result.data) throw new Error(result.error?.message ?? 'This listing is unavailable.')
         setListing(result.data)
         setSelectedImage(0)
@@ -885,9 +886,16 @@ function MarketplaceProductPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ slug, name, phone, email }),
       })
-      const result = await response.json() as { data?: { paymentReference: string; accessToken: string; status: string }; error?: { message?: string } }
+      const result = await response.json() as { data?: { free?: boolean; contact?: { name: string; phone: string; whatsapp: string | null; email: string | null }; paymentReference?: string; accessToken?: string; status?: string }; error?: { message?: string } }
       if (!response.ok || !result.data) throw new Error(result.error?.message ?? 'Contact unlock could not be started.')
+      if (result.data.free && result.data.contact) {
+        setContact(result.data.contact)
+        setUnlockMessage('Contact details are free for this product price range.')
+        setPaymentPanelOpen(false)
+        return
+      }
       const { accessToken, paymentReference } = result.data
+      if (!accessToken || !paymentReference) throw new Error('Contact unlock could not be started.')
       setUnlockToken(accessToken)
       sessionStorage.setItem(`mh_unlock_token_${slug}`, accessToken)
       sessionStorage.setItem(`mh_unlock_payment_${slug}`, paymentReference)
@@ -996,19 +1004,19 @@ function MarketplaceProductPage() {
             </div>
           </aside> : <>
             <div className="contact-unlock-actions">
-              <button className="whatsapp-contact-button" type="button" onClick={() => setPaymentPanelOpen(true)}><FaWhatsapp size={17} /> Proceed to WhatsApp</button>
+              <button className="whatsapp-contact-button" type="button" disabled={listing.contactUnlockFeeKes === null} onClick={() => setPaymentPanelOpen(true)}><FaWhatsapp size={17} /> Proceed to WhatsApp</button>
               {unlockMessage && <p role="status">{unlockMessage}</p>}
               {unlockToken && <button className="check-unlock" type="button" onClick={() => { setPaymentPanelOpen(true); void checkExistingUnlock() }} disabled={unlocking}>Check payment status</button>}
             </div>
             {paymentPanelOpen && <div className="payment-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !unlocking) setPaymentPanelOpen(false) }}>
               <section className="payment-dialog" role="dialog" aria-modal="true" aria-labelledby="contact-payment-title">
                 <header><div><span className="seller-eyebrow">M-PESA CHECKOUT</span><h2 id="contact-payment-title">Continue to WhatsApp</h2></div><button className="payment-dialog-close" type="button" aria-label="Close payment" disabled={unlocking} onClick={() => setPaymentPanelOpen(false)}><X size={18} /></button></header>
-                <p className="payment-dialog-amount">{formatKes(listing.contactUnlockFeeKes)} <span>one-time contact unlock</span></p>
+                <p className="payment-dialog-amount">{listing.contactUnlockFeeKes === null ? 'Fee not configured' : listing.contactUnlockFeeKes === 0 ? 'Free' : formatKes(listing.contactUnlockFeeKes)} <span>one-time contact unlock</span></p>
                 {unlocking ? <div className="payment-waiting" role="status" aria-live="polite"><LoaderCircle size={28} aria-hidden="true" /><strong>Waiting for M-PESA confirmation</strong><span>Approve the prompt on your phone. MarketHub is verifying the payment securely.</span></div> : <form className="unlock-form" onSubmit={unlockSellerContact}>
                   <label>Your full name<input required autoComplete="name" minLength={2} maxLength={120} value={name} onChange={(event) => setName(event.target.value)} /></label>
                   <label>M-Pesa phone number<input required inputMode="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="0712 345 678" /></label>
                   <label>Email for payment confirmation<input required type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label>
-                  <button className="pay-button" type="submit">Pay {formatKes(listing.contactUnlockFeeKes)} with M-Pesa</button>
+                  <button className="pay-button" type="submit" disabled={listing.contactUnlockFeeKes === null}>{listing.contactUnlockFeeKes === 0 ? 'Unlock contact for free' : `Pay ${formatKes(listing.contactUnlockFeeKes ?? 0)} with M-Pesa`}</button>
                   {unlockMessage && <p className="payment-message" role="status">{unlockMessage}</p>}
                 </form>}
               </section>
@@ -1192,6 +1200,7 @@ function MarketplaceHome() {
   const [categoryError, setCategoryError] = useState('')
   const [categoryRetry, setCategoryRetry] = useState(0)
   const [filtersOpen, setFiltersOpen] = useState(false)
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [view, setView] = useState<'grid' | 'list'>('grid')
   const [searchDraft, setSearchDraft] = useState({ query: search, value: search })
   const searchText = searchDraft.query === search ? searchDraft.value : search
@@ -1276,12 +1285,13 @@ function MarketplaceHome() {
     setQuery(values)
   }
   return <div className="marketplace-shell matrix-marketplace matrix-marketplace-secondhand">
-    <header className="marketplace-header">
+    <header className={`marketplace-header${mobileNavOpen ? ' is-menu-open' : ''}`}>
       <Link to="/" className="market-brand" aria-label="MATRIX home"><SiteImage slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" /></Link>
-      <nav aria-label="Marketplace navigation"><Link className="market-home" to="/marketplace#top"><House size={15} />Home</Link><Link to="/marketplace?featured=all#products" aria-current={!search && filters.featured === 'all' ? 'page' : undefined}>All Products</Link><Link to="/marketplace?featured=false&sort=newest#products" aria-current={filters.featured === 'false' ? 'page' : undefined}>Recently Published</Link><Link to="/marketplace?featured=true#products" aria-current={filters.featured === 'true' ? 'page' : undefined}>Featured</Link></nav>
+      <button className="market-mobile-menu" type="button" aria-label={mobileNavOpen ? 'Close marketplace menu' : 'Open marketplace menu'} aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen((open) => !open)}>{mobileNavOpen ? <X size={19} /> : <Menu size={19} />}</button>
+      <nav aria-label="Marketplace navigation"><Link className="market-home" to="/marketplace#top" onClick={() => setMobileNavOpen(false)}><House size={15} />Home</Link><Link to="/marketplace?featured=all#products" aria-current={!search && filters.featured === 'all' ? 'page' : undefined} onClick={() => setMobileNavOpen(false)}>All Products</Link><Link to="/marketplace?featured=false&sort=newest#products" aria-current={filters.featured === 'false' ? 'page' : undefined} onClick={() => setMobileNavOpen(false)}>Recently Published</Link><Link to="/marketplace?featured=true#products" aria-current={filters.featured === 'true' ? 'page' : undefined} onClick={() => setMobileNavOpen(false)}>Featured</Link></nav>
       <div className="market-actions">
-        <Link className="sell-link" to="/marketplace/seller/login">+ <span>Sell item</span></Link>
-        <Link className="shops-link" to="/marketplace/shops">Browse Shops</Link>
+        <Link className="sell-link" to="/marketplace/seller/login" onClick={() => setMobileNavOpen(false)}>+ <span>Sell item</span></Link>
+        <Link className="shops-link" to="/marketplace/shops" onClick={() => setMobileNavOpen(false)}>Browse Shops</Link>
       </div>
     </header>
     <main>
@@ -1458,12 +1468,30 @@ function KitsRedirect() {
   return <p className="redirect-message">Opening Selling Kits…</p>
 }
 
+const shopBusinessCategories = ['Phones and accessories', 'Computers and laptops', 'Electronics', 'Furniture', 'Home appliances', 'Vehicles', 'Motorcycles and spare parts', 'Fashion and clothing', 'Shoes and bags', 'Property', 'Construction equipment', 'Agriculture and farming equipment', 'Sports and fitness', 'Musical instruments', 'Business equipment', 'Other products']
+
 function RentShopPage() {
-  const [values, setValues] = useState({ fullName: '', email: '', phone: '', county: '', town: '', businessName: '', businessCategory: '', businessDescription: '', hasPhysicalShop: false, businessLocation: '', preferredShopName: '', businessPhone: '', businessEmail: '', estimatedProductCount: '0', additionalInformation: '' })
+  const [values, setValues] = useState({ fullName: '', email: '', phone: '', county: '', town: '', businessCategory: '', hasPhysicalShop: false, businessLocation: '', preferredShopName: '' })
+  const [counties, setCounties] = useState<MarketplaceCounty[]>([])
+  const [countiesLoading, setCountiesLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [submitted, setSubmitted] = useState<string | null>(null)
   const update = (key: keyof typeof values, value: string | boolean) => setValues((current) => ({ ...current, [key]: value }))
+
+  useEffect(() => {
+    const controller = new AbortController()
+    marketplaceFetch('/api/v1/marketplace/locations/counties', { signal: controller.signal }).then(async (response) => {
+      const result = await response.json() as { data?: MarketplaceCounty[]; error?: { message?: string } }
+      if (!response.ok || !result.data?.length) throw new Error(result.error?.message ?? 'Kenya counties could not be loaded.')
+      setCounties(result.data)
+    }).catch((issue: unknown) => {
+      if (!controller.signal.aborted) setError(issue instanceof Error ? issue.message : 'Kenya counties could not be loaded.')
+    }).finally(() => {
+      if (!controller.signal.aborted) setCountiesLoading(false)
+    })
+    return () => controller.abort()
+  }, [])
 
   async function submitApplication(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -1476,11 +1504,16 @@ function RentShopPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...values,
+          businessName: values.preferredShopName,
+          businessDescription: `Online shop rental application for ${values.preferredShopName}.`,
+          businessPhone: values.phone,
+          businessEmail: values.email,
           preferredSlug,
           alternativePhone: '',
           preferredPlanCode: 'standard',
           productCategories: values.businessCategory ? [values.businessCategory] : [],
-          estimatedProductCount: Number(values.estimatedProductCount),
+          estimatedProductCount: 0,
+          additionalInformation: '',
           documents: {},
           declarations: { terms: true, accuracy: true, rentalConditions: true },
         }),
@@ -1495,7 +1528,7 @@ function RentShopPage() {
     }
   }
 
-  return <main className="seller-auth-page rent-shop-page"><Link to="/marketplace/shops" className="seller-auth-brand" aria-label="MarketHub shops"><ShoppingBag size={52} /><span><strong><em>Market</em>Hub</strong><small>Rent an online shop</small></span></Link><section className="seller-auth-card rent-shop-card"><span className="seller-eyebrow">SHOP RENTAL APPLICATION</span>{submitted ? <><h1>Application received</h1><p>Your reference is <strong>{submitted}</strong>. The MarketHub team will review it and contact you.</p><Link className="seller-primary-button" to="/marketplace/shops">Back to shops</Link></> : <><h1>Apply to rent a shop</h1><p>Tell us about your business and preferred online shop.</p><form className="seller-account-form" onSubmit={submitApplication}><div className="seller-form-pair"><label>Full name<input required minLength={2} maxLength={160} value={values.fullName} onChange={(event) => update('fullName', event.target.value)} /></label><label>Email<input required type="email" maxLength={254} value={values.email} onChange={(event) => update('email', event.target.value)} /></label></div><div className="seller-form-pair"><label>Phone<input required minLength={7} maxLength={24} value={values.phone} onChange={(event) => update('phone', event.target.value)} /></label><label>County<input required minLength={2} maxLength={100} value={values.county} onChange={(event) => update('county', event.target.value)} /></label></div><div className="seller-form-pair"><label>Town<input required minLength={2} maxLength={120} value={values.town} onChange={(event) => update('town', event.target.value)} /></label><label>Preferred shop name<input required minLength={2} maxLength={160} value={values.preferredShopName} onChange={(event) => update('preferredShopName', event.target.value)} /></label></div><label>Business name<input required minLength={2} maxLength={160} value={values.businessName} onChange={(event) => update('businessName', event.target.value)} /></label><div className="seller-form-pair"><label>Business category<input required minLength={2} maxLength={120} value={values.businessCategory} onChange={(event) => update('businessCategory', event.target.value)} /></label><label>Estimated product count<input required type="number" min="0" max="100000" value={values.estimatedProductCount} onChange={(event) => update('estimatedProductCount', event.target.value)} /></label></div><label>Business description<textarea required minLength={20} maxLength={4000} rows={4} value={values.businessDescription} onChange={(event) => update('businessDescription', event.target.value)} /></label><label>Business location<input required minLength={2} maxLength={240} value={values.businessLocation} onChange={(event) => update('businessLocation', event.target.value)} /></label><label className="seller-negotiable"><input type="checkbox" checked={values.hasPhysicalShop} onChange={(event) => update('hasPhysicalShop', event.target.checked)} /> I operate a physical shop</label><div className="seller-form-pair"><label>Business phone<input required minLength={7} maxLength={24} value={values.businessPhone} onChange={(event) => update('businessPhone', event.target.value)} /></label><label>Business email<input required type="email" maxLength={254} value={values.businessEmail} onChange={(event) => update('businessEmail', event.target.value)} /></label></div><label>Additional information<textarea maxLength={4000} rows={3} value={values.additionalInformation} onChange={(event) => update('additionalInformation', event.target.value)} /></label>{error && <p className="seller-error" role="alert">{error}</p>}<button className="seller-primary-button" type="submit" disabled={busy}>{busy ? 'Submitting…' : 'Submit shop application'}</button></form></>}</section></main>
+  return <main className="seller-auth-page rent-shop-page"><Link to="/marketplace/shops" className="seller-auth-brand" aria-label="MarketHub shops"><ShoppingBag size={52} /><span><strong><em>Market</em>Hub</strong><small>Rent an online shop</small></span></Link><section className="seller-auth-card rent-shop-card"><span className="seller-eyebrow">SHOP RENTAL APPLICATION</span>{submitted ? <><h1>Application received</h1><p>Your reference is <strong>{submitted}</strong>. The MarketHub team will review it and contact you.</p><Link className="seller-primary-button" to="/marketplace/shops">Back to shops</Link></> : <><h1>Apply to rent a shop</h1><p>Choose your location and shop category, then provide your contact and shop name.</p><form className="seller-account-form" onSubmit={submitApplication}><div className="seller-form-pair"><label>Full name<input required minLength={2} maxLength={160} value={values.fullName} onChange={(event) => update('fullName', event.target.value)} /></label><label>Email<input required type="email" maxLength={254} value={values.email} onChange={(event) => update('email', event.target.value)} /></label></div><div className="seller-form-pair"><label>Phone<input required minLength={7} maxLength={24} value={values.phone} onChange={(event) => update('phone', event.target.value)} /></label><label>County<select required value={values.county} onChange={(event) => update('county', event.target.value)} disabled={countiesLoading || !counties.length}><option value="">{countiesLoading ? 'Loading counties…' : 'Select a county'}</option>{counties.map((county) => <option value={county.name} key={county.code}>{county.name}</option>)}</select></label></div><div className="seller-form-pair"><label>Town<input required minLength={2} maxLength={120} value={values.town} onChange={(event) => update('town', event.target.value)} /></label><label>Preferred shop name<input required minLength={2} maxLength={160} value={values.preferredShopName} onChange={(event) => update('preferredShopName', event.target.value)} /></label></div><label>Shop category<select required value={values.businessCategory} onChange={(event) => update('businessCategory', event.target.value)}><option value="">Choose a category</option>{shopBusinessCategories.map((category) => <option key={category} value={category}>{category}</option>)}</select></label><label>Business location<input required minLength={2} maxLength={240} value={values.businessLocation} onChange={(event) => update('businessLocation', event.target.value)} /></label><label className="seller-negotiable"><input type="checkbox" checked={values.hasPhysicalShop} onChange={(event) => update('hasPhysicalShop', event.target.checked)} /> I operate a physical shop</label>{error && <p className="seller-error" role="alert">{error}</p>}<button className="seller-primary-button" type="submit" disabled={busy || countiesLoading || !counties.length}>{busy ? 'Submitting…' : 'Submit shop application'}</button></form></>}</section></main>
 }
 
 function ShopActivationPage() {
@@ -1524,7 +1557,7 @@ function ShopActivationPage() {
     }
   }
 
-  return <main className="seller-auth-page"><Link to="/marketplace" className="seller-auth-brand" aria-label="MarketHub"><ShoppingBag size={52} /><span><strong><em>Market</em>Hub</strong><small>Buy · Sell · Reuse · Save</small></span></Link><section className="seller-auth-card"><span className="seller-eyebrow">SHOP ACTIVATION</span><h1>{activated ? 'Your shop account is ready' : 'Set your password'}</h1>{activated ? <><p>Your account is activated and ready to access the seller portal.</p><button className="seller-primary-button" type="button" onClick={() => navigate('/marketplace/seller/login')}>Open seller sign in</button></> : <form className="seller-account-form" onSubmit={activate}><label>Password<input type="password" required minLength={12} maxLength={128} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} /></label><label>Confirm password<input type="password" required minLength={12} maxLength={128} autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} /></label>{error && <p className="seller-error" role="alert">{error}</p>}<button className="seller-primary-button" type="submit" disabled={busy || !token}>{busy ? 'Activating…' : 'Activate shop account'}</button></form>}</section></main>
+  return <main className="seller-auth-page"><Link to="/marketplace" className="seller-auth-brand" aria-label="MarketHub"><ShoppingBag size={52} /><span><strong><em>Market</em>Hub</strong><small>Buy · Sell · Reuse · Save</small></span></Link><section className="seller-auth-card"><span className="seller-eyebrow">SHOP ACTIVATION</span><h1>{activated ? 'Your shop account is ready' : 'Set your password'}</h1>{activated ? <><p>Your account is activated and ready to access the shop seller portal.</p><button className="seller-primary-button" type="button" onClick={() => navigate('/marketplace/shop-owner/login')}>Open shop seller sign in</button></> : <form className="seller-account-form" onSubmit={activate}><label>Password<input type="password" required minLength={12} maxLength={128} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} /></label><label>Confirm password<input type="password" required minLength={12} maxLength={128} autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} /></label>{error && <p className="seller-error" role="alert">{error}</p>}<button className="seller-primary-button" type="submit" disabled={busy || !token}>{busy ? 'Activating…' : 'Activate shop account'}</button></form>}</section></main>
 }
 
 export function App() {
@@ -1553,6 +1586,7 @@ export function App() {
     <Route path="/marketplace/sell" element={<SellListingPage />} />
     <Route path="/marketplace/seller/signup" element={<SellerSignupPage />} />
     <Route path="/marketplace/seller/login" element={<SellerLoginPage />} />
+    <Route path="/marketplace/shop-owner/login" element={<SellerLoginPage shopOwner />} />
     <Route path="/marketplace/seller/forgot-password" element={<SellerForgotPasswordPage />} />
     <Route path="/marketplace/seller/reset-password" element={<SellerResetPasswordPage />} />
     <Route path="/marketplace/seller/verify" element={<SellerVerifyPage />} />
@@ -1560,6 +1594,7 @@ export function App() {
     <Route path="/marketplace/shops/activate" element={<ShopActivationPage />} />
     <Route path="/marketplace/shops/rent" element={<RentShopPage />} />
     <Route path="/marketplace/seller" element={<SellerPortalPage />} />
+    <Route path="/marketplace/shop-owner" element={<ShopOwnerPortalPage />} />
     <Route path="/marketplace/status" element={<SubmissionStatusPage />} />
     <Route path="/marketplace/products/:slug" element={<MarketplaceProductPage />} />
     <Route path="/marketplace/shops/:slug" element={<PublicShopPage />} />

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { verifyCallbackToken } from '../payments/daraja.js'
 import { parseMarketplaceSocialLinks } from './social-links.js'
-import { calculateFeeKes, createListingReference, createListingSlug, createSecret, hashSecret, normalizeKenyanPhone, secretMatches } from './security.js'
+import { calculateFeeKes, createListingReference, createListingSlug, createSecret, defaultMarketplaceFeeRanges, hashSecret, isValidFeePriceBands, normalizeKenyanPhone, resolveFeeForPrice, secretMatches } from './security.js'
 
 test('normalizes valid Kenyan phone numbers and rejects invalid input', () => {
   assert.equal(normalizeKenyanPhone('0712 345 678'), '254712345678')
@@ -14,6 +14,15 @@ test('calculates KSh fees using integer rounding', () => {
   assert.equal(calculateFeeKes(20_000, 1_000), 2_000)
   assert.equal(calculateFeeKes(20_000, 500), 1_000)
   assert.equal(calculateFeeKes(1, 500), 1)
+})
+
+test('resolves fixed marketplace fees by contiguous product-price bands', () => {
+  assert.equal(isValidFeePriceBands(defaultMarketplaceFeeRanges.publication), true)
+  assert.equal(resolveFeeForPrice(1, defaultMarketplaceFeeRanges.publication), 0)
+  assert.equal(resolveFeeForPrice(50, defaultMarketplaceFeeRanges.publication), 0)
+  assert.equal(resolveFeeForPrice(51, defaultMarketplaceFeeRanges.publication), null)
+  assert.equal(resolveFeeForPrice(51, [{ minPriceKes: 1, maxPriceKes: 50, feeKes: 0 }, { minPriceKes: 51, maxPriceKes: null, feeKes: 75 }]), 75)
+  assert.equal(isValidFeePriceBands([{ minPriceKes: 1, maxPriceKes: 49, feeKes: 0 }, { minPriceKes: 51, maxPriceKes: null, feeKes: 75 }]), false)
 })
 
 test('creates unpredictable opaque references and hashes bearer secrets', () => {

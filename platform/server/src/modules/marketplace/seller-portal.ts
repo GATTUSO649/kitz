@@ -5,7 +5,7 @@ import type { NextFunction, Request, Response } from 'express'
 import { Router } from 'express'
 import { z } from 'zod'
 import { database } from '../../database/connection.js'
-import { marketplaceAuditLogs, marketplaceCategories, marketplaceCounties, marketplacePayments, marketplaceProductImages, marketplaceProductViews, marketplaceProducts, marketplaceSellerAccounts, marketplaceSellerSessions, marketplaceSellers, marketplaceSellerVerificationTokens, marketplaceSubcategories } from '../../database/schema.js'
+import { marketplaceAuditLogs, marketplaceCategories, marketplaceCounties, marketplacePayments, marketplaceProductImages, marketplaceProductViews, marketplaceProducts, marketplaceRentalPlans, marketplaceSellerAccounts, marketplaceSellerSessions, marketplaceSellers, marketplaceSellerVerificationTokens, marketplaceShops, marketplaceShopSubscriptions, marketplaceSubcategories } from '../../database/schema.js'
 import { enqueueMarketplaceEmail } from '../email/outbox.js'
 import { hashSecret, normalizeKenyanPhone } from './security.js'
 import { marketplaceImageDeliveryUrl } from './images.js'
@@ -50,7 +50,7 @@ function sessionCookie(token: string, expiresAt: Date): string {
 }
 
 function verificationUrl(token: string): string {
-  const origin = process.env.PLATFORM_ORIGIN || 'http://127.0.0.1:5173'
+  const origin = process.env.PLATFORM_ORIGIN || 'http://127.0.0.1:5178'
   const url = new URL('/marketplace/seller/verify', origin)
   url.searchParams.set('token', token)
   return url.toString()
@@ -117,6 +117,28 @@ function requireMarketplaceSeller(request: Request, response: Response, next: Ne
 function currentSeller(response: Response): MarketplaceSellerSession {
   return response.locals.marketplaceSeller as MarketplaceSellerSession
 }
+
+marketplaceSellerDataRouter.get('/seller/shop', requireMarketplaceSeller, async (_request, response, next) => {
+  if (!database) return
+  try {
+    const seller = currentSeller(response)
+    const [shop] = await database.select({ id: marketplaceShops.id, name: marketplaceShops.name, slug: marketplaceShops.slug, description: marketplaceShops.description, status: marketplaceShops.status, logoUrl: marketplaceShops.logoUrl, coverUrl: marketplaceShops.coverUrl, category: marketplaceShops.category })
+      .from(marketplaceShops).where(eq(marketplaceShops.sellerAccountId, seller.id)).limit(1)
+    if (!shop) return response.status(404).json({ error: { code: 'SHOP_ACCOUNT_REQUIRED', message: 'This seller account does not have a rented shop.' } })
+    const [subscription] = await database.select({ status: marketplaceShopSubscriptions.status, startsAt: marketplaceShopSubscriptions.startsAt, expiresAt: marketplaceShopSubscriptions.expiresAt, planName: marketplaceRentalPlans.name, listingAllowance: marketplaceRentalPlans.listingAllowance, monthlyPriceKes: marketplaceRentalPlans.monthlyPriceKes })
+      .from(marketplaceShopSubscriptions).innerJoin(marketplaceRentalPlans, eq(marketplaceShopSubscriptions.planId, marketplaceRentalPlans.id))
+      .where(eq(marketplaceShopSubscriptions.shopId, shop.id)).orderBy(desc(marketplaceShopSubscriptions.createdAt)).limit(1)
+    const products = await database.select({ id: marketplaceProducts.id, reference: marketplaceProducts.reference, slug: marketplaceProducts.slug, title: marketplaceProducts.title, status: marketplaceProducts.status, priceKes: marketplaceProducts.priceKes, createdAt: marketplaceProducts.createdAt, publishedAt: marketplaceProducts.publishedAt, expiresAt: marketplaceProducts.expiresAt, category: marketplaceCategories.name })
+      .from(marketplaceProducts).innerJoin(marketplaceCategories, eq(marketplaceProducts.categoryId, marketplaceCategories.id))
+      .where(and(eq(marketplaceProducts.shopId, shop.id), ne(marketplaceProducts.status, 'removed'))).orderBy(desc(marketplaceProducts.createdAt)).limit(100)
+    const images = products.length ? await database.select({ productId: marketplaceProductImages.productId, imageUrl: marketplaceProductImages.imageUrl, isPrimary: marketplaceProductImages.isPrimary, sortOrder: marketplaceProductImages.sortOrder })
+      .from(marketplaceProductImages).where(inArray(marketplaceProductImages.productId, products.map((product) => product.id))).orderBy(desc(marketplaceProductImages.isPrimary), marketplaceProductImages.sortOrder) : []
+    const imageByProduct = new Map<string, string>()
+    for (const image of images) if (!imageByProduct.has(image.productId)) imageByProduct.set(image.productId, marketplaceImageDeliveryUrl(image.imageUrl, 320))
+    response.setHeader('Cache-Control', 'no-store')
+    response.json({ data: { shop, subscription: subscription ?? null, products: products.map((product) => ({ ...product, imageUrl: imageByProduct.get(product.id) ?? null })) } })
+  } catch (error) { next(error) }
+})
 
 const signupSchema = z.object({
   name: z.string().trim().min(2).max(120),

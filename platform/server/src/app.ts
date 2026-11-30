@@ -33,10 +33,10 @@ app.use(helmet({ contentSecurityPolicy: { directives: {
   imgSrc: ["'self'", 'data:', 'blob:', 'https://res.cloudinary.com'],
 } }, frameguard: false, crossOriginResourcePolicy: { policy: 'cross-origin' } }))
 app.use(compression())
-const platformOrigin = process.env.PLATFORM_ORIGIN || 'http://127.0.0.1:5173'
+const platformOrigin = process.env.PLATFORM_ORIGIN || 'http://127.0.0.1:5178'
 const allowedOrigins = new Set([platformOrigin])
 if (process.env.NODE_ENV !== 'production') {
-  for (const host of ['127.0.0.1', 'localhost']) for (const port of [5173, 5174]) allowedOrigins.add(`http://${host}:${port}`)
+  for (const host of ['127.0.0.1', 'localhost']) for (const port of [5173, 5174, 5178]) allowedOrigins.add(`http://${host}:${port}`)
 }
 app.use(cors({ origin: (origin, callback) => callback(null, !origin || allowedOrigins.has(origin)), credentials: true, methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'] }))
 app.use(express.json({ limit: '100kb', strict: true }))
