@@ -13,8 +13,7 @@
 }
 
 .public-storefront,
-.portal-shell,
-.auth-layout {
+.portal-shell {
   --display: 'Plus Jakarta Sans', sans-serif;
   --body: 'Inter', sans-serif;
   --green: var(--kc-yellow);
@@ -518,8 +517,234 @@
 .auth-layout .auth-submit { min-height: 42px; border-radius: 7px; }
 .auth-layout .auth-feedback { border-color: #245c93; border-radius: 6px; background: #0d2b58; color: #d7e8ff; }
 .auth-layout .auth-feedback.success { border-color: #30836f; background: #0b3b48; color: #a6f1dc; }
-.auth-layout .auth-field-error { color: #ffb6a8; }
-.auth-layout .auth-legal { color: #b1c6de; }
+.auth-card-split .auth-card-fields > .auth-marketing-consent { display: flex; align-items: flex-start; gap: 9px; color: #d7e8ff; line-height: 1.45; }
+.auth-card-split .auth-card-fields > .auth-marketing-consent > input[type="checkbox"] { width: 16px; height: 16px; flex: 0 0 16px; margin: 2px 0 0; padding: 0; accent-color: var(--kc-yellow); }
+
+/* MarketHub visual primitives: shared light surfaces, navy chrome, blue actions. */
+.public-storefront,
+.portal-shell,
+.auth-layout {
+  --navy: #071b3e;
+  --green: #0d4da2;
+  --green-dark: #0a3f88;
+  --paper: #ffffff;
+  --ink: #10271e;
+  --muted: #64746a;
+  --line: #e1e9e3;
+  --dark-surface: #ffffff;
+  --dark-raised: #edf5ff;
+  --dark-border: #e1e9e3;
+  --dark-text: #10271e;
+  --dark-muted: #64746a;
+  --body: 'DM Sans', sans-serif;
+  --display: 'DM Sans', sans-serif;
+  color-scheme: light;
+  background: #f5f8f6;
+  color: #10271e;
+}
+
+.public-storefront:not(.is-home),
+.public-storefront:not(.is-home) main,
+.public-storefront:not(.is-home) .shop-page,
+.public-storefront:not(.is-home) .standalone-page,
+.public-storefront:not(.is-home) .shop-section,
+.store-home,
+.portal-shell,
+.portal-shell .portal-workspace,
+.portal-shell .portal-main,
+.portal-shell .portal-main {
+  background: #f5f8f6;
+  color: #10271e;
+}
+
+.public-storefront .announcement,
+.store-home .announcement {
+  min-height: 27px;
+  background: #0d4da2;
+  color: #edf5ff;
+}
+
+.public-storefront .announcement span,
+.store-home .announcement span { color: #ffffff; }
+
+.public-storefront .site-header,
+.store-home .site-header,
+.public-storefront:not(.is-home) .site-header,
+.store-home .site-header {
+  height: 62px;
+  border: 0;
+  background: linear-gradient(100deg, #071f3d, #0a2c5a 52%, #071f3d);
+  box-shadow: 0 5px 18px rgba(7, 22, 49, 0.18);
+  color: #edf5ff;
+  backdrop-filter: none;
+}
+
+.public-storefront .main-nav a,
+.store-home .main-nav a,
+.public-storefront .header-actions .icon-button,
+.store-home .header-actions .icon-button { color: #edf5ff; }
+.public-storefront .main-nav a:hover,
+.store-home .main-nav a:hover,
+.public-storefront .main-nav a[aria-current="page"],
+.store-home .main-nav a[aria-current="page"] { color: #ffc857; }
+
+.public-storefront .search-box,
+.store-home .search-box {
+  height: 34px;
+  border: 1px solid #34435a;
+  border-radius: 20px;
+  background: #14243a;
+  color: #c2cede;
+}
+.public-storefront .search-box input,
+.store-home .search-box input { color: #f5f7fb; }
+.public-storefront .search-box input::placeholder,
+.store-home .search-box input::placeholder { color: #a5b0c1; }
+
+.public-storefront .bag-count,
+.store-home .bag-count { background: #0d4da2; color: #fff; }
+
+.store-home > .hero.home-hero {
+  min-height: 285px;
+  height: min(31vw, 330px);
+  grid-template-columns: 38% 62%;
+  background: #06172a;
+}
+.store-home > .hero.home-hero .hero-copy {
+  padding: 30px 2vw 28px max(6vw, calc((100vw - 1450px) / 2));
+  background: #06172a;
+}
+.store-home > .hero.home-hero .eyebrow,
+.store-home > .hero.home-hero .hero-copy .eyebrow { color: #0d4da2; }
+.store-home > .hero.home-hero .hero-copy h1 { color: #fff; }
+.store-home > .hero.home-hero .hero-copy h1 em { color: #0d4da2; }
+.store-home > .hero.home-hero .hero-copy > p { color: #e2e8f1; }
+.store-home > .hero.home-hero .hero-image { background: #0b2135; }
+
+.public-storefront .button-green,
+.public-storefront .quick-add,
+.public-storefront .product-add,
+.store-home .button-green,
+.store-home .quick-add,
+.store-home .product-add {
+  border: 1px solid #0d4da2;
+  border-radius: 5px;
+  background: #0d4da2;
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(13, 77, 162, 0.16);
+}
+.public-storefront .button-green:hover,
+.public-storefront .quick-add:hover:not(:disabled),
+.public-storefront .product-add:hover,
+.store-home .button-green:hover,
+.store-home .quick-add:hover:not(:disabled),
+.store-home .product-add:hover { background: #0a3f88; color: #fff; }
+
+.store-home .home-clubs-card,
+.store-home .shop-section-card,
+.store-home .home-category-card,
+.store-home .product-card,
+.public-storefront .product-card,
+.public-storefront .shop-category-group,
+.public-storefront .marketplace-filter-panel,
+.public-storefront .standalone-card,
+.public-storefront .catalogue-state,
+.public-storefront .product-description-card,
+.public-storefront .product-review-form,
+.portal-shell .portal-metric,
+.portal-shell .portal-panel,
+.portal-shell .portal-cart-panel,
+.portal-shell .portal-wishlist-card,
+.portal-shell .portal-address-card,
+.portal-shell .portal-order-detail {
+  border: 1px solid #e1e9e3;
+  border-radius: 9px;
+  background: #fff;
+  color: #10271e;
+  box-shadow: 0 2px 6px rgba(22, 58, 33, 0.06);
+}
+
+.public-storefront .product-media,
+.public-storefront .product-detail-image,
+.store-home .product-media,
+.store-home .home-category-image,
+.portal-shell .portal-featured-kits .product-media,
+.portal-shell .portal-marketplace-page .product-media {
+  border-radius: 7px;
+  background: linear-gradient(145deg, #edf2ee, #f8faf8);
+}
+.public-storefront .product-media img,
+.store-home .product-media img,
+.public-storefront .product-detail-image img,
+.portal-shell .product-media img {
+  object-fit: contain;
+}
+
+.store-home .home-section-heading h2,
+.store-home .shop-section .section-heading h2,
+.store-home .home-category-card > strong,
+.public-storefront .shop-page-title h1,
+.public-storefront .standalone-page > h1,
+.public-storefront .product-info h3,
+.public-storefront .product-info h3 a,
+.public-storefront .product-price,
+.public-storefront .product-detail-copy h1,
+.public-storefront .product-detail-copy h2,
+.portal-shell :is(h1, h2, h3, strong) { color: #10271e; }
+
+.store-home .home-section-heading .eyebrow,
+.store-home .shop-section .section-heading .eyebrow,
+.store-home .home-category-card > small,
+.public-storefront .section-heading .eyebrow,
+.public-storefront .shop-category-group > header > div > span,
+.public-storefront .product-team-name { color: #0d4da2 !important; }
+
+.store-home .product-price,
+.store-home .product-price .sale-price,
+.public-storefront .product-price,
+.public-storefront .product-price .sale-price,
+.public-storefront .product-detail-price,
+.public-storefront .product-purchase-total strong { color: #0d4da2; }
+
+.store-home .product-sizes > span,
+.public-storefront .product-sizes > span,
+.public-storefront .size-options button,
+.public-storefront .catalogue-category,
+.public-storefront .marketplace-collection-options button,
+.public-storefront .marketplace-reset,
+.public-storefront :is(input, select, textarea) {
+  border: 1px solid #cddbd1;
+  border-radius: 5px;
+  background: #fff;
+  color: #183527;
+}
+
+.public-storefront :is(a, button, input, select, textarea):focus-visible,
+.portal-shell :is(a, button, input, select, textarea):focus-visible { outline: 3px solid #76a8d8; outline-offset: 2px; }
+
+.store-home .site-footer,
+.public-storefront .site-footer,
+.portal-shell .portal-footer {
+  border-top: 1px solid #dfe8e2;
+  background: linear-gradient(100deg, #071f3d, #0a2c5a 52%, #071f3d);
+  color: #edf5ff;
+}
+.store-home .site-footer :is(a, p, span, small),
+.public-storefront .site-footer :is(a, p, span, small),
+.portal-shell .portal-footer :is(a, p, span, small) { color: #edf5ff; }
+
+.portal-shell {
+  grid-template-columns: 252px minmax(0, 1fr);
+  background: #f5f8f6;
+  color: #10271e;
+}
+.portal-shell .portal-sidebar { border-right: 1px solid #dfe8e2; background: #fff; color: #10271e; }
+.portal-shell .portal-sidebar-brand { border-bottom: 1px solid #dfe8e2; background: #071f3d; }
+.portal-shell .portal-sidebar nav a { color: #52665a; }
+.portal-shell .portal-sidebar nav a:hover { background: #edf5ff; color: #0d4da2; }
+.portal-shell .portal-sidebar nav a.active { background: #e6f0ff; color: #0d4da2; box-shadow: inset 4px 0 #0d4da2; }
+.portal-shell .portal-topbar { border-bottom: 1px solid #dfe8e2; background: #fff; color: #10271e; box-shadow: 0 5px 18px rgba(7, 22, 49, 0.08); }
+.portal-shell .portal-main { background: #f5f8f6; }
 
 @media (max-width: 1100px) {
   .portal-shell .portal-featured-kits .product-grid,

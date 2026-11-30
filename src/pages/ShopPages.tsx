@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent, type MouseEvent } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Filter, Heart, MapPin, Maximize2, MessageCircle, Search, ShoppingCart, Smartphone, Star, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Filter, Grid2X2, Heart, List, MapPin, Maximize2, MessageCircle, Search, ShoppingCart, Smartphone, Star, X } from 'lucide-react'
 import { GoogleMapView } from '../components/GoogleMapView'
 import { KenyanPhoneInput } from '../components/KenyanPhoneInput'
 import { KitRating } from '../components/KitRating'
@@ -110,10 +110,10 @@ async function readAllProducts(path: string): Promise<ShopProduct[]> {
   }
 }
 
-function ProductsGrid({ products, onSave, onAdd, portalMode = false, whatsappNumber }: { products: ShopProduct[]; onSave: (productId: number) => void; onAdd?: (product: ShopProduct) => void; portalMode?: boolean; whatsappNumber: string }) {
+function ProductsGrid({ products, onSave, onAdd, portalMode = false, whatsappNumber, listView = false }: { products: ShopProduct[]; onSave: (productId: number) => void; onAdd?: (product: ShopProduct) => void; portalMode?: boolean; whatsappNumber: string; listView?: boolean }) {
   const productPath = (slug: string) => portalMode ? `/account/marketplace/products/${slug}` : `/products/${slug}`
   if (!products.length) return <div className="catalogue-state"><strong>No jerseys match these filters.</strong><span>Try another team, collection or price range.</span></div>
-  return <div className="product-grid">{products.map((product) => {
+  return <div className={`product-grid${listView ? ' is-list-view' : ''}`}>{products.map((product) => {
     const stock = product.variants.reduce((total, variant) => total + variant.stock, 0)
     return <article className="product-card" key={product.id}>
       <div className="product-media"><Link className="shop-product-link" to={productPath(product.slug)} aria-label={`View ${product.name}`}>{product.imageUrl ? <StoreImage src={product.imageUrl} alt={product.name} width={640} height={800} /> : <div className="product-image-empty"><span>KC</span><small>IMAGE NOT PROVIDED</small></div>}</Link>
@@ -209,6 +209,8 @@ export function MarketplacePage({ onSave, onAdd, portalMode = false }: { onSave:
   }
 
   return <section className={`shop-section page-width marketplace-page${portalMode ? ' portal-marketplace-page' : ''}`}>
+    {!portalMode && <section className="hero matrix-hero-kitz" aria-label="KitCulture club marketplace">
+      <div className="hero-copy"><div className="hero-eyebrow">THE WORLD OF FOOTBALL</div><h1>Football <em>Jersey Store</em></h1><p>Choose a league, club, jersey style or collection to find the kit you want.</p><form className="matrix-hero-search" onSubmit={(event) => { event.preventDefault(); updateFilters({ q: search.trim() }) }}><Search size={18} /><input aria-label="Search football jerseys" placeholder="Search for clubs, leagues or jerseys..." value={search} onChange={(event) => setSearch(event.target.value)} /><button type="submit">Search</button></form></div><div className="hero-image hero-kit-image" aria-hidden="true" /></section>}
     <div className="eyebrow"><span className="eyebrow-line" /> The world of football</div>
     <div className="shop-page-title"><h1>{selectedTeam?.name ?? 'Find your kit'}</h1><p>{selectedTeam ? `Browse ${selectedTeam.name} kits, choose a jersey style, and find your size.` : 'Choose a league, club, jersey style or collection to find the kit you want.'}</p></div>
     {directoryQuery.isPending || categoriesQuery.isPending ? <div className="catalogue-state"><strong>Loading leagues, teams, and kit collections…</strong></div>
@@ -246,6 +248,7 @@ export function MarketplacePage({ onSave, onAdd, portalMode = false }: { onSave:
 export function ShopPage({ onSave, onAdd }: { onSave: (productId: number) => void; onAdd: (product: ShopProduct) => void }) {
   const whatsappNumber = useStoreWhatsAppNumber()
   const { pathname } = useLocation()
+  const navigate = useNavigate()
   const routeCategory = pathname.match(/^\/categories\/([^/]+)\/?$/)?.[1]
   const isNationalTeamsPage = routeCategory === 'national-team-kits'
   const isNewArrivalsPage = pathname === '/new-arrivals'
@@ -256,6 +259,11 @@ export function ShopPage({ onSave, onAdd }: { onSave: (productId: number) => voi
   const [nationalTeamName, setNationalTeamName] = useState('')
   const [sort, setSort] = useState('featured')
   const [maxPrice, setMaxPrice] = useState('')
+  const [selectedSize, setSelectedSize] = useState('')
+  const [availability, setAvailability] = useState('all')
+  const [catalogueTab, setCatalogueTab] = useState<'all' | 'featured' | 'recent'>('all')
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const [listView, setListView] = useState(false)
   const [debouncedSearch, setDebouncedSearch] = useState(search)
   const [visibleLimit, setVisibleLimit] = useState(24)
   const categoriesQuery = useQuery({
@@ -291,7 +299,7 @@ export function ShopPage({ onSave, onAdd }: { onSave: (productId: number) => voi
     const timeout = window.setTimeout(() => setDebouncedSearch(search), 200)
     return () => window.clearTimeout(timeout)
   }, [search])
-  useEffect(() => setVisibleLimit(24), [debouncedSearch, routeCategory, jerseyCategorySlug, collection, nationalTeamName, maxPrice, sort])
+  useEffect(() => setVisibleLimit(24), [debouncedSearch, routeCategory, jerseyCategorySlug, collection, nationalTeamName, maxPrice, selectedSize, availability, sort, catalogueTab])
   const selectedCategory = categories.find((category) => category.slug === routeCategory)
   const selectedJerseyCategory = products.find((product) => product.jerseyCategory?.slug === jerseyCategorySlug)?.jerseyCategory
   const selectedNationalTeam = nationalTeamName
@@ -305,9 +313,14 @@ export function ShopPage({ onSave, onAdd }: { onSave: (productId: number) => voi
         && (!collection || product.category?.name === collection)
         && (!nationalTeamName || (product.category?.slug === 'national-team-kits' && matchesNationalTeam(nationalTeamName, product.team?.name)))
         && (!maxPrice || Number(product.salePrice ?? product.price) <= Number(maxPrice))
+        && (!selectedSize || product.variants.some((variant) => variant.size === selectedSize))
+        && (catalogueTab !== 'featured' || product.featured)
+        && (availability === 'all'
+          || (availability === 'in-stock' && product.variants.some((variant) => variant.stock > 0))
+          || (availability === 'out-of-stock' && !product.variants.some((variant) => variant.stock > 0)))
     })
-    return filtered.sort((a, b) => sort === 'price-low' ? Number(a.salePrice ?? a.price) - Number(b.salePrice ?? b.price) : sort === 'price-high' ? Number(b.salePrice ?? b.price) - Number(a.salePrice ?? a.price) : sort === 'name' ? a.name.localeCompare(b.name) : Number(b.featured) - Number(a.featured))
-  }, [productsToFilter, debouncedSearch, selectedCategory, jerseyCategorySlug, collection, nationalTeamName, maxPrice, sort])
+    return filtered.sort((a, b) => catalogueTab === 'recent' ? b.id - a.id : sort === 'price-low' ? Number(a.salePrice ?? a.price) - Number(b.salePrice ?? b.price) : sort === 'price-high' ? Number(b.salePrice ?? b.price) - Number(a.salePrice ?? a.price) : sort === 'newest' ? b.id - a.id : sort === 'popular' ? Number(b.trending) - Number(a.trending) : sort === 'name' ? a.name.localeCompare(b.name) : Number(b.featured) - Number(a.featured))
+  }, [productsToFilter, debouncedSearch, selectedCategory, jerseyCategorySlug, collection, nationalTeamName, maxPrice, selectedSize, availability, sort, catalogueTab])
   const shownProducts = visible.slice(0, visibleLimit)
   const categoryGroups = useMemo(() => {
     const groups = new Map<string, { name: string; slug?: string; products: ShopProduct[] }>()
@@ -332,27 +345,61 @@ export function ShopPage({ onSave, onAdd }: { onSave: (productId: number) => voi
   const resultsError = categoriesQuery.error
     ?? (isNewArrivalsPage ? newArrivalsProductsQuery.error : isNationalTeamsPage || nationalTeamName ? nationalTeamProductsQuery.error : productsQuery.error)
   const pageTitle = isNewArrivalsPage ? 'New arrivals' : isNationalTeamsPage ? 'National team kits' : selectedNationalTeam || selectedCategory?.name || selectedJerseyCategory?.name || 'Shop all jerseys'
-  const pageDescription = isNewArrivalsPage
-    ? 'The latest kits added to the KitCulture collection.'
-    : isNationalTeamsPage
-      ? 'Browse national team jerseys only.'
-      : 'Browse teams, compare prices, check sizes and read the product details before adding a shirt to your bag.'
 
   return <section className="shop-section page-width shop-page">
-    <div className="eyebrow"><span className="eyebrow-line" /> KitCulture catalogue</div>
-    <div className="shop-page-title"><h1>{pageTitle}</h1><p>{pageDescription}</p></div>
-    <div className="catalogue-category-list" aria-label="Shop by collection">
-      <Link className={!routeCategory ? 'catalogue-category active' : 'catalogue-category'} to="/shop">All kits</Link>
-      {filterCategories.map((category) => <Link key={category.id} className={routeCategory === category.slug ? 'catalogue-category active' : 'catalogue-category'} to={`/categories/${category.slug}`}>{category.name}</Link>)}
-    </div>
-    <div className="catalogue-filters">
-      <label className="catalogue-search"><span>Search kits</span><span className="catalogue-search-control"><Search size={17} /><input aria-label="Search teams and jerseys" placeholder="Search team or jersey" value={search} onChange={(event) => setSearch(event.target.value)} /></span></label>
-      <label>Kit collection<select value={collection} onChange={(event) => setCollection(event.target.value)}><option value="">All collections</option>{filterCategories.map((category) => <option key={category.id} value={category.name}>{category.name}</option>)}</select></label>
-      {!isNationalTeamsPage && <label>National team<select value={nationalTeamName} onChange={(event) => setNationalTeamName(event.target.value)}><option value="">All national teams</option>{NATIONAL_TEAM_NAMES.map((team) => <option key={team} value={team}>{team}</option>)}</select></label>}
-      <label>Maximum price (KES)<input type="number" min="0" inputMode="numeric" placeholder="Any price" value={maxPrice} onChange={(event) => setMaxPrice(event.target.value)} /></label>
-      <label>Sort<select value={sort} onChange={(event) => setSort(event.target.value)}><option value="featured">Featured</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="name">Name</option></select></label>
-    </div>
-    {resultsPending ? <ProductGridSkeleton label="Loading teams and kits" /> : resultsError ? <div className="catalogue-state error-state"><strong>Catalogue unavailable</strong><span>{resultsError.message}. Please try again shortly.</span></div> : routeCategory && !selectedCategory ? <div className="catalogue-state"><strong>We could not find that team or collection.</strong><span>Browse all available teams instead.</span><Link to="/shop">View all teams <ArrowRight size={15} /></Link></div> : <><p className="catalogue-results">{visible.length} {visible.length === 1 ? 'jersey' : 'jerseys'}</p><div className="shop-category-groups">{categoryGroups.map((group) => <section className="shop-category-group" key={group.slug ?? group.name}><header><div><span>COLLECTION</span><h2>{group.name}</h2></div>{group.slug && !isNewArrivalsPage && <Link to={`/categories/${group.slug}`}>Shop collection <ArrowRight size={14} /></Link>}</header><ProductsGrid products={group.products} onSave={onSave} onAdd={onAdd} whatsappNumber={whatsappNumber} /></section>)}{categoryGroups.length === 0 && <ProductsGrid products={visible} onSave={onSave} onAdd={onAdd} whatsappNumber={whatsappNumber} />}</div></>}
+    <section className="hero matrix-hero-kitz" aria-label="Football jersey store">
+      <div className="hero-copy">
+        <div className="hero-eyebrow">MACHAKOS FINDS, BETTER DAYS</div>
+        <h1>Football <em>Jersey Store</em></h1>
+        <p>Explore club and national team jerseys, choose your style and find your size.</p>
+        <form className="matrix-hero-search" onSubmit={(event) => { event.preventDefault(); setSearch((current) => current.trim()) }}>
+          <Search size={18} />
+          <input aria-label="Search football jerseys" placeholder="Search for jerseys, clubs or teams..." value={search} onChange={(event) => setSearch(event.target.value)} />
+          <button type="submit">Search</button>
+        </form>
+      </div>
+      <div className="hero-image hero-kit-image" aria-hidden="true" />
+    </section>
+    <section className="category-select-section" aria-label="Browse jersey categories">
+      <label htmlFor="shop-category-select">Category</label>
+      <select id="shop-category-select" value={routeCategory ?? ''} onChange={(event) => navigate(event.target.value ? `/categories/${encodeURIComponent(event.target.value)}` : '/shop')}>
+        <option value="">All jerseys</option>
+        {filterCategories.map((category) => <option key={category.id} value={category.slug}>{category.name}</option>)}
+      </select>
+    </section>
+    <section className="matrix-kitz-listing-layout" aria-label="Football jersey catalogue">
+      <div className="matrix-kitz-listing-main">
+        <header className="section-title"><span aria-hidden="true" /><h2>{search.trim() ? 'Search Results' : pageTitle === 'Shop all jerseys' ? 'All Jerseys' : pageTitle}</h2></header>
+        <div className="marketplace-tabs" role="tablist" aria-label="Jersey collection">
+          <button type="button" role="tab" aria-selected={catalogueTab === 'all'} onClick={() => setCatalogueTab('all')}>All</button>
+          <button type="button" role="tab" aria-selected={catalogueTab === 'featured'} onClick={() => setCatalogueTab('featured')}>Featured</button>
+          <button type="button" role="tab" aria-selected={catalogueTab === 'recent'} onClick={() => setCatalogueTab('recent')}>Recently Published</button>
+        </div>
+        <div className="matrix-kitz-listing-tools">
+          <button type="button" className="matrix-kitz-filter-link" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}><Filter size={14} /> Filters</button>
+          <span>{resultsPending ? 'Loading jerseys…' : `${visible.length} ${visible.length === 1 ? 'jersey' : 'jerseys'}`}</span>
+          <div className="matrix-kitz-view-toggle" role="group" aria-label="Product layout">
+            <button type="button" aria-label="Grid view" aria-pressed={!listView} onClick={() => setListView(false)}><Grid2X2 size={15} /></button>
+            <button type="button" aria-label="List view" aria-pressed={listView} onClick={() => setListView(true)}><List size={15} /></button>
+          </div>
+        </div>
+        {filtersOpen && <div className="catalogue-filters">
+          <label className="catalogue-search"><span>Search kits</span><span className="catalogue-search-control"><Search size={17} /><input aria-label="Search teams and jerseys" placeholder="Search team or jersey" value={search} onChange={(event) => setSearch(event.target.value)} /></span></label>
+          <label>Kit collection<select value={collection} onChange={(event) => setCollection(event.target.value)}><option value="">All collections</option>{filterCategories.map((category) => <option key={category.id} value={category.name}>{category.name}</option>)}</select></label>
+          {!isNationalTeamsPage && <label>National team<select value={nationalTeamName} onChange={(event) => setNationalTeamName(event.target.value)}><option value="">All national teams</option>{NATIONAL_TEAM_NAMES.map((team) => <option key={team} value={team}>{team}</option>)}</select></label>}
+          <label>Maximum price (KES)<input type="number" min="0" inputMode="numeric" placeholder="Any price" value={maxPrice} onChange={(event) => setMaxPrice(event.target.value)} /></label>
+          <label>Size<select value={selectedSize} onChange={(event) => setSelectedSize(event.target.value)}><option value="">All sizes</option>{['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL'].map((size) => <option key={size} value={size}>{size}</option>)}</select></label>
+          <label>Availability<select value={availability} onChange={(event) => setAvailability(event.target.value)}><option value="all">All items</option><option value="in-stock">In stock</option><option value="out-of-stock">Out of stock</option></select></label>
+          <label>Sort<select value={sort} onChange={(event) => setSort(event.target.value)}><option value="featured">Featured</option><option value="newest">Newest</option><option value="popular">Popularity</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="name">Name</option></select></label>
+        </div>}
+        {resultsPending ? <ProductGridSkeleton label="Loading teams and kits" /> : resultsError ? <div className="catalogue-state error-state"><strong>Catalogue unavailable</strong><span>{resultsError.message}. Please try again shortly.</span></div> : routeCategory && !selectedCategory ? <div className="catalogue-state"><strong>We could not find that team or collection.</strong><span>Browse all available teams instead.</span><Link to="/shop">View all teams <ArrowRight size={15} /></Link></div> : <><p className="catalogue-results">{visible.length} {visible.length === 1 ? 'jersey' : 'jerseys'}</p><div className="shop-category-groups">{categoryGroups.map((group) => <section className="shop-category-group" key={group.slug ?? group.name}><header><div><span>COLLECTION</span><h2>{group.name}</h2></div>{group.slug && !isNewArrivalsPage && <Link to={`/categories/${group.slug}`}>Shop collection <ArrowRight size={14} /></Link>}</header><ProductsGrid products={group.products} onSave={onSave} onAdd={onAdd} whatsappNumber={whatsappNumber} listView={listView} /></section>)}{categoryGroups.length === 0 && <ProductsGrid products={visible} onSave={onSave} onAdd={onAdd} whatsappNumber={whatsappNumber} listView={listView} />}</div>{visibleLimit < visible.length && <div className="catalogue-load-more"><button type="button" className="button button-green" onClick={() => setVisibleLimit((limit) => limit + 24)}>Load more kits <ArrowRight size={15} /></button></div>}</>}
+      </div>
+      <aside className="how-panel" aria-labelledby="shop-how-title">
+        <h2 id="shop-how-title">How It Works?</h2>
+        <ol><li><b>1</b><span><strong>Explore Jerseys</strong><small>Browse clubs and national teams.</small></span></li><li><b>2</b><span><strong>Select Your Size</strong><small>Check available sizes and stock.</small></span></li><li><b>3</b><span><strong>Checkout Securely</strong><small>Pay by M-Pesa or on delivery.</small></span></li></ol>
+        <Link to="/cart">Shop All Jerseys <ArrowRight size={15} /></Link>
+      </aside>
+    </section>
   </section>
 }
 
@@ -400,6 +447,17 @@ export function ProductPage({ onAdd, onBuyNow, onSave, accountUser, portalMode =
     enabled: Boolean(slug),
     queryFn: () => readData<ShopProduct>(`/api/v1/products/${encodeURIComponent(slug ?? '')}`),
   })
+  useEffect(() => {
+    if (!productQuery.data?.slug) return
+    try {
+      const value = JSON.parse(localStorage.getItem('kitculture-recently-viewed') ?? '[]')
+      const existing = Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
+      const next = [productQuery.data.slug, ...existing.filter((item) => item !== productQuery.data?.slug)].slice(0, 8)
+      localStorage.setItem('kitculture-recently-viewed', JSON.stringify(next))
+    } catch {
+      localStorage.setItem('kitculture-recently-viewed', JSON.stringify([productQuery.data.slug]))
+    }
+  }, [productQuery.data?.slug])
   useEffect(() => {
     const navigationState = location.state as { openBuyFlow?: boolean } | null
     if (!navigationState?.openBuyFlow || !productQuery.data) return

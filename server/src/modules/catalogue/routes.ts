@@ -139,13 +139,18 @@ const listQuery = z.object({
   league: z.string().trim().max(140).optional(),
   team: z.string().trim().max(140).optional(),
   jerseyCategory: z.string().trim().max(100).optional(),
+  size: z.string().trim().max(16).optional(),
+  minPrice: z.coerce.number().int().min(0).max(10_000_000).optional(),
+  maxPrice: z.coerce.number().int().min(0).max(10_000_000).optional(),
+  availability: z.enum(['all', 'in-stock', 'out-of-stock']).default('all'),
+  sort: z.enum(['name', 'newest', 'price-low', 'price-high', 'popular', 'featured', 'trending']).default('name'),
   limit: z.coerce.number().int().min(1).max(60).default(48),
   page: z.coerce.number().int().min(1).max(100).default(1),
 })
 
 async function getProducts(
   response: Response,
-  options: { q?: string; category?: string; league?: string; team?: string; jerseyCategory?: string; limit?: number; page?: number; filter?: SQL; order?: 'name' | 'recent' | 'featured' | 'trending'; orderIds?: number[] },
+  options: { q?: string; category?: string; league?: string; team?: string; jerseyCategory?: string; size?: string; minPrice?: number; maxPrice?: number; availability?: 'all' | 'in-stock' | 'out-of-stock'; sort?: 'name' | 'newest' | 'price-low' | 'price-high' | 'popular' | 'featured' | 'trending'; limit?: number; page?: number; filter?: SQL; order?: 'name' | 'recent' | 'featured' | 'trending'; orderIds?: number[] },
 ): Promise<void> {
   response.locals.databaseOperation = 'catalogue.getProducts'
   if (!db) {
@@ -170,6 +175,11 @@ async function getProducts(
   if (options.league) filters.push(and(eq(leagues.slug, options.league), eq(leagues.active, true)) as typeof filters[number])
   if (options.team) filters.push(and(eq(teams.slug, options.team), eq(teams.active, true)) as typeof filters[number])
   if (options.jerseyCategory) filters.push(and(eq(jerseyCategories.slug, options.jerseyCategory), eq(jerseyCategories.active, true)) as typeof filters[number])
+  if (options.size) filters.push(sql`EXISTS (SELECT 1 FROM product_variants pv_size WHERE pv_size.product_id = ${products.id} AND pv_size.size = ${options.size})` as typeof filters[number])
+  if (options.availability === 'in-stock') filters.push(sql`EXISTS (SELECT 1 FROM product_variants pv_stock WHERE pv_stock.product_id = ${products.id} AND pv_stock.stock > 0)` as typeof filters[number])
+  if (options.availability === 'out-of-stock') filters.push(sql`NOT EXISTS (SELECT 1 FROM product_variants pv_stock WHERE pv_stock.product_id = ${products.id} AND pv_stock.stock > 0)` as typeof filters[number])
+  if (options.minPrice !== undefined) filters.push(sql`COALESCE(${products.salePrice}, ${products.price}) >= ${options.minPrice}` as typeof filters[number])
+  if (options.maxPrice !== undefined) filters.push(sql`COALESCE(${products.salePrice}, ${products.price}) <= ${options.maxPrice}` as typeof filters[number])
 
   const rows = await db.select({
     id: products.id,
@@ -204,10 +214,13 @@ async function getProducts(
     .where(and(...filters))
     .orderBy(options.orderIds?.length
       ? sql`array_position(ARRAY[${sql.join(options.orderIds.map((id) => sql`${id}`), sql`, `)}]::integer[], ${products.id})`
-      : options.order === 'recent' ? desc(products.createdAt)
-        : options.order === 'featured' ? desc(products.featured)
-          : options.order === 'trending' ? desc(products.trending)
-            : asc(products.name))
+      : options.sort === 'newest' || options.order === 'recent' ? desc(products.createdAt)
+        : options.sort === 'price-low' ? asc(sql`COALESCE(${products.salePrice}, ${products.price})`)
+          : options.sort === 'price-high' ? desc(sql`COALESCE(${products.salePrice}, ${products.price})`)
+            : options.sort === 'popular' ? desc(products.trending)
+              : options.order === 'featured' || options.sort === 'featured' ? desc(products.featured)
+                : options.order === 'trending' || options.sort === 'trending' ? desc(products.trending)
+                  : asc(products.name))
     .limit((options.limit ?? 48) + 1)
     .offset(((options.page ?? 1) - 1) * (options.limit ?? 48))
 
@@ -322,7 +335,7 @@ catalogueRouter.get('/marketplace', async (_request, response) => {
 catalogueRouter.get('/products', async (request, response) => {
   const query = listQuery.safeParse(request.query)
   if (!query.success) return response.status(400).json({ error: { code: 'INVALID_QUERY', message: 'Search parameters are invalid.' } })
-  await getProducts(response, { ...query.data, order: 'name' })
+  await getProducts(response, { ...query.data, sort: query.data.sort, order: 'name' })
 })
 
 catalogueRouter.get('/products/featured', async (request, response) => {

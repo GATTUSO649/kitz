@@ -1,7 +1,7 @@
 import { Fragment, lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowDown, ArrowRight, ChevronDown, Heart, Menu, Search, ShieldCheck, ShoppingBag, ShoppingCart, Smartphone, Star, Truck, UserRound, X } from 'lucide-react'
+import { ArrowDown, ArrowRight, ChevronDown, Filter, Grid2X2, Heart, List, Menu, Search, ShieldCheck, ShoppingBag, ShoppingCart, Smartphone, Star, Truck, UserRound, X } from 'lucide-react'
 import { z } from 'zod'
 import './App.css'
 import './checkout.css'
@@ -24,7 +24,7 @@ import { AuthLayout } from './layouts/AuthLayout'
 import { DelayedBrandLoader } from './components/BrandLoader'
 import { useNotifications, userFacingErrorMessage } from './components/notification-api'
 import { StoreImage } from './components/StoreImage'
-import { SiteContentValue, SiteImage } from './components/SiteImages'
+import { SiteContentValue } from './components/SiteImages'
 import { WhatsAppProductLink } from './components/WhatsAppProductLink'
 import { useStoreWhatsAppNumber } from './components/whatsapp-product'
 import { PaymentWaitState } from './components/PaymentWaitState'
@@ -90,7 +90,6 @@ type CustomerOrder = { orderNumber: string; status: string; paymentMethod: 'pay_
 
 const money = new Intl.NumberFormat('en-KE', { style: 'currency', currency: 'KES', maximumFractionDigits: 0 })
 const currentYear = new Date().getFullYear()
-const categories = ['All kits', 'Club kits', 'National teams', 'Retro', 'Training']
 const homepageTrendingClubBadges: Record<string, number> = {
   arsenal: 57,
   liverpool: 64,
@@ -259,7 +258,7 @@ function App() {
   const isItAdminPage = /^\/it-admin(?:\/|$)/.test(pagePath)
   const isSuperAdminPage = pagePath.startsWith('/super-admin')
   const roleAdminPage = /^\/((finance|inventory|marketing|content)-admin|laundry-admin)(\/|$)/.test(pagePath)
-  const isAdminPage = /^\/(?:admin|sales-admin)(?:\/|$)/.test(pagePath)
+  const isAdminPage = /^\/(?:admin|sales-admin|access\/admin)(?:\/|$)/.test(pagePath)
   const isHomePage = pagePath === '/'
   const isShopPage = pagePath === '/shop' || pagePath === '/new-arrivals' || pagePath.startsWith('/categories/')
   const isMarketplacePage = pagePath === '/marketplace' || /^\/marketplace\/teams\/[^/]+\/[^/]+$/.test(pagePath)
@@ -287,8 +286,18 @@ function App() {
   const [buyNowItems, setBuyNowItems] = useState<CartLine[] | null>(null)
   const [query, setQuery] = useState('')
   const [activeCategory, setActiveCategory] = useState('All kits')
+  const [homeListingTab, setHomeListingTab] = useState<'all' | 'featured' | 'recent'>('all')
+  const [homeListView, setHomeListView] = useState(false)
   const [activeSlideIndex, setActiveSlideIndex] = useState(0)
   const [showAllTrendingTeams, setShowAllTrendingTeams] = useState(false)
+  const [recentlyViewedSlugs, setRecentlyViewedSlugs] = useState<string[]>(() => {
+    try {
+      const value = JSON.parse(localStorage.getItem('kitculture-recently-viewed') ?? '[]')
+      return Array.isArray(value) ? value.filter((slug): slug is string => typeof slug === 'string').slice(0, 8) : []
+    } catch {
+      return []
+    }
+  })
   const [cartOpen, setCartOpen] = useState(false)
   const [checkoutOpen, setCheckoutOpen] = useState(false)
   const [checkoutBusy, setCheckoutBusy] = useState(false)
@@ -334,10 +343,19 @@ function App() {
       return result.data
     },
   })
-  const trendingQuery = useQuery({
-    queryKey: ['products', 'trending'],
+  const bestSellersQuery = useQuery({
+    queryKey: ['products', 'best-sellers'],
     enabled: isHomePage,
-    queryFn: ({ signal }) => loadHomepageProducts('/api/v1/products/trending?limit=4', signal),
+    queryFn: ({ signal }) => loadHomepageProducts('/api/v1/products/best-sellers?limit=6', signal),
+  })
+  const recentlyViewedQuery = useQuery({
+    queryKey: ['products', 'recently-viewed', recentlyViewedSlugs],
+    enabled: isHomePage && recentlyViewedSlugs.length > 0,
+    queryFn: async ({ signal }) => {
+      const catalogue = await loadAllCatalogProducts(signal)
+      const positions = new Map(recentlyViewedSlugs.map((slug, index) => [slug, index]))
+      return catalogue.filter((product) => positions.has(product.slug)).sort((left, right) => positions.get(left.slug)! - positions.get(right.slug)!).slice(0, 6)
+    },
   })
   const newArrivalsQuery = useQuery({
     queryKey: ['products', 'new-arrivals'],
@@ -417,6 +435,15 @@ function App() {
 
   useEffect(() => { localStorage.setItem('kitculture-cart', JSON.stringify(cart)) }, [cart])
   useEffect(() => {
+    if (!isHomePage) return
+    try {
+      const value = JSON.parse(localStorage.getItem('kitculture-recently-viewed') ?? '[]')
+      setRecentlyViewedSlugs(Array.isArray(value) ? value.filter((slug): slug is string => typeof slug === 'string').slice(0, 8) : [])
+    } catch {
+      setRecentlyViewedSlugs([])
+    }
+  }, [isHomePage])
+  useEffect(() => {
     if (isOperationsPage) return
     const controller = new AbortController()
     fetch('/api/v1/auth/me', { signal: controller.signal })
@@ -479,8 +506,9 @@ function App() {
   const visibleProducts = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase()
     return products.filter((product) => {
-      const matchesQuery = !normalizedQuery || `${product.name} ${product.description} ${product.category?.name ?? ''}`.toLowerCase().includes(normalizedQuery)
-      const matchesCategory = activeCategory === 'All kits' || product.category?.name.toLowerCase().includes(activeCategory.replace(' kits', '').toLowerCase())
+      const matchesQuery = !normalizedQuery || `${product.name} ${product.description} ${product.category?.name ?? ''} ${product.team?.name ?? ''} ${product.league?.name ?? ''} ${product.jerseyCategory?.name ?? ''}`.toLowerCase().includes(normalizedQuery)
+      const matchesCategory = activeCategory === 'All kits'
+        || [product.category?.name, product.jerseyCategory?.name, product.league?.name].some((name) => name?.toLowerCase() === activeCategory.toLowerCase())
       return matchesQuery && matchesCategory
     })
   }, [products, query, activeCategory])
@@ -489,6 +517,7 @@ function App() {
     if (category && !items.some((item) => item.slug === category.slug)) items.push({ slug: category.slug, name: category.name, imageUrl: product.imageUrl })
     return items
   }, []).slice(0, 8)
+  const homeCategoryOptions = [...new Set(products.flatMap((product) => [product.category?.name, product.jerseyCategory?.name, product.league?.name]).filter((name): name is string => Boolean(name)))].sort((left, right) => left.localeCompare(right))
   const productTeams = products.reduce<HomepageTeam[]>((teams, product) => {
     if (product.team && !teams.some((team) => team.id === product.team?.id)) teams.push({ ...product.team, productCount: products.filter((item) => item.team?.id === product.team?.id).length })
     return teams
@@ -499,7 +528,11 @@ function App() {
     .sort((left, right) => (homepageTrendingClubOrder.get(left.slug) ?? 0) - (homepageTrendingClubOrder.get(right.slug) ?? 0))
   const homeFeaturedProducts = query.trim() || activeCategory !== 'All kits'
     ? visibleProducts
-    : trendingQuery.data?.length ? trendingQuery.data : visibleProducts
+    : homeListingTab === 'featured'
+      ? products.filter((product) => product.featured)
+      : homeListingTab === 'recent'
+        ? newArrivalsQuery.data ?? []
+        : visibleProducts
 
   const itemCount = cart.reduce((total, line) => total + line.quantity, 0)
   const subtotal = cart.reduce((total, line) => total + line.price * line.quantity, 0)
@@ -568,16 +601,22 @@ function App() {
       })
       const guestResult = await guestResponse.json().catch(() => null) as { data?: { orderNumber: string }; error?: { message?: string } } | null
       if (!guestResponse.ok || !guestResult?.data) throw new Error(guestResult?.error?.message ?? 'We could not create your guest order.')
-      const promptResponse = await fetch(`/api/v1/orders/guest/${encodeURIComponent(guestResult.data.orderNumber)}/mpesa/stk-push`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: details.payerPhone }),
-      })
-      const promptResult = await promptResponse.json().catch(() => null) as { data?: { message?: string }; error?: { message?: string } } | null
-      const guestConfirmation = promptResponse.ok
-        ? `Payment request sent. Check your phone and follow the M-PESA instructions to complete order ${guestResult.data.orderNumber}. Payment remains pending until verified.`
-        : `Guest order ${guestResult.data.orderNumber} was created, but the payment prompt could not start: ${promptResult?.error?.message ?? 'Try again later.'}`
-      notify(guestConfirmation, promptResponse.ok ? 'pending' : 'warning')
+      const promptResponse = details.paymentMethod === 'mpesa'
+        ? await fetch(`/api/v1/orders/guest/${encodeURIComponent(guestResult.data.orderNumber)}/mpesa/stk-push`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ phone: details.payerPhone }),
+          })
+        : null
+      const promptResult = promptResponse
+        ? await promptResponse.json().catch(() => null) as { data?: { message?: string }; error?: { message?: string } } | null
+        : null
+      const guestConfirmation = details.paymentMethod !== 'mpesa'
+        ? `Guest order ${guestResult.data.orderNumber} was created. Pay on Delivery when your kit arrives.`
+        : promptResponse?.ok
+          ? `Payment request sent. Check your phone and follow the M-PESA instructions to complete order ${guestResult.data.orderNumber}. Payment remains pending until verified.`
+          : `Guest order ${guestResult.data.orderNumber} was created, but the payment prompt could not start: ${promptResult?.error?.message ?? 'Try again later.'}`
+      notify(guestConfirmation, details.paymentMethod !== 'mpesa' ? 'success' : promptResponse?.ok ? 'pending' : 'warning')
       return { message: guestConfirmation, guestOrderNumber: guestResult.data.orderNumber }
     }
     const response = await fetch('/api/v1/orders', {
@@ -849,7 +888,7 @@ function App() {
     }
   }
 
-  if (pagePath === '/admin/access') return <Suspense fallback={null}><AdminAccessPage /></Suspense>
+  if (pagePath === '/admin/access' || pagePath === '/access/admin') return <Suspense fallback={null}><AdminAccessPage /></Suspense>
   if (pagePath === '/admin/activate') return <Suspense fallback={null}><AdminActivationPage /></Suspense>
   if (isSuperAdminPage) {
     const isSuperAdminAuthRoute = ['/super-admin/signup', '/super-admin/login', '/super-admin/verify', '/super-admin/fingerprint-verification', '/super-admin/fingerprint-enrollment'].includes(pagePath)
@@ -944,7 +983,7 @@ function App() {
   }
 
   return (
-    <div className={`public-storefront${isHomePage ? ' is-home' : ''}`}>
+    <div className={`public-storefront matrix-marketplace matrix-marketplace-kitz${isHomePage ? ' is-home' : ''}`}>
       {introVisible && <div className="brand-intro" aria-label="MATRIX introduction">
         <div className="intro-identity">
           <img className="intro-logo" src={cultureLogo} alt="MATRIX" />
@@ -952,23 +991,20 @@ function App() {
         </div>
       </div>}
 
-      <div className={isHomePage ? 'store-header-stack is-home' : 'store-header-stack'}>
-        {!isHomePage && <div className="announcement">Machakos, this is your matchday uniform <span>Dispatch begins in Machakos</span></div>}
+      <div className={isHomePage || isShopPage ? 'store-header-stack is-home' : 'store-header-stack'}>
+        {!isHomePage && !isShopPage && <div className="announcement">Machakos, this is your matchday uniform <span>Dispatch begins in Machakos</span></div>}
         <header className="site-header">
         <Link className="wordmark" to="/" aria-label="MATRIX home"><img src={cultureLogo} alt="MATRIX" /></Link>
         <nav className={mobileOpen ? 'main-nav is-open' : 'main-nav'} aria-label="Main navigation">
-          <Link to="/" onClick={() => setMobileOpen(false)}>Home</Link>
-          <Link to="/shop" onClick={() => setMobileOpen(false)}>Shop Jerseys <ChevronDown size={13} /></Link>
-          <Link to="/marketplace" onClick={() => setMobileOpen(false)}>Clubs <ChevronDown size={13} /></Link>
-          <Link to="/categories/national-team-kits" onClick={() => setMobileOpen(false)}>National Teams <ChevronDown size={13} /></Link>
-          <Link to={accountUser ? '/account' : '/login'} onClick={() => setMobileOpen(false)}>Account</Link>
-          <Link to="/new-arrivals" onClick={() => setMobileOpen(false)}>New Arrivals</Link>
+          <Link to="/" aria-current={isHomePage ? 'page' : undefined} onClick={() => setMobileOpen(false)}>Home</Link>
+          <Link to="/shop" aria-current={pagePath === '/shop' ? 'page' : undefined} onClick={() => setMobileOpen(false)}>All Jerseys</Link>
+          <Link to="/marketplace" aria-current={isMarketplacePage ? 'page' : undefined} onClick={() => setMobileOpen(false)}>Clubs</Link>
+          <Link to="/categories/national-team-kits" aria-current={pagePath === '/categories/national-team-kits' ? 'page' : undefined} onClick={() => setMobileOpen(false)}>National Teams</Link>
+          <Link to="/new-arrivals" aria-current={pagePath === '/new-arrivals' ? 'page' : undefined} onClick={() => setMobileOpen(false)}>New Arrivals</Link>
         </nav>
         <div className="header-actions">
-          <label className="search-box"><Search size={17} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search for jerseys, teams..." aria-label="Search jerseys" /></label>
-          <Link className="icon-button account-button" to={accountUser ? '/account' : '/login'} aria-label={accountUser ? `Account for ${accountUser.fullName}` : 'Sign in or create an account'}><UserRound size={19} /></Link>
-          <Link className="icon-button wishlist-button" to={accountUser ? '/account/wishlist' : '/login'} aria-label="Wishlist"><Heart size={19} /></Link>
-          <Link className="icon-button bag-button" to="/cart" aria-label={`Open shopping bag, ${itemCount} items`}><ShoppingBag size={20} /><span className="bag-count">{itemCount}</span></Link>
+          <Link className="matrix-header-account" to={accountUser ? '/account' : '/login'} aria-label={accountUser ? `Account for ${accountUser.fullName}` : 'Sign in or create an account'}><UserRound size={15} />Account</Link>
+          <Link className="matrix-header-cart" to="/cart" aria-label={`Open shopping bag, ${itemCount} items`}><ShoppingBag size={15} />Cart <span className="bag-count">{itemCount}</span></Link>
           <button className="icon-button mobile-menu-button" type="button" aria-label={mobileOpen ? 'Close menu' : 'Open menu'} onClick={() => setMobileOpen(!mobileOpen)}>{mobileOpen ? <X /> : <Menu />}</button>
         </div>
         </header>
@@ -977,38 +1013,66 @@ function App() {
       <main>
         {isAccountPortalRoute && !authChecked && <section className="standalone-page page-width"><div className="catalogue-state"><strong>Checking your account…</strong></div></section>}
         {isHomePage && <div className="store-home">
-        {activeHeroProduct || activeSlide ? <section className="hero hero-dynamic home-hero" id="home">
+        <section className="hero matrix-hero-kitz" id="home" aria-label="Football jersey store">
           <div className="hero-copy">
-            <div className="eyebrow"><span className="eyebrow-line" />{activeHeroProduct?.team?.name ?? activeSlide?.promotionalMessage ?? 'Built for the stands. Ready for the street.'}</div>
-            <h1>{activeHeroProduct?.name ?? activeSlide?.title}</h1>
-            <p>{activeHeroProduct ? 'A fresh kit, ready for matchday. Find your size and wear your colours.' : activeSlide?.subtitle}</p>
-            <div className="hero-actions"><Link className="button button-green" to={activeHeroProduct ? `/products/${activeHeroProduct.slug}` : activeSlide?.destinationUrl ?? '/shop'}>{activeHeroProduct ? 'Shop this kit' : activeSlide?.ctaLabel ?? 'Shop now'} <ArrowRight size={16} /></Link><a className="text-link" href="#story">The KitCulture story <ArrowDown size={14} /></a></div>
-            <div className="hero-footnote"><span className="live-dot" /> Machakos-born. Matchday-ready.</div>
+            <div className="eyebrow">MACHAKOS FINDS, BETTER DAYS</div>
+            <h1>Football Jersey<br /><em>Store</em></h1>
+            <p>Find your club colours, national team shirts and matchday essentials.</p>
+            <form className="matrix-hero-search" role="search" onSubmit={(event) => { event.preventDefault(); setHomeListingTab('all'); document.getElementById('home-products')?.scrollIntoView({ behavior: 'smooth' }) }}>
+              <Search size={18} aria-hidden="true" />
+              <input aria-label="Search jerseys, teams, or leagues" placeholder="Search jerseys, teams, or leagues..." value={query} onChange={(event) => { setQuery(event.target.value); setHomeListingTab('all') }} />
+              <button type="submit">Search</button>
+            </form>
           </div>
-          <div className="hero-image hero-slide-image">
-            {activeSlide?.imageUrl ? <img key={activeSlide.id} className="hero-slide-photo" src={activeSlide.imageUrl} alt={activeSlide.title} width={1200} height={900} loading="eager" decoding="async" fetchPriority="high" /> : <StoreImage key={activeHeroProduct?.id} className="hero-slide-photo hero-kit-photo" src={activeHeroProduct?.imageUrl} alt={activeHeroProduct?.name ?? 'KitCulture kit'} width={1200} height={900} priority />}
+          <div className="hero-image hero-slide-image" aria-label="Football jerseys">
+            {activeSlide?.imageUrl ? <img key={activeSlide.id} className="hero-slide-photo" src={activeSlide.imageUrl} alt={activeSlide.title} width={1200} height={900} loading="eager" decoding="async" fetchPriority="high" /> : activeHeroProduct?.imageUrl ? <StoreImage key={activeHeroProduct.id} className="hero-slide-photo hero-kit-photo" src={activeHeroProduct.imageUrl} alt={activeHeroProduct.name} width={1200} height={900} priority /> : <img className="hero-slide-photo hero-stadium-photo" src="/kitz-jersey-hero.png" alt="Football jerseys" width={1200} height={900} loading="eager" decoding="async" fetchPriority="high" />}
             <div className="hero-image-shade" />
-            <div className="hero-image-caption"><span>{String(activeSlideIndex + 1).padStart(2, '0')} / KITCULTURE</span><span>{activeHeroProduct?.name ?? activeSlide?.ctaLabel}</span></div>
-            {heroSlideCount > 1 && <div className="hero-slide-controls"><button type="button" aria-label="Previous homepage kit" onClick={() => setActiveSlideIndex((index) => (index - 1 + heroSlideCount) % heroSlideCount)}>←</button><span>{activeSlideIndex + 1} / {heroSlideCount}</span><button type="button" aria-label="Next homepage kit" onClick={() => setActiveSlideIndex((index) => (index + 1) % heroSlideCount)}>→</button></div>}
+            {heroSlideCount > 1 && <div className="hero-slide-controls"><button type="button" aria-label="Previous jersey image" onClick={() => setActiveSlideIndex((index) => (index - 1 + heroSlideCount) % heroSlideCount)}>←</button><span>{activeSlideIndex + 1} / {heroSlideCount}</span><button type="button" aria-label="Next jersey image" onClick={() => setActiveSlideIndex((index) => (index + 1) % heroSlideCount)}>→</button></div>}
           </div>
-          <div className="hero-index">KITCULTURE — EST. MACHAKOS</div>
-        </section> : <section className="hero home-hero" id="home">
-          <div className="hero-copy">
-            <div className="eyebrow"><span className="eyebrow-line" /> Built for the stands. Ready for the street.</div>
-            <h1>Your team.<br />Your colours.<br /><em>Your culture.</em></h1>
-            <p>For the ones who sing before kickoff and long after the final whistle. Find the shirt that feels like home.</p>
-            <div className="hero-actions"><a className="button button-green" href="#shop">Shop the collection <ArrowRight size={16} /></a><a className="text-link" href="#story">The KitCulture story <ArrowDown size={14} /></a></div>
-            <div className="hero-footnote"><span className="live-dot" /> Machakos-born. Matchday-ready.</div>
-          </div>
-          <div className="hero-image hero-kit-image" role="img" aria-label="Featured football kit from the KitCulture catalogue">
-            <SiteImage className="hero-stadium-photo" slot="kitz-home-hero" fallback="https://www.fanzonett.com/cdn/shop/files/football_jerseys_560x438.jpg?v=1650496524" alt="Football jerseys" />
-            <div className="hero-image-shade" />
-            <div className="hero-image-caption"><span>01 / THE KIT</span><span>Wear your colours</span></div>
-          </div>
-          <div className="hero-index">KITCULTURE — EST. MACHAKOS</div>
-        </section>}
+        </section>
 
-        <section className="ticker" aria-label="Brand message"><div>THE GAME IS OURS <span>✳</span> THE GAME IS OURS <span>✳</span> THE GAME IS OURS <span>✳</span> THE GAME IS OURS <span>✳</span></div></section>
+        <section className="category-select-section" aria-label="Browse jersey categories">
+          <label htmlFor="home-category-select">Category</label>
+          <select id="home-category-select" value={activeCategory} onChange={(event) => { setActiveCategory(event.target.value); setHomeListingTab('all') }}>
+            <option value="All kits">All jerseys</option>
+            {homeCategoryOptions.map((category) => <option key={category} value={category}>{category}</option>)}
+          </select>
+        </section>
+
+        <section className="matrix-kitz-listing-layout" id="home-products" aria-label="Football jersey listings">
+          <div className="matrix-kitz-listing-main">
+            <header className="section-title"><span aria-hidden="true" /><h2>{query.trim() ? 'Search Results' : activeCategory === 'All kits' ? 'All Jerseys' : activeCategory}</h2></header>
+            <div className="marketplace-tabs" role="tablist" aria-label="Jersey collection">
+              <button type="button" role="tab" aria-selected={homeListingTab === 'all'} onClick={() => setHomeListingTab('all')}>All</button>
+              <button type="button" role="tab" aria-selected={homeListingTab === 'featured'} onClick={() => setHomeListingTab('featured')}>Featured</button>
+              <button type="button" role="tab" aria-selected={homeListingTab === 'recent'} onClick={() => setHomeListingTab('recent')}>Recently Published</button>
+            </div>
+            <div className="matrix-kitz-listing-tools">
+              <Link className="matrix-kitz-filter-link" to="/shop"><Filter size={14} /> Filters</Link>
+              <span>{loading ? 'Loading jerseys…' : `${homeFeaturedProducts.length} ${homeFeaturedProducts.length === 1 ? 'jersey' : 'jerseys'}`}</span>
+              <div className="matrix-kitz-view-toggle" role="group" aria-label="Product layout">
+                <button type="button" aria-label="Grid view" aria-pressed={!homeListView} onClick={() => setHomeListView(false)}><Grid2X2 size={15} /></button>
+                <button type="button" aria-label="List view" aria-pressed={homeListView} onClick={() => setHomeListView(true)}><List size={15} /></button>
+              </div>
+            </div>
+            {catalogueError ? <div className="catalogue-state error-state"><strong>Jerseys are unavailable.</strong><span>Live catalogue information could not be loaded.</span></div>
+              : loading ? <div className="matrix-kitz-empty-state" role="status">Loading jerseys…</div>
+                : homeFeaturedProducts.length ? <div className={`product-grid${homeListView ? ' is-list-view' : ''}`}>{homeFeaturedProducts.slice(0, 12).map((product, index) => {
+                  const inStock = product.variants.some((variant) => variant.stock > 0)
+                  return <article className="product-card" key={product.id}>
+                    <div className="product-media"><Link className="shop-product-link" to={`/products/${product.slug}`} aria-label={`View ${product.name}`}><StoreImage src={product.imageUrl} alt={product.name} width={640} height={480} loading={index < 4 ? 'eager' : 'lazy'} /></Link>{product.salePrice && <span className="product-tag product-tag-sale">SALE</span>}</div>
+                    <div className="product-info"><div><ProductCategoryLine team={product.team?.name} league={product.league?.name} jerseyCategory={product.jerseyCategory?.name} category={product.category?.name} fallback="Football jersey" /><h3><Link to={`/products/${product.slug}`}>{product.name}</Link></h3></div><span className="product-price">{product.salePrice ? <><del>{money.format(Number(product.price))}</del><strong className="sale-price">{money.format(Number(product.salePrice))}</strong></> : money.format(Number(product.price))}</span></div>
+                    <div className="product-meta"><div className="product-sizes">{product.variants.slice(0, 6).map((variant) => <span className={!variant.stock ? 'is-sold-out' : ''} key={variant.id}>{variant.size}</span>)}</div><span className={inStock ? 'stock-label' : 'stock-label sold-out'}>{inStock ? 'In stock' : 'Out of stock'}</span></div>
+                    <div className="product-card-actions public-product-card-actions"><button className="quick-add" type="button" disabled={!inStock} onClick={() => addToCart(product)}><ShoppingCart size={13} />{inStock ? 'Add to Cart' : 'Out of stock'}</button><Link className="product-card-buy public-product-card-shop" to={`/products/${product.slug}`}>View Jersey</Link></div>
+                  </article>
+                })}</div> : <div className="matrix-kitz-empty-state"><strong>No jerseys found.</strong><span>Try another team, league or jersey category.</span></div>}
+          </div>
+          <aside className="how-panel" aria-labelledby="kitz-how-title">
+            <h2 id="kitz-how-title">How It Works?</h2>
+            <ol><li><b>1</b><span><strong>Explore Jerseys</strong><small>Browse clubs and national teams.</small></span></li><li><b>2</b><span><strong>Select Your Size</strong><small>Check available sizes and stock.</small></span></li><li><b>3</b><span><strong>Checkout Securely</strong><small>Pay by M-Pesa or on delivery.</small></span></li></ol>
+            <Link to="/shop">Shop All Jerseys <ArrowRight size={15} /></Link>
+          </aside>
+        </section>
 
         <section className="home-clubs page-width" aria-label="Trending teams">
           <div className="home-clubs-card">
@@ -1038,42 +1102,16 @@ function App() {
           </article>)}</div>
         </section>}
 
-        <section className="shop-section page-width" id="shop">
-          <div className="shop-section-card">
-          <div className="section-heading">
-            <div><div className="eyebrow">Trending Jerseys</div><h2>Most Popular Right Now</h2></div>
-            <Link className="text-link" to="/shop">View All Jerseys <ArrowRight size={15} /></Link>
-          </div>
-          <div className="shop-toolbar">
-            <div className="category-tabs" role="group" aria-label="Filter products by collection">{categories.map((category) => <button key={category} className={activeCategory === category ? 'category-tab active' : 'category-tab'} type="button" onClick={() => setActiveCategory(category)}>{category}</button>)}</div>
-            <span className="result-count">{loading ? 'Loading collection…' : `${visibleProducts.length} ${visibleProducts.length === 1 ? 'piece' : 'pieces'}`}</span>
-          </div>
-          {catalogueError && <div className="catalogue-state error-state"><strong>Our catalogue is temporarily unavailable.</strong><span>Live product and stock information could not be loaded. Please try again shortly.</span></div>}
-          {!catalogueError && loading && <div className="product-grid" aria-label="Loading products">{[1, 2, 3, 4].map((item) => <div className="product-skeleton" key={item}><div /><span /><span /></div>)}</div>}
-          {!catalogueError && !loading && homeFeaturedProducts.length > 0 && <div className="product-grid">{homeFeaturedProducts.slice(0, 6).map((product) => {
-            const inStock = product.variants.some((variant) => variant.stock > 0)
-            return <article className="product-card" key={product.id}>
-              <div className="product-media"><Link className="shop-product-link" to={`/products/${product.slug}`} aria-label={`View ${product.name}`}>{product.imageUrl ? <StoreImage src={product.imageUrl} alt={product.name} width={640} height={800} /> : <div className="product-image-empty"><span>KC</span><small>IMAGE TO BE ADDED</small></div>}</Link>
-                {(product.featured || product.trending) && <span className="product-tag">{product.trending ? 'TRENDING' : 'FEATURED'}</span>}
-                {(product.salePrice || product.featured || product.trending) && <span className={`product-tag${product.salePrice ? ' product-tag-sale' : ''}`}>{product.salePrice ? 'SALE' : product.trending ? 'TRENDING' : 'FEATURED'}</span>}
-                <button className="product-favourite" type="button" aria-label={`Save ${product.name} to your wishlist`} onClick={() => void saveToWishlist(product.id)}><Heart size={14} /></button>
-              </div>
-              <div className="product-info"><div><ProductCategoryLine team={product.team?.name} league={product.league?.name} jerseyCategory={product.jerseyCategory?.name} category={product.category?.name} fallback="KitCulture" /><h3><Link to={`/products/${product.slug}`}>{product.name}</Link></h3></div><span className="product-price">{product.salePrice ? <><del>{money.format(Number(product.price))}</del><strong className="sale-price">{money.format(Number(product.salePrice))}</strong></> : money.format(Number(product.price))}</span></div>
-              <KitRating productId={product.id} productName={product.name} rating={product.ratingAverage} count={product.reviewCount} />
-              <div className="product-meta"><div className="product-sizes">{product.variants.length ? product.variants.map((variant) => <span className={!variant.stock ? 'is-sold-out' : ''} key={variant.id}>{variant.size}</span>) : <span>Unavailable</span>}</div><span className={inStock ? 'stock-label' : 'stock-label sold-out'}>{inStock ? 'In stock' : 'Out of stock'}</span></div>
-                {inStock ? <div className="product-card-actions public-product-card-actions"><button className="quick-add" type="button" onClick={() => addToCart(product)} aria-label={`Add ${product.name} to cart`}><ShoppingCart size={13} />Add to Cart</button><Link className="product-card-buy public-product-card-shop" to={`/products/${product.slug}`} state={{ openBuyFlow: true }}>Buy</Link>{whatsappNumber && <WhatsAppProductLink phone={whatsappNumber} product={product} />}</div> : <div className="product-card-actions public-product-card-actions"><Link className="quick-add quick-add-preview" to={`/products/${product.slug}`}><ShoppingCart size={13} />View kit</Link>{whatsappNumber && <WhatsAppProductLink phone={whatsappNumber} product={product} />}</div>}
-            </article>
-          })}</div>}
-          {!catalogueError && !loading && homeFeaturedProducts.length === 0 && <div className="catalogue-state"><span className="catalogue-mark">KC</span><strong>{products.length ? 'No kits found for that search.' : 'A fresh season starts here.'}</strong><span>{products.length ? 'Try another phrase or collection.' : 'New pieces will appear here once inventory is added in the admin catalogue.'}</span></div>}
-          </div>
-        </section>
-
         <section className="home-categories page-width">
           <div className="home-section-heading"><div><div className="eyebrow">Shop by Category</div><h2>Find the Perfect Jersey</h2></div></div>
           <div className="home-category-groups">{homepageJerseyCategories.map((category) => <HomepageProductSection key={category.slug} title={category.name} kicker="KIT COLLECTION" products={products.filter((product) => product.jerseyCategory?.slug === category.slug).slice(0, 6)} onAdd={addToCart} onSave={(productId) => void saveToWishlist(productId)} whatsappNumber={whatsappNumber} categoryImageUrl={category.imageUrl} shopAllHref={`/shop?category=${encodeURIComponent(category.slug)}`} showAll />)}</div>
         </section>
 
         <HomepageProductSection id="new-arrivals" title="Latest Jerseys. Fresh Style." kicker="New Arrivals" products={(newArrivalsQuery.data ?? []).slice(0, 6)} error={newArrivalsQuery.isError ? newArrivalsQuery.error.message : undefined} onAdd={addToCart} onSave={(productId) => void saveToWishlist(productId)} whatsappNumber={whatsappNumber} shopAllHref="/new-arrivals" shopAllLabel="View all arrivals" showAll />
+
+        <HomepageProductSection id="best-sellers" title="The Matchday Best Sellers" kicker="Most ordered" products={(bestSellersQuery.data ?? []).slice(0, 6)} error={bestSellersQuery.isError ? bestSellersQuery.error.message : undefined} onAdd={addToCart} onSave={(productId) => void saveToWishlist(productId)} whatsappNumber={whatsappNumber} shopAllHref="/shop" shopAllLabel="Shop all kits" showAll />
+
+        {(recentlyViewedQuery.data?.length ?? 0) > 0 && <HomepageProductSection id="recently-viewed" title="Recently Viewed" kicker="Continue exploring" products={recentlyViewedQuery.data?.slice(0, 6) ?? []} onAdd={addToCart} onSave={(productId) => void saveToWishlist(productId)} whatsappNumber={whatsappNumber} shopAllHref="/shop" shopAllLabel="Browse all kits" showAll />}
 
         <section className="home-service-strip" aria-label="Shopping benefits">
           <div><Truck size={28} /><span><strong>Convenient Delivery</strong><small>Machakos Town &amp; beyond</small></span></div>
