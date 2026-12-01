@@ -288,7 +288,6 @@ function App() {
   const [activeCategory, setActiveCategory] = useState('All kits')
   const [homeListingTab, setHomeListingTab] = useState<'all' | 'featured' | 'recent'>('all')
   const [homeListView, setHomeListView] = useState(false)
-  const [activeSlideIndex, setActiveSlideIndex] = useState(0)
   const [showAllTrendingTeams, setShowAllTrendingTeams] = useState(false)
   const [recentlyViewedSlugs, setRecentlyViewedSlugs] = useState<string[]>(() => {
     try {
@@ -367,21 +366,6 @@ function App() {
     enabled: (pagePath === '/account' || pagePath === '/account/dashboard') && Boolean(accountUser),
     queryFn: ({ signal }) => loadAllCatalogProducts(signal),
   })
-  const homepageSlides = homepageQuery.data?.slides ?? []
-  const heroProducts = (newArrivalsQuery.data ?? []).flatMap((product) => {
-    const imageUrl = product.imageUrl ?? product.images?.find((image) => image.isPrimary)?.imageUrl ?? product.images?.[0]?.imageUrl
-    return imageUrl ? [{ ...product, imageUrl }] : []
-  })
-  const activeSlide = homepageSlides.length ? homepageSlides[activeSlideIndex % homepageSlides.length] : undefined
-  const activeHeroProduct = !activeSlide && heroProducts.length ? heroProducts[activeSlideIndex % heroProducts.length] : undefined
-  const heroSlideCount = activeSlide ? homepageSlides.length : heroProducts.length
-  useEffect(() => {
-    if (heroSlideCount < 2 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const interval = window.setInterval(() => {
-      setActiveSlideIndex((index) => (index + 1) % heroSlideCount)
-    }, activeHeroProduct ? 5000 : Math.max(2, activeSlide?.displayDurationSeconds ?? 5) * 1000)
-    return () => window.clearInterval(interval)
-  }, [activeHeroProduct, activeSlide?.displayDurationSeconds, activeSlideIndex, heroSlideCount])
   const { data: deliveryZones = [], isPending: zonesLoading, isError: zonesFailed, error: zonesError } = useQuery({
     queryKey: ['delivery-zones'],
     enabled: checkoutOpen || isCheckoutPage,
@@ -993,7 +977,7 @@ function App() {
 
       <div className={isHomePage || isShopPage ? 'store-header-stack is-home' : 'store-header-stack'}>
         {!isHomePage && !isShopPage && <div className="announcement">Machakos, this is your matchday uniform <span>Dispatch begins in Machakos</span></div>}
-        <header className="site-header">
+        <header className={`site-header${mobileOpen ? ' is-menu-open' : ''}`}>
         <Link className="wordmark" to="/" aria-label="MATRIX home"><img src={cultureLogo} alt="MATRIX" /></Link>
         <nav className={mobileOpen ? 'main-nav is-open' : 'main-nav'} aria-label="Main navigation">
           <Link to="/" aria-current={isHomePage ? 'page' : undefined} onClick={() => setMobileOpen(false)}>Home</Link>
@@ -1024,10 +1008,9 @@ function App() {
               <button type="submit">Search</button>
             </form>
           </div>
-          <div className="hero-image hero-slide-image" aria-label="Football jerseys">
-            {activeSlide?.imageUrl ? <img key={activeSlide.id} className="hero-slide-photo" src={activeSlide.imageUrl} alt={activeSlide.title} width={1200} height={900} loading="eager" decoding="async" fetchPriority="high" /> : activeHeroProduct?.imageUrl ? <StoreImage key={activeHeroProduct.id} className="hero-slide-photo hero-kit-photo" src={activeHeroProduct.imageUrl} alt={activeHeroProduct.name} width={1200} height={900} priority /> : <img className="hero-slide-photo hero-stadium-photo" src="/kitz-jersey-hero.png" alt="Football jerseys" width={1200} height={900} loading="eager" decoding="async" fetchPriority="high" />}
+          <div className="hero-image" aria-label="Football jerseys">
+            <img className="hero-stadium-photo" src="/kitz-jersey-hero.png" alt="Football jerseys" width={1200} height={900} loading="eager" decoding="async" fetchPriority="high" />
             <div className="hero-image-shade" />
-            {heroSlideCount > 1 && <div className="hero-slide-controls"><button type="button" aria-label="Previous jersey image" onClick={() => setActiveSlideIndex((index) => (index - 1 + heroSlideCount) % heroSlideCount)}>←</button><span>{activeSlideIndex + 1} / {heroSlideCount}</span><button type="button" aria-label="Next jersey image" onClick={() => setActiveSlideIndex((index) => (index + 1) % heroSlideCount)}>→</button></div>}
           </div>
         </section>
 

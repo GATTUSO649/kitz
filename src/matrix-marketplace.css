@@ -520,6 +520,15 @@
   font-weight: 800;
 }
 .matrix-marketplace-kitz .whatsapp-product-actions .whatsapp-product-link:hover { border-color: #096b5e; background: #096b5e; color: #fff; }
+.matrix-marketplace-kitz .product-grid { grid-auto-rows: 1fr; align-items: stretch; }
+.matrix-marketplace-kitz .product-card { height: 100%; display: flex; flex-direction: column; border-radius: 8px; }
+.matrix-marketplace-kitz .product-media { flex: 0 0 auto; aspect-ratio: 4 / 5; }
+.matrix-marketplace-kitz .product-media .shop-product-link img { width: 100%; height: 100%; object-fit: contain; }
+.matrix-marketplace-kitz .product-info { min-height: 62px; align-items: flex-start; }
+.matrix-marketplace-kitz .product-info h3 { display: -webkit-box; min-height: 2.5em; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.matrix-marketplace-kitz .product-rating { min-height: 20px; }
+.matrix-marketplace-kitz .product-meta { min-height: 34px; align-content: start; }
+.matrix-marketplace-kitz .product-card-actions { margin-top: auto; }
 
 @media (max-width: 1050px) {
   .matrix-marketplace-kitz .site-header { gap: 12px; padding-inline: 3%; }
@@ -534,9 +543,10 @@
   .matrix-marketplace-kitz .site-header { height: 60px; min-height: 60px; padding-inline: 4%; }
   .matrix-marketplace-kitz .wordmark { width: 112px; height: 48px; flex: 0 0 112px; }
   .matrix-marketplace-kitz .wordmark img { width: 110px; height: 43px; }
-  .matrix-marketplace-kitz .main-nav { position: absolute; top: 60px; left: 0; right: 0; z-index: 30; display: none; align-items: stretch; flex-direction: column; gap: 0; padding: 8px 5% 14px; background: var(--matrix-navy); }
+  .matrix-marketplace-kitz .site-header.is-menu-open { height: auto; flex-wrap: wrap; align-items: center; padding-bottom: 8px; }
+  .matrix-marketplace-kitz .main-nav { position: static; order: 3; width: min(280px, 100%); flex: 0 0 min(280px, 100%); display: none; align-items: stretch; flex-direction: column; gap: 0; padding: 6px 10px; border-radius: 4px; background: #2468b2; }
   .matrix-marketplace-kitz .main-nav.is-open { display: flex; }
-  .matrix-marketplace-kitz .main-nav a { min-height: 42px; justify-content: flex-start; padding-inline: 10px; border-bottom: 1px solid rgba(237,245,255,.14); font-size: 12px; }
+  .matrix-marketplace-kitz .main-nav a { min-height: 42px; justify-content: flex-start; padding-inline: 10px; border-bottom: 1px solid rgba(237,245,255,.2); font-size: 12px; }
   .matrix-marketplace-kitz .main-nav a:first-child { padding-inline: 10px; }
   .matrix-marketplace-kitz .header-actions { margin-left: auto; gap: 5px; }
   .matrix-marketplace-kitz .matrix-header-account,

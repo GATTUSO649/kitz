@@ -50,16 +50,8 @@ export function CustomerAuthForm({
   }
 
   return <form className={`auth-card auth-card-split auth-card-${mode}${transitionPhase ? ' is-transitioning' : ''}`} data-transition-phase={transitionPhase ?? undefined} onSubmit={onSubmit} noValidate>
-    <aside className="auth-card-side">
-      <div className="auth-card-side-copy">
-        <Link to="/" className="auth-card-brand" aria-label="MATRIX home"><img src="/matrix-full-logo.png" alt="MATRIX" /></Link>
-        <span className="auth-card-side-kicker">{isRegister ? 'JOIN THE CULTURE' : 'WELCOME BACK'}</span>
-        <h2>{isRegister ? <>Your colours.<br /><em>Your culture.</em></> : <>Good to see<br /><em>you again.</em></>}</h2>
-        <p>{isRegister ? 'One account for your orders, favourite kits, and matchday essentials.' : 'Your orders, favourite kits, and delivery details are right where you left them.'}</p>
-      </div>
-      <div className="auth-card-side-switch"><span>{isRegister ? 'Already have an account?' : 'New to KitCulture?'}</span><Link to={targetModePath} onClick={switchMode}>{isRegister ? 'Sign in' : 'Create account'} <ArrowRight size={15} /></Link></div>
-    </aside>
     <div className={`auth-card-fields auth-card-fields-${mode}`}>
+    <Link to="/" className="auth-card-brand" aria-label="KitCulture home"><span className="auth-card-brand-mark">KC</span><span>KitCulture</span></Link>
     <span className="auth-kicker">{isRegister ? 'CREATE ACCOUNT' : 'MEMBER SIGN IN'}</span>
     <h1>{isRegister ? 'Create your account.' : 'Sign in to your account.'}</h1>
     <p className="auth-description">{isRegister ? 'Add your details to get started.' : 'Sign in to continue to your account.'}</p>
@@ -73,6 +65,7 @@ export function CustomerAuthForm({
     {isRegister && <label className="auth-password-field">Confirm password<span className="auth-password-control"><input autoComplete="new-password" name="passwordConfirmation" type={showConfirmation ? 'text' : 'password'} required minLength={8} maxLength={128} aria-invalid={Boolean(fieldErrors.passwordConfirmation)} aria-describedby={fieldErrors.passwordConfirmation ? 'auth-password-confirmation-error' : undefined} onChange={() => onFieldChange('passwordConfirmation')} /><button type="button" aria-label={showConfirmation ? 'Hide confirmation password' : 'Show confirmation password'} aria-pressed={showConfirmation} onClick={() => setShowConfirmation((visible) => !visible)}>{showConfirmation ? <EyeOff size={17} /> : <Eye size={17} />}</button></span>{fieldErrors.passwordConfirmation && <small className="auth-field-error" id="auth-password-confirmation-error">{fieldErrors.passwordConfirmation}</small>}</label>}
     {error && <p className="auth-feedback" role="alert">{error}</p>}
     <button className="button button-green auth-submit" type="submit" disabled={busy}>{busy ? 'Please wait…' : isRegister ? 'Create account' : 'Sign in'} <ArrowRight size={16} /></button>
+    <p className="auth-switch">{isRegister ? 'Already have an account?' : 'New to KitCulture?'} <Link to={targetModePath} onClick={switchMode}>{isRegister ? 'Sign in' : 'Create account'}</Link></p>
     </div>
   </form>
 }

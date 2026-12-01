@@ -302,3 +302,125 @@
     scroll-behavior: auto;
   }
 }
+
+.public-storefront:not(.is-home) .product-page.page-width {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 24px clamp(16px, 4vw, 64px) 48px;
+  background: #f5f8fc;
+  color: #142a45;
+  color-scheme: light;
+}
+
+.public-storefront:not(.is-home) .product-page :is(.product-section-nav, .product-detail, .product-reviews, .product-description-section, .product-recommend-section) {
+  width: min(100%, 1150px);
+  margin-right: auto;
+  margin-left: auto;
+}
+
+.public-storefront:not(.is-home) .product-page .product-section-nav {
+  position: static;
+  margin-bottom: 16px;
+  border: 1px solid #d9e3ed;
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.public-storefront:not(.is-home) .product-page .product-section-nav a { color: #526981; }
+.public-storefront:not(.is-home) .product-page .product-section-nav a.is-active { border-color: #2468b2; background: #2468b2; color: #fff; }
+
+.public-storefront:not(.is-home) .product-page .product-detail {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr);
+  gap: clamp(20px, 3vw, 38px);
+  padding: clamp(14px, 2.4vw, 24px);
+  border: 1px solid #e0e7ef;
+  border-radius: 10px;
+  background: #fff;
+  color: #142a45;
+  box-shadow: 0 8px 24px #12365b0d;
+}
+
+.public-storefront:not(.is-home) .product-page .product-detail-image {
+  border: 0;
+  border-radius: 4px;
+  background: #edf3f7;
+}
+
+.public-storefront:not(.is-home) .product-page .product-detail-copy { padding: 8px 4px; }
+.public-storefront:not(.is-home) .product-page .product-detail-copy h1 { color: #142a45; }
+.public-storefront:not(.is-home) .product-page .product-detail-price { color: #0d4da2; }
+.public-storefront:not(.is-home) .product-page .product-detail-copy > p { color: #5d7085; }
+.public-storefront:not(.is-home) .product-page .product-size-card { border-color: #dce5ee; border-radius: 6px; background: #f8fafc; }
+.public-storefront:not(.is-home) .product-page .product-size-option { border-color: #dce5ee; background: #fff; }
+.public-storefront:not(.is-home) .product-page .product-size-option.is-selected { border-color: #3984d8; background: #eef6ff; }
+.public-storefront:not(.is-home) .product-page .product-reviews,
+.public-storefront:not(.is-home) .product-page .product-description-section,
+.public-storefront:not(.is-home) .product-page .product-recommend-section {
+  border-color: #e0e7ef;
+  border-radius: 8px;
+  background: #fff;
+  color: #142a45;
+}
+
+.public-storefront:not(.is-home) .product-page :is(.product-reviews h2, .product-description-section > h2, .product-recommend-heading h2, .product-review-form h3) { color: #142a45; }
+.public-storefront:not(.is-home) .product-page .product-review-list article p,
+.public-storefront:not(.is-home) .product-page .product-review-empty { color: #5d7085; }
+
+.auth-layout .auth-card.auth-card-split {
+  display: grid;
+  width: min(100%, 470px);
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 32px;
+  border: 1px solid #d9e3ed;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 18px 48px #12365b18;
+}
+
+.auth-layout .auth-card-split .auth-card-fields {
+  gap: 14px;
+  padding: 0;
+  background: transparent;
+}
+
+.auth-layout .auth-card-brand {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 4px;
+  color: #142a45;
+  font-size: 17px;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.auth-card-brand-mark {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 6px;
+  background: #2468b2;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.auth-layout .auth-card .auth-switch { margin: 0; color: #63758a; font-size: 11px; }
+.auth-layout .auth-card .auth-switch a { margin-left: 4px; color: #2468b2; font-weight: 800; }
+
+@media (max-width: 760px) {
+  .public-storefront:not(.is-home) .product-page.page-width { padding: 18px 14px 32px; }
+  .public-storefront:not(.is-home) .product-page .product-detail { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .public-storefront:not(.is-home) .product-page .product-detail-image { min-height: 260px; max-height: 440px; }
+  .auth-layout .auth-card.auth-card-split { padding: 24px; }
+}
+
+@media (max-width: 420px) {
+  .auth-layout .auth-card.auth-card-split { padding: 20px 16px; }
+}
