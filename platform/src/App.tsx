@@ -89,7 +89,7 @@ const defaultLaundrySettings: LaundryPageSettings = {
   title: 'Laundry & Dry Cleaning',
   subtitle: 'Reliable washing, pickup, and delivery for busy households and professionals.',
   description: 'From daily wear to weekend essentials, we help families and individuals keep their clothes fresh, neatly folded, and ready to wear. Choose a service, share your pickup details, and our team will schedule a pickup from your preferred location.',
-  heroImage: '/images/laundry-wash-fold.jpg',
+  heroImage: '/e34880c5-f9b0-4d1d-9056-d3c2d8d50ffc.png',
   locationLabel: 'Machakos Town',
   locationQuery: 'Machakos Town, Kenya',
   locations: ['Machakos Town'],
@@ -293,11 +293,11 @@ function LaundryPage({ page }: { page: LaundryRoutePage }) {
   }, [menuOpen])
 
   const serviceCards = [
-    { title: 'Wash & Fold', description: 'Fresh everyday laundry with careful washing, drying and neatly folded finishing.', icon: Shirt, image: '/images/laundry-ironing.jpg' },
-    { title: 'Dry Cleaning', description: 'Professional garment care for delicate clothing, uniforms and special pieces.', icon: Sparkles, image: '/images/laundry-dry-cleaning.jpg' },
-    { title: 'Ironing', description: 'Perfect finishing for shirts, dresses, workwear and household essentials.', icon: CheckCircle2, image: '/images/laundry-pickup.jpg' },
+    { title: 'Wash & Fold', description: 'Freshly washed and neatly folded clothes.', icon: Shirt, image: '/images/laundry-ironing.jpg' },
+    { title: 'Ironing Service', description: 'Crisp and wrinkle-free clothes.', icon: CheckCircle2, image: '/images/laundry-pickup.jpg' },
+    { title: 'Dry Cleaning', description: 'Premium cleaning for delicate fabrics.', icon: Sparkles, image: '/images/laundry-wash-fold.jpg' },
+    { title: 'Bedding Service', description: 'Clean and fresh bedding for better sleep.', icon: PackageCheck, image: '/images/laundry-bedding.jpg' },
     { title: 'Express Laundry', description: 'Quick turnaround for time-sensitive requests when you need items back fast.', icon: Clock3, image: '/images/laundry-express.jpg' },
-    { title: 'Bedding & Duvets', description: 'Deep cleaning for bed linens, duvet covers and large household textiles.', icon: PackageCheck, image: '/images/laundry-bedding.jpg' },
     { title: 'Pickup & Delivery', description: 'Convenient collection and return service for busy homes and offices.', icon: Truck, image: '/images/laundry-wash-fold.jpg' },
   ]
 
@@ -316,6 +316,8 @@ function LaundryPage({ page }: { page: LaundryRoutePage }) {
   ]
 
   const gallery = serviceCards.map((service) => ({ src: service.image, alt: `${service.title} laundry service` }))
+  const homeNavigation = laundryNavigation.filter((item) => ['home', 'services', 'pricing', 'about', 'contact'].includes(item.page))
+  const visibleLaundryNavigation = page === 'home' ? homeNavigation : laundryNavigation
 
   const validateForm = () => {
     const nextErrors: Record<string, string> = {}
@@ -411,11 +413,11 @@ function LaundryPage({ page }: { page: LaundryRoutePage }) {
 
   const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(settings.locationQuery)}`
 
-  return <main className="laundry-page-shell">
+  return <main className={`laundry-page-shell${page === 'home' ? ' laundry-shell-home' : ''}`}>
     <header className="laundry-header">
       <div className="laundry-header-inner">
         <Link to="/laundry" className="laundry-brand" aria-label="MATRIX Laundry home">
-          <SiteImage slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" />
+          <SiteImage slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" /><span className="laundry-brand-label">LAUNDRY</span>
         </Link>
 
         <button className="laundry-menu-toggle" type="button" aria-expanded={menuOpen} aria-controls="laundry-navigation" onClick={() => setMenuOpen((open) => !open)}>
@@ -423,10 +425,9 @@ function LaundryPage({ page }: { page: LaundryRoutePage }) {
         </button>
         {menuOpen && <button className="laundry-menu-backdrop" type="button" aria-label="Close laundry navigation" onClick={() => setMenuOpen(false)} />}
         <nav id="laundry-navigation" className={`laundry-nav${menuOpen ? ' is-open' : ''}`} aria-label="Laundry navigation">
-          {laundryNavigation.map((item) => <Link key={item.path} className={`laundry-nav-link${page === item.page ? ' is-active' : ''}`} to={item.path} aria-current={page === item.page ? 'page' : undefined} onClick={() => setMenuOpen(false)}>{item.label}</Link>)}
-          <Link className="laundry-nav-extra" to="/laundry/how-it-works" onClick={() => setMenuOpen(false)}>How it works</Link>
-          <Link className="laundry-nav-extra" to="/laundry/faqs" onClick={() => setMenuOpen(false)}>FAQs</Link>
+          {visibleLaundryNavigation.map((item) => <Link key={item.path} className={`laundry-nav-link${page === item.page ? ' is-active' : ''}`} to={item.path} aria-current={page === item.page ? 'page' : undefined} onClick={() => setMenuOpen(false)}>{item.label}</Link>)}
         </nav>
+        <Link className="laundry-header-cta" to="/laundry/book"><CalendarDays size={16} /><span>Book a Pickup</span><ArrowRight size={15} /></Link>
 
       </div>
     </header>
@@ -434,31 +435,22 @@ function LaundryPage({ page }: { page: LaundryRoutePage }) {
     <main className={`laundry-main laundry-page-${page}`}>
       {page === 'home' && <section className="laundry-hero">
         <div className="laundry-hero-copy">
-          <span className="hero-kicker"><Sparkles size={14} /> MATRIX CLEAN SERVICE</span>
-          <h1>Fresh laundry, collected and returned with care.</h1>
-          <p>Enjoy fresh, clean and neatly cared-for clothes with convenient laundry services, reliable pickup and delivery.</p>
-          <div className="laundry-hero-meta">
-            <span><MapPin size={14} /> {settings.locationLabel}</span>
-            {supportPhone && <span><Phone size={14} /> {supportPhone}</span>}
-          </div>
+          <span className="hero-kicker"><Sparkles size={14} /> PREMIUM LAUNDRY SERVICES</span>
+          <h1>Clean Clothes.<br /><em>Fresh You.</em></h1>
+          <p>Professional laundry services in {settings.locationLabel} and beyond. Wash, dry, iron and deliver — fast, fresh and reliable.</p>
           <div className="laundry-hero-actions">
-            <Link className="primary-action" to="/laundry/book">Book a Pickup</Link>
-            <Link className="secondary-action" to="/laundry/services">Explore Our Services</Link>
+            <Link className="primary-action" to="/laundry/book"><CalendarDays size={17} />Book a Pickup <ArrowRight size={16} /></Link>
+            <Link className="secondary-action" to="/laundry/how-it-works"><CircleHelp size={17} />How It Works</Link>
           </div>
           <div className="laundry-hero-badges" aria-label="Service highlights">
-            <div><strong>Pickup</strong><small>Machakos Town</small></div>
-            <div><strong>Care</strong><small>Professional finish</small></div>
-            <div><strong>Support</strong><small>Friendly service</small></div>
+            <div><ShieldCheck size={18} /><span><strong>Trusted Service</strong><small>Care you can count on</small></span></div>
+            <div><Zap size={18} /><span><strong>Fast Turnaround</strong><small>Fresh without the wait</small></span></div>
+            <div><BadgeCheck size={18} /><span><strong>100% Satisfaction</strong><small>Made for your routine</small></span></div>
           </div>
         </div>
 
-        <div className="laundry-hero-media" aria-label="Laundry equipment and folded clothes">
-          <img src={settings.heroImage || '/images/laundry-wash-fold.jpg'} alt="Empty professional laundromat with washing machines" loading="eager" onError={(event) => { event.currentTarget.src = '/images/laundry-wash-fold.jpg' }} />
-          <div className="laundry-float-card">
-            <span className="status-pill">Pickup available</span>
-            <strong>{settings.locationLabel}</strong>
-            <small>Fast collection and return</small>
-          </div>
+        <div className="laundry-hero-media" aria-hidden="true">
+          <img src="/e34880c5-f9b0-4d1d-9056-d3c2d8d50ffc.png" alt="" loading="eager" fetchPriority="high" decoding="async" />
         </div>
       </section>}
 
@@ -466,22 +458,29 @@ function LaundryPage({ page }: { page: LaundryRoutePage }) {
         <div className="section-heading">
           <div>
             <span className="section-kicker">OUR SERVICES</span>
-            <h2>Everything you need for clean, fresh clothes</h2>
+            <h2>{page === 'home' ? 'Our Laundry Services' : 'Everything you need for clean, fresh clothes'}</h2>
+            {page === 'home' && <p>Choose the service that fits your needs</p>}
           </div>
         </div>
 
         <div className="service-grid">
-          {(page === 'home' ? serviceCards.slice(0, 3) : serviceCards).map(({ title, description, icon: Icon, image }) => (
+          {(page === 'home' ? serviceCards.slice(0, 4) : serviceCards).map(({ title, description, icon: Icon, image }) => (
             <article className="service-card" key={title}>
               <img className="service-card-image" src={image} alt={`${title} service`} loading="lazy" decoding="async" />
-              <div className="service-icon"><Icon size={24} /></div>
-              <h3>{title}</h3>
-              <p>{description}</p>
-              <Link to={`/laundry/book?service=${encodeURIComponent(title)}`}>Book service <ArrowRight size={15} /></Link>
+              <div className="service-card-copy">
+                <div className="service-icon"><Icon size={22} /></div>
+                <div><h3>{title}</h3><p>{description}</p></div>
+                <Link to={`/laundry/book?service=${encodeURIComponent(title)}`} aria-label={`Book ${title}`}>Book Now <ArrowRight size={14} /></Link>
+              </div>
             </article>
           ))}
         </div>
-        {page === 'home' && <Link className="text-action" to="/laundry/services">View all services <ArrowRight size={16} /></Link>}
+        {page === 'home' && <section className="laundry-booking-cta">
+          <PackageCheck size={40} aria-hidden="true" />
+          <div><h2>Need laundry services today?</h2><p>Book now and let MATRIX Laundry take care of the rest.</p></div>
+          <Link className="laundry-booking-cta-button" to="/laundry/book">Book a Pickup <ArrowRight size={16} /></Link>
+          {whatsappUrl && <a className="laundry-booking-whatsapp" href={`${whatsappUrl}?text=${encodeURIComponent('Hello MATRIX Laundry, I would like to book a pickup.')}`} target="_blank" rel="noreferrer"><FaWhatsapp size={19} /> Chat with us</a>}
+        </section>}
       </section>}
 
       {page === 'pricing' && <section id="pricing" className="laundry-section laundry-pricing-section">
@@ -499,7 +498,7 @@ function LaundryPage({ page }: { page: LaundryRoutePage }) {
         </div>
       </section>}
 
-      {(page === 'home' || page === 'how-it-works') && <section className="laundry-section how-it-works">
+      {page === 'how-it-works' && <section className="laundry-section how-it-works">
         <div className="section-heading center-heading">
           <div>
             <span className="section-kicker">HOW IT WORKS</span>
@@ -516,7 +515,6 @@ function LaundryPage({ page }: { page: LaundryRoutePage }) {
             </article>
           ))}
         </div>
-        {page === 'home' && <Link className="text-action" to="/laundry/how-it-works">See the full process <ArrowRight size={16} /></Link>}
       </section>}
 
       {page === 'book' && <section id="booking" className="laundry-booking-section">
@@ -617,7 +615,7 @@ function LaundryPage({ page }: { page: LaundryRoutePage }) {
         </div>
       </section>}
 
-      {(page === 'home' || page === 'about') && <section className="laundry-section">
+      {page === 'about' && <section className="laundry-section">
         <div className="section-heading">
           <div>
             <span className="section-kicker">WHY CHOOSE US</span>
