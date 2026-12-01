@@ -6,7 +6,9 @@ import { RedisStore, type RedisReply } from 'rate-limit-redis'
 import { createClient } from 'redis'
 
 const commandTimeoutMs = 1_500
-const redisUrl = process.env.REDIS_URL
+const redisUrl = process.env.NODE_ENV === 'production' || process.env.NODE_TEST_CONTEXT !== undefined
+  ? process.env.REDIS_URL
+  : undefined
 if (process.env.NODE_ENV === 'production' && process.env.NODE_TEST_CONTEXT === undefined && !redisUrl) {
   throw new Error('REDIS_URL is required in production for shared request rate limiting.')
 }
