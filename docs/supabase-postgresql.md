@@ -1,10 +1,10 @@
 # Supabase PostgreSQL Migration Status
 
-**Current state (read-only verification, 2026-11-05):** The Express runtime and Drizzle adapter use PostgreSQL. The connected `public` schema contains 62 base tables and RLS is enabled on all 62. The runtime role has `BYPASSRLS=true`, so RLS is not a containment boundary for the application connection. No grants, roles, schemas, or production rows were changed during verification.
+**Historical status:** The Express runtime and Drizzle adapter use PostgreSQL. This public document intentionally omits production database identifiers, object counts, row counts, and role attributes. No statements here certify the current deployment. Use the approved read-only database preflight and restricted operator records to verify current production state.
 
-**Data state:** The database is not empty. Aggregate counts observed: 1 user, 7 administrator accounts, 4 orders, 4 payments, 1 product, 4 variants, 4 categories, 1 delivery zone, 1 support request, 4 notifications, and 8 inventory movements. Individual records were not inspected and their provenance is unknown. Do not delete, label, or migrate these rows without a verified backup and record-level reconciliation.
+**Data state:** Production data may exist. Do not inspect, classify, delete, or migrate records without owner approval, a verified backup, and record-level reconciliation. Keep customer and operational data inventories in restricted records.
 
-**Migration ledgers:** Supabase records 11 applied migrations through `20261103000010`. The Drizzle tracker contains one initial-baseline marker; this is consistent with the repository's policy that Supabase CLI is the only migration executor, but the live schema has not been fully diffed against all migrations. A remote Supabase dry-run reports `20261105000000_enable_public_rls.sql` as pending; it was not applied. The target is not approved for production cutover.
+**Migration ledgers:** Supabase CLI is the only migration executor. Reconcile the current remote ledger and live schema through the protected release workflow; do not rely on historical migration snapshots or infer production readiness from local files.
 
 ## Runtime Configuration
 
@@ -45,7 +45,7 @@ Never mark an unverified migration as applied or run MySQL migrations on Postgre
 
 ## Verification and Limitations
 
-Verified in the current review: TLS-verified `SELECT 1`; 62 public base tables; RLS enabled on all 62; runtime `BYPASSRLS=true`; aggregate row counts for representative customer/commerce tables; Supabase migration ledger count 11/latest version `20261103000010`; Drizzle history count 1; and a remote Supabase dry-run that listed only `20261105000000_enable_public_rls.sql` without applying it.
+Verified in the historical review: a TLS-verified connectivity check and a read-only migration inspection. Exact infrastructure identifiers, table and row counts, role attributes, and migration versions are omitted from this public document and must be checked in the restricted release evidence.
 
 Not verified: whether the current rows came from MySQL, fixtures, or later manual/operator actions; full per-table count parity; constraints/index drift; `FORCE ROW LEVEL SECURITY`; exact grants to `anon`/`authenticated`/`service_role`; source backup/restore; production deployment settings; end-to-end PostgreSQL account/order/payment behavior; live email/Cloudinary/Daraja; and rollback after PostgreSQL writes. Do not cut over or automatically clean up data until these gates pass.
 

@@ -7,20 +7,11 @@
 
 Reviewed authentication/session code, customer ownership routes, admin and Operations APIs, permission maps, order/payment callbacks, uploads, environment and database configuration, migrations, seeds, frontend cart/portal flows, deployment guidance, logging, monitoring, and current tests. Ran targeted PostgreSQL catalog/count queries over verified TLS, local tests/builds/lint, npm advisory audits, and a remote Supabase migration dry-run. No production rows were read individually, created, modified, or deleted. No migration was applied. No live payment, email, or Cloudinary request was initiated.
 
-## Verified database state
+## Historical database verification
 
-| Check | Result |
-| --- | --- |
-| TLS-verified PostgreSQL `SELECT 1` | Passed |
-| Public base tables | 62 |
-| RLS-enabled public tables | 62 of 62 |
-| Runtime role `BYPASSRLS` | `true` |
-| Supabase migration ledger | 11 applied; latest `20261103000010` |
-| Drizzle tracker | 1 initial-baseline marker |
-| Aggregate row counts | 1 user, 7 admins, 4 orders, 4 payments, 1 product, 4 variants, 4 categories, 1 delivery zone, 1 support request, 4 notifications, 8 inventory movements |
-| Remote Supabase dry-run | Only `20261105000000_enable_public_rls.sql` pending; not applied |
+Historical read-only checks identified database privilege and migration-parity items that require verification by an authorized operator. Production project identifiers, object/row counts, role attributes, and migration versions are intentionally omitted from this public report. This dated report is not evidence of current production state.
 
-Counts do not prove source provenance, import parity, or whether rows are production/test/operator-created. No personal records were inspected. The 46-table figure in historical docs describes the original baseline; later migrations bring the live catalog to 62.
+Do not treat enabled RLS as sufficient unless current runtime roles are verified not to bypass it. Do not infer data provenance, import parity, or deployment readiness from historical snapshots.
 
 ## 1. Security vulnerabilities discovered
 
@@ -42,10 +33,10 @@ The corrected items are listed above. The administrator business router already 
 
 ## 3. Security risks still outstanding
 
-- **High:** PostgreSQL runtime role has `BYPASSRLS=true`; enabled RLS therefore does not contain a compromise of the application connection. Replacing the role requires database-owner approval and staging verification; no database grants/roles were changed.
+- **High:** Runtime role RLS-bypass status must be verified by an authorized operator; do not rely on RLS as a containment boundary until the live role is confirmed not to bypass it. Any role change requires database-owner approval and staging verification.
 - **High:** Full live schema/migration/data parity is not reconciled. The 11-entry Supabase history and one-row Drizzle marker are separate by design but need owner-reviewed release evidence.
 - **Medium:** Rate limits are process-local; they may not coordinate across deployed instances. `trust proxy = 3` must match the real proxy chain.
-- **Medium:** Email verification is optional by default. Registration returns a distinct conflict response for an existing email.
+- **Medium:** Email verification is optional by default. Registration responses are now generic in current source; verify deployed customer/seller flows and email delivery before production.
 - **Low:** Uploads validate size and magic bytes but do not decode/re-encode or malware-scan images.
 - Provider-side origin/DNS/WAF/TLS, secret rotation, backup access/restore, and production session roles were not independently inspected.
 
@@ -112,7 +103,7 @@ Use the production build commands and secret manager; keep database credentials 
 
 1. Establish provenance and source parity for current data; backup and restore-test before any cleanup/cutover.
 2. Reconcile Supabase migration ledger, live catalog, constraints, grants, RLS and Drizzle baseline marker with the database owner.
-3. Decide/test a least-privilege runtime role; current `BYPASSRLS` is a material risk.
+3. Verify current runtime RLS-bypass privileges with an authorized read-only preflight; do not rely on RLS as containment until the deployed role is confirmed.
 4. Verify email, Cloudinary, production Daraja, production origin/edge and backup/restore settings in authorized staging/provider accounts.
 5. Add/run PostgreSQL integration tests for ownership, permissions, stock contention, expiry, callbacks, refunds and reconciliation.
 6. Complete end-to-end checkout, administrator and payment testing plus rollback rehearsal.

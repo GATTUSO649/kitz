@@ -37,9 +37,10 @@ async function main() {
   requireEqual(manifest.commit, expectedCommit, 'artifact commit SHA')
   requireEqual(manifest.target, expectedTarget, 'target environment')
   requireEqual(manifest.status, 'success', 'artifact status')
-  if (migrationPlan.problems?.length) throw new Error('The approved preflight contains unresolved migration blockers.')
+  if (migrationPlan.passed !== true || !/^[a-f0-9]{64}$/.test(migrationPlan.planFingerprint ?? '')) throw new Error('The approved preflight contains unresolved migration blockers.')
   if (!migrationManifest.valid || migrationManifest.errors?.length) throw new Error('The approved preflight manifest validation did not pass.')
-  if (database.issues?.length) throw new Error('The approved preflight contains unresolved database verification blockers.')
+  if (!/^[a-f0-9]{64}$/.test(migrationManifest.manifestFingerprint ?? '')) throw new Error('The approved preflight manifest fingerprint is missing.')
+  if (database.passed !== true) throw new Error('The approved preflight contains unresolved database verification blockers.')
   if (!database.publicSchemaFingerprint) throw new Error('The preflight is missing the Kitz public-schema fingerprint.')
   process.stdout.write(`Approved preflight verified: run ${runId}, ${expectedTarget}, ${expectedCommit}\n`)
 }

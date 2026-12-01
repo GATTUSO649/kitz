@@ -80,7 +80,7 @@ Extend the existing React/Vite, Express, Drizzle/PostgreSQL application and `/op
 
 - Frontend: React 19, TypeScript, Vite, existing design system and route wiring.
 - Backend: Express 5, TypeScript, centralized middleware/error handling, route modules.
-- Data: Drizzle PostgreSQL schemas and one shared `pg.Pool` for app/admin data; PostgreSQL CA verified in production. The runtime DB role has `BYPASSRLS`; backend authorization is therefore the actual row-access boundary.
+- Data: Drizzle PostgreSQL schemas and separate runtime/admin pools. Current production grants and TLS configuration must be verified through restricted operator access; do not rely on RLS as containment until the deployed runtime role is confirmed not to bypass it.
 - Store/admin auth: bcrypt and database-backed opaque sessions with HttpOnly, SameSite=Strict cookies; Secure in production. Admin routes require authenticated admin middleware.
 - Existing Operations auth: independent Ops user/session tables and cookie, rather than shared admin auth. A `operations_operators` grant table exists but is currently unused.
 - Telemetry and external providers: server-side only; no provider credentials or telemetry endpoints should be added to client code.

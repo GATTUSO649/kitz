@@ -706,10 +706,10 @@ function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       })
-      const result = await response.json() as { data?: { user: AccountUser; emailVerified: boolean }; error?: { message: string } }
-      if (!response.ok || !result.data) throw new Error(result.error?.message ?? 'Account request failed.')
+      const result = await response.json() as { data?: { user?: AccountUser; emailVerified?: boolean; registrationRequested?: boolean }; error?: { message: string } }
       if (activeAuthMode === 'register') {
-        const email = encodeURIComponent(result.data.user.email)
+        if (!response.ok || !result.data?.registrationRequested) throw new Error(result.error?.message ?? 'Account request failed.')
+        const email = encodeURIComponent(payload.email)
         const returnTo = safeCustomerReturnTo(new URLSearchParams(location.search).get('returnTo'))
         const next = new URLSearchParams({ registered: '1', email })
         if (returnTo) next.set('returnTo', returnTo)
@@ -717,6 +717,7 @@ function App() {
         navigate(`/login?${next.toString()}`, { replace: true })
         return
       }
+      if (!response.ok || !result.data?.user) throw new Error(result.error?.message ?? 'Account request failed.')
       setAccountUser(result.data.user)
       notify('Welcome back! You\'re now signed in.', 'success')
       const returnTo = safeCustomerReturnTo(new URLSearchParams(location.search).get('returnTo'))

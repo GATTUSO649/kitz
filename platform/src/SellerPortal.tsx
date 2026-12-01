@@ -83,6 +83,8 @@ export function SellerSignupPage() {
   const [loadingCounties, setLoadingCounties] = useState(true)
   const [error, setError] = useState('')
   const [pendingEmail, setPendingEmail] = useState('')
+  const [verificationBusy, setVerificationBusy] = useState(false)
+  const [verificationMessage, setVerificationMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
@@ -108,10 +110,6 @@ export function SellerSignupPage() {
     setError('')
     try {
       const response = await marketplaceFetch(`${sellerApi}/signup`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...values, acceptedTerms }) })
-      if (response.status === 409) {
-        setError('An account already uses this email. Sign in or request a new verification email.')
-        return
-      }
       if (response.status === 400) {
         setError('Please check your account details, location, and password and try again.')
         return
@@ -125,9 +123,27 @@ export function SellerSignupPage() {
     }
   }
 
+  async function requestVerificationEmail() {
+    setVerificationBusy(true)
+    setVerificationMessage('')
+    try {
+      const response = await marketplaceFetch(`${sellerApi}/verification/request`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: pendingEmail }),
+      })
+      if (!response.ok) throw new Error('Verification service is unavailable.')
+      setVerificationMessage('If this address belongs to a pending seller account, a verification link will be sent.')
+    } catch {
+      setVerificationMessage('The verification request could not be completed. Please try again later.')
+    } finally {
+      setVerificationBusy(false)
+    }
+  }
+
   return <div className="seller-auth-page"><SellerAuthBrand /><main className="seller-auth-main">
     <Link to="/marketplace" className="back-link"><ArrowLeft size={15} /> Marketplace</Link>
-    {pendingEmail ? <section className="seller-auth-card seller-verified-state"><span className="seller-auth-icon"><BadgeCheck /></span><span className="seller-eyebrow">ONE MORE STEP</span><h1>Check your email</h1><p>We sent a verification link to <strong>{pendingEmail}</strong>. Verify your address before signing in.</p><Link className="seller-primary-button" to="/marketplace/seller/login">Continue to sign in <ArrowRight size={16} /></Link></section> : <section className="seller-auth-card">
+    {pendingEmail ? <section className="seller-auth-card seller-verified-state"><span className="seller-auth-icon"><BadgeCheck /></span><span className="seller-eyebrow">ONE MORE STEP</span><h1>Check your email</h1><p>If this address can be used to create a seller account, a verification link will be sent. If you already have an account, sign in.</p><button className="seller-primary-button" type="button" disabled={verificationBusy} onClick={() => void requestVerificationEmail()}>{verificationBusy ? 'Requesting…' : 'Request verification email'}</button>{verificationMessage && <p role="status">{verificationMessage}</p>}<Link className="seller-primary-button" to="/marketplace/seller/login">Continue to sign in <ArrowRight size={16} /></Link></section> : <section className="seller-auth-card">
       <span className="seller-eyebrow">SELLER ACCOUNT</span><h1>Create your account</h1><p>Verify your email to manage your listings in one place.</p>
       {error && <div className="seller-error" role="alert"><CircleAlert size={16} />{error}</div>}
       <form className="seller-account-form" onSubmit={submit}>

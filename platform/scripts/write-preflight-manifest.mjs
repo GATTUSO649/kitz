@@ -1,4 +1,5 @@
-import { writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 const outputDirectory = process.argv[2]
@@ -9,7 +10,54 @@ const manifest = {
   commit: process.env.GITHUB_SHA ?? 'unknown',
   runId: process.env.GITHUB_RUN_ID ?? 'unknown',
   status: process.env.MARKETHUB_PREFLIGHT_STATUS ?? 'unknown',
-  backupReference: process.env.MARKETHUB_BACKUP_REFERENCE ?? null,
   generatedAt: new Date().toISOString(),
 }
+
+async function readJson(filename) {
+  try { return JSON.parse(await readFile(path.join(outputDirectory, filename), 'utf8')) } catch { return null }
+}
+
+const migrationPlan = await readJson('migration-plan.json')
+if (migrationPlan) {
+  const approvalData = {
+    commit: migrationPlan.commit,
+    migrationCount: migrationPlan.migrationCount,
+    pendingVersions: migrationPlan.pendingVersions ?? [],
+    remoteOnlyVersions: migrationPlan.remoteOnlyVersions ?? [],
+    problems: migrationPlan.problems ?? [],
+    warnings: migrationPlan.warnings ?? [],
+    migrationSummary: migrationPlan.migrationSummary ?? [],
+  }
+  await writeFile(path.join(outputDirectory, 'migration-plan.json'), `${JSON.stringify({
+    passed: !approvalData.problems.length,
+    planFingerprint: createHash('sha256').update(JSON.stringify(approvalData)).digest('hex'),
+  }, null, 2)}\n`, 'utf8')
+}
+
+const manifestValidation = await readJson('manifest-validation.json')
+if (manifestValidation) {
+  const approvalData = {
+    pendingMigrationIds: manifestValidation.pendingMigrationIds ?? [],
+    approvedPendingMigrationIds: manifestValidation.approvedPendingMigrationIds ?? [],
+    plannedChanges: manifestValidation.plannedChanges ?? {},
+    errors: manifestValidation.errors ?? [],
+    valid: manifestValidation.valid === true,
+  }
+  await writeFile(path.join(outputDirectory, 'manifest-validation.json'), `${JSON.stringify({
+    valid: approvalData.valid && !approvalData.errors.length,
+    manifestFingerprint: createHash('sha256').update(JSON.stringify(approvalData)).digest('hex'),
+  }, null, 2)}\n`, 'utf8')
+}
+
+for (const filename of ['database-preflight.json', 'database-baseline.json']) {
+  const database = await readJson(filename)
+  if (database) {
+    await writeFile(path.join(outputDirectory, filename), `${JSON.stringify({
+      passed: database.passed === true,
+      status: database.status,
+      publicSchemaFingerprint: database.publicSchemaFingerprint ?? null,
+    }, null, 2)}\n`, 'utf8')
+  }
+}
+
 await writeFile(path.join(outputDirectory, 'preflight-manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')

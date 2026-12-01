@@ -59,12 +59,14 @@ async function execute() {
     role: process.env.MARKETPLACE_MIGRATION_DATABASE_USER,
     runtimeRole: process.env.MARKETPLACE_DATABASE_USER,
   }
+  const configuredProjectRef = process.env.MARKETHUB_SUPABASE_PROJECT_REF?.trim().toLowerCase()
   for (const [name, value] of Object.entries({
     MARKETPLACE_DATABASE_NAME: expected.databaseName,
     MARKETPLACE_DATABASE_HOST: expected.host,
     MARKETPLACE_DATABASE_SCHEMA: expected.schema,
     MARKETPLACE_MIGRATION_DATABASE_USER: expected.role,
     MARKETPLACE_DATABASE_USER: expected.runtimeRole,
+    MARKETHUB_SUPABASE_PROJECT_REF: configuredProjectRef,
     MARKETPLACE_DATABASE_CA: process.env.MARKETPLACE_DATABASE_CA,
     MARKETPLACE_MIGRATION_LEDGER_FILE: ledgerPath,
     MARKETHUB_PREFLIGHT_REPORT: process.env.MARKETHUB_PREFLIGHT_REPORT,
@@ -93,10 +95,9 @@ async function execute() {
     || decodeURIComponent(databaseUrl.pathname.replace(/^\//, '')) !== expected.databaseName) {
     throw Object.assign(new Error('Migration URL does not match the configured database host, name, or role.'), { stage: 'identity' })
   }
-  const config = await readFile(path.join(repositoryDir, 'supabase', 'config.toml'), 'utf8')
-  const projectRef = config.match(/^project_id\s*=\s*"([a-z0-9]+)"/mi)?.[1]
+  const projectRef = configuredProjectRef
   if (!projectRef || (!databaseUrl.hostname.toLowerCase().includes(projectRef) && !databaseUrl.username.includes(projectRef))) {
-    throw Object.assign(new Error('Migration URL does not identify the configured Supabase project.'), { stage: 'identity' })
+    throw Object.assign(new Error('Migration URL does not identify the protected Supabase project.'), { stage: 'identity' })
   }
   const ca = process.env.MARKETPLACE_DATABASE_CA.replaceAll('\\n', '\n')
   const client = new Client({ connectionString: databaseUrl.toString(), ssl: { ca, rejectUnauthorized: true }, connectionTimeoutMillis: 10_000, query_timeout: 60_000 })

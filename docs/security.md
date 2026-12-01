@@ -22,11 +22,11 @@ This is a source review and targeted remediation record, not a penetration test 
 
 ## Residual risks
 
-- The connected PostgreSQL runtime role has `BYPASSRLS=true`. RLS is enabled on all 62 observed public tables, but it does not contain a compromise of the runtime role. Replacing the role requires database-owner approval and staging verification; no grants or roles were changed.
-- Migration state and data provenance remain unreconciled. The Supabase ledger has 11 applied migrations while the Drizzle bookkeeping table has only its baseline marker. The database contains customer/order/payment rows; these were not inspected individually or classified as production, imported, or test data.
+- Historical database checks identified a runtime-role/RLS containment concern. Current role privileges must be verified with the approved read-only preflight; do not rely on RLS until runtime roles are confirmed not to bypass it.
+- Current migration state and data provenance must be verified by an authorized operator. Do not rely on historical ledger summaries or expose production object/row counts in public documentation.
 - Production session roles, grants, exposed APIs, WAF/origin reachability, DNS/TLS configuration, secret rotation, backup restoration, email delivery, Cloudinary, and live Daraja behavior were not independently verified.
 - Rate limits are process-local and may not coordinate across multiple instances. `trust proxy` is configured for three hops and requires confirmation against the deployed proxy chain.
-- Upload checks validate size and file signatures, not decoded dimensions, re-encoding, or malware. Email verification is optional by default. Registration returns a distinct conflict code for an existing email.
+- Upload checks validate size and file signatures, not decoded dimensions, re-encoding, or malware. Email verification is optional by default. Customer and seller registration use generic acknowledgements in current source; deployed behavior still needs verification.
 - Database-backed ownership, stock contention, refund/reconciliation, and payment callback flows lack comprehensive PostgreSQL integration tests.
 
 Do not treat passing builds or tests as production readiness. Preserve current data, restore-test backups, reconcile migrations and records, and complete authorized staging end-to-end checks before production cutover.

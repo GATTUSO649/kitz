@@ -1557,7 +1557,7 @@ details.faq-card {
   .legal-page h1 { font-size: 25px; }
 }
 .product-page { min-height: 100vh; color: #14251b; background: #f5f8f6; }
-.product-page > header { height: 62px; padding: 0 clamp(18px, 4vw, 64px); display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 20; background: #0d4da2; box-shadow: 0 5px 18px rgba(7, 22, 49, 0.18); }
+.product-page > header { height: 62px; padding: 0 clamp(18px, 4vw, 64px); display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 20; background: linear-gradient(100deg, #071f3d, #0a2c5a 52%, #071f3d); box-shadow: 0 5px 18px rgba(7, 22, 49, 0.18); }
 .product-page > header > a:last-child { color: #fff; font-size: 12px; font-weight: 700; }
 .back-link { color: #0d4da2; font-size: 12px; font-weight: 700; }
 .product-page > main { max-width: 1150px; margin: 0 auto; padding: 22px; }

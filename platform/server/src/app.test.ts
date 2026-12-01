@@ -23,6 +23,29 @@ after(async () => {
   await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()))
 })
 
+test('security rejection logs are correlated and omit the requested API path', async () => {
+  const messages: string[] = []
+  const originalWarn = console.warn
+  console.warn = (message?: unknown) => { messages.push(String(message)) }
+  try {
+    const response = await fetch(`${origin}/api/v1/private-probe-route`)
+    const requestId = response.headers.get('x-request-id')
+    assert.equal(response.status, 404)
+    assert.match(requestId ?? '', /^[0-9a-f-]{36}$/)
+    await response.arrayBuffer()
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    const event = JSON.parse(messages[0] ?? '{}') as Record<string, unknown>
+    assert.equal(event.category, 'api.route_not_found')
+    assert.equal(event.requestId, requestId)
+    assert.equal(event.outcome, 'rejected')
+    assert.equal(event.severity, 'warning')
+    assert.equal(Object.hasOwn(event, 'path'), false)
+    assert.equal(messages.join(' ' ).includes('private-probe-route'), false)
+  } finally {
+    console.warn = originalWarn
+  }
+})
+
 test('public catalogue fails closed when the marketplace database is not configured', async () => {
   const response = await fetch(`${origin}/api/v1/marketplace/products`)
   assert.equal(response.status, 503)
@@ -36,6 +59,7 @@ test('content security policy allows seller previews and Cloudinary product imag
   assert.match(policy, /img-src[^;]*https:\/\/res\.cloudinary\.com/)
   assert.match(policy, /connect-src[^;]*'self'[^;]*https:\/\/kitz\.example\.test/)
   assert.match(policy, /frame-ancestors[^;]*'self'[^;]*https:\/\/kitz\.example\.test/)
+  assert.equal(response.headers.get('permissions-policy'), 'camera=(), microphone=(), geolocation=(self), usb=()')
 })
 
 test('marketplace public GET endpoints fail closed without a database', async () => {

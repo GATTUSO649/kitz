@@ -58,6 +58,10 @@ app.use(helmet({
   noSniff: true,
   referrerPolicy: { policy: 'no-referrer' },
 }))
+app.use((_request, response, next) => {
+  response.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self), usb=()')
+  next()
+})
 app.use(compression())
 app.use(cors((request, callback) => {
   const origin = request.get('origin')
@@ -108,11 +112,11 @@ app.use(createWafMiddleware(env.WAF_MODE))
 app.use(createOriginAuthentication(env.ORIGIN_AUTH_TOKEN))
 
 app.get('/health', (_request, response) => {
-  response.json({ status: 'ok', service: 'kitculture-api' })
+  response.json({ status: 'ok' })
 })
 
 app.get('/health/live', (_request, response) => {
-  response.json({ status: 'ok', service: 'kitculture-api' })
+  response.json({ status: 'ok' })
 })
 
 app.get('/health/ready', async (request, response) => {

@@ -32,6 +32,7 @@ jobs:
       MARKETPLACE_DATABASE_HOST: ${{ vars.MARKETPLACE_DATABASE_HOST }}
       MARKETPLACE_DATABASE_USER: ${{ vars.MARKETPLACE_DATABASE_USER }}
       MARKETPLACE_DATABASE_SCHEMA: ${{ vars.MARKETPLACE_DATABASE_SCHEMA }}
+      MARKETHUB_SUPABASE_PROJECT_REF: ${{ vars.MARKETHUB_SUPABASE_PROJECT_REF }}
       MARKETPLACE_DATABASE_CA: ${{ secrets.MARKETPLACE_DATABASE_CA }}
       MARKETHUB_TARGET: ${{ inputs.target }}
     steps:
@@ -58,17 +59,17 @@ jobs:
           echo "::add-mask::$MARKETHUB_PREFLIGHT_DATABASE_URL"
 
       - name: Audit migration files and schema contracts
-        run: node scripts/migration-audit.mjs --report "$RUNNER_TEMP/markethub-preflight/migration-audit.md" --json-report "$RUNNER_TEMP/markethub-preflight/migration-audit.json"
+        run: node scripts/migration-audit.mjs --report "$RUNNER_TEMP/markethub-preflight/migration-audit.md" --json-report "$RUNNER_TEMP/markethub-preflight/migration-audit.json" > "$RUNNER_TEMP/markethub-preflight/migration-audit.stdout"
         working-directory: platform
 
       - name: Read Supabase migration ledger
-        run: node scripts/run-sanitized-command.mjs --log "$RUNNER_TEMP/markethub-preflight/migration-ledger.log" -- npx --yes supabase@3.0.0 migration list --db-url "$MARKETHUB_PREFLIGHT_DATABASE_URL"
+        run: node scripts/run-sanitized-command.mjs --log "$RUNNER_TEMP/markethub-preflight/migration-ledger.log" -- npx --yes supabase@3.0.0 migration list --db-url "$MARKETHUB_PREFLIGHT_DATABASE_URL" > "$RUNNER_TEMP/markethub-preflight/migration-ledger.stdout"
         working-directory: platform
 
       - name: Validate migration inventory and explicit Marketplace allowlist
         run: |
-          node scripts/migration-audit.mjs --ledger "$RUNNER_TEMP/markethub-preflight/migration-ledger.log" --report "$RUNNER_TEMP/markethub-preflight/migration-audit.md" --json-report "$RUNNER_TEMP/markethub-preflight/migration-plan.json"
-          node scripts/marketplace-migration-manifest.mjs --ledger "$RUNNER_TEMP/markethub-preflight/migration-ledger.log" --report "$RUNNER_TEMP/markethub-preflight/manifest-validation.json"
+          node scripts/migration-audit.mjs --ledger "$RUNNER_TEMP/markethub-preflight/migration-ledger.log" --report "$RUNNER_TEMP/markethub-preflight/migration-audit.md" --json-report "$RUNNER_TEMP/markethub-preflight/migration-plan.json" > "$RUNNER_TEMP/markethub-preflight/migration-plan.stdout"
+          node scripts/marketplace-migration-manifest.mjs --ledger "$RUNNER_TEMP/markethub-preflight/migration-ledger.log" --report "$RUNNER_TEMP/markethub-preflight/manifest-validation.json" > "$RUNNER_TEMP/markethub-preflight/manifest-validation.stdout"
         working-directory: platform
 
       - name: Verify read-only database identity, roles, tables, grants and public fingerprint
@@ -89,6 +90,11 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: markethub-preflight-${{ github.run_id }}
-          path: ${{ runner.temp }}/markethub-preflight
+          path: |
+            ${{ runner.temp }}/markethub-preflight/preflight-manifest.json
+            ${{ runner.temp }}/markethub-preflight/migration-plan.json
+            ${{ runner.temp }}/markethub-preflight/manifest-validation.json
+            ${{ runner.temp }}/markethub-preflight/database-preflight.json
+            ${{ runner.temp }}/markethub-preflight/database-baseline.json
           if-no-files-found: warn
           retention-days: 30

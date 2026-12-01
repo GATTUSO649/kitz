@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 
 const approvedDirectory = process.env.MARKETHUB_PREFLIGHT_ARTIFACT_DIRECTORY
@@ -15,14 +16,27 @@ const [approvedPlan, currentPlan, approvedManifest, currentManifest, approvedDat
   readFile(currentDatabasePath, 'utf8').then(JSON.parse),
 ])
 
-if (approvedPlan.problems?.length || currentPlan.problems?.length) throw new Error('A migration plan contains unresolved blockers.')
-if (JSON.stringify(approvedPlan.pendingVersions) !== JSON.stringify(currentPlan.pendingVersions)) throw new Error('Pending migration versions changed after preflight; generate and review a new plan.')
-if (JSON.stringify(approvedPlan.remoteOnlyVersions) !== JSON.stringify(currentPlan.remoteOnlyVersions)) throw new Error('Remote-only migration versions changed after preflight; reconcile the ledger before release.')
-if (!approvedManifest.valid || !currentManifest.valid) throw new Error('A MarketHub migration manifest validation did not pass.')
-if (JSON.stringify(approvedManifest.approvedPendingMigrationIds) !== JSON.stringify(currentManifest.approvedPendingMigrationIds)) {
-  throw new Error('Approved Marketplace migration IDs changed after preflight; generate and review a new plan.')
+const planApproval = {
+  commit: currentPlan.commit,
+  migrationCount: currentPlan.migrationCount,
+  pendingVersions: currentPlan.pendingVersions ?? [],
+  remoteOnlyVersions: currentPlan.remoteOnlyVersions ?? [],
+  problems: currentPlan.problems ?? [],
+  warnings: currentPlan.warnings ?? [],
+  migrationSummary: currentPlan.migrationSummary ?? [],
 }
-if (approvedDatabase.issues?.length || currentDatabase.issues?.length) throw new Error('Database identity or permission checks failed.')
+if (approvedPlan.passed !== true || planApproval.problems.length) throw new Error('A migration plan contains unresolved blockers.')
+if (approvedPlan.planFingerprint !== createHash('sha256').update(JSON.stringify(planApproval)).digest('hex')) throw new Error('The approved migration plan changed after preflight; generate and review a new plan.')
+if (!approvedManifest.valid || !currentManifest.valid) throw new Error('A MarketHub migration manifest validation did not pass.')
+const manifestApproval = {
+  pendingMigrationIds: currentManifest.pendingMigrationIds ?? [],
+  approvedPendingMigrationIds: currentManifest.approvedPendingMigrationIds ?? [],
+  plannedChanges: currentManifest.plannedChanges ?? {},
+  errors: currentManifest.errors ?? [],
+  valid: currentManifest.valid === true,
+}
+if (approvedManifest.manifestFingerprint !== createHash('sha256').update(JSON.stringify(manifestApproval)).digest('hex')) throw new Error('The approved migration manifest changed after preflight; generate and review a new plan.')
+if (approvedDatabase.passed !== true || currentDatabase.passed !== true) throw new Error('Database identity or permission checks failed.')
 if (!approvedDatabase.publicSchemaFingerprint || approvedDatabase.publicSchemaFingerprint !== currentDatabase.publicSchemaFingerprint) {
   throw new Error('Kitz public-schema fingerprint changed after preflight; abort MarketHub migration.')
 }

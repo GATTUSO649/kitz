@@ -105,6 +105,7 @@ jobs:
       MARKETPLACE_DATABASE_USER: ${{ vars.MARKETPLACE_DATABASE_USER }}
       MARKETPLACE_MIGRATION_DATABASE_USER: ${{ vars.MARKETPLACE_MIGRATION_DATABASE_USER }}
       MARKETPLACE_DATABASE_SCHEMA: ${{ vars.MARKETPLACE_DATABASE_SCHEMA }}
+      MARKETHUB_SUPABASE_PROJECT_REF: ${{ vars.MARKETHUB_SUPABASE_PROJECT_REF }}
       MARKETPLACE_DATABASE_CA: ${{ secrets.MARKETPLACE_DATABASE_CA }}
       MARKETHUB_TARGET: ${{ inputs.target }}
       MARKETHUB_PREFLIGHT_RUN_ID: ${{ inputs.preflight_run_id }}
@@ -161,21 +162,21 @@ jobs:
           echo "::add-mask::$MARKETPLACE_MIGRATION_DATABASE_URL"
 
       - name: Re-read migration ledger
-        run: node scripts/run-sanitized-command.mjs --log "$RUNNER_TEMP/marketplace-ledger-before.log" -- npx --yes supabase@3.0.0 migration list --db-url "$MARKETPLACE_MIGRATION_DATABASE_URL"
+        run: node scripts/run-sanitized-command.mjs --log "$RUNNER_TEMP/marketplace-ledger-before.log" -- npx --yes supabase@3.0.0 migration list --db-url "$MARKETPLACE_MIGRATION_DATABASE_URL" > "$RUNNER_TEMP/marketplace-ledger-before.stdout"
         working-directory: platform
 
       - name: Validate fresh migration inventory and manifest
         id: manifest
         run: |
-          node scripts/migration-audit.mjs --ledger "$RUNNER_TEMP/marketplace-ledger-before.log" --report "$RUNNER_TEMP/marketplace-audit-before.md" --json-report "$RUNNER_TEMP/marketplace-plan.json"
-          node scripts/marketplace-migration-manifest.mjs --ledger "$RUNNER_TEMP/marketplace-ledger-before.log" --report "$RUNNER_TEMP/marketplace-manifest-validation.json"
+          node scripts/migration-audit.mjs --ledger "$RUNNER_TEMP/marketplace-ledger-before.log" --report "$RUNNER_TEMP/marketplace-audit-before.md" --json-report "$RUNNER_TEMP/marketplace-plan.json" > "$RUNNER_TEMP/marketplace-plan.stdout"
+          node scripts/marketplace-migration-manifest.mjs --ledger "$RUNNER_TEMP/marketplace-ledger-before.log" --report "$RUNNER_TEMP/marketplace-manifest-validation.json" > "$RUNNER_TEMP/marketplace-manifest-validation.stdout"
         working-directory: platform
 
       - name: Re-verify database target and Kitz public fingerprint
         id: preapply
         env:
           MARKETHUB_MANIFEST_VALIDATION_FILE: ${{ runner.temp }}/marketplace-manifest-validation.json
-        run: node scripts/database-preflight.mjs --compare "$RUNNER_TEMP/markethub-preflight/database-baseline.json" --report "$RUNNER_TEMP/marketplace-preapply.json"
+        run: node scripts/database-preflight.mjs --compare "$RUNNER_TEMP/markethub-preflight/database-baseline.json" --report "$RUNNER_TEMP/marketplace-preapply.json" --internal-report "$RUNNER_TEMP/marketplace-preapply.internal.json"
         working-directory: platform
 
       - name: Audit unchanged approved migration plan
@@ -191,15 +192,15 @@ jobs:
       - name: Apply only explicitly approved Marketplace migrations
         id: apply
         env:
-          MARKETHUB_PREFLIGHT_REPORT: ${{ runner.temp }}/marketplace-preapply.json
-        run: node scripts/apply-approved-marketplace-migrations.mjs --manifest migrations/marketplace-manifest.json --ledger "$RUNNER_TEMP/marketplace-ledger-before.log" --report "$RUNNER_TEMP/marketplace-migration-execution.json"
+          MARKETHUB_PREFLIGHT_REPORT: ${{ runner.temp }}/marketplace-preapply.internal.json
+        run: node scripts/apply-approved-marketplace-migrations.mjs --manifest migrations/marketplace-manifest.json --ledger "$RUNNER_TEMP/marketplace-ledger-before.log" --report "$RUNNER_TEMP/marketplace-migration-execution.json" > "$RUNNER_TEMP/marketplace-migration-execution.stdout"
         working-directory: platform
 
       - name: Verify migration ledger and Marketplace schema after apply
         id: postflight
         run: |
-          node scripts/run-sanitized-command.mjs --log "$RUNNER_TEMP/marketplace-ledger-after.log" -- npx --yes supabase@3.0.0 migration list --db-url "$MARKETPLACE_MIGRATION_DATABASE_URL"
-          node scripts/migration-audit.mjs --ledger "$RUNNER_TEMP/marketplace-ledger-after.log" --report "$RUNNER_TEMP/marketplace-audit-after.md" --json-report "$RUNNER_TEMP/marketplace-audit-after.json"
+          node scripts/run-sanitized-command.mjs --log "$RUNNER_TEMP/marketplace-ledger-after.log" -- npx --yes supabase@3.0.0 migration list --db-url "$MARKETPLACE_MIGRATION_DATABASE_URL" > "$RUNNER_TEMP/marketplace-ledger-after.stdout"
+          node scripts/migration-audit.mjs --ledger "$RUNNER_TEMP/marketplace-ledger-after.log" --report "$RUNNER_TEMP/marketplace-audit-after.md" --json-report "$RUNNER_TEMP/marketplace-audit-after.json" > "$RUNNER_TEMP/marketplace-audit-after.stdout"
           node scripts/database-preflight.mjs --compare "$RUNNER_TEMP/markethub-preflight/database-baseline.json" --report "$RUNNER_TEMP/marketplace-postflight.json"
         working-directory: platform
         env:
@@ -237,16 +238,6 @@ jobs:
           MARKETHUB_POSTFLIGHT_RESULT: ${{ steps.postflight.outcome }}
           MARKETHUB_RENDER_RESULT: ${{ steps.render.outcome }}
           MARKETHUB_HEALTH_RESULT: ${{ steps.render.outcome }}
-          MARKETHUB_RENDER_DEPLOY_ID: ${{ steps.render.outputs.render_deploy_id }}
-          MARKETHUB_APPROVED_MIGRATION_PLAN: ${{ runner.temp }}/markethub-preflight/migration-plan.json
-          MARKETHUB_FINAL_MIGRATION_AUDIT: ${{ runner.temp }}/marketplace-audit-after.json
-          MARKETHUB_MIGRATION_EXECUTION_REPORT: ${{ runner.temp }}/marketplace-migration-execution.json
-          MARKETHUB_FAILURE_DETAIL_FILES: |
-            ${{ runner.temp }}/marketplace-audit-before.md
-            ${{ runner.temp }}/marketplace-migration-execution.json
-            ${{ runner.temp }}/marketplace-audit-after.md
-            ${{ runner.temp }}/marketplace-postflight.json
-            ${{ runner.temp }}/render-deployment.md
         run: node scripts/write-deployment-report.mjs "$RUNNER_TEMP/markethub-deployment-report.md"
         working-directory: platform
 
@@ -255,13 +246,6 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: markethub-release-${{ github.run_id }}
-          path: |
-            ${{ runner.temp }}/markethub-deployment-report.md
-            ${{ runner.temp }}/markethub-preflight/**
-            ${{ runner.temp }}/marketplace-*.json
-            ${{ runner.temp }}/marketplace-*.txt
-            ${{ runner.temp }}/marketplace-*.log
-            ${{ runner.temp }}/marketplace-*.md
-            ${{ runner.temp }}/render-deployment.md
+          path: ${{ runner.temp }}/markethub-deployment-report.md
           if-no-files-found: warn
           retention-days: 90

@@ -9,7 +9,7 @@ import { marketplaceAuditLogs, marketplaceCategories, marketplaceCounties, marke
 import { enqueueMarketplaceEmail } from '../email/outbox.js'
 import { hashSecret, normalizeKenyanPhone } from './security.js'
 import { marketplaceImageDeliveryUrl } from './images.js'
-import { createAccountRateLimiter, createSecurityRateLimiter } from '../../security/distributed-rate-limit.js'
+import { createAccountRateLimiter } from '../../security/distributed-rate-limit.js'
 
 const cookieName = 'mh_marketplace_seller'
 const sessionLifetimeMs = 7 * 24 * 60 * 60 * 1000
@@ -167,7 +167,7 @@ marketplaceSellerAuthRouter.post('/seller/signup', signupLimiter, async (request
   try {
     const [existingAccount] = await database.select({ id: marketplaceSellerAccounts.id }).from(marketplaceSellerAccounts).where(eq(marketplaceSellerAccounts.email, parsed.data.email)).limit(1)
     if (existingAccount) {
-      response.status(409).json({ error: { code: 'SELLER_EMAIL_EXISTS', message: 'An account already uses this email. Sign in or request a new verification email.' } })
+      response.status(202).json({ data: { pendingVerification: true } })
       return
     }
     const [county] = await database.select({ id: marketplaceCounties.id, name: marketplaceCounties.name }).from(marketplaceCounties)
@@ -180,7 +180,7 @@ marketplaceSellerAuthRouter.post('/seller/signup', signupLimiter, async (request
     const whatsapp = parsed.data.whatsapp ? normalizeKenyanPhone(parsed.data.whatsapp) : null
     const passwordHash = await bcrypt.hash(parsed.data.password, 12)
     const rawToken = randomBytes(32).toString('base64url')
-    const accountId = await database.transaction(async (transaction) => {
+    await database.transaction(async (transaction) => {
       const [account] = await transaction.insert(marketplaceSellerAccounts).values({ email: parsed.data.email, passwordHash, status: 'pending', termsAcceptedAt: new Date() }).returning({ id: marketplaceSellerAccounts.id })
       if (!account) throw new Error('Seller account was not created.')
       await transaction.insert(marketplaceSellers).values({
@@ -201,14 +201,52 @@ marketplaceSellerAuthRouter.post('/seller/signup', signupLimiter, async (request
         kind: 'seller_account_verification',
         data: { name: parsed.data.name, actionUrl: verificationUrl(rawToken) },
       })
-      return account.id
     })
-    response.status(202).json({ data: { pendingVerification: true, email: parsed.data.email, accountId } })
+    response.status(202).json({ data: { pendingVerification: true } })
   } catch (error) {
+    if (error && typeof error === 'object' && 'code' in error && error.code === '23505') {
+      response.status(202).json({ data: { pendingVerification: true } })
+      return
+    }
     if (error instanceof Error && /valid Kenyan mobile number/.test(error.message)) {
       response.status(400).json({ error: { code: 'INVALID_PHONE', message: error.message } })
       return
     }
+    next(error)
+  }
+})
+
+marketplaceSellerAuthRouter.post('/seller/verification/request', verificationLimiter, async (request, response, next) => {
+  const parsed = z.object({ email: z.string().trim().email().max(254).transform((value) => value.toLowerCase()) }).strict().safeParse(request.body)
+  if (!parsed.success) {
+    response.status(400).json({ error: { code: 'INVALID_SELLER_VERIFICATION_REQUEST', message: 'Enter a valid email address.' } })
+    return
+  }
+  if (!database) {
+    response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Seller verification is temporarily unavailable.' } })
+    return
+  }
+  try {
+    const [account] = await database.select({ id: marketplaceSellerAccounts.id, status: marketplaceSellerAccounts.status })
+      .from(marketplaceSellerAccounts).where(eq(marketplaceSellerAccounts.email, parsed.data.email)).limit(1)
+    if (account?.status === 'pending') {
+      const [seller] = await database.select({ name: marketplaceSellers.name }).from(marketplaceSellers)
+        .where(eq(marketplaceSellers.accountId, account.id)).limit(1)
+      if (seller) {
+        const rawToken = randomBytes(32).toString('base64url')
+        await database.transaction(async (transaction) => {
+          await transaction.insert(marketplaceSellerVerificationTokens).values({ sellerAccountId: account.id, tokenHash: tokenHash(rawToken), expiresAt: new Date(Date.now() + verificationLifetimeMs) })
+          await enqueueMarketplaceEmail(transaction, {
+            eventKey: `seller-account:${account.id}:verify:${Date.now()}`,
+            to: parsed.data.email,
+            kind: 'seller_account_verification',
+            data: { name: seller.name, actionUrl: verificationUrl(rawToken) },
+          })
+        })
+      }
+    }
+    response.status(202).json({ data: { verificationRequested: true } })
+  } catch (error) {
     next(error)
   }
 })

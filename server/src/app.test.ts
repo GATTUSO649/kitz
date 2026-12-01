@@ -66,11 +66,11 @@ test('reads Railway-style MYSQL_URL values when DATABASE_URL is not set', async 
 
   process.env.DATABASE_URL = ''
   process.env.ADMIN_DATABASE_URL = ''
-  process.env.MYSQL_URL = 'mysql://root:secret@iriguchi.proxy.rlwy.net:14915/railway'
-  process.env.ADMIN_MYSQL_URL = 'mysql://root:secret@iriguchi.proxy.rlwy.net:14915/railway'
+  process.env.MYSQL_URL = 'mysql://root:secret@db.example.invalid:3306/railway'
+  process.env.ADMIN_MYSQL_URL = 'mysql://root:secret@db.example.invalid:3306/railway'
 
   try {
-    assert.equal(resolveDatabaseUrl('DATABASE_URL', ['MYSQL_URL']), 'mysql://root:secret@iriguchi.proxy.rlwy.net:14915/railway')
+    assert.equal(resolveDatabaseUrl('DATABASE_URL', ['MYSQL_URL']), 'mysql://root:secret@db.example.invalid:3306/railway')
     assert.equal(resolveDatabaseUrl('ADMIN_DATABASE_URL', ['ADMIN_MYSQL_URL']), undefined)
   } finally {
     if (previous === undefined) delete process.env.DATABASE_URL
@@ -92,10 +92,10 @@ test('reads Railway MYSQL_PUBLIC_URL when the private URL is unavailable', () =>
   process.env.DATABASE_URL = ''
   process.env.MYSQL_URL = ''
   process.env.MYSQL_URI = ''
-  process.env.MYSQL_PUBLIC_URL = 'mysql://root:secret@iriguchi.proxy.rlwy.net:14915/railway'
+  process.env.MYSQL_PUBLIC_URL = 'mysql://root:secret@db.example.invalid:3306/railway'
 
   try {
-    assert.equal(resolveDatabaseUrl('DATABASE_URL', ['MYSQL_URL', 'MYSQL_URI', 'MYSQL_PUBLIC_URL']), 'mysql://root:secret@iriguchi.proxy.rlwy.net:14915/railway')
+    assert.equal(resolveDatabaseUrl('DATABASE_URL', ['MYSQL_URL', 'MYSQL_URI', 'MYSQL_PUBLIC_URL']), 'mysql://root:secret@db.example.invalid:3306/railway')
   } finally {
     if (previous === undefined) delete process.env.DATABASE_URL
     else process.env.DATABASE_URL = previous
@@ -410,6 +410,7 @@ test('allows same-origin site previews while blocking external framing on applic
   assert.equal(response.headers.get('strict-transport-security') ?? '', 'max-age=31536000; includeSubDomains')
   assert.equal(response.headers.get('x-content-type-options') ?? '', 'nosniff')
   assert.equal(response.headers.get('referrer-policy') ?? '', 'no-referrer')
+  assert.equal(response.headers.get('permissions-policy') ?? '', 'camera=(), microphone=(), geolocation=(self), usb=()')
   for (const protectedResponse of responses) {
     assert.equal(protectedResponse.headers.get('x-frame-options') ?? '', 'SAMEORIGIN')
     assert.match(protectedResponse.headers.get('content-security-policy') ?? '', /frame-ancestors 'self'/)

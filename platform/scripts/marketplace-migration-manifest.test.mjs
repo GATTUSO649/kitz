@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
@@ -113,6 +114,81 @@ test('missing read-only preflight credentials produce a sanitized structured fai
   const report = JSON.parse(await (await import('node:fs/promises')).readFile(reportPath, 'utf8'))
   assert.equal(report.status, 'blocked')
   assert.equal(report.readOnly, true)
-  assert.ok(report.issues.some((issue) => /MARKETHUB_PREFLIGHT_DATABASE_URL is required/.test(issue)))
+  assert.equal(report.passed, false)
+  assert.equal(Object.hasOwn(report, 'target'), false)
+  assert.equal(Object.hasOwn(report, 'issues'), false)
   assert.doesNotMatch(`${result.stdout}\n${result.stderr}\n${JSON.stringify(report)}`, /credential-marker-must-not-leak/)
+})
+
+test('preflight artifact sanitizer retains release fingerprints but omits database and backup details', async (t) => {
+  const outputDirectory = await mkdtemp(path.join(os.tmpdir(), 'markethub-artifact-sanitizer-'))
+  t.after(() => rm(outputDirectory, { recursive: true, force: true }))
+  const files = {
+    'migration-plan.json': { commit: 'a'.repeat(40), migrationCount: 1, pendingVersions: ['20261109000000'], remoteOnlyVersions: [], problems: [], warnings: [], migrationSummary: [{ id: '20261109000000', privateDetail: 'private-migration-detail' }] },
+    'manifest-validation.json': { checkedAt: '2026-01-01T00:00:00Z', pendingMigrationIds: ['20261109000000'], approvedPendingMigrationIds: ['20261109000000'], plannedChanges: { table: 'private_table_name' }, errors: [], valid: true },
+    'database-preflight.json': { passed: true, status: 'passed', target: { host: 'private-db-host.example', databaseName: 'private_db' }, runtime: { identity: { role: 'private_runtime_role' } }, publicSchemaFingerprint: 'public-fingerprint' },
+    'database-baseline.json': { passed: true, target: { host: 'private-db-host.example' }, publicSchemaFingerprint: 'public-fingerprint' },
+  }
+  for (const [filename, value] of Object.entries(files)) await writeFile(path.join(outputDirectory, filename), JSON.stringify(value))
+  const scriptPath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'write-preflight-manifest.mjs')
+  const result = spawnSync(process.execPath, [scriptPath, outputDirectory], {
+    env: { ...process.env, MARKETHUB_TARGET: 'production', MARKETHUB_PREFLIGHT_STATUS: 'success', MARKETHUB_BACKUP_REFERENCE: 'private-backup-reference', GITHUB_SHA: 'a'.repeat(40), GITHUB_RUN_ID: '1234' },
+    encoding: 'utf8',
+  })
+  assert.equal(result.status, 0, result.stderr)
+  const output = {}
+  for (const filename of [...Object.keys(files), 'preflight-manifest.json']) {
+    output[filename] = await (await import('node:fs/promises')).readFile(path.join(outputDirectory, filename), 'utf8')
+  }
+  const serialized = JSON.stringify(output)
+  for (const marker of ['private-db-host', 'private_db', 'private_runtime_role', 'private_table_name', 'private-migration-detail', 'private-backup-reference']) {
+    assert.doesNotMatch(serialized, new RegExp(marker))
+  }
+  assert.match(output['migration-plan.json'], /planFingerprint/)
+  assert.match(output['manifest-validation.json'], /manifestFingerprint/)
+  assert.match(output['database-preflight.json'], /public-fingerprint/)
+})
+
+test('release gate accepts an unchanged fingerprinted preflight and blocks plan changes', async (t) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'markethub-plan-fingerprint-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const plan = {
+    commit: 'a'.repeat(40),
+    migrationCount: 1,
+    pendingVersions: ['20261109000000'],
+    remoteOnlyVersions: [],
+    problems: [],
+    warnings: [],
+    migrationSummary: [{ version: '20261109000000', name: 'reviewed-migration.sql' }],
+  }
+  const manifest = {
+    pendingMigrationIds: ['20261109000000'],
+    approvedPendingMigrationIds: ['20261109000000'],
+    plannedChanges: { createdTables: [], addedColumns: [] },
+    errors: [],
+    valid: true,
+  }
+  const digest = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
+  const artifactDirectory = path.join(directory, 'approved')
+  await mkdir(artifactDirectory)
+  await writeFile(path.join(artifactDirectory, 'migration-plan.json'), JSON.stringify({ passed: true, planFingerprint: digest(plan) }))
+  await writeFile(path.join(artifactDirectory, 'manifest-validation.json'), JSON.stringify({ valid: true, manifestFingerprint: digest(manifest) }))
+  await writeFile(path.join(artifactDirectory, 'database-preflight.json'), JSON.stringify({ passed: true, publicSchemaFingerprint: 'public-fingerprint' }))
+  const currentPlanPath = path.join(directory, 'current-plan.json')
+  const currentManifestPath = path.join(directory, 'current-manifest.json')
+  const currentDatabasePath = path.join(directory, 'current-database.json')
+  await writeFile(currentPlanPath, JSON.stringify(plan))
+  await writeFile(currentManifestPath, JSON.stringify({ checkedAt: '2026-01-01T00:00:00Z', ...manifest }))
+  await writeFile(currentDatabasePath, JSON.stringify({ passed: true, publicSchemaFingerprint: 'public-fingerprint' }))
+  const scriptPath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'compare-migration-plan.mjs')
+  const env = {
+    ...process.env,
+    MARKETHUB_PREFLIGHT_ARTIFACT_DIRECTORY: artifactDirectory,
+    MARKETHUB_CURRENT_PLAN: currentPlanPath,
+    MARKETHUB_CURRENT_MANIFEST_REPORT: currentManifestPath,
+    MARKETHUB_CURRENT_DATABASE_REPORT: currentDatabasePath,
+  }
+  assert.equal(spawnSync(process.execPath, [scriptPath], { env, encoding: 'utf8' }).status, 0)
+  await writeFile(currentPlanPath, JSON.stringify({ ...plan, migrationSummary: [{ version: '20261109000000', name: 'changed-migration.sql' }] }))
+  assert.notEqual(spawnSync(process.execPath, [scriptPath], { env, encoding: 'utf8' }).status, 0)
 })

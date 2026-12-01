@@ -133,33 +133,24 @@ authRouter.post('/register', async (request, response) => {
     return
   }
 
-  const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, input.data.email)).limit(1)
-  if (existing) {
-    response.status(409).json({ error: { code: 'ACCOUNT_UNAVAILABLE', message: 'Unable to create an account with those details.' } })
-    return
-  }
-
   const passwordHash = await hash(input.data.password, 12)
-  const result = await db.transaction(async (transaction) => {
-    const [created] = await transaction.insert(users).values({
+  const [created] = await db.insert(users).values({
       email: input.data.email,
       passwordHash,
       fullName: input.data.fullName,
       phone: input.data.phone || null,
       marketingConsentAt: input.data.marketingConsent ? new Date() : null,
-    }).returning({ id: users.id })
-    return { id: created.id, email: input.data.email, fullName: input.data.fullName }
-  })
+    }).onConflictDoNothing({ target: users.email }).returning({ id: users.id })
 
-  if (transactionalEmailConfigured()) {
+  if (created && transactionalEmailConfigured()) {
     try {
-      await issueVerificationEmail(result.id, result.email)
+      await issueVerificationEmail(created.id, input.data.email)
     } catch {
       // Email delivery is optional for registration flow, but verification tokens remain available.
     }
   }
 
-  response.status(201).json({ data: { user: result, emailVerified: false } })
+  response.status(202).json({ data: { registrationRequested: true } })
 })
 
 authRouter.post('/login', async (request, response) => {

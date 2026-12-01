@@ -20,7 +20,7 @@
 
 ## Baseline and staging determination
 
-The checked-in Drizzle journal is local generation metadata, not evidence of the deployed database's migration ledger. A repository note reports a remote ledger only through `20261103000010` as of 2026-11-05; local Supabase migrations now extend through 2026-11-13. This historical snapshot cannot establish the current remote state. Do not assume migrations through 0012 are applied, or compare the current database to historical baseline object counts.
+The checked-in Drizzle journal is local generation metadata, not evidence of the deployed database's migration ledger. Historical ledger versions and baseline counts are omitted from this public document. Verify current state through the protected release preflight; do not infer remote state from local files.
 
 No authorized isolated staging database, PostgreSQL version, schema owner/role, verified backup, restore record, or current ledger output was available. Therefore SQL syntax, PostgreSQL version compatibility, ownership/permissions, actual constraints/indexes, existing row compatibility, before/after record counts, Drizzle drift, and repeat-run behavior have not been verified against a database. No migration command was invoked.
 

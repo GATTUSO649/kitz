@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import compression from 'compression'
 import cors from 'cors'
 import express, { type ErrorRequestHandler } from 'express'
@@ -7,13 +8,11 @@ import helmet from 'helmet'
 import { marketplaceDatabaseConnectionState, pool } from './database/connection.js'
 import { databaseErrorResponseCode } from './database/diagnostics.js'
 import { getMarketplaceEmailProviderStatus } from './modules/email/service.js'
-import { getDarajaReadiness } from './modules/payments/daraja.js'
 import { getKitzAdminServiceStatus, marketplaceAdminRouter } from './modules/admin/marketplace-auth.js'
 import { marketplaceAdminDataRouter } from './modules/admin/marketplace-routes.js'
 import { marketplaceSecurityFeedRouter } from './modules/admin/marketplace-security-feed.js'
 import { marketplaceSellerPasswordRecoveryRouter } from './modules/marketplace/seller-password-recovery.js'
 import { marketplaceSellerAuthRouter, marketplaceSellerDataRouter } from './modules/marketplace/seller-portal.js'
-import { getMarketplaceImageStorageReadiness } from './modules/marketplace/images.js'
 import { submissionRouter } from './modules/marketplace/submission.js'
 import { marketplaceRouter } from './modules/marketplace/routes.js'
 import { paymentRouter } from './modules/payments/routes.js'
@@ -32,6 +31,10 @@ app.use(helmet({ contentSecurityPolicy: { directives: {
   frameAncestors: ["'self'", kitzApiOrigin],
   imgSrc: ["'self'", 'data:', 'blob:', 'https://res.cloudinary.com'],
 } }, frameguard: false, crossOriginResourcePolicy: { policy: 'cross-origin' } }))
+app.use((_request, response, next) => {
+  response.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self), usb=()')
+  next()
+})
 app.use(compression())
 const platformOrigin = process.env.PLATFORM_ORIGIN || 'http://127.0.0.1:5178'
 const allowedOrigins = new Set([platformOrigin])
@@ -39,6 +42,38 @@ if (process.env.NODE_ENV !== 'production') {
   for (const host of ['127.0.0.1', 'localhost']) for (const port of [5173, 5174, 5178]) allowedOrigins.add(`http://${host}:${port}`)
 }
 app.use(cors({ origin: (origin, callback) => callback(null, !origin || allowedOrigins.has(origin)), credentials: true, methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'] }))
+app.use((request, response, next) => {
+  const requestId = randomUUID()
+  const requestPath = request.path
+  response.locals.requestId = requestId
+  response.setHeader('X-Request-Id', requestId)
+  response.on('finish', () => {
+    if (!requestPath.startsWith('/api/')) return
+    const callback = /^\/api\/v1\/marketplace\/payments\/callback(?:\/|$)/.test(requestPath)
+    const fileUpload = ['POST', 'PATCH'].includes(request.method) && /\/(?:images|videos)(?:\/|$)/.test(requestPath)
+    const status = response.statusCode
+    if (![401, 403, 404, 413, 429].includes(status) && !(fileUpload && status >= 400) && !(callback && status >= 400)) return
+    const category = callback ? 'payment.callback.rejected'
+      : fileUpload ? 'file_upload.rejected'
+        : status === 401 ? 'auth.failed'
+          : status === 403 ? 'authorization.denied'
+            : status === 429 ? 'rate_limit.exceeded'
+              : status === 413 ? 'request.payload_rejected' : 'api.route_not_found'
+    const adminId = response.locals.marketplaceAdmin?.id
+    console.warn(JSON.stringify({
+      timestamp: new Date().toISOString(),
+      category,
+      requestId,
+      method: request.method,
+      routeGroup: callback ? 'payment.callback' : requestPath.startsWith('/api/v1/admin/') ? 'admin' : 'public_api',
+      ...(typeof adminId === 'number' || typeof adminId === 'string' ? { userId: String(adminId) } : {}),
+      severity: status >= 500 ? 'error' : 'warning',
+      outcome: 'rejected',
+      status,
+    }))
+  })
+  next()
+})
 app.use(express.json({ limit: '100kb', strict: true }))
 app.use((request, response, next) => {
   if (!['POST', 'PATCH', 'DELETE'].includes(request.method)) return next()
@@ -52,12 +87,12 @@ app.use((request, response, next) => {
 app.use('/api/v1', createSecurityRateLimiter('api.global', { windowMs: 60_000, limit: process.env.NODE_ENV === 'production' ? 120 : 600 }))
 app.use('/api/v1/admin/marketplace', createSecurityRateLimiter('admin.api', { windowMs: 60_000, limit: 60 }))
 
-app.get('/health/live', (_request, response) => response.json({ status: 'ok', service: 'markethub-platform' }))
+app.get('/health/live', (_request, response) => response.json({ status: 'ok' }))
 app.get('/health/workers', (_request, response) => {
   response.setHeader('Cache-Control', 'no-store')
   response.json({ status: 'ok' })
 })
-app.get('/health/ready', async (_request, response) => {
+app.get('/health/ready', async (request, response) => {
   const workers = workerHealthSnapshot()
   const emailProvider = getMarketplaceEmailProviderStatus()
   const centralAdminAuth = getKitzAdminServiceStatus()
@@ -141,7 +176,7 @@ app.get('/health/ready', async (_request, response) => {
     const status = emailProvider.configured && centralAdminAuth.configured && !workerFailure ? 'ready' : 'degraded'
     response.json({ status })
   } catch (error) {
-    console.error('MarketHub readiness check failed', { operation: 'health.ready.database_check', ...safeWorkerError(error) })
+    console.error('MarketHub readiness check failed', { requestId: response.locals.requestId, operation: 'health.ready.database_check', ...safeWorkerError(error) })
     response.status(503).json({ status: 'not_ready' })
   }
 })
@@ -175,7 +210,7 @@ app.use((_request, response) => response.status(404).json({ error: { code: 'NOT_
 
 const errorHandler: ErrorRequestHandler = (error, request, response, _next) => {
   if (isRateLimitStorageUnavailable(error)) {
-    console.error('MarketHub request rejected because shared rate-limit storage is unavailable.', { route: request.route?.path ?? 'unknown' })
+    console.error('MarketHub request rejected because shared rate-limit storage is unavailable.', { requestId: response.locals.requestId, routeGroup: request.path.startsWith('/api/v1/admin/') ? 'admin' : 'api' })
     response.status(503).json({ error: { code: 'RATE_LIMIT_UNAVAILABLE', message: 'Request protection is temporarily unavailable.' } })
     return
   }
@@ -186,6 +221,7 @@ const errorHandler: ErrorRequestHandler = (error, request, response, _next) => {
   const diagnostics = safeWorkerError(error)
   const databaseFailure = diagnostics.category === 'database'
   console.error('Unhandled MarketHub request error', {
+    requestId: response.locals.requestId,
     method: request.method,
     route: request.route?.path ?? 'unknown',
     ...diagnostics,

@@ -61,7 +61,7 @@ async function main() {
   })
   const deployId = deployResponse.id ?? deployResponse.deploy?.id
   if (typeof deployId !== 'string' || !deployId) throw new Error('Render accepted the deploy request without returning a deployment identifier.')
-  process.stdout.write(`Render deployment started: ${deployId}\n`)
+  process.stdout.write('Render deployment started.\n')
   const deployStatus = await waitForDeploy({ apiKey, serviceId, deployId })
 
   const health = {
@@ -72,8 +72,6 @@ async function main() {
   }
   const report = {
     commit,
-    serviceId,
-    deployId,
     deployStatus,
     health,
     completedAt: new Date().toISOString(),
@@ -82,8 +80,6 @@ async function main() {
     '# MarketHub Render Deployment',
     '',
     `- Commit SHA: ${commit}`,
-    `- Render service ID: ${serviceId}`,
-    `- Render deployment ID: ${deployId}`,
     `- Render status: ${deployStatus}`,
     `- Health: liveness ${health.live}; readiness ${health.ready}; categories ${health.categories}; products ${health.products}`,
     `- Completed: ${report.completedAt}`,
@@ -92,7 +88,6 @@ async function main() {
   ].join('\n') + '\n'
   if (reportPath) await writeFile(path.resolve(reportPath), markdown, 'utf8')
   if (process.env.GITHUB_STEP_SUMMARY) await writeFile(process.env.GITHUB_STEP_SUMMARY, markdown, { flag: 'a' })
-  if (process.env.GITHUB_OUTPUT) await writeFile(process.env.GITHUB_OUTPUT, `render_deploy_id=${deployId}\n`, { flag: 'a' })
   process.stdout.write(markdown)
 }
 

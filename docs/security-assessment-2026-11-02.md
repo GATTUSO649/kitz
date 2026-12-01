@@ -31,7 +31,7 @@ The table groups routes that share the same router middleware. `validate` means 
 
 | Methods and endpoints | Authentication / permission | Validation, data and rate limits |
 | --- | --- | --- |
-| `POST /api/v1/auth/register`, `/login`, `/request-verification`, `/verify-email`, `/forgot-password`, `/reset-password`; `GET /api/v1/auth/me`; `POST /api/v1/auth/session/activity`, `/logout` | Public login/recovery/verification; session required by `/me` and activity. | Zod; passwords bcrypt; token digests stored in DB; auth limiter; state-changing calls check Origin. Generic recovery acknowledgement reduces account enumeration. Registration still distinguishes existing email (LOW finding). |
+| Customer authentication and account routes | Public login/recovery/verification; session required by account reads and activity. | Zod; passwords bcrypt; token digests stored in DB; auth limiter; state-changing calls check Origin. Current customer registration uses a generic acknowledgement; deploy verification remains required. |
 | `GET /api/v1/account/`, `/profile`, `/addresses`, `/wishlist`, `/notifications/unread-count`, `/notifications`, `/support`, `/support/:id/messages`, `/support/events` | Customer session required by account router. | Reads are user-scoped; messages and personal/address/order data are returned only to the session owner. Pagination/IDs are validated per handler. |
 | `PATCH /api/v1/account/profile`, `/addresses/:id`, `/notifications/read-all`, `/notifications/:id/read`, `/security/password`; `POST /api/v1/account/addresses`, `/wishlist`, `/support/:id/messages`, `/support/chat`, `/support`, `/products/:productId/reviews`; `DELETE /api/v1/account/addresses/:id`, `/notifications/:id`, `/support/:id/messages/:messageId`, `/wishlist/:productId` | Customer session required; handlers scope updates/deletes by authenticated user. | Zod and ownership checks; mutations check Origin. Password change verifies current password, rotates bcrypt hash, revokes sessions, and writes audit event. |
 | `GET /api/v1/admin/registration-status`, `/me`; `POST /api/v1/admin/register`, `/verify`, `/login`, `/session/activity`, `/logout` | Registration/login public subject to setup secret and verification; authenticated admin session for `/me` and activity. | Admin register/verify/login use auth limiter; secrets/passwords validated; opaque DB sessions; audit login. Signup secret is shared rather than per-invitation. |
@@ -57,7 +57,7 @@ The table groups routes that share the same router middleware. `validate` means 
 
 ### MEDIUM: Runtime PostgreSQL role bypasses Row Level Security
 
-- **Evidence:** Read-only inspection found the current role is not a superuser but has `rolbypassrls = true`. The baseline enables RLS without policies; the application connects server-side through one shared pool.
+- **Evidence:** A historical read-only review identified an RLS-bypass concern. Current role attributes and policies are not disclosed here and must be rechecked through protected preflight.
 - **Root cause:** Runtime database access bypasses table RLS, making application authorization and server-secret protection the actual isolation boundary.
 - **Impact:** A stolen runtime connection string or server compromise can access all granted application rows; RLS is not a containment layer for this role.
 - **Recommended remediation:** Database owner should create/assign a dedicated least-privilege runtime role with only required schema/table permissions; separately assess whether RLS policies are suitable for the app's single trusted backend. Do not remove bypass or alter grants without staging and owner approval because it can break runtime operations.
@@ -77,12 +77,11 @@ The table groups routes that share the same router middleware. `validate` means 
 - **Impact:** Ratings can be inflated or manipulated; rate limits constrain request volume per process but not distinct identities or multiple instances.
 - **Recommended remediation:** Treat quick ratings as non-authoritative engagement data, or require stronger identity/abuse controls before using them for ranking or business decisions. Do not change the rating contract without product approval.
 
-### LOW: Registration response reveals whether an email is already registered
+### LOW: Registration email enumeration (historical finding; source remediation pending deployment verification)
 
-- **Evidence:** `server/src/modules/auth/routes.ts`, `/register` returns HTTP 409 for an existing email and HTTP 201 for a newly created account.
-- **Root cause:** Registration has a pre-insert account-existence check with distinguishable status codes.
-- **Impact:** An unauthenticated caller can test whether specific email addresses have accounts.
-- **Recommended remediation:** Use a uniform acknowledgement and deliver account-specific next steps by email, if the product owner approves the response-contract change. Keep the existing API contract until that approval is given.
+- **Historical evidence:** An earlier source revision returned distinguishable responses for existing and newly registered emails.
+- **Current source remediation:** Customer registration now uses an atomic conflict-safe insert and the same generic accepted response; seller registration likewise returns a generic acknowledgement and rate-limited verification request.
+- **Remaining check:** Verify the updated code is deployed and test both states against an authorized staging database.
 
 ### LOW: Uploaded images are signature-checked but not decoded/re-encoded
 
@@ -127,7 +126,7 @@ The table groups routes that share the same router middleware. `validate` means 
 - `npm audit --omit=dev`: zero known production dependency vulnerabilities.
 - `npm test`: not yet run as part of this initial read-only assessment.
 - PostgreSQL read-only query checks: admin products query groups passed; admin orders and payment queries passed; best-sellers `FIELD()` ordering failed with SQLSTATE `42883`.
-- PostgreSQL role inspection: not superuser; `BYPASSRLS` enabled.
+- PostgreSQL role inspection: historical privilege concern identified; current role attributes require protected preflight verification.
 - Live Render unauthenticated `/api/v1/admin/products` and `/api/v1/admin/orders` returned expected `401`; authenticated endpoint behavior was not tested.
 - Live M-PESA payment options report STK unavailable; no payment was initiated.
 - Production DNS/Cloudflare/Render environment, backup restoration, Cloudinary, email, and live Daraja transaction were not independently verified.

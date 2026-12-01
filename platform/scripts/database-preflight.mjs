@@ -6,7 +6,6 @@ import pg from 'pg'
 const { Client } = pg
 const scriptDir = path.dirname(fileURLToPath(import.meta.url))
 const platformDir = path.resolve(scriptDir, '..')
-const repositoryDir = path.resolve(platformDir, '..')
 
 function parseApplicationContracts(schemaSource, appSource, snapshot) {
   const tables = [...schemaSource.matchAll(/marketplaceSchema\.table\(\s*['"]([^'"]+)['"]/g)].map((match) => match[1])
@@ -53,6 +52,7 @@ function getOptions() {
   }
   return {
     reportPath: valueAfter('--report'),
+    internalReportPath: valueAfter('--internal-report'),
     baselinePath: valueAfter('--baseline'),
     comparePath: valueAfter('--compare'),
   }
@@ -468,12 +468,11 @@ async function main() {
     host: process.env.MARKETPLACE_DATABASE_HOST,
     schema: process.env.MARKETPLACE_DATABASE_SCHEMA,
   }
-  const supabaseConfig = await readFile(path.join(repositoryDir, 'supabase', 'config.toml'), 'utf8')
-  const expectedProjectRef = supabaseConfig.match(/^project_id\s*=\s*"([a-z0-9]+)"/mi)?.[1]
+  const expectedProjectRef = process.env.MARKETHUB_SUPABASE_PROJECT_REF?.trim().toLowerCase()
   if (expected.databaseName !== 'postgres') issues.push('MARKETPLACE_DATABASE_NAME must be postgres for the shared Supabase project.')
   if (expected.schema !== 'marketplace') issues.push('MARKETPLACE_DATABASE_SCHEMA must be exactly marketplace.')
   if (!expected.host) issues.push('MARKETPLACE_DATABASE_HOST is required.')
-  if (!expectedProjectRef) issues.push('Supabase project_id is missing from supabase/config.toml.')
+  if (!expectedProjectRef || !/^[a-z0-9]{20}$/i.test(expectedProjectRef)) issues.push('MARKETHUB_SUPABASE_PROJECT_REF must be configured in the protected environment.')
   if (!process.env.MARKETPLACE_DATABASE_USER) issues.push('MARKETPLACE_DATABASE_USER is required.')
   if (preflightOnly) {
     if (!process.env.MARKETHUB_PREFLIGHT_DATABASE_URL) issues.push('MARKETHUB_PREFLIGHT_DATABASE_URL is required for read-only preflight.')
@@ -486,9 +485,9 @@ async function main() {
   const migrationUrl = preflightOnly ? process.env.MARKETHUB_PREFLIGHT_DATABASE_URL : process.env.MARKETPLACE_MIGRATION_DATABASE_URL
   const migration = parseDatabaseUrl(migrationUrl, preflightOnly ? 'MARKETHUB_PREFLIGHT_DATABASE_URL' : 'MARKETPLACE_MIGRATION_DATABASE_URL')
   const hasProjectIdentity = (connection) => connection.url.hostname.toLowerCase().includes(expectedProjectRef ?? '') || connection.user.includes(expectedProjectRef ?? '')
-  if (!hasProjectIdentity(migration)) issues.push('Preflight/migration URL does not identify the Supabase project configured in supabase/config.toml.')
+  if (!hasProjectIdentity(migration)) issues.push('Preflight/migration URL does not identify the protected Supabase project.')
   if (runtime && runtime.user !== decodeURIComponent(process.env.MARKETPLACE_DATABASE_USER)) issues.push('Runtime URL role does not match MARKETPLACE_DATABASE_USER.')
-  if (runtime && !hasProjectIdentity(runtime)) issues.push('Runtime URL does not identify the Supabase project configured in supabase/config.toml.')
+  if (runtime && !hasProjectIdentity(runtime)) issues.push('Runtime URL does not identify the protected Supabase project.')
   if (preflightOnly && migration.user === decodeURIComponent(process.env.MARKETPLACE_DATABASE_USER)) issues.push('Read-only preflight URL must use a separate role from the application runtime.')
   if (runtime && runtime.user === migration.user) issues.push('Runtime and migration URLs must use distinct database roles.')
   if (runtime && (runtime.database !== migration.database || runtime.url.hostname.toLowerCase() !== migration.url.hostname.toLowerCase())) issues.push('Runtime and migration URLs must target the same database and host.')
@@ -525,14 +524,12 @@ async function main() {
       issues.push('Kitz public schema fingerprint changed during the MarketHub migration window.')
     }
   }
-  const report = {
+  const internalReport = {
     checkedAt: new Date().toISOString(),
     readOnly: true,
     target: { projectRef: expectedProjectRef, databaseName: expected.databaseName, host: expected.host, schema: expected.schema },
     runtime: runtimeReport,
     [preflightOnly ? 'preflight' : 'migration']: connectionReport,
-    marketplaceExpectedTableCount: contracts.tables.length,
-    marketplaceTableSetMatchesHealth: JSON.stringify(contracts.tables) === JSON.stringify(contracts.healthTables),
     marketplaceSellerTermsColumnExists: connectionReport.marketplaceSellerTermsColumnExists ?? runtimeReport?.marketplaceSellerTermsColumnExists ?? null,
     plannedChanges,
     publicSchemaFingerprint: runtimeFingerprint,
@@ -540,42 +537,38 @@ async function main() {
     issues,
     warnings,
   }
+  const report = {
+    checkedAt: new Date().toISOString(),
+    readOnly: true,
+    passed: issues.length === 0,
+    publicSchemaFingerprint: runtimeFingerprint,
+    status: issues.length ? 'blocked' : warnings.length ? 'warning' : 'passed',
+    issueCount: issues.length,
+    warningCount: warnings.length,
+  }
   const serialized = `${JSON.stringify(report, null, 2)}\n`
   if (options.reportPath) await writeFile(options.reportPath, serialized, 'utf8')
   if (options.baselinePath) await writeFile(options.baselinePath, serialized, 'utf8')
+  if (options.internalReportPath) await writeFile(options.internalReportPath, `${JSON.stringify(internalReport, null, 2)}\n`, 'utf8')
   process.stdout.write(`Database preflight: ${report.status}\n`)
-  process.stdout.write(`Target: ${expected.databaseName} @ ${expected.host} / ${expected.schema}\n`)
-  process.stdout.write(`Runtime role: ${runtimeReport?.identity.role ?? process.env.MARKETPLACE_DATABASE_USER}; ${preflightOnly ? 'preflight' : 'migration'} role: ${connectionReport.identity.role}\n`)
-  process.stdout.write(`Expected tables: ${contracts.tables.length}; migration ledger latest: ${connectionReport.supabaseMigrationLedger?.latest ?? 'not available'}\n`)
-  for (const issue of issues) process.stderr.write(`BLOCKER: ${issue}\n`)
-  for (const warning of warnings) process.stderr.write(`WARNING: ${warning}\n`)
+  if (issues.length) process.stderr.write(`Preflight verification found ${issues.length} issue(s).\n`)
+  if (warnings.length) process.stderr.write(`Preflight verification found ${warnings.length} warning(s).\n`)
   if (issues.length) process.exitCode = 1
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  main().catch(async (error) => {
-    let message = error instanceof Error ? error.message : 'unknown error'
-    for (const [name, value] of Object.entries(process.env)) {
-      if (value && /URL|TOKEN|PASSWORD|SECRET|API_KEY|CA/i.test(name)) message = message.split(value).join('[REDACTED]')
-    }
-    message = message.replace(/\bpostgres(?:ql)?:\/\/[^\s"'<>]+/gi, '[REDACTED DATABASE URL]').replace(/\bBearer\s+[^\s"'<>]+/gi, 'Bearer [REDACTED]')
+  main().catch(async () => {
     const reportPath = getOptions().reportPath
     if (reportPath) {
       const report = {
         checkedAt: new Date().toISOString(),
         readOnly: true,
         status: 'blocked',
-        target: {
-          databaseName: process.env.MARKETPLACE_DATABASE_NAME ?? null,
-          host: process.env.MARKETPLACE_DATABASE_HOST ?? null,
-          schema: process.env.MARKETPLACE_DATABASE_SCHEMA ?? null,
-        },
-        issues: message.split(/\r?\n/).filter(Boolean),
-        warnings: [],
+        passed: false,
       }
       await writeFile(path.resolve(reportPath), `${JSON.stringify(report, null, 2)}\n`, 'utf8').catch(() => {})
     }
-    process.stderr.write(`Database preflight failed: ${message}\n`)
+    process.stderr.write('Database preflight failed. Review the protected operator procedure.\n')
     process.exitCode = 1
   })
 }
