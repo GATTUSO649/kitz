@@ -602,7 +602,76 @@
 @media (max-width: 1100px) {
   .portal-shell .portal-dashboard-kits .portal-featured-kits .product-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+/* Screenshot-specific polish: white navigation, right-aligned actions, navy topbar, balanced card, visible footer */
+.portal-shell .portal-sidebar,
+.portal-shell .portal-sidebar nav,
+.portal-shell .portal-sidebar nav a,
+.portal-shell .portal-sidebar nav a span,
+.portal-shell .portal-nav-group h2,
+.portal-shell .portal-sidebar-brand small,
+.portal-shell .portal-sidebar-identity strong,
+.portal-shell .portal-sidebar-identity small,
+.portal-shell .portal-sidebar-identity > button {
+  color: #fff !important;
+}
+.portal-shell .portal-nav-group a svg { color: #cbd9e9 !important; }
+.portal-shell .portal-nav-group a.active,
+.portal-shell .portal-nav-group a.active span,
+.portal-shell .portal-nav-group a.active svg { color: #fff !important; }
+.portal-shell .portal-nav-group a:not(.active) { color: #cbd9e9 !important; }
+.portal-shell .portal-topbar {
+  left: 248px;
+  right: 0;
+  justify-content: flex-end;
+  gap: 10px;
+  border-bottom-color: #164d86;
+  background: #082447;
+  box-shadow: 0 5px 18px rgba(6,29,56,.16);
+}
+.portal-shell .portal-topbar-actions {
+  width: auto;
+  margin-left: auto;
+  justify-content: flex-end;
+}
+.portal-shell .portal-topbar-actions > a,
+.portal-shell .portal-account-menu > button {
+  border-color: #cbd9e9;
+  background: #fff;
+  color: #082447;
+}
+.portal-shell .portal-topbar-actions .portal-cart-link svg,
+.portal-shell .portal-topbar-actions > a:not(.portal-cart-link) svg,
+.portal-shell .portal-account-menu > button svg { color: #082447; }
+.portal-shell .portal-topbar-actions .portal-cart-count { border-color: #082447; }
+.portal-shell .portal-footer {
+  border-top: 1px solid #164d86;
+  background: #061d38;
+  color: #d7e3f2 !important;
+}
+.portal-shell .portal-footer a,
+.portal-shell .portal-footer-brand,
+.portal-shell .portal-footer span { color: #d7e3f2 !important; }
+.portal-shell .portal-dashboard-kits .portal-featured-kits {
+  max-width: 1120px;
+  margin: 0;
+}
+.portal-shell .portal-dashboard-kits .portal-featured-kits .product-grid {
+  grid-template-columns: repeat(5, minmax(170px, 1fr));
+  justify-content: start;
+}
+.portal-shell .kitz-kit-card {
+  max-width: 210px;
+  justify-self: start;
+}
+
+@media (max-width: 1100px) {
+  .portal-shell .portal-topbar { left: 210px; }
+  .portal-shell .kitz-kit-card { max-width: none; }
+}
+
 @media (max-width: 760px) {
+  .portal-shell .portal-topbar { left: 0; justify-content: space-between; }
+  .portal-shell .portal-topbar-actions { width: auto; margin-left: auto; }
   .portal-shell .portal-dashboard-kits .portal-featured-kits { padding: 12px; }
   .portal-shell .portal-dashboard-kits .portal-featured-kits .product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .portal-shell .kitz-kit-card .kit-card-media { aspect-ratio: 1.32 / 1; }
