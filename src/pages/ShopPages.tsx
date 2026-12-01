@@ -198,17 +198,6 @@ export function MarketplacePage({ onSave, onAdd, portalMode = false }: { onSave:
     {directoryQuery.isPending || categoriesQuery.isPending ? <div className="catalogue-state"><strong>Loading leagues, teams, and kit collections…</strong></div>
       : directoryQuery.isError || categoriesQuery.isError ? <div className="catalogue-state error-state"><strong>Marketplace unavailable</strong><span>{directoryQuery.error?.message ?? categoriesQuery.error?.message}</span></div>
         : <>
-          <section className="marketplace-filter-panel" aria-label="Filter football kits">
-            <div className="marketplace-filter-heading"><span><Filter size={16} /> Refine your search</span>{hasFilters && <button type="button" className="marketplace-reset" onClick={() => { setSearch(''); navigate(marketplaceRoot) }}>Clear filters</button>}</div>
-            <form className="marketplace-filter-grid" onSubmit={(event) => { event.preventDefault(); updateFilters({ q: search.trim() }) }}>
-              <label className="marketplace-search"><span>Search kits</span><span className="marketplace-search-input"><Search size={16} /><input aria-label="Search kits, teams, leagues, or jersey styles" placeholder="Team, league, or jersey…" value={search} onChange={(event) => setSearch(event.target.value)} /></span></label>
-              <label><span>League</span><select value={leagueSlug} onChange={(event) => updateFilters({ league: event.target.value, team: '' })}><option value="">All leagues</option>{leagues.map((league) => <option key={league.id} value={league.slug}>{league.name}</option>)}</select></label>
-              <label><span>Club</span><select value={teamSlug} disabled={!selectedLeague} onChange={(event) => updateFilters({ team: event.target.value })}><option value="">All clubs</option>{selectedLeague?.teams.map((team) => <option key={team.id} value={team.slug}>{team.name}</option>)}</select></label>
-              <label><span>Jersey style</span><select value={jerseyCategorySlug} onChange={(event) => updateFilters({ type: event.target.value })}><option value="">All styles</option>{jerseyCategories.map((category) => <option key={category.id} value={category.slug}>{category.name}</option>)}</select></label>
-              <label><span>Collection</span><select value={collectionSlug} onChange={(event) => updateFilters({ category: event.target.value })}><option value="">All collections</option>{categories.map((category) => <option key={category.id} value={category.slug}>{category.name}</option>)}</select></label>
-              <button className="button button-green marketplace-filter-submit" type="submit"><Search size={15} /> Find kits</button>
-            </form>
-          </section>
           <section className="marketplace-collections" aria-label="Browse collections">
             <div className="marketplace-collections-heading"><div><span className="eyebrow">Curated for matchday</span><h2>Shop by collection</h2></div></div>
             <div className="marketplace-collection-options"><button type="button" className={!collectionSlug ? 'is-selected' : ''} aria-pressed={!collectionSlug} onClick={() => updateFilters({ category: '' })}>All kits</button>{categories.map((category) => <button type="button" className={collectionSlug === category.slug ? 'is-selected' : ''} aria-pressed={collectionSlug === category.slug} key={category.id} onClick={() => updateFilters({ category: category.slug })}>{category.name}<ArrowRight size={13} /></button>)}</div>
