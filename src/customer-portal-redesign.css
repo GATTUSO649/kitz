@@ -598,6 +598,46 @@
 }
 .portal-shell .kitz-kit-card .kit-card-add { border: 1px solid #078b33; background: #078b33; }
 .portal-shell .kitz-kit-card .kit-card-buy { border: 1px solid #1556a0; background: #1556a0; }
+.portal-shell .kitz-kit-card .kit-card-whatsapp {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+.portal-shell .kitz-kit-card .kit-card-whatsapp .whatsapp-product-actions {
+  width: 100%;
+  min-width: 0;
+  display: grid;
+}
+.portal-shell .kitz-kit-card .kit-card-whatsapp .whatsapp-product-link {
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin: 0;
+  padding: 0 8px;
+  border: 1px solid #b7d4c4;
+  border-radius: 7px;
+  background: #edf8f2;
+  color: #08733f;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+  box-shadow: none;
+  transform: none;
+}
+.portal-shell .kitz-kit-card .kit-card-whatsapp .whatsapp-product-link:hover {
+  border-color: #078b33;
+  background: #078b33;
+  color: #fff;
+}
+.portal-shell .kitz-kit-card .kit-card-whatsapp .whatsapp-product-icon {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+}
 
 @media (max-width: 1100px) {
   .portal-shell .portal-dashboard-kits .portal-featured-kits .product-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
