@@ -1132,6 +1132,7 @@ function LandingPage() {
         </article>
 
         <article className="destination-card shops-card">
+          <img src="/77df92c0-f593-4578-a44d-146baa104138.png" alt="A neighbourhood shop with a bright storefront sign" loading="lazy" decoding="async" width="1672" height="943" />
           <div className="card-shade shops-card-shade" />
           <div className="destination-content">
             <span className="destination-tag"><Store size={14} /> Shops</span>

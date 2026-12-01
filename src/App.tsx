@@ -982,8 +982,8 @@ function App() {
         <Link className="wordmark" to="/" aria-label="MATRIX home"><img src={cultureLogo} alt="MATRIX" /></Link>
         <nav className={mobileOpen ? 'main-nav is-open' : 'main-nav'} aria-label="Main navigation">
           <Link to="/" aria-current={isHomePage ? 'page' : undefined} onClick={() => setMobileOpen(false)}>Home</Link>
-          <Link to="/shop" aria-current={pagePath === '/shop' ? 'page' : undefined} onClick={() => setMobileOpen(false)}>All Jerseys</Link>
           <Link to="/marketplace" aria-current={isMarketplacePage ? 'page' : undefined} onClick={() => setMobileOpen(false)}>Clubs</Link>
+          <Link to="/shop" aria-current={pagePath === '/shop' ? 'page' : undefined} onClick={() => setMobileOpen(false)}>All Jerseys</Link>
           <Link to="/categories/national-team-kits" aria-current={pagePath === '/categories/national-team-kits' ? 'page' : undefined} onClick={() => setMobileOpen(false)}>National Teams</Link>
           <Link to="/new-arrivals" aria-current={pagePath === '/new-arrivals' ? 'page' : undefined} onClick={() => setMobileOpen(false)}>New Arrivals</Link>
         </nav>
@@ -1023,6 +1023,26 @@ function App() {
           </select>
         </section>
 
+        <section className="home-clubs page-width" aria-label="Trending teams">
+          <div className="home-clubs-card">
+          <div className="home-section-heading"><div><div className="eyebrow">Trending Teams</div><h2>Shop Your Favourite Clubs</h2></div><Link className="home-view-all" to="/marketplace">View All Teams <ArrowRight size={15} /></Link></div>
+          <div className={`home-club-grid${showAllTrendingTeams ? ' is-expanded' : ''}`} id="trending-club-grid">{homepageTeams.map((team, index) => {
+            const badgeId = homepageTrendingClubBadges[team.slug]
+            const extraClasses = `${index >= 8 ? ' is-extra-desktop' : ''}${index >= 4 ? ' is-extra-tablet' : ''}${index >= 2 ? ' is-extra-mobile' : ''}`
+            const expandButton = (placement: string) => <button key={placement} className={`home-club-expand home-club-expand-${placement}${showAllTrendingTeams ? ' is-expanded' : ''}`} type="button" aria-expanded={showAllTrendingTeams} aria-controls="trending-club-grid" onClick={() => setShowAllTrendingTeams((expanded) => !expanded)}>{showAllTrendingTeams ? 'See less' : 'See more'} <ChevronDown size={15} /></button>
+            return <Fragment key={team.id}>
+              <Link className={`home-club-card${extraClasses}`} to={`/marketplace?team=${encodeURIComponent(team.slug)}`}>
+                <span className="home-club-image"><img src={`https://crests.football-data.org/${badgeId}.png`} alt="" loading="lazy" onError={(event) => { event.currentTarget.hidden = true }} /></span>
+                <strong>{team.name}</strong><small>{team.productCount} products</small><span className="home-club-link">View Collection <ArrowRight size={13} /></span>
+              </Link>
+              {index === 1 && homepageTeams.length > 2 && expandButton('mobile')}
+              {index === 3 && homepageTeams.length > 4 && expandButton('tablet')}
+              {index === 7 && homepageTeams.length > 8 && expandButton('desktop')}
+            </Fragment>
+          })}</div>
+          </div>
+        </section>
+
         <section className="matrix-kitz-listing-layout" id="home-products" aria-label="Football jersey listings">
           <div className="matrix-kitz-listing-main">
             <header className="section-title"><span aria-hidden="true" /><h2>{query.trim() ? 'Search Results' : activeCategory === 'All kits' ? 'All Jerseys' : activeCategory}</h2></header>
@@ -1056,26 +1076,6 @@ function App() {
             <ol><li><b>1</b><span><strong>Explore Jerseys</strong><small>Browse clubs and national teams.</small></span></li><li><b>2</b><span><strong>Select Your Size</strong><small>Check available sizes and stock.</small></span></li><li><b>3</b><span><strong>Checkout Securely</strong><small>Pay by M-Pesa or on delivery.</small></span></li></ol>
             <Link to="/shop">Shop All Jerseys <ArrowRight size={15} /></Link>
           </aside>
-        </section>
-
-        <section className="home-clubs page-width" aria-label="Trending teams">
-          <div className="home-clubs-card">
-          <div className="home-section-heading"><div><div className="eyebrow">Trending Teams</div><h2>Shop Your Favourite Clubs</h2></div><Link className="home-view-all" to="/marketplace">View All Teams <ArrowRight size={15} /></Link></div>
-          <div className={`home-club-grid${showAllTrendingTeams ? ' is-expanded' : ''}`} id="trending-club-grid">{homepageTeams.map((team, index) => {
-            const badgeId = homepageTrendingClubBadges[team.slug]
-            const extraClasses = `${index >= 8 ? ' is-extra-desktop' : ''}${index >= 4 ? ' is-extra-tablet' : ''}${index >= 2 ? ' is-extra-mobile' : ''}`
-            const expandButton = (placement: string) => <button key={placement} className={`home-club-expand home-club-expand-${placement}${showAllTrendingTeams ? ' is-expanded' : ''}`} type="button" aria-expanded={showAllTrendingTeams} aria-controls="trending-club-grid" onClick={() => setShowAllTrendingTeams((expanded) => !expanded)}>{showAllTrendingTeams ? 'See less' : 'See more'} <ChevronDown size={15} /></button>
-            return <Fragment key={team.id}>
-              <Link className={`home-club-card${extraClasses}`} to={`/marketplace?team=${encodeURIComponent(team.slug)}`}>
-                <span className="home-club-image"><img src={`https://crests.football-data.org/${badgeId}.png`} alt="" loading="lazy" onError={(event) => { event.currentTarget.hidden = true }} /></span>
-                <strong>{team.name}</strong><small>{team.productCount} products</small><span className="home-club-link">View Collection <ArrowRight size={13} /></span>
-              </Link>
-              {index === 1 && homepageTeams.length > 2 && expandButton('mobile')}
-              {index === 3 && homepageTeams.length > 4 && expandButton('tablet')}
-              {index === 7 && homepageTeams.length > 8 && expandButton('desktop')}
-            </Fragment>
-          })}</div>
-          </div>
         </section>
 
         {(homepageQuery.data?.leagues.length ?? 0) > 0 && <section className="home-league-groups page-width" aria-label="Shop by league and team">
