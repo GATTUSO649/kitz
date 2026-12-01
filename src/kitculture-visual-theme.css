@@ -1038,6 +1038,260 @@
 }
 .public-storefront:not(.is-home).matrix-marketplace-kitz .shop-category-group > header h2 { color: #172c25; }
 
+.public-storefront.matrix-marketplace-kitz.is-home .store-home > .home-product-section#new-arrivals,
+.public-storefront.matrix-marketplace-kitz.is-home .store-home > .home-product-section#best-sellers,
+.public-storefront.matrix-marketplace-kitz.is-home .store-home > .home-product-section#recently-viewed {
+  margin: 0 auto;
+  padding: 22px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.public-storefront.matrix-marketplace-kitz.is-home .store-home .home-categories .home-category-group {
+  padding: 14px 0;
+  border: 0;
+  border-top: 1px solid #dfe7e2;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.matrix-marketplace-kitz .store-home > .home-product-section .product-grid,
+.matrix-marketplace-kitz .home-category-group .product-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.public-storefront.matrix-marketplace-kitz:not(.is-home) .shop-category-group {
+  padding: 14px;
+  border: 1px solid #dfe7e2;
+  border-radius: 8px;
+  background: #fff;
+  color: #172c25;
+  box-shadow: 0 2px 8px #1835270d;
+}
+.public-storefront.matrix-marketplace-kitz:not(.is-home) .shop-category-group > header { border-color: #e3e9e5; }
+.public-storefront.matrix-marketplace-kitz:not(.is-home) .shop-category-group > header h2 { color: #172c25; }
+.public-storefront.matrix-marketplace-kitz:not(.is-home) .shop-category-group > header > div > span,
+.public-storefront.matrix-marketplace-kitz:not(.is-home) .shop-category-group > header > a { color: #0d4da2; }
+
+.public-storefront.matrix-marketplace-kitz .product-card.kitz-kit-card,
+.public-storefront.matrix-marketplace-kitz.is-home .store-home #new-arrivals .product-card.kitz-kit-card,
+.public-storefront.matrix-marketplace-kitz.is-home .store-home #best-sellers .product-card.kitz-kit-card,
+.public-storefront.matrix-marketplace-kitz.is-home .store-home #recently-viewed .product-card.kitz-kit-card {
+  height: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid #dbe3eb;
+  border-radius: 11px;
+  background: #fff;
+  color: #142a45;
+  box-shadow: 0 4px 14px #0e294515;
+  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+}
+.public-storefront.matrix-marketplace-kitz .product-card.kitz-kit-card:hover {
+  transform: translateY(-2px);
+  border-color: #b7c8da;
+  box-shadow: 0 9px 22px #0e294522;
+}
+.public-storefront.matrix-marketplace-kitz .kitz-kit-card .kit-card-media {
+  position: relative;
+  width: 100%;
+  height: auto;
+  flex: none;
+  aspect-ratio: 1.42 / 1;
+  overflow: hidden;
+  border-radius: 0;
+  background: linear-gradient(145deg, #eaf0f6, #f8fafc);
+}
+.public-storefront.matrix-marketplace-kitz .kitz-kit-card .kit-card-media .shop-product-link { position: absolute; inset: 0; }
+.public-storefront.matrix-marketplace-kitz .kitz-kit-card .kit-card-media img { width: 100%; height: 100%; object-fit: contain; }
+.public-storefront.matrix-marketplace-kitz .kitz-kit-card .product-tag {
+  top: 9px;
+  left: 9px;
+  padding: 5px 8px;
+  border-radius: 4px;
+  background: #d71935;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+}
+.public-storefront.matrix-marketplace-kitz .kitz-kit-card .product-tag:not(.product-tag-sale) { background: #0d4da2; }
+.public-storefront.matrix-marketplace-kitz .kitz-kit-card .product-favourite {
+  top: 9px;
+  right: 9px;
+  width: 34px;
+  height: 34px;
+  border-color: #dce5ed;
+  background: #fff;
+  color: #102b50;
+}
+.public-storefront.matrix-marketplace-kitz .kitz-kit-card .product-favourite:hover { color: #d71935; }
+.public-storefront.matrix-marketplace-kitz .kit-card-body { display: grid; gap: 7px; padding: 10px; }
+.public-storefront.matrix-marketplace-kitz .kit-card-identity { display: flex; min-width: 0; align-items: center; gap: 8px; }
+.public-storefront.matrix-marketplace-kitz .kit-card-club-mark {
+  position: relative;
+  display: grid;
+  width: 34px;
+  height: 38px;
+  flex: 0 0 34px;
+  place-items: center;
+  color: #0d4da2;
+}
+.public-storefront.matrix-marketplace-kitz .kit-card-club-mark svg { width: 30px; height: 34px; }
+.public-storefront.matrix-marketplace-kitz .kit-card-club-mark small { position: absolute; top: 13px; font-size: 8px; font-weight: 800; }
+.public-storefront.matrix-marketplace-kitz .kit-card-team-copy { display: grid; min-width: 0; gap: 1px; }
+.public-storefront.matrix-marketplace-kitz .kit-card-team-copy strong { overflow: hidden; color: #142a45; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.public-storefront.matrix-marketplace-kitz .kit-card-team-copy small { overflow: hidden; color: #69798a; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.public-storefront.matrix-marketplace-kitz .kit-card-name {
+  display: -webkit-box;
+  min-height: 2.3em;
+  overflow: hidden;
+  color: #142a45;
+  font-size: 13px;
+  font-weight: 750;
+  line-height: 1.18;
+  text-decoration: none;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.public-storefront.matrix-marketplace-kitz .kit-card-price-row { display: flex; min-width: 0; align-items: center; gap: 7px; }
+.public-storefront.matrix-marketplace-kitz .kit-card-price-row > strong { color: #0a2c5a; font-size: 19px; line-height: 1; white-space: nowrap; }
+.public-storefront.matrix-marketplace-kitz .kit-card-price-row del { color: #788493; font-size: 10px; }
+.public-storefront.matrix-marketplace-kitz .kit-card-discount { padding: 3px 6px; border-radius: 9px; background: #d71935; color: #fff; font-size: 9px; font-weight: 800; white-space: nowrap; }
+.public-storefront.matrix-marketplace-kitz .kit-card-rating { display: flex; min-width: 0; align-items: center; gap: 5px; }
+.public-storefront.matrix-marketplace-kitz .kit-card-rating .product-rating { min-height: 0; gap: 4px; margin: 0; }
+.public-storefront.matrix-marketplace-kitz .kit-card-rating .product-rating-stars { gap: 0; }
+.public-storefront.matrix-marketplace-kitz .kit-card-rating .kit-rating-star { width: 16px; height: 17px; }
+.public-storefront.matrix-marketplace-kitz .kit-card-rating .kit-rating-star svg { width: 14px; height: 14px; }
+.public-storefront.matrix-marketplace-kitz .kit-card-rating .product-rating-average { color: #263b53; font-size: 10px; font-weight: 700; white-space: nowrap; }
+.public-storefront.matrix-marketplace-kitz .kit-card-size-picker { display: grid; gap: 4px; }
+.public-storefront.matrix-marketplace-kitz .kit-card-size-picker > strong { color: #142a45; font-size: 10px; }
+.public-storefront.matrix-marketplace-kitz .kit-card-size-picker .product-sizes { display: flex; gap: 5px; }
+.public-storefront.matrix-marketplace-kitz .kit-card-size-button {
+  min-width: 0;
+  min-height: 31px;
+  flex: 1;
+  padding: 0 4px;
+  border: 1px solid #9aacc1;
+  border-radius: 7px;
+  background: #fff;
+  color: #273a50;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.public-storefront.matrix-marketplace-kitz .kit-card-size-button.is-selected { border-color: #0d4da2; background: #0d4da2; color: #fff; }
+.public-storefront.matrix-marketplace-kitz .kit-card-size-button.is-sold-out { color: #a7b0ba; text-decoration: line-through; }
+.public-storefront.matrix-marketplace-kitz .kit-card-size-button:disabled { cursor: not-allowed; opacity: .65; }
+.public-storefront.matrix-marketplace-kitz .kitz-kit-card .stock-label { min-height: 14px; color: #078b33; font-size: 11px; font-weight: 700; }
+.public-storefront.matrix-marketplace-kitz .kitz-kit-card .stock-label.sold-out { color: #bd3344; }
+.public-storefront.matrix-marketplace-kitz .kitz-kit-card .product-card-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin: 0;
+}
+.public-storefront.matrix-marketplace-kitz .kitz-kit-card .product-card-actions .kit-card-add,
+.public-storefront.matrix-marketplace-kitz .kitz-kit-card .product-card-actions .kit-card-buy {
+  position: static;
+  min-width: 0;
+  min-height: 37px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  text-decoration: none;
+  box-shadow: none;
+  opacity: 1;
+  transform: none;
+}
+.public-storefront.matrix-marketplace-kitz .kitz-kit-card .product-card-actions .kit-card-add { border-color: #078b33; background: #078b33; }
+.public-storefront.matrix-marketplace-kitz .kitz-kit-card .product-card-actions .kit-card-buy { border-color: #0d4da2; background: #0d4da2; }
+.public-storefront.matrix-marketplace-kitz .kitz-kit-card .product-card-actions .kit-card-add:disabled { border-color: #cbd4dd; background: #e6eaee; color: #718091; cursor: not-allowed; }
+.public-storefront.matrix-marketplace-kitz .kitz-kit-card .product-card-actions .kit-card-buy[aria-disabled="true"] { border-color: #cbd4dd; background: #e6eaee; color: #718091; pointer-events: none; }
+.public-storefront.matrix-marketplace-kitz .kitz-kit-card .kit-card-whatsapp { grid-column: 1 / -1; }
+.public-storefront.matrix-marketplace-kitz .kitz-kit-card .kit-card-whatsapp .whatsapp-product-actions { display: grid; min-width: 0; }
+.public-storefront.matrix-marketplace-kitz .kitz-kit-card .kit-card-whatsapp .whatsapp-product-link {
+  min-width: 0;
+  min-height: 36px;
+  border-color: #08a928;
+  border-radius: 8px;
+  background: #08a928;
+  font-size: 11px;
+  font-weight: 800;
+}
+.public-storefront.matrix-marketplace-kitz .kitz-kit-card .kit-card-whatsapp .whatsapp-product-link:hover { border-color: #078b20; background: #078b20; }
+.public-storefront.matrix-marketplace-kitz .product-grid.is-list-view .kitz-kit-card { display: grid; grid-template-columns: 180px minmax(0, 1fr); align-items: start; }
+.public-storefront.matrix-marketplace-kitz .product-grid.is-list-view .kitz-kit-card .kit-card-media { grid-row: span 2; }
+.public-storefront.matrix-marketplace-kitz .product-grid.is-list-view .kitz-kit-card .kit-card-body { grid-column: 2; }
+.matrix-marketplace-kitz .site-header .header-actions { margin-left: auto; }
+
+@media (max-width: 1050px) {
+  .matrix-marketplace-kitz .store-home > .home-product-section .product-grid,
+  .matrix-marketplace-kitz .home-category-group .product-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .matrix-marketplace-kitz .store-home > .home-product-section .product-grid,
+  .matrix-marketplace-kitz .home-category-group .product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  .public-storefront.matrix-marketplace-kitz .kit-card-body { gap: 6px; padding: 8px; }
+  .public-storefront.matrix-marketplace-kitz .kitz-kit-card .kit-card-media { aspect-ratio: 1.25 / 1; }
+  .public-storefront.matrix-marketplace-kitz .kit-card-price-row > strong { font-size: 16px; }
+  .public-storefront.matrix-marketplace-kitz .kit-card-name { font-size: 11px; }
+  .public-storefront.matrix-marketplace-kitz .kitz-kit-card .product-card-actions .kit-card-add,
+  .public-storefront.matrix-marketplace-kitz .kitz-kit-card .product-card-actions .kit-card-buy { min-height: 34px; font-size: 10px; }
+}
+@media (max-width: 390px) {
+  .public-storefront.matrix-marketplace-kitz .kitz-kit-card .product-favourite { width: 29px; height: 29px; }
+  .public-storefront.matrix-marketplace-kitz .kit-card-size-button { min-height: 29px; font-size: 9px; }
+}
+
+.public-storefront.matrix-marketplace-kitz .kitz-kit-card .kit-card-media { aspect-ratio: 1.85 / 1; }
+.public-storefront.matrix-marketplace-kitz .kit-card-body { gap: 4px; padding: 7px; }
+.public-storefront.matrix-marketplace-kitz .kit-card-identity { gap: 6px; }
+.public-storefront.matrix-marketplace-kitz .kit-card-club-mark { width: 28px; height: 30px; flex-basis: 28px; }
+.public-storefront.matrix-marketplace-kitz .kit-card-club-mark svg { width: 26px; height: 28px; }
+.public-storefront.matrix-marketplace-kitz .kit-card-club-mark small { top: 10px; font-size: 7px; }
+.public-storefront.matrix-marketplace-kitz .kit-card-team-copy strong { font-size: 10px; }
+.public-storefront.matrix-marketplace-kitz .kit-card-team-copy small { font-size: 8px; }
+.public-storefront.matrix-marketplace-kitz .kit-card-name { min-height: 1.15em; font-size: 11px; -webkit-line-clamp: 1; }
+.public-storefront.matrix-marketplace-kitz .kit-card-price-review { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 4px; }
+.public-storefront.matrix-marketplace-kitz .kit-card-price-row { gap: 4px; }
+.public-storefront.matrix-marketplace-kitz .kit-card-price-row > strong { font-size: 16px; }
+.public-storefront.matrix-marketplace-kitz .kit-card-price-row del { font-size: 8px; }
+.public-storefront.matrix-marketplace-kitz .kit-card-discount { padding: 2px 5px; font-size: 8px; }
+.public-storefront.matrix-marketplace-kitz .kit-card-rating { gap: 2px; }
+.public-storefront.matrix-marketplace-kitz .kit-card-rating .product-rating { gap: 2px; }
+.public-storefront.matrix-marketplace-kitz .kit-card-rating .kit-rating-star { width: 12px; height: 14px; }
+.public-storefront.matrix-marketplace-kitz .kit-card-rating .kit-rating-star svg { width: 11px; height: 11px; }
+.public-storefront.matrix-marketplace-kitz .kit-card-rating .product-rating-average,
+.public-storefront.matrix-marketplace-kitz .kit-card-new-rating { font-size: 8px; }
+.public-storefront.matrix-marketplace-kitz .kit-card-size-picker { display: flex; align-items: center; gap: 4px; }
+.public-storefront.matrix-marketplace-kitz .kit-card-size-picker > strong { flex: 0 0 auto; font-size: 8px; white-space: nowrap; }
+.public-storefront.matrix-marketplace-kitz .kit-card-size-picker .product-sizes { min-width: 0; flex: 1; flex-wrap: nowrap; gap: 2px; }
+.public-storefront.matrix-marketplace-kitz .kit-card-size-button { min-height: 24px; padding: 0 2px; font-size: 8px; }
+.public-storefront.matrix-marketplace-kitz .kitz-kit-card .stock-label { min-height: 12px; font-size: 9px; }
+.public-storefront.matrix-marketplace-kitz .kitz-kit-card .product-card-actions { gap: 4px; }
+.public-storefront.matrix-marketplace-kitz .kitz-kit-card .product-card-actions .kit-card-add,
+.public-storefront.matrix-marketplace-kitz .kitz-kit-card .product-card-actions .kit-card-buy { min-height: 28px; gap: 4px; font-size: 9px; }
+.public-storefront.matrix-marketplace-kitz .kitz-kit-card .kit-card-whatsapp .whatsapp-product-link { min-height: 25px; font-size: 9px; }
+
+@media (max-width: 760px) {
+  .public-storefront.matrix-marketplace-kitz .kitz-kit-card .kit-card-media { aspect-ratio: 1.55 / 1; }
+  .public-storefront.matrix-marketplace-kitz .kit-card-body { gap: 4px; padding: 6px; }
+  .public-storefront.matrix-marketplace-kitz .kit-card-price-row > strong { font-size: 14px; }
+  .public-storefront.matrix-marketplace-kitz .kit-card-rating .kit-rating-star { width: 11px; }
+  .public-storefront.matrix-marketplace-kitz .kit-card-rating .kit-rating-star svg { width: 10px; height: 10px; }
+  .public-storefront.matrix-marketplace-kitz .kit-card-size-picker > strong { font-size: 7px; }
+  .public-storefront.matrix-marketplace-kitz .kit-card-size-button { min-height: 23px; font-size: 7px; }
+}
+
 @media (max-width: 900px) {
   .matrix-marketplace-kitz .site-header.is-menu-open { position: relative; }
   .matrix-marketplace-kitz .site-header.is-menu-open .main-nav {

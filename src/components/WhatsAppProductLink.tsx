@@ -1,7 +1,7 @@
 import { FaWhatsapp } from 'react-icons/fa6'
 import { createWhatsAppProductHref, createWhatsAppProductMessage, getWhatsAppProductImageUrl, type WhatsAppProduct } from './whatsapp-product'
 
-export function WhatsAppProductLink({ phone, product }: { phone: string; product: WhatsAppProduct }) {
+export function WhatsAppProductLink({ phone, product, label = 'WhatsApp' }: { phone: string; product: WhatsAppProduct; label?: string }) {
   if (!phone) return null
   const imageUrl = getWhatsAppProductImageUrl(product, window.location.origin)
   const href = createWhatsAppProductHref(phone, product, imageUrl)
@@ -32,7 +32,7 @@ export function WhatsAppProductLink({ phone, product }: { phone: string; product
   return <div className="whatsapp-product-actions">
     <button className="whatsapp-product-link" type="button" onClick={() => void shareProduct()} aria-label={`Share ${product.name} image and details on WhatsApp`}>
       <FaWhatsapp className="whatsapp-product-icon" size={18} aria-hidden="true" />
-      WhatsApp
+      {label}
     </button>
   </div>
 }

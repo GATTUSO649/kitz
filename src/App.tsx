@@ -1,7 +1,7 @@
 import { Fragment, lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowDown, ArrowRight, ChevronDown, Filter, Grid2X2, Heart, List, Menu, Search, ShieldCheck, ShoppingBag, ShoppingCart, Smartphone, Star, Truck, UserRound, X } from 'lucide-react'
+import { ArrowDown, ArrowRight, ChevronDown, Filter, Grid2X2, List, Menu, Search, ShieldCheck, ShoppingBag, Smartphone, Star, Truck, UserRound, X } from 'lucide-react'
 import { z } from 'zod'
 import './App.css'
 import './checkout.css'
@@ -15,17 +15,15 @@ import './customer-portal-theme.css'
 import './kitculture-visual-theme.css'
 import './site-images.css'
 import type { BuyNowCheckoutDetails, ShopProduct, ShopPurchaseSelection, ShopVariant } from './pages/ShopPages'
-import { ProductCategoryLine } from './components/ProductCategoryLine'
 import { GoogleMapView } from './components/GoogleMapView'
 import { KenyanPhoneInput } from './components/KenyanPhoneInput'
-import { KitRating } from './components/KitRating'
+import { KitProductCard } from './components/KitProductCard'
 import { CustomerPortalLayout } from './layouts/CustomerPortalLayout'
 import { AuthLayout } from './layouts/AuthLayout'
 import { DelayedBrandLoader } from './components/BrandLoader'
 import { useNotifications, userFacingErrorMessage } from './components/notification-api'
 import { StoreImage } from './components/StoreImage'
 import { SiteContentValue } from './components/SiteImages'
-import { WhatsAppProductLink } from './components/WhatsAppProductLink'
 import { useStoreWhatsAppNumber } from './components/whatsapp-product'
 import { PaymentWaitState } from './components/PaymentWaitState'
 
@@ -153,23 +151,21 @@ function CheckoutPaymentOptions({ paymentMethod, onPaymentMethodChange, mpesaOpt
   </fieldset>
 }
 
-function HomepageProductSection({ title, kicker, products, error, onAdd, onSave, whatsappNumber, portalMode = false, showAll = false, showBuyButton = false, id, categoryImageUrl, shopAllHref, shopAllLabel }: {
+function HomepageProductSection({ title, kicker, products, error, onAdd, onSave, whatsappNumber, portalMode = false, showAll = false, id, categoryImageUrl, shopAllHref, shopAllLabel }: {
   title: string
   kicker: string
   products: Product[]
   error?: string
-  onAdd: (product: Product) => void
+  onAdd: (product: Product, variant: Variant) => void
   onSave: (productId: number) => void
   whatsappNumber: string
   portalMode?: boolean
   showAll?: boolean
-  showBuyButton?: boolean
   id?: string
   categoryImageUrl?: string | null
   shopAllHref?: string
   shopAllLabel?: string
 }) {
-  const productPath = (slug: string) => portalMode ? `/account/marketplace/products/${slug}` : `/products/${slug}`
   const marketplacePath = portalMode ? '/account/marketplace' : '/shop'
   const isCategoryGroup = categoryImageUrl !== undefined
   const sectionClass = `home-product-section page-width${portalMode ? ' portal-featured-kits' : ''}${isCategoryGroup ? ' home-category-group' : ''}`
@@ -177,19 +173,7 @@ function HomepageProductSection({ title, kicker, products, error, onAdd, onSave,
   if (!products.length) return null
   return <section id={id} className={sectionClass}>
     <div className="section-heading"><div className={isCategoryGroup ? 'homepage-category-heading' : undefined}>{categoryImageUrl && <span className="homepage-category-image"><StoreImage src={categoryImageUrl} alt="" width={64} height={64} /></span>}<div><div className="eyebrow"><span className="eyebrow-line" />{kicker}</div><h2>{title}</h2></div></div><Link className="text-link" to={shopAllHref ?? marketplacePath}>{shopAllLabel ?? (isCategoryGroup ? 'View category' : 'Shop all')} <ArrowRight size={15} /></Link></div>
-    <div className="product-grid">{(showAll ? products : products.slice(0, 4)).map((product) => {
-      const inStock = product.variants.some((variant) => variant.stock > 0)
-      return <article className="product-card" key={product.id}>
-        <div className="product-media"><Link className="shop-product-link" to={productPath(product.slug)} aria-label={`View ${product.name}`}>{product.imageUrl ? <StoreImage src={product.imageUrl} alt={product.name} width={640} height={800} /> : <div className="product-image-empty"><span>KC</span><small>IMAGE TO BE ADDED</small></div>}</Link>
-          {(product.salePrice || product.trending) && <span className={`product-tag${product.salePrice ? ' product-tag-sale' : ''}`}>{product.salePrice ? 'SALE' : 'TRENDING'}</span>}
-          <button className="product-favourite" type="button" aria-label={`Save ${product.name} to your wishlist`} onClick={() => onSave(product.id)}><Heart size={14} /></button>
-        </div>
-        <div className={`product-info${portalMode ? ' portal-kit-info' : ''}`}><div><ProductCategoryLine team={product.team?.name} league={product.league?.name} jerseyCategory={product.jerseyCategory?.name} category={portalMode ? undefined : product.category?.name} fallback="KitCulture" /><h3><Link to={productPath(product.slug)}>{product.name}</Link></h3></div><span className="product-price">{product.salePrice ? <><del>{money.format(Number(product.price))}</del><strong className="sale-price">{money.format(Number(product.salePrice))}</strong></> : money.format(Number(product.price))}</span>{portalMode && <KitRating productId={product.id} productName={product.name} rating={product.ratingAverage} count={product.reviewCount} />}</div>
-        {!portalMode && <KitRating productId={product.id} productName={product.name} rating={product.ratingAverage} count={product.reviewCount} />}
-        <div className="product-meta"><div className="product-sizes">{product.variants.length ? product.variants.map((variant) => <span className={!variant.stock ? 'is-sold-out' : ''} key={variant.id}>{variant.size}</span>) : <span>Unavailable</span>}</div><span className={inStock ? 'stock-label' : 'stock-label sold-out'}>{inStock ? 'In stock' : 'Out of stock'}</span></div>
-        {inStock ? <div className={`product-card-actions${portalMode ? '' : ' public-product-card-actions'}`}><button className="quick-add" type="button" onClick={() => onAdd(product)}><ShoppingCart size={13} />Add to Cart</button>{(showBuyButton || !portalMode) && <Link className={portalMode ? 'product-card-buy' : 'product-card-buy public-product-card-shop'} state={{ openBuyFlow: true }} to={productPath(product.slug)}>Buy</Link>}{whatsappNumber && <WhatsAppProductLink phone={whatsappNumber} product={product} />}</div> : <div className="product-card-actions public-product-card-actions"><Link className="quick-add quick-add-preview" to={productPath(product.slug)}><ShoppingCart size={13} />View kit</Link>{whatsappNumber && <WhatsAppProductLink phone={whatsappNumber} product={product} />}</div>}
-      </article>
-    })}</div>
+    <div className="product-grid">{(showAll ? products : products.slice(0, 4)).map((product) => <KitProductCard key={product.id} product={product} onAdd={onAdd} onSave={onSave} whatsappNumber={whatsappNumber} portalMode={portalMode} />)}</div>
   </section>
 }
 
@@ -221,7 +205,6 @@ function CustomerDashboardKits({ products, error, onAdd, onSave, whatsappNumber 
     whatsappNumber={whatsappNumber}
     portalMode
     showAll
-    showBuyButton
   />)}</div>
 }
 
@@ -1061,15 +1044,7 @@ function App() {
             </div>
             {catalogueError ? <div className="catalogue-state error-state"><strong>Jerseys are unavailable.</strong><span>Live catalogue information could not be loaded.</span></div>
               : loading ? <div className="matrix-kitz-empty-state" role="status">Loading jerseys…</div>
-                : homeFeaturedProducts.length ? <div className={`product-grid${homeListView ? ' is-list-view' : ''}`}>{homeFeaturedProducts.slice(0, 12).map((product, index) => {
-                  const inStock = product.variants.some((variant) => variant.stock > 0)
-                  return <article className="product-card" key={product.id}>
-                    <div className="product-media"><Link className="shop-product-link" to={`/products/${product.slug}`} aria-label={`View ${product.name}`}><StoreImage src={product.imageUrl} alt={product.name} width={640} height={480} loading={index < 4 ? 'eager' : 'lazy'} /></Link>{product.salePrice && <span className="product-tag product-tag-sale">SALE</span>}</div>
-                    <div className="product-info"><div><ProductCategoryLine team={product.team?.name} league={product.league?.name} jerseyCategory={product.jerseyCategory?.name} category={product.category?.name} fallback="Football jersey" /><h3><Link to={`/products/${product.slug}`}>{product.name}</Link></h3></div><span className="product-price">{product.salePrice ? <><del>{money.format(Number(product.price))}</del><strong className="sale-price">{money.format(Number(product.salePrice))}</strong></> : money.format(Number(product.price))}</span></div>
-                    <div className="product-meta"><div className="product-sizes">{product.variants.slice(0, 6).map((variant) => <span className={!variant.stock ? 'is-sold-out' : ''} key={variant.id}>{variant.size}</span>)}</div><span className={inStock ? 'stock-label' : 'stock-label sold-out'}>{inStock ? 'In stock' : 'Out of stock'}</span></div>
-                    <div className="product-card-actions public-product-card-actions"><button className="quick-add" type="button" disabled={!inStock} onClick={() => addToCart(product)}><ShoppingCart size={13} />{inStock ? 'Add to Cart' : 'Out of stock'}</button><Link className="product-card-buy public-product-card-shop" to={`/products/${product.slug}`}>View Jersey</Link></div>
-                  </article>
-                })}</div> : <div className="matrix-kitz-empty-state"><strong>No jerseys found.</strong><span>Try another team, league or jersey category.</span></div>}
+                : homeFeaturedProducts.length ? <div className={`product-grid${homeListView ? ' is-list-view' : ''}`}>{homeFeaturedProducts.slice(0, 12).map((product) => <KitProductCard key={product.id} product={product} onAdd={(selectedProduct, variant) => addToCart(selectedProduct, variant)} onSave={(productId) => void saveToWishlist(productId)} whatsappNumber={whatsappNumber} />)}</div> : <div className="matrix-kitz-empty-state"><strong>No jerseys found.</strong><span>Try another team, league or jersey category.</span></div>}
           </div>
           <aside className="how-panel" aria-labelledby="kitz-how-title">
             <h2 id="kitz-how-title">How It Works?</h2>
@@ -1104,8 +1079,8 @@ function App() {
           <div><Star size={28} /><span><strong>Football Culture</strong><small>More than just jerseys</small></span></div>
         </section>
         </div>}
-        {isShopPage && <Suspense fallback={null}><ShopPage key={pagePath} onSave={(productId) => void saveToWishlist(productId)} onAdd={(product) => addToCart(product)} /></Suspense>}
-        {isMarketplacePage && <Suspense fallback={null}><MarketplacePage onSave={(productId) => void saveToWishlist(productId)} onAdd={(product) => addToCart(product)} /></Suspense>}
+        {isShopPage && <Suspense fallback={null}><ShopPage key={pagePath} onSave={(productId) => void saveToWishlist(productId)} onAdd={(product, variant) => addToCart(product, variant)} /></Suspense>}
+        {isMarketplacePage && <Suspense fallback={null}><MarketplacePage onSave={(productId) => void saveToWishlist(productId)} onAdd={(product, variant) => addToCart(product, variant)} /></Suspense>}
         {isProductPage && <Suspense fallback={null}><ProductPage onAdd={addToCart} onBuyNow={buyNow} accountUser={accountUser} onSave={(productId) => void saveToWishlist(productId)} /></Suspense>}
         {isCartPage && <section className="standalone-page page-width cart-page"><Link to="/shop" className="standalone-back"><ArrowDown size={14} /> Continue shopping</Link><h1>Your matchday bag</h1>
           {cart.length === 0 ? <div className="catalogue-state"><strong>Your bag is empty.</strong><span>Browse the team catalogue and find your colours.</span><Link className="button button-green" to="/shop">Shop teams <ArrowRight size={15} /></Link></div> : <><div className="cart-page-lines">{cart.map((line) => <article className="cart-line" key={`${line.productId}-${line.size}`}>{line.imageUrl ? <StoreImage src={line.imageUrl} alt="" width={120} height={150} /> : <div className="cart-image-placeholder">KC</div>}<div className="cart-line-info"><strong>{line.name}</strong><span>Size {line.size}</span><span>{money.format(line.price)}</span><div className="quantity-control"><button type="button" aria-label={`Remove one ${line.name}`} onClick={() => updateQuantity(line.productId, line.size, line.quantity - 1)}>−</button><span>{line.quantity}</span><button type="button" aria-label={`Add one ${line.name}`} onClick={() => updateQuantity(line.productId, line.size, line.quantity + 1)}>+</button></div></div><button className="remove-line" type="button" onClick={() => updateQuantity(line.productId, line.size, 0)}>Remove</button></article>)}</div><div className="cart-page-total"><span>Subtotal (delivery calculated at checkout)</span><strong>{money.format(subtotal)}</strong><Link to="/checkout" className="button button-green">Continue to checkout <ArrowRight size={15} /></Link></div></>}
