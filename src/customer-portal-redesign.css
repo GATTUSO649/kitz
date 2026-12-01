@@ -1,0 +1,614 @@
+.portal-shell {
+  --portal-navy: #082447;
+  --portal-deep: #061d38;
+  --portal-blue: #1556a0;
+  --portal-gold: #f5b923;
+  --portal-canvas: #f4f7fa;
+  --portal-text: #172b3a;
+  --portal-muted: #718096;
+  --portal-line: #dde5ee;
+  grid-template-columns: 248px minmax(0, 1fr);
+  min-height: 100vh;
+  background: var(--portal-canvas);
+  color: var(--portal-text);
+}
+
+.portal-shell .portal-sidebar {
+  width: 248px;
+  padding: 18px 14px 12px;
+  border-right: 1px solid #dde5ee;
+  background: #fff;
+  color: var(--portal-text);
+}
+
+.portal-shell .portal-sidebar-brand {
+  min-height: 70px;
+  padding: 0 8px 16px;
+  border-bottom: 1px solid #edf1f5;
+  color: var(--portal-navy);
+}
+.portal-shell .portal-sidebar-brand img { width: 154px; height: 44px; }
+.portal-shell .portal-sidebar-brand small { color: #8392a5; }
+.portal-shell .portal-sidebar nav {
+  gap: 15px;
+  margin-top: 18px;
+}
+.portal-shell .portal-nav-group { gap: 3px; border: 0; }
+.portal-shell .portal-nav-group h2 {
+  margin: 0 9px 5px;
+  color: #8e9dae;
+  font-size: 9px;
+  letter-spacing: .11em;
+}
+.portal-shell .portal-nav-group a {
+  min-height: 42px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: #5d6e82;
+  font-size: 12px;
+  font-weight: 650;
+}
+.portal-shell .portal-nav-group a svg { color: #8295a9; }
+.portal-shell .portal-nav-group a:hover {
+  border-color: #e4ebf3;
+  background: #f6f8fb;
+  color: var(--portal-navy);
+}
+.portal-shell .portal-nav-group a.active {
+  border-color: #d8e7f6;
+  background: #eaf2fb;
+  box-shadow: inset 3px 0 var(--portal-blue);
+  color: #154f86;
+}
+.portal-shell .portal-nav-group a.active svg { color: var(--portal-blue); }
+.portal-shell .portal-continue-shopping {
+  min-height: 44px;
+  margin: auto 4px 10px;
+  border: 1px solid var(--portal-navy);
+  border-radius: 7px;
+  background: var(--portal-navy);
+  color: #fff;
+}
+.portal-shell .portal-sidebar-identity {
+  border-top: 1px solid #edf1f5;
+  color: var(--portal-text);
+}
+.portal-shell .portal-sidebar-identity strong,
+.portal-shell .portal-sidebar-identity small { color: var(--portal-text); }
+.portal-shell .portal-sidebar-identity small { color: var(--portal-muted); }
+.portal-shell .portal-sidebar-identity > button { color: #63758a; }
+.portal-shell .portal-avatar {
+  border: 1px solid #bfd3e8;
+  background: var(--portal-blue);
+  color: #fff;
+}
+
+.portal-shell .portal-workspace,
+.portal-shell .portal-main {
+  grid-column: 2;
+  background: var(--portal-canvas);
+  color: var(--portal-text);
+}
+.portal-shell .portal-workspace { min-height: 100vh; }
+.portal-shell .portal-topbar {
+  left: 248px;
+  min-height: 68px;
+  padding: 0 32px;
+  border-bottom: 1px solid #dfe6ef;
+  background: #fff;
+  box-shadow: 0 3px 14px rgba(24, 48, 82, .05);
+}
+.portal-shell .portal-topbar-title,
+.portal-shell .portal-topbar-title img,
+.portal-shell .portal-topbar-title small { display: none; }
+.portal-shell .portal-menu-toggle { display: none; }
+.portal-shell .portal-topbar-actions > a,
+.portal-shell .portal-account-menu > button {
+  border: 1px solid #dce5ef;
+  background: #fff;
+  color: #2b4662;
+}
+.portal-shell .portal-topbar-actions .portal-sell-item { display: none; }
+.portal-shell .portal-cart-count {
+  border: 2px solid #fff;
+  background: var(--portal-blue);
+  color: #fff;
+}
+.portal-shell .portal-account-dropdown {
+  border: 1px solid #dce5ef;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 14px 34px rgba(24, 48, 82, .14);
+}
+.portal-shell .portal-account-dropdown strong,
+.portal-shell .portal-account-dropdown > a,
+.portal-shell .portal-account-dropdown > button { color: #294761; }
+.portal-shell .portal-account-dropdown small { color: var(--portal-muted); }
+
+.portal-shell .portal-main {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 28px 34px 40px;
+}
+.portal-shell .customer-portal-content,
+.portal-shell .portal-main > * {
+  width: 100%;
+  max-width: 1380px;
+  margin-right: auto;
+  margin-left: auto;
+}
+.portal-shell .portal-page-header {
+  min-height: 112px;
+  margin: 0 0 16px;
+  padding: 20px 22px;
+  border: 1px solid #dde6ef;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 4px 14px rgba(24, 48, 82, .04);
+}
+.portal-shell .customer-portal-content:has(.portal-metrics) > .portal-page-header {
+  min-height: 150px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 8px;
+  background:
+    linear-gradient(105deg, rgba(6,29,56,.98) 0%, rgba(8,36,71,.96) 62%, rgba(21,86,160,.62) 100%);
+  box-shadow: 0 8px 24px rgba(24, 48, 82, .10);
+}
+.portal-shell .portal-page-header h1,
+.portal-shell .portal-section-heading h2,
+.portal-shell .portal-dashboard-lower h2 {
+  color: var(--portal-navy);
+}
+.portal-shell .customer-portal-content:has(.portal-metrics) > .portal-page-header h1,
+.portal-shell .customer-portal-content:has(.portal-metrics) > .portal-page-header .standalone-intro {
+  color: #fff;
+}
+.portal-shell .customer-portal-content:has(.portal-metrics) > .portal-page-header .eyebrow { color: #a9ccec; }
+.portal-shell .portal-page-header .standalone-intro { color: var(--portal-muted); }
+.portal-shell .portal-profile-link {
+  border: 1px solid #dfe6ef;
+  border-radius: 6px;
+  background: #fff;
+  color: #294761;
+}
+.portal-shell .customer-portal-content:has(.portal-metrics) > .portal-page-header .portal-profile-link {
+  border-color: var(--portal-gold);
+  background: var(--portal-gold);
+  color: #1c2d43;
+}
+
+.portal-shell .portal-metrics {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 14px 0 18px;
+}
+.portal-shell .portal-metric {
+  min-height: 112px;
+  border: 1px solid #dde5ee;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 4px 14px rgba(24, 48, 82, .04);
+}
+.portal-shell .portal-metric:hover {
+  border-color: #b9cbe0;
+  box-shadow: 0 8px 18px rgba(24, 48, 82, .08);
+  transform: translateY(-2px);
+}
+.portal-shell .portal-metric > span,
+.portal-shell .portal-metric small { color: var(--portal-muted); }
+.portal-shell .portal-metric > span svg { color: var(--portal-blue); }
+.portal-shell .portal-metric strong { color: var(--portal-navy); }
+
+.portal-shell .portal-dashboard-kits .portal-featured-kits,
+.portal-shell .portal-panel,
+.portal-shell .portal-cart-panel,
+.portal-shell .portal-wishlist-grid,
+.portal-shell .portal-settings-links,
+.portal-shell .portal-address-card,
+.portal-shell .portal-order-detail,
+.portal-shell .portal-support-requests > article,
+.portal-shell .portal-chat,
+.portal-shell .portal-form,
+.portal-shell .portal-address-form,
+.portal-shell .portal-support-form,
+.portal-shell .portal-tracking-panel,
+.portal-shell .portal-summary-card {
+  border: 1px solid #dde5ee;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--portal-text);
+  box-shadow: 0 4px 14px rgba(24, 48, 82, .04);
+}
+.portal-shell .portal-dashboard-kits .portal-featured-kits { margin: 0; padding: 16px; }
+.portal-shell .portal-dashboard-kits .portal-featured-kits .section-heading {
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #edf1f5;
+}
+.portal-shell .portal-featured-kits .product-grid,
+.portal-shell .portal-marketplace-page .product-grid,
+.portal-shell .portal-product-page .product-recommend-section .product-grid,
+.portal-shell .portal-wishlist-grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+.portal-shell .portal-featured-kits .product-card,
+.portal-shell .portal-marketplace-page .product-card,
+.portal-shell .portal-product-page .product-recommend-section .product-card,
+.portal-shell .portal-wishlist-card {
+  min-width: 0;
+  border: 1px solid #e1e7ef;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 3px 12px rgba(24, 48, 82, .05);
+}
+.portal-shell .portal-featured-kits .product-media,
+.portal-shell .portal-marketplace-page .product-media,
+.portal-shell .portal-product-page .product-recommend-section .product-media,
+.portal-shell .portal-wishlist-card img {
+  border-radius: 6px;
+  background: #f2f5f8;
+}
+.portal-shell .portal-featured-kits .product-info h3,
+.portal-shell .portal-featured-kits .product-info h3 a,
+.portal-shell .portal-wishlist-card strong,
+.portal-shell .portal-order-reference strong,
+.portal-shell .portal-order-date strong,
+.portal-shell .portal-order-amount { color: var(--portal-navy); }
+.portal-shell .portal-featured-kits .product-info .product-price,
+.portal-shell .portal-wishlist-card .product-price { color: var(--portal-navy); }
+.portal-shell .portal-featured-kits .product-card-buy,
+.portal-shell .portal-wishlist-card .wishlist-add,
+.portal-shell .portal-row-actions button,
+.portal-shell .portal-form .button,
+.portal-shell .portal-address-form .button,
+.portal-shell .portal-support-form .button {
+  border-color: var(--portal-blue);
+  border-radius: 6px;
+  background: var(--portal-blue);
+  color: #fff;
+}
+.portal-shell .portal-featured-kits .product-card-buy:hover,
+.portal-shell .portal-wishlist-card .wishlist-add:hover,
+.portal-shell .portal-row-actions button:hover {
+  border-color: #0d3d72;
+  background: #0d3d72;
+}
+
+.portal-shell .portal-order-row,
+.portal-shell .portal-address-card,
+.portal-shell .portal-settings-links,
+.portal-shell .portal-notification-list article,
+.portal-shell .portal-support-requests > article {
+  border-color: #e1e7ef;
+  background: #fff;
+  color: var(--portal-text);
+}
+.portal-shell .portal-order-reference > span,
+.portal-shell .portal-order-date > span,
+.portal-shell .portal-order-payment,
+.portal-shell .portal-address-card span,
+.portal-shell .portal-settings-links small,
+.portal-shell .portal-footer,
+.portal-shell .portal-summary-card > p { color: var(--portal-muted); }
+.portal-shell .portal-status { border-radius: 999px; }
+
+.portal-shell .portal-form input,
+.portal-shell .portal-address-form input,
+.portal-shell .portal-address-form select,
+.portal-shell .portal-support-form textarea,
+.portal-shell .portal-form select,
+.portal-shell .portal-payment-status > label input {
+  border: 1px solid #ccd7e4;
+  border-radius: 6px;
+  background: #f9fbfd;
+  color: var(--portal-text);
+  color-scheme: light;
+}
+.portal-shell .portal-form input:focus,
+.portal-shell .portal-address-form input:focus,
+.portal-shell .portal-address-form select:focus,
+.portal-shell .portal-support-form textarea:focus,
+.portal-shell .portal-form select:focus,
+.portal-shell .portal-payment-status > label input:focus {
+  border-color: var(--portal-blue);
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(21,86,160,.12);
+  outline: 0;
+}
+.portal-shell .portal-footer {
+  border-top: 1px solid #dde6ef;
+  background: #fff;
+  color: var(--portal-muted);
+}
+.portal-shell .portal-footer a,
+.portal-shell .portal-section-heading > a,
+.portal-shell .portal-order-actions a,
+.portal-shell .portal-settings-links > a,
+.portal-shell .portal-retry-link { color: var(--portal-blue); }
+
+@media (max-width: 1100px) {
+  .portal-shell { grid-template-columns: 210px minmax(0, 1fr); }
+  .portal-shell .portal-sidebar { width: 210px; }
+  .portal-shell .portal-topbar { left: 210px; }
+  .portal-shell .portal-featured-kits .product-grid,
+  .portal-shell .portal-marketplace-page .product-grid,
+  .portal-shell .portal-product-page .product-recommend-section .product-grid,
+  .portal-shell .portal-wishlist-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+@media (max-width: 760px) {
+  .portal-shell { display: block; grid-template-columns: none; }
+  .portal-shell .portal-sidebar {
+    position: fixed;
+    width: 256px;
+    transform: translateX(-101%);
+    transition: transform .22s ease;
+  }
+  .portal-shell .portal-sidebar.is-open { transform: translateX(0); }
+  .portal-shell .portal-drawer-scrim {
+    position: fixed;
+    z-index: 19;
+    inset: 0;
+    border: 0;
+    background: rgba(6,29,56,.58);
+  }
+  .portal-shell .portal-workspace { grid-column: auto; padding-top: 60px; }
+  .portal-shell .portal-topbar { left: 0; min-height: 60px; padding: 0 10px; }
+  .portal-shell .portal-menu-toggle {
+    display: grid;
+    width: 36px;
+    height: 36px;
+    place-items: center;
+    border: 1px solid #dce5ef;
+    border-radius: 6px;
+    background: #fff;
+    color: #294761;
+  }
+  .portal-shell .portal-main { padding: 16px 12px 28px; }
+  .portal-shell .customer-portal-content:has(.portal-metrics) > .portal-page-header { min-height: 128px; padding: 17px 14px; }
+  .portal-shell .portal-page-header h1 { font-size: 27px; }
+  .portal-shell .portal-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .portal-shell .portal-metric { min-height: 96px; padding: 12px; }
+  .portal-shell .portal-featured-kits .product-grid,
+  .portal-shell .portal-marketplace-page .product-grid,
+  .portal-shell .portal-product-page .product-recommend-section .product-grid,
+  .portal-shell .portal-wishlist-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+}
+
+@media (max-width: 420px) {
+  .portal-shell .portal-main { padding-right: 10px; padding-left: 10px; }
+  .portal-shell .portal-metric { min-height: 88px; padding: 10px; }
+  .portal-shell .portal-metric strong { font-size: 22px; }
+}
+
+/* Final Kitz storefront alignment for every portal kit card */
+.portal-shell .portal-sidebar {
+  border-right-color: #164d86;
+  background: linear-gradient(180deg, #061d38 0%, #082447 100%);
+  color: #fff;
+}
+.portal-shell .portal-sidebar-brand { border-bottom-color: #164d86; }
+.portal-shell .portal-sidebar-brand small,
+.portal-shell .portal-nav-group h2 { color: #86bbed; }
+.portal-shell .portal-nav-group a { color: #cbdaf0; }
+.portal-shell .portal-nav-group a svg { color: #88a9cc; }
+.portal-shell .portal-nav-group a:hover { border-color: #164d86; background: #0d2b52; color: #fff; }
+.portal-shell .portal-nav-group a.active {
+  border-color: #1556a0;
+  background: #1556a0;
+  box-shadow: inset 3px 0 #f5b923;
+  color: #fff;
+}
+.portal-shell .portal-nav-group a.active svg { color: #fff; }
+.portal-shell .portal-continue-shopping {
+  border-color: #f5b923;
+  background: #f5b923;
+  color: #082447;
+}
+.portal-shell .portal-sidebar-identity { border-top-color: #164d86; }
+.portal-shell .portal-sidebar-identity strong { color: #fff; }
+.portal-shell .portal-sidebar-identity small { color: #b8cbe2; }
+.portal-shell .portal-sidebar-identity > button { color: #dbe7f5; }
+
+.portal-shell .portal-main { background: #f4f7fa; }
+.portal-shell .customer-portal-content:has(.portal-metrics) > .portal-page-header {
+  min-height: 150px;
+  border: 0;
+  background: linear-gradient(105deg, #061d38 0%, #082447 65%, #1556a0 100%);
+  box-shadow: 0 10px 28px rgba(6,29,56,.12);
+}
+.portal-shell .customer-portal-content:has(.portal-metrics) > .portal-page-header .eyebrow { color: #a9ccf4; }
+.portal-shell .portal-metric {
+  border-color: #dde6ef;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 4px 14px rgba(24,48,82,.05);
+}
+.portal-shell .portal-metric strong { color: #082447; }
+.portal-shell .portal-metric > span { color: #718096; }
+.portal-shell .portal-metric > span svg { color: #1556a0; }
+
+.portal-shell .portal-dashboard-kits .portal-featured-kits {
+  width: 100%;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid #dde6ef;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 4px 14px rgba(24,48,82,.05);
+}
+.portal-shell .portal-dashboard-kits .portal-featured-kits .section-heading {
+  min-height: 42px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #edf1f5;
+}
+.portal-shell .portal-dashboard-kits .portal-featured-kits .section-heading h2 { color: #082447; }
+.portal-shell .portal-dashboard-kits .portal-featured-kits .text-link { color: #1556a0; }
+.portal-shell .portal-dashboard-kits .portal-featured-kits .product-grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.portal-shell .kitz-kit-card {
+  height: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #dbe3eb;
+  border-radius: 11px;
+  background: #fff;
+  color: #142a45;
+  box-shadow: 0 4px 14px rgba(14,41,69,.08);
+  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+}
+.portal-shell .kitz-kit-card:hover {
+  transform: translateY(-2px);
+  border-color: #b7c8da;
+  box-shadow: 0 9px 22px rgba(14,41,69,.14);
+}
+.portal-shell .kitz-kit-card .kit-card-media {
+  position: relative;
+  width: 100%;
+  flex: none;
+  aspect-ratio: 1.42 / 1;
+  overflow: hidden;
+  border-radius: 0;
+  background: linear-gradient(145deg, #eaf0f6, #f8fafc);
+}
+.portal-shell .kitz-kit-card .kit-card-media .shop-product-link { position: absolute; inset: 0; }
+.portal-shell .kitz-kit-card .kit-card-media img { width: 100%; height: 100%; object-fit: contain; }
+.portal-shell .kitz-kit-card .product-tag {
+  top: 9px;
+  left: 9px;
+  padding: 5px 8px;
+  border-radius: 4px;
+  background: #d71935;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+}
+.portal-shell .kitz-kit-card .product-favourite {
+  top: 9px;
+  right: 9px;
+  width: 34px;
+  height: 34px;
+  border: 1px solid #dce5ed;
+  border-radius: 50%;
+  background: #fff;
+  color: #102b50;
+}
+.portal-shell .kitz-kit-card .product-favourite:hover { color: #d71935; }
+.portal-shell .kitz-kit-card .kit-card-body { display: grid; gap: 7px; padding: 10px; }
+.portal-shell .kitz-kit-card .kit-card-identity { display: flex; min-width: 0; align-items: center; gap: 8px; }
+.portal-shell .kitz-kit-card .kit-card-club-mark {
+  position: relative;
+  display: grid;
+  width: 34px;
+  height: 38px;
+  flex: 0 0 34px;
+  place-items: center;
+  color: #1556a0;
+}
+.portal-shell .kitz-kit-card .kit-card-club-mark img { width: 34px; height: 38px; object-fit: contain; }
+.portal-shell .kitz-kit-card .kit-card-club-mark small { position: absolute; font-size: 8px; font-weight: 800; }
+.portal-shell .kitz-kit-card .kit-card-team-copy { display: grid; min-width: 0; gap: 1px; }
+.portal-shell .kitz-kit-card .kit-card-team-copy strong {
+  overflow: hidden;
+  color: #142a45;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.portal-shell .kitz-kit-card .kit-card-team-copy small {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+  color: #69798a;
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.portal-shell .kitz-kit-card .kit-card-team-copy small img { width: 14px; height: 14px; object-fit: contain; }
+.portal-shell .kitz-kit-card .kit-card-name {
+  display: -webkit-box;
+  min-height: 2.3em;
+  overflow: hidden;
+  color: #142a45;
+  font-size: 13px;
+  font-weight: 750;
+  line-height: 1.18;
+  text-decoration: none;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.portal-shell .kitz-kit-card .kit-card-price-row { display: flex; min-width: 0; align-items: center; gap: 7px; }
+.portal-shell .kitz-kit-card .kit-card-price-row > strong { color: #082447; font-size: 19px; line-height: 1; white-space: nowrap; }
+.portal-shell .kitz-kit-card .kit-card-price-row del { color: #788493; font-size: 10px; }
+.portal-shell .kitz-kit-card .kit-card-discount { padding: 3px 6px; border-radius: 9px; background: #d71935; color: #fff; font-size: 9px; font-weight: 800; white-space: nowrap; }
+.portal-shell .kitz-kit-card .kit-card-size-picker { display: grid; gap: 4px; }
+.portal-shell .kitz-kit-card .kit-card-size-picker > strong { color: #142a45; font-size: 10px; }
+.portal-shell .kitz-kit-card .product-sizes { display: flex; gap: 5px; }
+.portal-shell .kitz-kit-card .kit-card-size-button {
+  min-width: 0;
+  min-height: 31px;
+  flex: 1;
+  padding: 0 4px;
+  border: 1px solid #9aacc1;
+  border-radius: 7px;
+  background: #fff;
+  color: #273a50;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.portal-shell .kitz-kit-card .kit-card-size-button.is-selected { border-color: #1556a0; background: #1556a0; color: #fff; }
+.portal-shell .kitz-kit-card .kit-card-size-button:disabled { color: #a7b0ba; text-decoration: line-through; cursor: not-allowed; opacity: .65; }
+.portal-shell .kitz-kit-card .stock-label { min-height: 14px; color: #078b33; font-size: 11px; font-weight: 700; }
+.portal-shell .kitz-kit-card .product-card-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin: 0;
+}
+.portal-shell .kitz-kit-card .kit-card-add,
+.portal-shell .kitz-kit-card .kit-card-buy {
+  position: static;
+  min-width: 0;
+  min-height: 37px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0 7px;
+  border-radius: 8px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  text-decoration: none;
+  opacity: 1;
+  transform: none;
+}
+.portal-shell .kitz-kit-card .kit-card-add { border: 1px solid #078b33; background: #078b33; }
+.portal-shell .kitz-kit-card .kit-card-buy { border: 1px solid #1556a0; background: #1556a0; }
+
+@media (max-width: 1100px) {
+  .portal-shell .portal-dashboard-kits .portal-featured-kits .product-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .portal-shell .portal-dashboard-kits .portal-featured-kits { padding: 12px; }
+  .portal-shell .portal-dashboard-kits .portal-featured-kits .product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .portal-shell .kitz-kit-card .kit-card-media { aspect-ratio: 1.32 / 1; }
+  .portal-shell .kitz-kit-card .kit-card-body { gap: 5px; padding: 7px; }
+  .portal-shell .kitz-kit-card .kit-card-name { font-size: 11px; }
+  .portal-shell .kitz-kit-card .kit-card-price-row > strong { font-size: 16px; }
+  .portal-shell .kitz-kit-card .kit-card-add,
+  .portal-shell .kitz-kit-card .kit-card-buy { min-height: 34px; font-size: 9px; }
+}
