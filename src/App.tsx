@@ -910,7 +910,7 @@ function App() {
         : pagePath === '/account/chat'
           ? <CustomerChatPage user={accountUser} />
           : <CustomerPortalPage path={pagePath} user={accountUser} onProfileUpdate={(fullName, phone) => setAccountUser((current) => current ? { ...current, fullName, phone } : current)} />
-    return <CustomerPortalLayout currentPath={pagePath} user={accountUser} itemCount={itemCount} onSignOut={() => void signOut()} onSessionExpired={() => { setAccountUser(null); setSessionExpired(true) }}><Suspense fallback={null}>{content}</Suspense></CustomerPortalLayout>
+    return <CustomerPortalLayout user={accountUser} itemCount={itemCount} onSignOut={() => void signOut()} onSessionExpired={() => { setAccountUser(null); setSessionExpired(true) }}><Suspense fallback={null}>{content}</Suspense></CustomerPortalLayout>
   }
 
   return (

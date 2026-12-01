@@ -106,7 +106,7 @@ function createPool() {
   if (!config) return null
   return new Pool({
     connectionString: config.connectionString,
-    max: 10,
+    max: 2,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 5_000,
     ...(config.ssl ? { ssl: config.ssl } : {}),

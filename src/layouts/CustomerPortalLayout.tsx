@@ -6,14 +6,12 @@ import { Link } from 'react-router-dom'
 type Customer = { id: number; email: string; fullName: string }
 
 export function CustomerPortalLayout({
-  currentPath,
   user,
   itemCount,
   onSignOut,
   onSessionExpired,
   children,
 }: {
-  currentPath: string
   user: Customer
   itemCount: number
   onSignOut: () => void

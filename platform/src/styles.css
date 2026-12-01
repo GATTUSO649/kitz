@@ -1897,6 +1897,109 @@ details.faq-card {
 .rent-shop-card .seller-account-form input, .rent-shop-card .seller-account-form textarea { font-size: 12px; }
 .rent-shop-card .seller-primary-button { width: auto; min-width: 210px; min-height: 42px; justify-self: end; }
 @media (max-width: 850px) { .rent-shop-page { align-items: flex-start; justify-content: center; padding: 96px 16px 24px; } .rent-shop-card { max-height: none; padding: 24px 20px; } .rent-shop-card .seller-primary-button { width: 100%; } }
+
+/* Clean rental application workspace */
+.rent-shop-page {
+  min-height: 100vh;
+  background:
+    linear-gradient(135deg, rgba(7, 31, 61, .96), rgba(7, 31, 61, .72)),
+    url('/images/market-hub-rent-bg.jpg') center / cover no-repeat;
+}
+.rent-shop-page .seller-auth-brand {
+  top: 24px;
+  left: 32px;
+  color: #fff;
+}
+.rent-shop-page .seller-auth-brand span strong,
+.rent-shop-page .seller-auth-brand span small,
+.rent-shop-card h1,
+.rent-shop-card > p,
+.rent-shop-card .seller-eyebrow {
+  color: #12233a;
+}
+.rent-shop-card {
+  width: min(920px, calc(100vw - 48px));
+  max-height: calc(100vh - 48px);
+  padding: 28px 32px 30px;
+  border: 1px solid #d9e2eb;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 18px 48px rgba(5, 24, 48, .18);
+}
+.rent-shop-card .seller-eyebrow {
+  margin-bottom: 7px;
+  color: #1f63a8;
+  font-size: 10px;
+  letter-spacing: .12em;
+}
+.rent-shop-card h1 {
+  margin: 0 0 7px;
+  font-size: clamp(25px, 3vw, 34px);
+  letter-spacing: -.02em;
+}
+.rent-shop-card > p {
+  margin: 0 0 18px;
+  color: #607089;
+  font-size: 12px;
+}
+.rent-shop-card .seller-account-form { gap: 12px; }
+.rent-shop-card .seller-form-pair { gap: 12px; }
+.rent-shop-card .seller-account-form label {
+  gap: 6px;
+  color: #46566b;
+  font-size: 11px;
+}
+.rent-shop-card .seller-account-form input,
+.rent-shop-card .seller-account-form select {
+  min-height: 44px;
+  border: 1px solid #ccd6e2;
+  border-radius: 5px;
+  background: #f9fbfd;
+  color: #17273d;
+  font-size: 13px;
+}
+.rent-shop-card .seller-account-form input:focus,
+.rent-shop-card .seller-account-form select:focus {
+  border-color: #2f73b9;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(47, 115, 185, .12);
+}
+.rent-shop-card .seller-account-form input[type='checkbox'] {
+  width: 16px;
+  min-height: 16px;
+  accent-color: #2366ad;
+}
+.rent-shop-card .seller-primary-button {
+  min-height: 46px;
+  border: 0;
+  border-radius: 5px;
+  background: #1d63a7;
+  color: #fff;
+  font-size: 13px;
+  box-shadow: none;
+}
+.rent-shop-card .seller-primary-button:hover {
+  background: #15548f;
+}
+@media (max-width: 850px) {
+  .rent-shop-page {
+    min-height: 100dvh;
+    align-items: flex-start;
+    padding: 76px 12px 18px;
+  }
+  .rent-shop-page .seller-auth-brand {
+    top: 14px;
+    left: 12px;
+  }
+  .rent-shop-card {
+    width: 100%;
+    max-height: none;
+    padding: 22px 16px;
+    border-radius: 7px;
+  }
+  .rent-shop-card .seller-form-pair { grid-template-columns: 1fr; }
+  .rent-shop-card .seller-primary-button { width: 100%; }
+}
 .seller-auth-card h1 { margin: 5px 0 6px; color: #173625; font: 700 28px/1.1 'Space Grotesk', sans-serif; }
 .seller-auth-card > p { margin: 0 0 19px; color: #64746a; font-size: 12px; line-height: 1.5; }
 .seller-eyebrow { color: #0d4da2; font-size: 9px; font-weight: 800; }

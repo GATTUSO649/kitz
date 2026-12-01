@@ -99,7 +99,7 @@ rentalApplicationRouter.post('/shop-rental/applications', async (request, respon
     const duplicateKey = shopApplicationDuplicateKey(parsed.data.email, parsed.data.preferredSlug)
     const [existing] = await database.select({ id: marketplaceShopRentalApplications.id, applicationReference: marketplaceShopRentalApplications.applicationReference, status: marketplaceShopRentalApplications.status })
       .from(marketplaceShopRentalApplications)
-      .where(and(eq(marketplaceShopRentalApplications.sourceSubmissionId, duplicateKey), inArray(marketplaceShopRentalApplications.status, ['submitted', 'under_review', 'additional_info_required', 'approved'])))
+      .where(and(eq(marketplaceShopRentalApplications.sourceSubmissionId, duplicateKey), inArray(marketplaceShopRentalApplications.status, ['pending', 'submitted', 'under_review', 'additional_info_required', 'approved'])))
       .limit(1)
     if (existing) {
       response.status(200).json({ data: { id: existing.id, applicationReference: existing.applicationReference, status: existing.status, duplicate: true } })
@@ -108,7 +108,7 @@ rentalApplicationRouter.post('/shop-rental/applications', async (request, respon
     const created = await database.transaction(async (transaction) => {
       const [application] = await transaction.insert(marketplaceShopRentalApplications).values({
         applicationReference: applicationReference(),
-        sourceSubmissionId: parsed.data.sourceSubmissionId,
+        sourceSubmissionId: duplicateKey,
         fullName: parsed.data.fullName,
         email: parsed.data.email,
         phone,
@@ -135,12 +135,16 @@ rentalApplicationRouter.post('/shop-rental/applications', async (request, respon
       }).returning({ id: marketplaceShopRentalApplications.id, applicationReference: marketplaceShopRentalApplications.applicationReference })
       if (!application) throw new Error('Shop application was not created.')
       await transaction.insert(marketplaceShopRentalApplicationHistory).values({ applicationId: application.id, fromStatus: null, toStatus: 'submitted', note: 'Received through the MarketHub native application form.' })
-      await enqueueMarketplaceEmail(transaction, {
-        eventKey: `shop-rental:${application.id}:received`,
-        to: parsed.data.email,
-        kind: 'shop_rental_application_received',
-        data: { name: parsed.data.fullName, businessName: parsed.data.businessName, applicationReference: application.applicationReference },
-      })
+      try {
+        await enqueueMarketplaceEmail(transaction, {
+          eventKey: `shop-rental:${application.id}:received`,
+          to: parsed.data.email,
+          kind: 'shop_rental_application_received',
+          data: { name: parsed.data.fullName, businessName: parsed.data.businessName, applicationReference: application.applicationReference },
+        })
+      } catch (emailError) {
+        console.error('Shop application receipt email could not be queued', emailError instanceof Error ? emailError.message : String(emailError))
+      }
       return application
     })
     response.status(201).json({
@@ -152,6 +156,10 @@ rentalApplicationRouter.post('/shop-rental/applications', async (request, respon
       },
     })
   } catch (error) {
+    const databaseError = error && typeof error === 'object'
+      ? { name: 'name' in error ? error.name : undefined, code: 'code' in error ? error.code : undefined, detail: 'detail' in error ? error.detail : undefined, constraint: 'constraint' in error ? error.constraint : undefined, message: error instanceof Error ? error.message : undefined }
+      : { message: String(error) }
+    console.error('Shop application submission failed', databaseError)
     if (error instanceof Error && /valid Kenyan mobile number/.test(error.message)) {
       response.status(400).json({ error: { code: 'INVALID_PHONE', message: error.message } })
       return
@@ -244,12 +252,16 @@ rentalApplicationRouter.post('/shop-rental/applications/intake', async (request,
       }).returning({ id: marketplaceShopRentalApplications.id, applicationReference: marketplaceShopRentalApplications.applicationReference })
       if (!application) throw new Error('Shop application was not created.')
       await transaction.insert(marketplaceShopRentalApplicationHistory).values({ applicationId: application.id, fromStatus: null, toStatus: 'submitted', note: 'Received through secure Google Forms intake.' })
-      await enqueueMarketplaceEmail(transaction, {
-        eventKey: `shop-rental:${application.id}:received`,
-        to: parsed.data.email,
-        kind: 'shop_rental_application_received',
-        data: { name: parsed.data.fullName, businessName: parsed.data.businessName, applicationReference: application.applicationReference },
-      })
+      try {
+        await enqueueMarketplaceEmail(transaction, {
+          eventKey: `shop-rental:${application.id}:received`,
+          to: parsed.data.email,
+          kind: 'shop_rental_application_received',
+          data: { name: parsed.data.fullName, businessName: parsed.data.businessName, applicationReference: application.applicationReference },
+        })
+      } catch (emailError) {
+        console.error('Shop application receipt email could not be queued', emailError instanceof Error ? emailError.message : String(emailError))
+      }
       return application
     })
     response.status(201).json({
