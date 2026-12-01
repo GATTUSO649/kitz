@@ -1428,3 +1428,35 @@
   .public-storefront.matrix-marketplace-kitz .kit-card-rating { padding-left: 5px; }
   .public-storefront.matrix-marketplace-kitz .kit-card-size-picker > strong { font-size: 7px; }
 }
+
+@media (max-width: 600px) {
+  .public-storefront.matrix-marketplace-kitz .product-grid,
+  .public-storefront.matrix-marketplace-kitz.is-home .matrix-kitz-listing-main > .product-grid,
+  .public-storefront.matrix-marketplace-kitz .home-category-group .product-grid,
+  .public-storefront.matrix-marketplace-kitz .shop-category-group .product-grid,
+  .public-storefront.matrix-marketplace-kitz .product-recommend-section .product-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .public-storefront.matrix-marketplace-kitz .kit-card-price-review {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-content: stretch;
+    gap: 3px;
+  }
+  .public-storefront.matrix-marketplace-kitz .kit-card-rating {
+    min-width: 0;
+    justify-content: flex-start;
+    padding: 0;
+    border: 0;
+  }
+  .public-storefront.matrix-marketplace-kitz .kit-card-rating .product-rating-stars { flex-wrap: nowrap; }
+  .public-storefront.matrix-marketplace-kitz .kit-card-size-picker .product-sizes { flex-wrap: nowrap; }
+  .public-storefront.matrix-marketplace-kitz .kitz-kit-card .product-card-actions .kit-card-add,
+  .public-storefront.matrix-marketplace-kitz .kitz-kit-card .product-card-actions .kit-card-buy,
+  .public-storefront.matrix-marketplace-kitz .kitz-kit-card .kit-card-whatsapp .whatsapp-product-link {
+    min-height: 38px;
+    font-size: 11px;
+  }
+  .public-storefront.matrix-marketplace-kitz .kitz-kit-card .kit-card-media { aspect-ratio: 1.7 / 1; }
+}
