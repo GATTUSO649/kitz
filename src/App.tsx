@@ -51,6 +51,7 @@ type Product = {
   id: number
   name: string
   slug: string
+  season?: string | null
   description: string
   price: string
   salePrice?: string | null
@@ -456,7 +457,7 @@ function App() {
     if (category && !items.some((item) => item.slug === category.slug)) items.push({ slug: category.slug, name: category.name, imageUrl: product.imageUrl })
     return items
   }, []).slice(0, 8)
-  const availableHomeLeagues = (homepageQuery.data?.leagues ?? []).filter((league) => products.some((product) => product.league?.slug === league.slug))
+  const availableHomeLeagues = homepageQuery.data?.leagues ?? []
   const activeHomeLeague = availableHomeLeagues.find((league) => league.slug === activeLeagueSlug)
   const allHomeFeaturedProducts = visibleProducts
   const homeFeaturedProducts = activeLeagueSlug

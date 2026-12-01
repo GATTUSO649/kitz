@@ -11,6 +11,7 @@ export type KitProductCardProduct = {
   id: number
   name: string
   slug: string
+  season?: string | null
   price: string
   salePrice?: string | null
   imageUrl: string | null
@@ -27,6 +28,7 @@ export type KitProductCardProduct = {
 }
 
 const money = new Intl.NumberFormat('en-KE', { style: 'currency', currency: 'KES', maximumFractionDigits: 0 })
+const sizeOrder = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '2XL', '3XL', '4XL']
 
 export function KitProductCard<Product extends KitProductCardProduct>({ product, onAdd, onSave, whatsappNumber, portalMode = false }: {
   product: Product
@@ -45,8 +47,18 @@ export function KitProductCard<Product extends KitProductCardProduct>({ product,
   const teamName = product.team?.name ?? 'Football kit'
   const teamMonogram = teamName.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]).join('').toUpperCase() || 'FC'
   const leagueName = product.league?.name ?? product.jerseyCategory?.name ?? product.category?.name ?? 'Matchday collection'
+  const jerseyName = product.jerseyCategory?.name ?? ''
+  const jerseyType = /kit|jersey/i.test(jerseyName) ? jerseyName : `${jerseyName ? `${jerseyName} ` : ''}Kit`
+  const displayName = product.name.trim().toLowerCase() === teamName.trim().toLowerCase()
+    ? `${teamName} ${jerseyType}${product.season ? ` ${product.season} Season` : ''}`
+    : product.name
   const teamLogo = product.team?.logoUrl ?? teamCrestUrl(product.team?.slug)
   const leagueLogo = product.league?.logoUrl ?? leagueLogoUrl(product.league?.slug)
+  const orderedVariants = [...product.variants].sort((left, right) => {
+    const leftOrder = sizeOrder.indexOf(left.size.toUpperCase())
+    const rightOrder = sizeOrder.indexOf(right.size.toUpperCase())
+    return (leftOrder < 0 ? sizeOrder.length : leftOrder) - (rightOrder < 0 ? sizeOrder.length : rightOrder)
+  })
   const inStock = product.variants.some((variant) => variant.stock > 0)
 
   return <article className={`product-card kitz-kit-card${portalMode ? ' portal-kit-card' : ''}`}>
@@ -63,7 +75,7 @@ export function KitProductCard<Product extends KitProductCardProduct>({ product,
         <span className="kit-card-identity-divider" aria-hidden="true" />
         <span className="kit-card-team-copy"><strong>{teamName}</strong><small>{leagueLogo && <img src={leagueLogo} alt="" loading="lazy" onError={(event) => { event.currentTarget.hidden = true }} />}{leagueName}</small></span>
       </div>
-      <Link className="kit-card-name" to={productPath}>{product.name}</Link>
+      <Link className="kit-card-name" to={productPath}>{displayName}</Link>
       <div className="kit-card-price-review">
         <div className="kit-card-price-row">
           <strong>{money.format(currentPrice)}</strong>
@@ -72,9 +84,9 @@ export function KitProductCard<Product extends KitProductCardProduct>({ product,
         {!portalMode && <div className="kit-card-rating"><KitRating productId={product.id} productName={product.name} rating={product.ratingAverage} count={product.reviewCount} reviewLabel />{!product.reviewCount && <span className="kit-card-new-rating">New kit</span>}</div>}
       </div>
       <div className="kit-card-size-picker">
-        <strong>Select Size{selectedVariant ? `: ${selectedVariant.size}` : ''}</strong>
+        <strong>Select Size:</strong>
         <div className="product-sizes" role="group" aria-label={`Select size for ${product.name}`}>
-          {product.variants.map((variant) => <button className={`kit-card-size-button${variant.id === selectedVariantId ? ' is-selected' : ''}${!variant.stock ? ' is-sold-out' : ''}`} type="button" key={variant.id} aria-pressed={variant.id === selectedVariantId} disabled={!variant.stock} onClick={() => setSelectedVariantId(variant.id)}>{variant.size}</button>)}
+          {orderedVariants.map((variant) => <button className={`kit-card-size-button${variant.id === selectedVariantId ? ' is-selected' : ''}${!variant.stock ? ' is-sold-out' : ''}`} type="button" key={variant.id} aria-pressed={variant.id === selectedVariantId} disabled={!variant.stock} onClick={() => setSelectedVariantId(variant.id)}>{variant.size}</button>)}
         </div>
       </div>
       <span className={`stock-label${inStock ? '' : ' sold-out'}`}>{inStock ? 'In Stock' : 'Out of Stock'}</span>

@@ -42,6 +42,7 @@ export type ShopProduct = {
   id: number
   name: string
   slug: string
+  season?: string | null
   description: string
   price: string
   salePrice?: string | null
