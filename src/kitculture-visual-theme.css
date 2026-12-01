@@ -452,6 +452,92 @@
 .portal-shell .portal-settings-links > a,
 .portal-shell .portal-retry-link { color: var(--kc-yellow); }
 
+/* Compact, full-width customer portal */
+.portal-shell.portal-shell-minimal {
+  display: block;
+  grid-template-columns: none;
+  min-height: 100vh;
+  background: var(--kc-deep);
+}
+.portal-shell.portal-shell-minimal .portal-sidebar,
+.portal-shell.portal-shell-minimal .portal-drawer-scrim,
+.portal-shell.portal-shell-minimal .portal-menu-toggle { display: none; }
+.portal-shell.portal-shell-minimal .portal-workspace {
+  display: flex;
+  grid-column: auto;
+  min-height: 100vh;
+  padding-top: 66px;
+}
+.portal-shell.portal-shell-minimal .portal-topbar {
+  right: 0;
+  left: 0;
+  min-height: 66px;
+  padding: 0 clamp(16px, 3vw, 42px);
+}
+.portal-shell.portal-shell-minimal .portal-topbar-title {
+  flex: none;
+  text-decoration: none;
+}
+.portal-shell.portal-shell-minimal .portal-topbar-title img {
+  width: 128px;
+  height: 44px;
+}
+.portal-shell.portal-shell-minimal .portal-sell-item {
+  display: inline-flex;
+  width: auto;
+  min-height: 38px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 16px;
+  border: 1px solid var(--kc-yellow);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--kc-yellow);
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.portal-shell.portal-shell-minimal .portal-sell-item:hover {
+  background: var(--kc-yellow);
+  color: #101a2e;
+}
+.portal-shell.portal-shell-minimal .portal-main {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: clamp(22px, 3vw, 38px) clamp(16px, 4vw, 54px) 38px;
+}
+.portal-shell.portal-shell-minimal .customer-portal-content {
+  width: 100%;
+  max-width: 1380px;
+}
+.portal-shell.portal-shell-minimal .portal-footer {
+  padding-right: clamp(16px, 4vw, 54px);
+  padding-left: clamp(16px, 4vw, 54px);
+}
+
+@media (max-width: 760px) {
+  .portal-shell.portal-shell-minimal .portal-workspace { padding-top: 60px; }
+  .portal-shell.portal-shell-minimal .portal-topbar { min-height: 60px; }
+  .portal-shell.portal-shell-minimal .portal-topbar-title img { width: 105px; height: 38px; }
+  .portal-shell.portal-shell-minimal .portal-topbar-actions { gap: 5px; }
+  .portal-shell.portal-shell-minimal .portal-sell-item { min-height: 36px; padding: 0 11px; font-size: 10px; }
+  .portal-shell.portal-shell-minimal .portal-topbar-actions > a:not(.portal-sell-item):not(.portal-cart-link),
+  .portal-shell.portal-shell-minimal .portal-account-menu > button .portal-avatar { display: none; }
+  .portal-shell.portal-shell-minimal .portal-account-menu > button { width: 37px; padding: 0 8px; }
+  .portal-shell.portal-shell-minimal .portal-main { padding: 16px 12px 28px; }
+  .portal-shell.portal-shell-minimal .portal-footer { padding-right: 12px; padding-left: 12px; }
+  .portal-shell.portal-shell-minimal .portal-footer-brand img { width: 82px; }
+}
+
+@media (max-width: 480px) {
+  .portal-shell.portal-shell-minimal .portal-topbar { padding: 0 10px; }
+  .portal-shell.portal-shell-minimal .portal-topbar-title img { width: 92px; }
+  .portal-shell.portal-shell-minimal .portal-sell-item { padding: 0 9px; }
+  .portal-shell.portal-shell-minimal .portal-topbar-actions > a:not(.portal-sell-item) { width: 34px; }
+  .portal-shell.portal-shell-minimal .portal-account-menu { display: none; }
+}
+
 .auth-layout.auth-layout {
   min-height: 100vh;
   background: var(--kc-deep);
