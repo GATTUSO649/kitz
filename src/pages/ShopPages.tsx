@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent, type MouseEvent } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Filter, Grid2X2, List, MapPin, Maximize2, MessageCircle, Search, Smartphone, Star, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Filter, Grid2X2, List, MapPin, Maximize2, MessageCircle, Search, Smartphone, Star, X } from 'lucide-react'
 import { GoogleMapView } from '../components/GoogleMapView'
 import { KenyanPhoneInput } from '../components/KenyanPhoneInput'
 import { KitProductCard } from '../components/KitProductCard'
@@ -271,6 +271,7 @@ export function ShopPage({ onSave, onAdd }: { onSave: (productId: number) => voi
   const filterCategories = isNationalTeamsPage
     ? categories.filter((category) => category.slug === 'national-team-kits')
     : categories
+  const activeFilterCount = [search.trim(), collection, nationalTeamName, maxPrice, selectedSize, availability !== 'all', sort !== 'featured'].filter(Boolean).length
   const products = productsQuery.data ?? noProducts
   const nationalTeamProducts = nationalTeamProductsQuery.data ?? noProducts
   const newArrivalProducts = newArrivalsProductsQuery.data ?? noProducts
@@ -358,22 +359,29 @@ export function ShopPage({ onSave, onAdd }: { onSave: (productId: number) => voi
           <button type="button" role="tab" aria-selected={catalogueTab === 'recent'} onClick={() => setCatalogueTab('recent')}>Recently Published</button>
         </div>
         <div className="matrix-kitz-listing-tools">
-          <button type="button" className="matrix-kitz-filter-link" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}><Filter size={14} /> Filters</button>
+          <div className="catalogue-filter-dropdown">
+            <button type="button" className="matrix-kitz-filter-link" aria-expanded={filtersOpen} aria-controls="catalogue-filter-menu" onClick={() => setFiltersOpen((open) => !open)}><Filter size={14} /> Filters{activeFilterCount > 0 && <span className="catalogue-filter-count">{activeFilterCount}</span>}<ChevronDown size={13} className={filtersOpen ? 'is-rotated' : undefined} /></button>
+            {filtersOpen && <>
+              <button type="button" className="catalogue-filter-scrim" aria-label="Close filters" onClick={() => setFiltersOpen(false)} />
+              <form id="catalogue-filter-menu" className="catalogue-filters" onSubmit={(event) => { event.preventDefault(); setFiltersOpen(false) }}>
+                <header className="catalogue-filter-menu-heading"><strong>Filter kits</strong><button type="button" onClick={() => { setSearch(''); setCollection(''); setNationalTeamName(''); setMaxPrice(''); setSelectedSize(''); setAvailability('all'); setSort('featured') }} disabled={!activeFilterCount}>Clear all</button></header>
+                <label className="catalogue-search"><span>Search kits</span><span className="catalogue-search-control"><Search size={16} /><input aria-label="Search teams and jerseys" placeholder="Search team or jersey" value={search} onChange={(event) => setSearch(event.target.value)} /></span></label>
+                <label>Kit collection<select value={collection} onChange={(event) => setCollection(event.target.value)}><option value="">All collections</option>{filterCategories.map((category) => <option key={category.id} value={category.name}>{category.name}</option>)}</select></label>
+                {!isNationalTeamsPage && <label>National team<select value={nationalTeamName} onChange={(event) => setNationalTeamName(event.target.value)}><option value="">All national teams</option>{NATIONAL_TEAM_NAMES.map((team) => <option key={team} value={team}>{team}</option>)}</select></label>}
+                <label>Maximum price (KES)<input type="number" min="0" inputMode="numeric" placeholder="Any price" value={maxPrice} onChange={(event) => setMaxPrice(event.target.value)} /></label>
+                <label>Size<select value={selectedSize} onChange={(event) => setSelectedSize(event.target.value)}><option value="">All sizes</option>{['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL'].map((size) => <option key={size} value={size}>{size}</option>)}</select></label>
+                <label>Availability<select value={availability} onChange={(event) => setAvailability(event.target.value)}><option value="all">All items</option><option value="in-stock">In stock</option><option value="out-of-stock">Out of stock</option></select></label>
+                <label>Sort<select value={sort} onChange={(event) => setSort(event.target.value)}><option value="featured">Featured</option><option value="newest">Newest</option><option value="popular">Popularity</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="name">Name</option></select></label>
+                <footer className="catalogue-filter-menu-footer"><span>{visible.length} matching {visible.length === 1 ? 'kit' : 'kits'}</span><button type="submit">Show results</button></footer>
+              </form>
+            </>}
+          </div>
           <span>{resultsPending ? 'Loading jerseys…' : `${visible.length} ${visible.length === 1 ? 'jersey' : 'jerseys'}`}</span>
           <div className="matrix-kitz-view-toggle" role="group" aria-label="Product layout">
             <button type="button" aria-label="Grid view" aria-pressed={!listView} onClick={() => setListView(false)}><Grid2X2 size={15} /></button>
             <button type="button" aria-label="List view" aria-pressed={listView} onClick={() => setListView(true)}><List size={15} /></button>
           </div>
         </div>
-        {filtersOpen && <div className="catalogue-filters">
-          <label className="catalogue-search"><span>Search kits</span><span className="catalogue-search-control"><Search size={17} /><input aria-label="Search teams and jerseys" placeholder="Search team or jersey" value={search} onChange={(event) => setSearch(event.target.value)} /></span></label>
-          <label>Kit collection<select value={collection} onChange={(event) => setCollection(event.target.value)}><option value="">All collections</option>{filterCategories.map((category) => <option key={category.id} value={category.name}>{category.name}</option>)}</select></label>
-          {!isNationalTeamsPage && <label>National team<select value={nationalTeamName} onChange={(event) => setNationalTeamName(event.target.value)}><option value="">All national teams</option>{NATIONAL_TEAM_NAMES.map((team) => <option key={team} value={team}>{team}</option>)}</select></label>}
-          <label>Maximum price (KES)<input type="number" min="0" inputMode="numeric" placeholder="Any price" value={maxPrice} onChange={(event) => setMaxPrice(event.target.value)} /></label>
-          <label>Size<select value={selectedSize} onChange={(event) => setSelectedSize(event.target.value)}><option value="">All sizes</option>{['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL'].map((size) => <option key={size} value={size}>{size}</option>)}</select></label>
-          <label>Availability<select value={availability} onChange={(event) => setAvailability(event.target.value)}><option value="all">All items</option><option value="in-stock">In stock</option><option value="out-of-stock">Out of stock</option></select></label>
-          <label>Sort<select value={sort} onChange={(event) => setSort(event.target.value)}><option value="featured">Featured</option><option value="newest">Newest</option><option value="popular">Popularity</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="name">Name</option></select></label>
-        </div>}
         {resultsPending ? <ProductGridSkeleton label="Loading teams and kits" /> : resultsError ? <div className="catalogue-state error-state"><strong>Catalogue unavailable</strong><span>{resultsError.message}. Please try again shortly.</span></div> : routeCategory && !selectedCategory ? <div className="catalogue-state"><strong>We could not find that team or collection.</strong><span>Browse all available teams instead.</span><Link to="/shop">View all teams <ArrowRight size={15} /></Link></div> : <><p className="catalogue-results">{visible.length} {visible.length === 1 ? 'jersey' : 'jerseys'}</p><div className="shop-category-groups">{categoryGroups.map((group) => <section className="shop-category-group" key={group.slug ?? group.name}><header><div><span>COLLECTION</span><h2>{group.name}</h2></div>{group.slug && !isNewArrivalsPage && <Link to={`/categories/${group.slug}`}>Shop collection <ArrowRight size={14} /></Link>}</header><ProductsGrid products={group.products} onSave={onSave} onAdd={onAdd} whatsappNumber={whatsappNumber} listView={listView} /></section>)}{categoryGroups.length === 0 && <ProductsGrid products={visible} onSave={onSave} onAdd={onAdd} whatsappNumber={whatsappNumber} listView={listView} />}</div>{visibleLimit < visible.length && <div className="catalogue-load-more"><button type="button" className="button button-green" onClick={() => setVisibleLimit((limit) => limit + 24)}>Load more kits <ArrowRight size={15} /></button></div>}</>}
       </div>
       <aside className="how-panel" aria-labelledby="shop-how-title">
