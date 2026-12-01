@@ -1590,3 +1590,38 @@
   }
   .public-storefront.matrix-marketplace-kitz .kitz-kit-card .kit-card-media { aspect-ratio: 1.7 / 1; }
 }
+
+.public-storefront.matrix-marketplace-kitz .kitz-kit-card { container-type: inline-size; }
+.public-storefront.matrix-marketplace-kitz .kit-card-name {
+  min-height: 2.3em;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: 2;
+}
+.public-storefront.matrix-marketplace-kitz .kit-card-price-review {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-content: stretch;
+  gap: 4px;
+}
+.public-storefront.matrix-marketplace-kitz .kit-card-price-row { min-width: 0; flex-wrap: wrap; }
+.public-storefront.matrix-marketplace-kitz .kit-card-price-review .kit-card-rating {
+  min-width: 0;
+  justify-content: flex-start;
+  padding-left: 0;
+  border-left: 0;
+}
+.public-storefront.matrix-marketplace-kitz .kitz-kit-card .product-card-actions .kit-card-add,
+.public-storefront.matrix-marketplace-kitz .kitz-kit-card .product-card-actions .kit-card-buy { white-space: nowrap; }
+@container (min-width: 340px) {
+  .public-storefront.matrix-marketplace-kitz .kit-card-price-review {
+    grid-template-columns: max-content minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+  }
+  .public-storefront.matrix-marketplace-kitz .kit-card-price-review .kit-card-rating {
+    justify-content: flex-end;
+    padding-left: 8px;
+    border-left: 1px solid #c8d3df;
+  }
+}

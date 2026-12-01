@@ -1443,6 +1443,7 @@ details.faq-card {
 .view-toggle button { width: 28px; height: 27px; display: grid; place-items: center; border: 1px solid #dce5df; color: #607367; background: white; cursor: pointer; }
 .view-toggle button[aria-pressed="true"] { color: white; border-color: #0d4da2; background: #0d4da2; }
 .filter-panel { display: none; }
+.filter-panel-backdrop { display: none; }
 .filter-panel.is-open { margin: 5px 0 9px; padding: 10px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; border: 1px solid #e0e9e2; border-radius: 7px; background: white; }
 .filter-panel > label { min-width: 0; display: grid; gap: 4px; color: #576c5e; font-size: 8px; font-weight: 700; }
 .filter-panel select, .filter-panel input:not([type="checkbox"]) { min-width: 0; width: 100%; height: 30px; padding: 4px 6px; border: 1px solid #d3ded6; border-radius: 4px; color: #263d2e; background: white; font: 10px 'DM Sans', sans-serif; }
@@ -2731,5 +2732,72 @@ details.faq-card {
     aspect-ratio: 1.35 / 1;
   }
 
+}
+
+@media (max-width: 760px) {
+  .filter-panel-backdrop {
+    position: fixed;
+    z-index: 49;
+    inset: 60px 0 0;
+    display: block;
+    width: 100%;
+    border: 0;
+    background: rgba(5, 20, 42, .48);
+  }
+
+  .filter-panel.is-open {
+    position: fixed;
+    z-index: 50;
+    top: 68px;
+    right: 12px;
+    left: 12px;
+    width: auto;
+    max-height: min(310px, calc(100dvh - 84px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin: 0;
+    padding: 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    border: 1px solid #d3deea;
+    border-radius: 10px;
+    background: #fff;
+    color: #172d48;
+    box-shadow: 0 16px 38px rgba(4, 18, 38, .32);
+  }
+
+  .filter-panel > label {
+    gap: 4px;
+    color: #263d56;
+    font-size: 9px;
+  }
+
+  .filter-panel select,
+  .filter-panel input:not([type="checkbox"]) {
+    height: 34px;
+    padding: 4px 8px;
+    border-color: #cbd6e1;
+    border-radius: 5px;
+    color: #172d48;
+    background: #fff;
+    font-size: 10px;
+  }
+
+  .filter-panel .filter-check {
+    min-height: 30px;
+    color: #263d56;
+    font-size: 9px;
+  }
+
+  .filter-panel > button {
+    min-height: 32px;
+    font-size: 10px;
+  }
+
+  .filter-panel > button.filter-reset {
+    border-color: #cbd6e1;
+    color: #344b64;
+    background: #fff;
+  }
 }
 
