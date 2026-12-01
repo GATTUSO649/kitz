@@ -1,7 +1,7 @@
-import { Fragment, lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowDown, ArrowRight, ChevronDown, Filter, Grid2X2, List, Menu, Search, ShieldCheck, ShoppingBag, Smartphone, Star, Truck, UserRound, X } from 'lucide-react'
+import { ArrowDown, ArrowRight, Grid2X2, Menu, Search, ShieldCheck, ShoppingBag, Smartphone, Star, Truck, UserRound, X } from 'lucide-react'
 import { z } from 'zod'
 import './App.css'
 import './checkout.css'
@@ -23,6 +23,7 @@ import { AuthLayout } from './layouts/AuthLayout'
 import { DelayedBrandLoader } from './components/BrandLoader'
 import { useNotifications, userFacingErrorMessage } from './components/notification-api'
 import { StoreImage } from './components/StoreImage'
+import { leagueLogoUrl } from './footballLogos'
 import { SiteContentValue } from './components/SiteImages'
 import { useStoreWhatsAppNumber } from './components/whatsapp-product'
 import { PaymentWaitState } from './components/PaymentWaitState'
@@ -75,8 +76,7 @@ type HomepageSlide = {
   ctaLabel: string
   destinationUrl: string
 }
-type HomepageTeam = { id: number; name: string; slug: string; productCount: number }
-type HomepageLeague = { id: number; name: string; slug: string; country: string; countryCode: string; season: string; teams: (HomepageTeam & { leagueId: number; sortOrder: number })[] }
+type HomepageLeague = { id: number; name: string; slug: string; country: string; countryCode: string; season: string }
 type HomepageData = { slides: HomepageSlide[]; leagues: HomepageLeague[] }
 type CartLine = { productId: number; variantId?: number; name: string; price: number; imageUrl: string | null; size: string; stock: number; quantity: number }
 type AccountUser = { id: number; email: string; fullName: string; phone: string | null }
@@ -88,29 +88,6 @@ type CustomerOrder = { orderNumber: string; status: string; paymentMethod: 'pay_
 
 const money = new Intl.NumberFormat('en-KE', { style: 'currency', currency: 'KES', maximumFractionDigits: 0 })
 const currentYear = new Date().getFullYear()
-const homepageTrendingClubBadges: Record<string, number> = {
-  arsenal: 57,
-  liverpool: 64,
-  'manchester-city': 65,
-  'manchester-united': 66,
-  chelsea: 61,
-  'tottenham-hotspur': 73,
-  'real-madrid': 86,
-  barcelona: 81,
-  'atletico-madrid': 78,
-  'bayern-munich': 5,
-  'borussia-dortmund': 4,
-  'bayer-leverkusen': 3,
-  'rb-leipzig': 721,
-  'paris-saint-germain': 524,
-  marseille: 516,
-  inter: 108,
-  juventus: 109,
-  milan: 98,
-  napoli: 113,
-  roma: 100,
-}
-const homepageTrendingClubOrder = new Map(Object.keys(homepageTrendingClubBadges).map((slug, index) => [slug, index]))
 const registrationSchema = z.object({ fullName: z.string().trim().min(2, 'Enter your name.'), email: z.string().trim().email('Enter a valid email address.'), password: z.string().min(14, 'Use at least 14 characters.').refine((value) => new TextEncoder().encode(value).length <= 72, 'Use a password no longer than 72 UTF-8 bytes.'), passwordConfirmation: z.string().min(1, 'Confirm your password.'), marketingConsent: z.preprocess((value) => value === 'on', z.boolean()) }).refine((values) => values.password === values.passwordConfirmation, { message: 'Passwords do not match.', path: ['passwordConfirmation'] })
 const signInSchema = z.object({ email: z.string().trim().email('Enter a valid email address.'), password: z.string().min(1, 'Enter your password.') })
 
@@ -268,10 +245,7 @@ function App() {
   })
   const [buyNowItems, setBuyNowItems] = useState<CartLine[] | null>(null)
   const [query, setQuery] = useState('')
-  const [activeCategory, setActiveCategory] = useState('All kits')
-  const [homeListingTab, setHomeListingTab] = useState<'all' | 'featured' | 'recent'>('all')
-  const [homeListView, setHomeListView] = useState(false)
-  const [showAllTrendingTeams, setShowAllTrendingTeams] = useState(false)
+  const [activeLeagueSlug, setActiveLeagueSlug] = useState('')
   const [recentlyViewedSlugs, setRecentlyViewedSlugs] = useState<string[]>(() => {
     try {
       const value = JSON.parse(localStorage.getItem('kitculture-recently-viewed') ?? '[]')
@@ -474,32 +448,20 @@ function App() {
     const normalizedQuery = query.trim().toLowerCase()
     return products.filter((product) => {
       const matchesQuery = !normalizedQuery || `${product.name} ${product.description} ${product.category?.name ?? ''} ${product.team?.name ?? ''} ${product.league?.name ?? ''} ${product.jerseyCategory?.name ?? ''}`.toLowerCase().includes(normalizedQuery)
-      const matchesCategory = activeCategory === 'All kits'
-        || [product.category?.name, product.jerseyCategory?.name, product.league?.name].some((name) => name?.toLowerCase() === activeCategory.toLowerCase())
-      return matchesQuery && matchesCategory
+      return matchesQuery
     })
-  }, [products, query, activeCategory])
+  }, [products, query])
   const homepageJerseyCategories = products.reduce<{ slug: string; name: string; imageUrl: string | null }[]>((items, product) => {
     const category = product.jerseyCategory
     if (category && !items.some((item) => item.slug === category.slug)) items.push({ slug: category.slug, name: category.name, imageUrl: product.imageUrl })
     return items
   }, []).slice(0, 8)
-  const homeCategoryOptions = [...new Set(products.flatMap((product) => [product.category?.name, product.jerseyCategory?.name, product.league?.name]).filter((name): name is string => Boolean(name)))].sort((left, right) => left.localeCompare(right))
-  const productTeams = products.reduce<HomepageTeam[]>((teams, product) => {
-    if (product.team && !teams.some((team) => team.id === product.team?.id)) teams.push({ ...product.team, productCount: products.filter((item) => item.team?.id === product.team?.id).length })
-    return teams
-  }, [])
-  const directoryTeams = homepageQuery.data?.leagues.flatMap((league) => league.teams) ?? []
-  const homepageTeams = (directoryTeams.length ? directoryTeams : productTeams)
-    .filter((team) => homepageTrendingClubOrder.has(team.slug))
-    .sort((left, right) => (homepageTrendingClubOrder.get(left.slug) ?? 0) - (homepageTrendingClubOrder.get(right.slug) ?? 0))
-  const homeFeaturedProducts = query.trim() || activeCategory !== 'All kits'
-    ? visibleProducts
-    : homeListingTab === 'featured'
-      ? products.filter((product) => product.featured)
-      : homeListingTab === 'recent'
-        ? newArrivalsQuery.data ?? []
-        : visibleProducts
+  const availableHomeLeagues = (homepageQuery.data?.leagues ?? []).filter((league) => products.some((product) => product.league?.slug === league.slug))
+  const activeHomeLeague = availableHomeLeagues.find((league) => league.slug === activeLeagueSlug)
+  const allHomeFeaturedProducts = visibleProducts
+  const homeFeaturedProducts = activeLeagueSlug
+    ? allHomeFeaturedProducts.filter((product) => product.league?.slug === activeLeagueSlug)
+    : allHomeFeaturedProducts
 
   const itemCount = cart.reduce((total, line) => total + line.quantity, 0)
   const subtotal = cart.reduce((total, line) => total + line.price * line.quantity, 0)
@@ -986,9 +948,9 @@ function App() {
             <div className="eyebrow">MACHAKOS FINDS, BETTER DAYS</div>
             <h1>Football Jersey<br /><em>Store</em></h1>
             <p>Find your club colours, national team shirts and matchday essentials.</p>
-            <form className="matrix-hero-search" role="search" onSubmit={(event) => { event.preventDefault(); setHomeListingTab('all'); document.getElementById('home-products')?.scrollIntoView({ behavior: 'smooth' }) }}>
+            <form className="matrix-hero-search" role="search" onSubmit={(event) => { event.preventDefault(); document.getElementById('home-products')?.scrollIntoView({ behavior: 'smooth' }) }}>
               <Search size={18} aria-hidden="true" />
-              <input aria-label="Search jerseys, teams, or leagues" placeholder="Search jerseys, teams, or leagues..." value={query} onChange={(event) => { setQuery(event.target.value); setHomeListingTab('all') }} />
+              <input aria-label="Search jerseys, teams, or leagues" placeholder="Search jerseys, teams, or leagues..." value={query} onChange={(event) => setQuery(event.target.value)} />
               <button type="submit">Search</button>
             </form>
           </div>
@@ -998,68 +960,26 @@ function App() {
           </div>
         </section>
 
-        <section className="category-select-section" aria-label="Browse jersey categories">
-          <label htmlFor="home-category-select">Category</label>
-          <select id="home-category-select" value={activeCategory} onChange={(event) => { setActiveCategory(event.target.value); setHomeListingTab('all') }}>
-            <option value="All kits">All jerseys</option>
-            {homeCategoryOptions.map((category) => <option key={category} value={category}>{category}</option>)}
-          </select>
-        </section>
-
-        <section className="home-clubs page-width" aria-label="Trending teams">
-          <div className="home-clubs-card">
-          <div className="home-section-heading"><div><div className="eyebrow">Trending Teams</div><h2>Shop Your Favourite Clubs</h2></div><Link className="home-view-all" to="/marketplace">View All Teams <ArrowRight size={15} /></Link></div>
-          <div className={`home-club-grid${showAllTrendingTeams ? ' is-expanded' : ''}`} id="trending-club-grid">{homepageTeams.map((team, index) => {
-            const badgeId = homepageTrendingClubBadges[team.slug]
-            const extraClasses = `${index >= 8 ? ' is-extra-desktop' : ''}${index >= 4 ? ' is-extra-tablet' : ''}${index >= 2 ? ' is-extra-mobile' : ''}`
-            const expandButton = (placement: string) => <button key={placement} className={`home-club-expand home-club-expand-${placement}${showAllTrendingTeams ? ' is-expanded' : ''}`} type="button" aria-expanded={showAllTrendingTeams} aria-controls="trending-club-grid" onClick={() => setShowAllTrendingTeams((expanded) => !expanded)}>{showAllTrendingTeams ? 'See less' : 'See more'} <ChevronDown size={15} /></button>
-            return <Fragment key={team.id}>
-              <Link className={`home-club-card${extraClasses}`} to={`/marketplace?team=${encodeURIComponent(team.slug)}`}>
-                <span className="home-club-image"><img src={`https://crests.football-data.org/${badgeId}.png`} alt="" loading="lazy" onError={(event) => { event.currentTarget.hidden = true }} /></span>
-                <strong>{team.name}</strong><small>{team.productCount} products</small><span className="home-club-link">View Collection <ArrowRight size={13} /></span>
-              </Link>
-              {index === 1 && homepageTeams.length > 2 && expandButton('mobile')}
-              {index === 3 && homepageTeams.length > 4 && expandButton('tablet')}
-              {index === 7 && homepageTeams.length > 8 && expandButton('desktop')}
-            </Fragment>
-          })}</div>
+        <section className="home-league-filter page-width" aria-label="Filter kits by league">
+          <div className="home-league-filter-scroll" role="group" aria-label="Football leagues">
+            <button type="button" className={`home-league-filter-button${activeLeagueSlug ? '' : ' is-active'}`} aria-pressed={!activeLeagueSlug} onClick={() => setActiveLeagueSlug('')}><Grid2X2 size={14} /><span>All Teams</span></button>
+            {availableHomeLeagues.map((league) => {
+              const logo = leagueLogoUrl(league.slug)
+              return <button type="button" className={`home-league-filter-button${activeLeagueSlug === league.slug ? ' is-active' : ''}`} key={league.id} aria-pressed={activeLeagueSlug === league.slug} onClick={() => setActiveLeagueSlug(league.slug)}>
+                {logo ? <img src={logo} alt="" loading="lazy" onError={(event) => { event.currentTarget.hidden = true }} /> : <span className="home-league-filter-fallback">{league.countryCode}</span>}
+                <span>{league.name}</span>
+              </button>
+            })}
           </div>
         </section>
 
         <section className="matrix-kitz-listing-layout" id="home-products" aria-label="Football jersey listings">
           <div className="matrix-kitz-listing-main">
-            <header className="section-title"><span aria-hidden="true" /><h2>{query.trim() ? 'Search Results' : activeCategory === 'All kits' ? 'All Jerseys' : activeCategory}</h2></header>
-            <div className="marketplace-tabs" role="tablist" aria-label="Jersey collection">
-              <button type="button" role="tab" aria-selected={homeListingTab === 'all'} onClick={() => setHomeListingTab('all')}>All</button>
-              <button type="button" role="tab" aria-selected={homeListingTab === 'featured'} onClick={() => setHomeListingTab('featured')}>Featured</button>
-              <button type="button" role="tab" aria-selected={homeListingTab === 'recent'} onClick={() => setHomeListingTab('recent')}>Recently Published</button>
-            </div>
-            <div className="matrix-kitz-listing-tools">
-              <Link className="matrix-kitz-filter-link" to="/shop"><Filter size={14} /> Filters</Link>
-              <span>{loading ? 'Loading jerseys…' : `${homeFeaturedProducts.length} ${homeFeaturedProducts.length === 1 ? 'jersey' : 'jerseys'}`}</span>
-              <div className="matrix-kitz-view-toggle" role="group" aria-label="Product layout">
-                <button type="button" aria-label="Grid view" aria-pressed={!homeListView} onClick={() => setHomeListView(false)}><Grid2X2 size={15} /></button>
-                <button type="button" aria-label="List view" aria-pressed={homeListView} onClick={() => setHomeListView(true)}><List size={15} /></button>
-              </div>
-            </div>
             {catalogueError ? <div className="catalogue-state error-state"><strong>Jerseys are unavailable.</strong><span>Live catalogue information could not be loaded.</span></div>
               : loading ? <div className="matrix-kitz-empty-state" role="status">Loading jerseys…</div>
-                : homeFeaturedProducts.length ? <div className={`product-grid${homeListView ? ' is-list-view' : ''}`}>{homeFeaturedProducts.slice(0, 12).map((product) => <KitProductCard key={product.id} product={product} onAdd={(selectedProduct, variant) => addToCart(selectedProduct, variant)} onSave={(productId) => void saveToWishlist(productId)} whatsappNumber={whatsappNumber} />)}</div> : <div className="matrix-kitz-empty-state"><strong>No jerseys found.</strong><span>Try another team, league or jersey category.</span></div>}
+                : homeFeaturedProducts.length ? <div className="product-grid">{homeFeaturedProducts.slice(0, 12).map((product) => <KitProductCard key={product.id} product={product} onAdd={(selectedProduct, variant) => addToCart(selectedProduct, variant)} onSave={(productId) => void saveToWishlist(productId)} whatsappNumber={whatsappNumber} />)}</div> : <div className="matrix-kitz-empty-state"><strong>No jerseys found.</strong><span>{activeHomeLeague ? `No kits are available in ${activeHomeLeague.name} yet.` : 'Try another team, league or jersey category.'}</span></div>}
           </div>
-          <aside className="how-panel" aria-labelledby="kitz-how-title">
-            <h2 id="kitz-how-title">How It Works?</h2>
-            <ol><li><b>1</b><span><strong>Explore Jerseys</strong><small>Browse clubs and national teams.</small></span></li><li><b>2</b><span><strong>Select Your Size</strong><small>Check available sizes and stock.</small></span></li><li><b>3</b><span><strong>Checkout Securely</strong><small>Pay by M-Pesa or on delivery.</small></span></li></ol>
-            <Link to="/shop">Shop All Jerseys <ArrowRight size={15} /></Link>
-          </aside>
         </section>
-
-        {(homepageQuery.data?.leagues.length ?? 0) > 0 && <section className="home-league-groups page-width" aria-label="Shop by league and team">
-          <div className="section-heading"><div><div className="eyebrow"><span className="eyebrow-line" /> Find your side</div><h2>Leagues. <em>Legacies.</em></h2></div><Link className="text-link" to="/marketplace">Open marketplace <ArrowRight size={15} /></Link></div>
-          <div className="home-league-grid">{homepageQuery.data?.leagues.map((league) => <article className="home-league-card" key={league.id}>
-            <Link className="home-league-title" to={`/marketplace?league=${encodeURIComponent(league.slug)}`}><span className="marketplace-country">{league.countryCode}</span><span><strong>{league.name}</strong><small>{league.country} · {league.season}</small></span><ArrowRight size={16} /></Link>
-            <div className="home-league-teams">{league.teams.slice(0, 8).map((team) => <Link key={team.id} to={`/marketplace?league=${encodeURIComponent(league.slug)}&team=${encodeURIComponent(team.slug)}`}>{team.name}<small>{team.productCount}</small></Link>)}{league.teams.length > 8 && <Link to={`/marketplace?league=${encodeURIComponent(league.slug)}`}>+{league.teams.length - 8} more teams</Link>}</div>
-          </article>)}</div>
-        </section>}
 
         <section className="home-categories page-width">
           <div className="home-section-heading"><div><div className="eyebrow">Shop by Category</div><h2>Find the Perfect Jersey</h2></div></div>

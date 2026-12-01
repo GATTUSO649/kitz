@@ -1292,6 +1292,92 @@
   .public-storefront.matrix-marketplace-kitz .kit-card-size-button { min-height: 23px; font-size: 7px; }
 }
 
+.matrix-marketplace-kitz .home-league-filter {
+  width: min(1450px, 93%);
+  margin: 14px auto 10px;
+}
+.matrix-marketplace-kitz .home-league-filter-scroll {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 1px 7px;
+  scrollbar-width: thin;
+}
+.matrix-marketplace-kitz .home-league-filter-button {
+  min-height: 35px;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 12px;
+  border: 1px solid #e0e6ec;
+  border-radius: 20px;
+  background: #fff;
+  color: #172d48;
+  font-size: 10px;
+  font-weight: 750;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 2px 6px #0e29450d;
+}
+.matrix-marketplace-kitz .home-league-filter-button img,
+.matrix-marketplace-kitz .home-league-filter-fallback {
+  width: 21px;
+  height: 21px;
+  flex: 0 0 21px;
+  object-fit: contain;
+}
+.matrix-marketplace-kitz .home-league-filter-fallback {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #edf2f7;
+  color: #53677e;
+  font-size: 7px;
+}
+.matrix-marketplace-kitz .home-league-filter-button.is-active {
+  border-color: #0d4da2;
+  background: #0d4da2;
+  color: #fff;
+}
+.matrix-marketplace-kitz .home-league-filter-button:focus-visible { outline: 2px solid #f5b526; outline-offset: 2px; }
+.public-storefront.matrix-marketplace-kitz.is-home .matrix-kitz-listing-layout {
+  width: min(1450px, 93%);
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0 auto 22px;
+}
+.public-storefront.matrix-marketplace-kitz.is-home .matrix-kitz-listing-main { min-width: 0; }
+.public-storefront.matrix-marketplace-kitz.is-home .matrix-kitz-listing-main > .product-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.public-storefront.matrix-marketplace-kitz .kit-card-club-mark {
+  width: 43px;
+  height: 40px;
+  flex: 0 0 43px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #fff;
+}
+.public-storefront.matrix-marketplace-kitz .kit-card-club-mark img { width: 100%; height: 100%; object-fit: contain; }
+.public-storefront.matrix-marketplace-kitz .kit-card-club-mark.is-fallback small { display: block; color: #0d4da2; font-size: 10px; font-weight: 800; }
+.public-storefront.matrix-marketplace-kitz .kit-card-club-mark small { display: none; }
+.public-storefront.matrix-marketplace-kitz .kit-card-identity-divider { width: 1px; height: 33px; flex: 0 0 1px; background: #d3dce6; }
+.public-storefront.matrix-marketplace-kitz .kit-card-team-copy { gap: 3px; }
+.public-storefront.matrix-marketplace-kitz .kit-card-team-copy small { display: flex; align-items: center; gap: 4px; }
+.public-storefront.matrix-marketplace-kitz .kit-card-team-copy small img { width: 13px; height: 13px; flex: 0 0 13px; object-fit: contain; }
+
+@media (max-width: 1050px) {
+  .public-storefront.matrix-marketplace-kitz.is-home .matrix-kitz-listing-main > .product-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .matrix-marketplace-kitz .home-league-filter { width: 92%; margin: 10px auto 8px; }
+  .matrix-marketplace-kitz .home-league-filter-scroll { gap: 6px; }
+  .matrix-marketplace-kitz .home-league-filter-button { min-height: 33px; gap: 5px; padding: 0 9px; font-size: 9px; }
+  .public-storefront.matrix-marketplace-kitz.is-home .matrix-kitz-listing-layout { width: 92%; margin-top: 0; }
+  .public-storefront.matrix-marketplace-kitz.is-home .matrix-kitz-listing-main > .product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  .public-storefront.matrix-marketplace-kitz .kit-card-club-mark { width: 35px; height: 34px; flex-basis: 35px; }
+}
+
 @media (max-width: 900px) {
   .matrix-marketplace-kitz .site-header.is-menu-open { position: relative; }
   .matrix-marketplace-kitz .site-header.is-menu-open .main-nav {

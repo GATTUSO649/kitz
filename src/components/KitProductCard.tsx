@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { Heart, ShieldCheck, ShoppingCart, Zap } from 'lucide-react'
+import { Heart, ShoppingCart, Zap } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { leagueLogoUrl, teamCrestUrl } from '../footballLogos'
 import { KitRating } from './KitRating'
 import { StoreImage } from './StoreImage'
 import { WhatsAppProductLink } from './WhatsAppProductLink'
@@ -18,8 +19,8 @@ export type KitProductCardProduct = {
   featured?: boolean
   trending?: boolean
   category?: { name: string } | null
-  team?: { name: string; slug?: string } | null
-  league?: { name: string } | null
+  team?: { name: string; slug?: string; logoUrl?: string | null } | null
+  league?: { name: string; slug?: string; logoUrl?: string | null } | null
   jerseyCategory?: { name: string } | null
   images?: { imageUrl: string; isPrimary: boolean; sortOrder?: number }[]
   variants: CardVariant[]
@@ -44,6 +45,8 @@ export function KitProductCard<Product extends KitProductCardProduct>({ product,
   const teamName = product.team?.name ?? 'Football kit'
   const teamMonogram = teamName.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]).join('').toUpperCase() || 'FC'
   const leagueName = product.league?.name ?? product.jerseyCategory?.name ?? product.category?.name ?? 'Matchday collection'
+  const teamLogo = product.team?.logoUrl ?? teamCrestUrl(product.team?.slug)
+  const leagueLogo = product.league?.logoUrl ?? leagueLogoUrl(product.league?.slug)
   const inStock = product.variants.some((variant) => variant.stock > 0)
 
   return <article className={`product-card kitz-kit-card${portalMode ? ' portal-kit-card' : ''}`}>
@@ -56,8 +59,9 @@ export function KitProductCard<Product extends KitProductCardProduct>({ product,
     </div>
     <div className="kit-card-body">
       <div className="kit-card-identity">
-        <span className="kit-card-club-mark" aria-hidden="true"><ShieldCheck size={18} /><small>{teamMonogram}</small></span>
-        <span className="kit-card-team-copy"><strong>{teamName}</strong><small>{leagueName}</small></span>
+        <span className={`kit-card-club-mark${teamLogo ? '' : ' is-fallback'}`} aria-hidden="true">{teamLogo ? <><img src={teamLogo} alt="" loading="lazy" onError={(event) => { event.currentTarget.hidden = true; event.currentTarget.parentElement?.classList.add('is-fallback') }} /><small>{teamMonogram}</small></> : <small>{teamMonogram}</small>}</span>
+        <span className="kit-card-identity-divider" aria-hidden="true" />
+        <span className="kit-card-team-copy"><strong>{teamName}</strong><small>{leagueLogo && <img src={leagueLogo} alt="" loading="lazy" onError={(event) => { event.currentTarget.hidden = true }} />}{leagueName}</small></span>
       </div>
       <Link className="kit-card-name" to={productPath}>{product.name}</Link>
       <div className="kit-card-price-review">
