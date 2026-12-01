@@ -3182,3 +3182,896 @@ details.faq-card {
   }
 }
 
+.laundry-page-shell:not(.laundry-shell-home) {
+  --laundry-ink: #10233d;
+  --laundry-muted: #607087;
+  --laundry-blue: #0879f9;
+  --laundry-cyan: #20c9f3;
+  --laundry-gold: #f5bb21;
+  --laundry-line: #dce5ef;
+  min-height: 100vh;
+  background: #f4f7fb;
+  color: var(--laundry-ink);
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .laundry-header {
+  border-bottom: 1px solid #183458;
+  background: #071b36;
+  box-shadow: none;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .laundry-header-inner {
+  max-width: 1320px;
+  min-height: 70px;
+  gap: 20px;
+  padding-inline: clamp(18px, 4vw, 48px);
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .laundry-brand {
+  min-width: 145px;
+  gap: 8px;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .laundry-brand img {
+  width: 142px;
+  max-height: 42px;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .laundry-brand-label {
+  color: var(--laundry-cyan);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .12em;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .laundry-nav {
+  gap: 2px;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .laundry-nav-link {
+  padding: 9px 10px;
+  border-radius: 3px;
+  color: #d8e4f2;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .laundry-nav-link:hover,
+.laundry-page-shell:not(.laundry-shell-home) .laundry-nav-link:focus-visible {
+  background: #102d51;
+  color: #fff;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .laundry-nav-link.is-active {
+  background: transparent;
+  color: var(--laundry-gold);
+  box-shadow: inset 0 -2px var(--laundry-gold);
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .laundry-menu-toggle {
+  min-height: 38px;
+  border-color: #54708f;
+  border-radius: 4px;
+  font-size: 11px;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .laundry-header-cta {
+  min-height: 38px;
+  gap: 8px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 3px;
+  background: var(--laundry-blue);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .laundry-header-cta:hover {
+  background: #1591ff;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .laundry-main {
+  max-width: 1320px;
+  padding: 24px clamp(18px, 4vw, 48px) 60px;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .laundry-subpage-hero {
+  position: relative;
+  display: flex;
+  min-height: 300px;
+  align-items: center;
+  overflow: hidden;
+  isolation: isolate;
+  padding: 38px clamp(24px, 5vw, 64px);
+  border: 1px solid #183d68;
+  border-radius: 5px;
+  background: #071f3d;
+  color: #fff;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .laundry-subpage-hero > img {
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 52%;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .laundry-subpage-hero-shade {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(90deg, #061a35 0%, #061a35ed 39%, #061a35a8 65%, #061a3540 100%);
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .laundry-subpage-hero-copy {
+  width: min(62%, 640px);
+  padding: 0;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .laundry-subpage-hero .hero-kicker {
+  display: inline-flex;
+  min-height: 27px;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 14px;
+  padding: 0 10px;
+  border: 1px solid #f5bb216b;
+  border-radius: 3px;
+  background: #081c37b8;
+  color: var(--laundry-gold);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .1em;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .laundry-subpage-hero h1 {
+  max-width: 650px;
+  margin: 0;
+  color: #fff;
+  font-size: 44px;
+  font-weight: 750;
+  line-height: 1.04;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .laundry-subpage-hero p {
+  max-width: 485px;
+  margin: 12px 0 0;
+  color: #e2eaf5;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .laundry-subpage-hero-cta {
+  position: absolute;
+  right: 24px;
+  bottom: 24px;
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 13px;
+  border: 1px solid #ffffff79;
+  border-radius: 3px;
+  background: #071b36c9;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .laundry-subpage-hero-cta:hover {
+  border-color: var(--laundry-gold);
+  color: var(--laundry-gold);
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .laundry-section,
+.laundry-page-shell:not(.laundry-shell-home) .laundry-booking-section,
+.laundry-page-shell:not(.laundry-shell-home) .laundry-location-section {
+  margin: 30px 0 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .section-heading {
+  margin: 0 0 18px;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .section-heading .section-kicker {
+  display: inline-block;
+  margin-bottom: 6px;
+  color: #0879bd;
+  font-size: 9px;
+  font-weight: 850;
+  letter-spacing: .13em;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .section-heading h2 {
+  max-width: 700px;
+  margin: 0;
+  color: var(--laundry-ink);
+  font-size: 25px;
+  font-weight: 750;
+  line-height: 1.18;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .section-heading p {
+  margin: 7px 0 0;
+  color: var(--laundry-muted);
+  font-size: 12px;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .service-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .service-card {
+  display: grid;
+  min-width: 0;
+  grid-template-rows: 164px 1fr;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--laundry-line);
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: none;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .service-card-image {
+  width: 100%;
+  height: 164px;
+  margin: 0;
+  object-fit: cover;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .service-card-copy {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  align-content: start;
+  align-items: start;
+  gap: 8px 10px;
+  padding: 14px;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .service-icon,
+.laundry-page-shell:not(.laundry-shell-home) .benefit-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  place-items: center;
+  border: 1px solid #b9e8f4;
+  border-radius: 4px;
+  background: #e8f8fc;
+  color: #0879bd;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .service-card h3,
+.laundry-page-shell:not(.laundry-shell-home) .benefit-card h3,
+.laundry-page-shell:not(.laundry-shell-home) .step-card h3,
+.laundry-page-shell:not(.laundry-shell-home) .faq-card h3 {
+  margin: 0;
+  color: var(--laundry-ink);
+  font-size: 14px;
+  font-weight: 750;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .service-card p,
+.laundry-page-shell:not(.laundry-shell-home) .benefit-card p,
+.laundry-page-shell:not(.laundry-shell-home) .step-card p,
+.laundry-page-shell:not(.laundry-shell-home) .faq-card p {
+  margin: 5px 0 0;
+  color: var(--laundry-muted);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .service-card-copy > a {
+  grid-column: 2;
+  display: inline-flex;
+  width: fit-content;
+  min-height: 28px;
+  align-items: center;
+  gap: 7px;
+  margin-top: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #0879bd;
+  font-size: 10px;
+  font-weight: 800;
+  text-decoration: none;
+  box-shadow: none;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .service-card-copy > a:hover {
+  color: #055388;
+  transform: none;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .pricing-notice,
+.laundry-page-shell:not(.laundry-shell-home) .tracking-form,
+.laundry-page-shell:not(.laundry-shell-home) .tracking-result,
+.laundry-page-shell:not(.laundry-shell-home) .laundry-booking-form,
+.laundry-page-shell:not(.laundry-shell-home) .location-card,
+.laundry-page-shell:not(.laundry-shell-home) .info-card {
+  border: 1px solid var(--laundry-line);
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: none;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .pricing-notice {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 20px;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .pricing-notice h3 {
+  margin: 0;
+  color: var(--laundry-ink);
+  font-size: 16px;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .pricing-notice p {
+  margin: 6px 0 0;
+  color: var(--laundry-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .pricing-notice .text-action {
+  margin: 0;
+  color: #0879bd;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .pricing-notice .primary-action {
+  grid-column: 2 / -1;
+  justify-self: start;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 3px;
+  background: var(--laundry-blue);
+  font-size: 10px;
+  box-shadow: none;
+  text-decoration: none;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .steps-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .step-card {
+  min-height: 168px;
+  padding: 16px;
+  border: 1px solid var(--laundry-line);
+  border-top: 3px solid var(--laundry-blue);
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: none;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .step-number {
+  display: inline-grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  margin-bottom: 12px;
+  background: #e8f8fc;
+  color: #0879bd;
+  font-size: 11px;
+  font-weight: 850;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .laundry-booking-section {
+  display: grid;
+  grid-template-columns: minmax(240px, .75fr) minmax(0, 1.25fr);
+  align-items: start;
+  gap: 20px;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .booking-copy {
+  padding: 22px;
+  border: 1px solid #153a66;
+  border-radius: 4px;
+  background: #071f3d;
+  color: #fff;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .booking-copy .section-kicker {
+  color: var(--laundry-gold);
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .booking-copy h2 {
+  margin: 7px 0 9px;
+  color: #fff;
+  font-size: 25px;
+  line-height: 1.15;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .booking-copy > p {
+  margin: 0;
+  color: #d9e6f4;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .booking-summary {
+  display: grid;
+  gap: 10px;
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid #ffffff30;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .booking-summary > div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #e6eef7;
+  font-size: 11px;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .booking-summary svg {
+  color: var(--laundry-cyan);
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .laundry-booking-form,
+.laundry-page-shell:not(.laundry-shell-home) .tracking-form {
+  padding: 20px;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .laundry-booking-form label,
+.laundry-page-shell:not(.laundry-shell-home) .tracking-form label {
+  color: #263d56;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .laundry-booking-form input,
+.laundry-page-shell:not(.laundry-shell-home) .laundry-booking-form select,
+.laundry-page-shell:not(.laundry-shell-home) .tracking-form input {
+  min-height: 40px;
+  border: 1px solid #cbd7e3;
+  border-radius: 3px;
+  background: #fff;
+  color: var(--laundry-ink);
+  font-size: 12px;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .laundry-booking-form input:focus,
+.laundry-page-shell:not(.laundry-shell-home) .laundry-booking-form select:focus,
+.laundry-page-shell:not(.laundry-shell-home) .tracking-form input:focus {
+  border-color: var(--laundry-blue);
+  outline: 2px solid #0879f933;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .field-group .secondary-action {
+  min-height: 36px;
+  border: 1px solid #b9d8f6;
+  border-radius: 3px;
+  background: #eef7ff;
+  color: #07599c;
+  font-size: 10px;
+  box-shadow: none;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .booking-button {
+  min-height: 40px;
+  padding: 0 15px;
+  border-radius: 3px;
+  background: var(--laundry-blue);
+  font-size: 11px;
+  box-shadow: none;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .booking-message {
+  border-color: #b7dfca;
+  border-radius: 3px;
+  background: #effaf3;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .tracking-layout {
+  display: grid;
+  grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+  align-items: start;
+  gap: 14px;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .tracking-form > p,
+.laundry-page-shell:not(.laundry-shell-home) .tracking-form > small {
+  color: var(--laundry-muted);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .tracking-result {
+  padding: 20px;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .tracking-result h3 {
+  margin: 10px 0;
+  color: var(--laundry-ink);
+  font-size: 20px;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .status-timeline li {
+  color: var(--laundry-muted);
+  font-size: 11px;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .benefits-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .benefit-card {
+  padding: 16px;
+  border: 1px solid var(--laundry-line);
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: none;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .benefit-icon {
+  margin-bottom: 12px;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .about-story-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .about-story-grid article {
+  padding: 18px;
+  border: 1px solid var(--laundry-line);
+  border-radius: 4px;
+  background: #fff;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .about-story-grid .section-kicker {
+  color: #0879bd;
+  font-size: 9px;
+  font-weight: 850;
+  letter-spacing: .12em;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .about-story-grid h3 {
+  margin: 8px 0;
+  color: var(--laundry-ink);
+  font-size: 16px;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .about-story-grid p {
+  color: var(--laundry-muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .gallery-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .gallery-item {
+  aspect-ratio: 1.5 / 1;
+  overflow: hidden;
+  border: 1px solid var(--laundry-line);
+  border-radius: 4px;
+  background: #e9eef4;
+  box-shadow: none;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .gallery-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform .35s ease;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .gallery-item:hover img {
+  transform: scale(1.035);
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .faq-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .faq-card {
+  padding: 0;
+  border: 1px solid var(--laundry-line);
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: none;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .faq-card summary {
+  padding: 14px 16px;
+  color: var(--laundry-ink);
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .faq-card p,
+.laundry-page-shell:not(.laundry-shell-home) .faq-card > a {
+  margin: 0 16px 14px;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .faq-card > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #0879bd;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .laundry-location-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .location-card,
+.laundry-page-shell:not(.laundry-shell-home) .info-card {
+  padding: 20px;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .location-details {
+  display: grid;
+  gap: 12px;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .detail-row {
+  color: var(--laundry-muted);
+  font-size: 12px;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .detail-row svg {
+  color: #0879bd;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .detail-row a {
+  color: var(--laundry-ink);
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .location-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .location-actions .primary-action,
+.laundry-page-shell:not(.laundry-shell-home) .location-actions .secondary-action {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 3px;
+  font-size: 10px;
+  box-shadow: none;
+  text-decoration: none;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .location-actions .primary-action {
+  background: var(--laundry-blue);
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .info-card h3 {
+  margin: 0 0 9px;
+  color: var(--laundry-ink);
+  font-size: 16px;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .info-card p,
+.laundry-page-shell:not(.laundry-shell-home) .info-card li {
+  color: var(--laundry-muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .laundry-privacy-note {
+  border-color: #d4e5f7;
+  border-radius: 3px;
+  background: #f1f7fd;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .laundry-footer {
+  margin-top: 0;
+  padding: 30px clamp(18px, 4vw, 48px);
+  border-top: 1px solid #19375a;
+  background: #071b36;
+  color: #fff;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .laundry-footer-brand,
+.laundry-page-shell:not(.laundry-shell-home) .laundry-footer-links {
+  max-width: 1320px;
+  margin-inline: auto;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .laundry-footer-brand p,
+.laundry-page-shell:not(.laundry-shell-home) .laundry-footer-links a,
+.laundry-page-shell:not(.laundry-shell-home) .laundry-footer-links span {
+  color: #c6d5e6;
+  font-size: 10px;
+}
+
+.laundry-page-shell:not(.laundry-shell-home) .laundry-footer-links h3 {
+  color: #fff;
+  font-size: 11px;
+}
+
+@media (max-width: 980px) {
+  .laundry-page-shell:not(.laundry-shell-home) .laundry-nav-link {
+    padding-inline: 7px;
+    font-size: 10px;
+  }
+
+  .laundry-page-shell:not(.laundry-shell-home) .service-grid,
+  .laundry-page-shell:not(.laundry-shell-home) .benefits-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .laundry-page-shell:not(.laundry-shell-home) .steps-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .laundry-page-shell:not(.laundry-shell-home) .laundry-header-inner {
+    min-height: 60px;
+    padding-inline: 14px;
+  }
+
+  .laundry-page-shell:not(.laundry-shell-home) .laundry-brand {
+    min-width: 0;
+  }
+
+  .laundry-page-shell:not(.laundry-shell-home) .laundry-brand img {
+    width: 116px;
+  }
+
+  .laundry-page-shell:not(.laundry-shell-home) .laundry-header-cta {
+    min-height: 34px;
+    gap: 5px;
+    padding-inline: 8px;
+    font-size: 9px;
+  }
+
+  .laundry-page-shell:not(.laundry-shell-home) .laundry-main {
+    padding: 14px 14px 40px;
+  }
+
+  .laundry-page-shell:not(.laundry-shell-home) .laundry-subpage-hero {
+    min-height: 270px;
+    align-items: end;
+    padding: 24px 18px 20px;
+    border-radius: 4px;
+  }
+
+  .laundry-page-shell:not(.laundry-shell-home) .laundry-subpage-hero > img {
+    object-position: 62% center;
+  }
+
+  .laundry-page-shell:not(.laundry-shell-home) .laundry-subpage-hero-shade {
+    background: linear-gradient(0deg, #061a35f5 0%, #061a35d9 47%, #061a3561 100%);
+  }
+
+  .laundry-page-shell:not(.laundry-shell-home) .laundry-subpage-hero-copy {
+    width: 100%;
+    padding-bottom: 42px;
+  }
+
+  .laundry-page-shell:not(.laundry-shell-home) .laundry-subpage-hero h1 {
+    font-size: 32px;
+  }
+
+  .laundry-page-shell:not(.laundry-shell-home) .laundry-subpage-hero p {
+    max-width: 400px;
+    font-size: 12px;
+  }
+
+  .laundry-page-shell:not(.laundry-shell-home) .laundry-subpage-hero-cta {
+    right: auto;
+    bottom: 14px;
+    left: 18px;
+    min-height: 32px;
+    font-size: 9px;
+  }
+
+  .laundry-page-shell:not(.laundry-shell-home) .laundry-section,
+  .laundry-page-shell:not(.laundry-shell-home) .laundry-booking-section,
+  .laundry-page-shell:not(.laundry-shell-home) .laundry-location-section {
+    margin-top: 22px;
+  }
+
+  .laundry-page-shell:not(.laundry-shell-home) .section-heading h2 {
+    font-size: 21px;
+  }
+
+  .laundry-page-shell:not(.laundry-shell-home) .service-grid,
+  .laundry-page-shell:not(.laundry-shell-home) .benefits-grid,
+  .laundry-page-shell:not(.laundry-shell-home) .steps-grid,
+  .laundry-page-shell:not(.laundry-shell-home) .gallery-grid,
+  .laundry-page-shell:not(.laundry-shell-home) .faq-grid,
+  .laundry-page-shell:not(.laundry-shell-home) .about-story-grid,
+  .laundry-page-shell:not(.laundry-shell-home) .laundry-location-section,
+  .laundry-page-shell:not(.laundry-shell-home) .laundry-booking-section,
+  .laundry-page-shell:not(.laundry-shell-home) .tracking-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .laundry-page-shell:not(.laundry-shell-home) .service-card {
+    grid-template-rows: 155px 1fr;
+  }
+
+  .laundry-page-shell:not(.laundry-shell-home) .service-card-image {
+    height: 155px;
+  }
+
+  .laundry-page-shell:not(.laundry-shell-home) .pricing-notice {
+    grid-template-columns: 34px minmax(0, 1fr);
+    padding: 15px;
+  }
+
+  .laundry-page-shell:not(.laundry-shell-home) .pricing-notice .text-action,
+  .laundry-page-shell:not(.laundry-shell-home) .pricing-notice .primary-action {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .laundry-page-shell:not(.laundry-shell-home) .laundry-footer-links {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px 14px;
+  }
+}
+
+@media (max-width: 390px) {
+  .laundry-page-shell:not(.laundry-shell-home) .laundry-header-inner {
+    gap: 6px;
+    padding-inline: 9px;
+  }
+
+  .laundry-page-shell:not(.laundry-shell-home) .laundry-brand img {
+    width: 100px;
+  }
+
+  .laundry-page-shell:not(.laundry-shell-home) .laundry-brand-label {
+    font-size: 7px;
+  }
+
+  .laundry-page-shell:not(.laundry-shell-home) .laundry-header-cta span {
+    display: none;
+  }
+
+  .laundry-page-shell:not(.laundry-shell-home) .service-grid,
+  .laundry-page-shell:not(.laundry-shell-home) .benefits-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .laundry-page-shell:not(.laundry-shell-home) .laundry-subpage-hero h1 {
+    font-size: 28px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .laundry-page-shell:not(.laundry-shell-home) .gallery-item img {
+    transition: none;
+  }
+}
+

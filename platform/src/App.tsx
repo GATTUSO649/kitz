@@ -205,6 +205,18 @@ const laundryNavigation: { label: string; path: string; page: LaundryRoutePage }
   { label: 'Contact', path: '/laundry/contact', page: 'contact' },
 ]
 
+const laundryPageIntro: Partial<Record<LaundryRoutePage, { title: string; description: string; image: string }>> = {
+  services: { title: 'Laundry Services', description: 'Careful cleaning and dependable collection for everyday clothes and home essentials.', image: '/images/laundry-ironing.jpg' },
+  pricing: { title: 'Simple, Clear Pricing', description: 'Tell us what you need and get a confirmed quote before any service begins.', image: '/images/laundry-bedding.jpg' },
+  book: { title: 'Book a Pickup', description: 'Share your contact details and pickup location. Our team will confirm the collection with you.', image: '/images/laundry-pickup.jpg' },
+  track: { title: 'Track Your Laundry', description: 'Check the latest status of a pickup request using your booking reference.', image: '/images/laundry-express.jpg' },
+  'how-it-works': { title: 'Fresh Laundry, Made Simple', description: 'From pickup to return, MATRIX keeps your laundry routine straightforward.', image: '/images/laundry-wash-fold.jpg' },
+  gallery: { title: 'Our Laundry Services', description: 'A closer look at the care and finishing behind every service.', image: '/images/laundry-dry-cleaning.jpg' },
+  about: { title: 'About MATRIX Laundry', description: 'Convenient local laundry care built around quality, communication and your time.', image: '/images/laundry-ironing.jpg' },
+  contact: { title: 'Contact MATRIX', description: 'Questions about a booking or service? Get in touch with our team.', image: '/images/laundry-pickup.jpg' },
+  faqs: { title: 'How Can We Help?', description: 'Answers to common questions about pickups, laundry care and booking status.', image: '/images/laundry-bedding.jpg' },
+}
+
 function LaundryPage({ page }: { page: LaundryRoutePage }) {
   const [settings, setSettings] = useState<LaundryPageSettings>(() => readStoredValue(laundrySettingsStorageKey, defaultLaundrySettings))
   const [form, setForm] = useState({ name: '', phone: '', location: '', locationLatitude: null as number | null, locationLongitude: null as number | null })
@@ -412,6 +424,7 @@ function LaundryPage({ page }: { page: LaundryRoutePage }) {
   const laundryTimeline = ['new', 'confirmed', 'pickup_scheduled', 'collected', 'washing', 'drying', 'ironing_folding', 'ready_for_delivery', 'out_for_delivery', 'completed'] as const
 
   const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(settings.locationQuery)}`
+  const pageIntro = laundryPageIntro[page]
 
   return <main className={`laundry-page-shell${page === 'home' ? ' laundry-shell-home' : ''}`}>
     <header className="laundry-header">
@@ -433,6 +446,12 @@ function LaundryPage({ page }: { page: LaundryRoutePage }) {
     </header>
 
     <main className={`laundry-main laundry-page-${page}`}>
+      {pageIntro && <section className={`laundry-subpage-hero laundry-subpage-hero-${page}`}>
+        <img src={pageIntro.image} alt="" aria-hidden="true" loading="eager" decoding="async" />
+        <div className="laundry-subpage-hero-shade" />
+        <div className="laundry-subpage-hero-copy"><span className="hero-kicker"><Sparkles size={14} /> MATRIX LAUNDRY</span><h1>{pageIntro.title}</h1><p>{pageIntro.description}</p></div>
+        <Link className="laundry-subpage-hero-cta" to="/laundry/book"><CalendarDays size={16} />Book a Pickup <ArrowRight size={15} /></Link>
+      </section>}
       {page === 'home' && <section className="laundry-hero">
         <div className="laundry-hero-copy">
           <span className="hero-kicker"><Sparkles size={14} /> PREMIUM LAUNDRY SERVICES</span>
