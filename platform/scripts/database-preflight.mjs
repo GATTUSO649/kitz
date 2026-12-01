@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile, readdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import pg from 'pg'
@@ -7,6 +7,10 @@ const { Client } = pg
 const scriptDir = path.dirname(fileURLToPath(import.meta.url))
 const platformDir = path.resolve(scriptDir, '..')
 
+export function marketplaceTableName(name) {
+  return String(name).split('.').at(-1)
+}
+
 function parseApplicationContracts(schemaSource, appSource, snapshot) {
   const tables = [...schemaSource.matchAll(/marketplaceSchema\.table\(\s*['"]([^'"]+)['"]/g)].map((match) => match[1])
   const requiredBlock = appSource.match(/WITH required_tables\(name\) AS \(VALUES([\s\S]*?)\), required_privileges\(name, privilege\) AS \(VALUES([\s\S]*?)\)\s*SELECT EXISTS/)
@@ -14,13 +18,24 @@ function parseApplicationContracts(schemaSource, appSource, snapshot) {
   const healthTables = [...requiredBlock[1].matchAll(/\('([^']+)'\)/g)].map((match) => match[1])
   const privilegePairs = [...requiredBlock[2].matchAll(/\('([^']+)'\s*,\s*'([A-Z]+)'\)/g)].map((match) => ({ table: match[1], privilege: match[2] }))
   const snapshotTables = Object.values(snapshot.tables ?? {})
-  const columns = snapshotTables.flatMap((table) => Object.keys(table.columns ?? {}).map((column) => ({ table: table.name, column })))
+  const columns = snapshotTables.flatMap((table) => Object.keys(table.columns ?? {}).map((column) => ({ table: marketplaceTableName(table.name), column })))
+  const runtimeSequenceColumns = snapshotTables.flatMap((table) => Object.values(table.columns ?? {})
+    .filter((column) => /nextval\(/i.test(column.default ?? '') || /^(smallserial|serial|bigserial)$/i.test(column.type ?? ''))
+    .map((column) => ({ table: marketplaceTableName(table.name), column: column.name })))
   const indexes = snapshotTables.flatMap((table) => Object.keys(table.indexes ?? {}))
-  const foreignKeys = snapshotTables.flatMap((table) => Object.keys(table.foreignKeys ?? {}))
+  const foreignKeys = snapshotTables.flatMap((table) => Object.values(table.foreignKeys ?? {}).map((foreignKey) => ({
+    table: foreignKey.tableFrom,
+    schema: foreignKey.schemaTo ?? 'marketplace',
+    targetTable: foreignKey.tableTo,
+    columns: foreignKey.columnsFrom,
+    targetColumns: foreignKey.columnsTo,
+    onDelete: foreignKey.onDelete,
+    onUpdate: foreignKey.onUpdate ?? 'no action',
+  })))
   const checkConstraints = snapshotTables.flatMap((table) => Object.keys(table.checkConstraints ?? {}))
   const uniqueConstraints = snapshotTables.flatMap((table) => Object.keys(table.uniqueConstraints ?? {}))
   const rlsContracts = snapshotTables.map((table) => ({
-    table: table.name,
+    table: marketplaceTableName(table.name),
     enabled: table.isRLSEnabled === true,
     policies: Object.keys(table.policies ?? {}).sort(),
   }))
@@ -29,15 +44,34 @@ function parseApplicationContracts(schemaSource, appSource, snapshot) {
     healthTables: [...new Set(healthTables)].sort(),
     privilegePairs,
     columns,
+    runtimeSequenceColumns,
     indexes: [...new Set(indexes)].sort(),
-    foreignKeys: [...new Set(foreignKeys)].sort(),
+    foreignKeys,
     checkConstraints: [...new Set(checkConstraints)].sort(),
     uniqueConstraints: [...new Set(uniqueConstraints)].sort(),
     rlsContracts,
   }
 }
 
-  export function runtimeSequencePrivilegeIssues(sequences, runtimeRole) {
+function foreignKeyRelationshipKey(foreignKey) {
+  const action = (value) => String(value ?? 'no action').trim().toLowerCase().replaceAll('_', ' ')
+  return JSON.stringify([
+    foreignKey.table ?? foreignKey.table_name,
+    foreignKey.schema ?? foreignKey.target_schema ?? 'marketplace',
+    foreignKey.targetTable ?? foreignKey.target_table,
+    foreignKey.columns ?? foreignKey.source_columns,
+    foreignKey.targetColumns ?? foreignKey.target_columns,
+    action(foreignKey.onDelete ?? foreignKey.on_delete),
+    action(foreignKey.onUpdate ?? foreignKey.on_update),
+  ])
+}
+
+export function missingForeignKeyRelationships(expected, actual) {
+  const actualRelationships = new Set(actual.map(foreignKeyRelationshipKey))
+  return expected.filter((foreignKey) => !actualRelationships.has(foreignKeyRelationshipKey(foreignKey)))
+}
+
+export function runtimeSequencePrivilegeIssues(sequences, runtimeRole) {
     return sequences.flatMap((sequence) => [
       ...(!sequence.canUse ? [`Runtime role lacks USAGE on Marketplace sequence ${sequence.name}.`] : []),
       ...(sequence.owner === runtimeRole ? [`Runtime role owns Marketplace sequence ${sequence.name}.`] : []),
@@ -58,6 +92,10 @@ function getOptions() {
   }
 }
 
+export function databaseRoleFromUrl(url, user = decodeURIComponent(url.username)) {
+  return url.hostname.toLowerCase().endsWith('.pooler.supabase.com') ? user.split('.')[0] : user
+}
+
 function parseDatabaseUrl(value, label) {
   let url
   try {
@@ -66,7 +104,9 @@ function parseDatabaseUrl(value, label) {
     throw new Error(`${label} must be a valid PostgreSQL connection URL.`)
   }
   if (!['postgres:', 'postgresql:'].includes(url.protocol)) throw new Error(`${label} must use PostgreSQL.`)
-  return { url, user: decodeURIComponent(url.username), database: decodeURIComponent(url.pathname.replace(/^\//, '')) }
+  const user = decodeURIComponent(url.username)
+  const role = databaseRoleFromUrl(url, user)
+  return { url, user, role, database: decodeURIComponent(url.pathname.replace(/^\//, '')) }
 }
 
 function createClient(url, ca) {
@@ -144,6 +184,16 @@ async function inspectConnection(label, parsed, expected, ca, contracts, issues,
              EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'marketplace' AND has_schema_privilege(current_user, oid, 'CREATE')) AS marketplace_create,
              has_schema_privilege(current_user, 'public', 'USAGE') AS public_usage,
              has_schema_privilege(current_user, 'public', 'CREATE') AS public_create,
+             (SELECT count(*)::integer FROM pg_class AS marketplace_relation
+                JOIN pg_namespace AS marketplace_namespace ON marketplace_namespace.oid = marketplace_relation.relnamespace
+               WHERE marketplace_namespace.nspname = 'marketplace' AND marketplace_relation.relkind IN ('r', 'p', 'v', 'm', 'f')
+                 AND (has_table_privilege(current_user, marketplace_relation.oid, 'SELECT')
+                   OR has_table_privilege(current_user, marketplace_relation.oid, 'INSERT')
+                   OR has_table_privilege(current_user, marketplace_relation.oid, 'UPDATE')
+                   OR has_table_privilege(current_user, marketplace_relation.oid, 'DELETE'))) AS marketplace_table_privilege_count,
+             (SELECT count(*)::integer FROM pg_class AS marketplace_relation
+                JOIN pg_namespace AS marketplace_namespace ON marketplace_namespace.oid = marketplace_relation.relnamespace
+               WHERE marketplace_namespace.nspname = 'marketplace' AND marketplace_relation.relowner = role.oid) AS marketplace_owned_relation_count,
              (SELECT count(*)::integer FROM pg_class AS public_relation
                 JOIN pg_namespace AS public_namespace ON public_namespace.oid = public_relation.relnamespace
                WHERE public_namespace.nspname = 'public' AND public_relation.relkind IN ('r', 'v', 'm', 'f')
@@ -158,7 +208,7 @@ async function inspectConnection(label, parsed, expected, ca, contracts, issues,
       FROM pg_roles AS role WHERE role.rolname = current_user
     `)
     const identity = identityResult.rows[0]
-    if (!identity || identity.database_name !== expected.databaseName || identity.role_name !== parsed.user) {
+    if (!identity || identity.database_name !== expected.databaseName || identity.role_name !== parsed.role) {
       issues.push(`${label} connected with an unexpected database identity.`)
     }
     if (expected.host && parsed.url.hostname.toLowerCase() !== expected.host.toLowerCase()) issues.push(`${label} URL host does not match MARKETPLACE_DATABASE_HOST.`)
@@ -169,9 +219,9 @@ async function inspectConnection(label, parsed, expected, ca, contracts, issues,
     if (identity?.public_owned_relation_count > 0) issues.push(`${label} database role owns ${identity.public_owned_relation_count} protected public-schema relations.`)
 
     if (label === 'preflight') {
-      if (identity?.marketplace_create || identity?.public_table_privilege_count > 0) issues.push('Preflight role is not read-only for application schemas.')
+      if (identity?.marketplace_create || identity?.marketplace_table_privilege_count > 0 || identity?.public_table_privilege_count > 0) issues.push('Preflight role is not read-only for application schemas.')
       if (identity?.rolbypassrls) issues.push('Preflight role has BYPASSRLS; use a read-only audit role without row-security bypass.')
-      const applicationRole = process.env.MARKETPLACE_DATABASE_USER
+      const applicationRole = process.env.MARKETPLACE_DATABASE_ROLE
       const applicationRoleResult = await client.query(`
         SELECT role.rolname, role.rolsuper, role.rolcreatedb, role.rolcreaterole, role.rolreplication, role.rolbypassrls,
                EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'marketplace' AND has_schema_privilege(role.rolname, 'marketplace', 'USAGE')) AS marketplace_usage,
@@ -195,8 +245,13 @@ async function inspectConnection(label, parsed, expected, ca, contracts, issues,
       const unexpectedMissingTables = missingTables.rows.filter(({ table_name }) => !plannedTables.has(table_name))
       if (unexpectedMissingTables.length) issues.push(`Target is missing expected Marketplace tables: ${unexpectedMissingTables.map(({ table_name }) => table_name).join(', ')}.`)
       const liveColumns = await client.query(`
-        SELECT table_name, column_name FROM information_schema.columns
-        WHERE table_schema = 'marketplace'
+        SELECT relation.relname AS table_name, attribute.attname AS column_name
+        FROM pg_attribute AS attribute
+        JOIN pg_class AS relation ON relation.oid = attribute.attrelid
+        JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+        WHERE namespace.nspname = 'marketplace'
+          AND relation.relkind IN ('r', 'p', 'v', 'm', 'f')
+          AND attribute.attnum > 0 AND NOT attribute.attisdropped
       `)
       const liveColumnKeys = new Set(liveColumns.rows.map(({ table_name, column_name }) => `${table_name}.${column_name}`))
       const plannedColumns = new Set(plannedChanges.addedColumns ?? [])
@@ -289,6 +344,7 @@ async function inspectConnection(label, parsed, expected, ca, contracts, issues,
     if (label === 'runtime') {
       if (!identity?.marketplace_usage) issues.push('Runtime role lacks USAGE on marketplace.')
       if (identity?.marketplace_create) issues.push('Runtime role has CREATE on marketplace; use a separate migration role.')
+      if (identity?.marketplace_owned_relation_count > 0) issues.push(`Runtime role owns ${identity.marketplace_owned_relation_count} Marketplace relations; transfer ownership to the migration/owner role.`)
       if (identity?.public_table_privilege_count > 0) issues.push(`Runtime role has DML access to ${identity.public_table_privilege_count} public-schema relations; MarketHub runtime must remain isolated from Kitz.`)
       if (identity?.rolbypassrls) issues.push('Runtime role has BYPASSRLS; verify and remove unless a reviewed requirement justifies it.')
       const missingTables = await client.query(`
@@ -308,19 +364,44 @@ async function inspectConnection(label, parsed, expected, ca, contracts, issues,
         ORDER BY required.table_name, required.privilege
       `, [contracts.privilegePairs.map((item) => item.table), contracts.privilegePairs.map((item) => item.privilege)])
       if (missingPrivileges.rows.length) issues.push(`Runtime role lacks required application privileges: ${missingPrivileges.rows.map(({ table_name, privilege }) => `${table_name}:${privilege}`).join(', ')}.`)
+      const extraPrivileges = await client.query(`
+        SELECT relation.relname AS table_name, required.privilege
+        FROM pg_class AS relation
+        JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+        CROSS JOIN unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']::text[]) AS required(privilege)
+        WHERE namespace.nspname = 'marketplace' AND relation.relkind IN ('r', 'p', 'v', 'm', 'f')
+          AND has_table_privilege(current_user, relation.oid, required.privilege)
+          AND NOT EXISTS (
+            SELECT 1 FROM unnest($1::text[], $2::text[]) AS expected(table_name, privilege)
+            WHERE expected.table_name = relation.relname AND expected.privilege = required.privilege
+          )
+        ORDER BY relation.relname, required.privilege
+      `, [contracts.privilegePairs.map((item) => item.table), contracts.privilegePairs.map((item) => item.privilege)])
+      if (extraPrivileges.rows.length) issues.push(`Runtime role has unnecessary Marketplace table privileges: ${extraPrivileges.rows.map(({ table_name, privilege }) => `${table_name}:${privilege}`).join(', ')}.`)
       const sequenceResult = await client.query(`
         SELECT sequence.relname AS name,
                pg_get_userbyid(sequence.relowner) AS owner,
                has_sequence_privilege(current_user, sequence.oid, 'USAGE') AS can_use
-        FROM pg_class AS sequence
+        FROM unnest($1::text[], $2::text[]) AS required(table_name, column_name)
+        CROSS JOIN LATERAL (
+          SELECT to_regclass(pg_get_serial_sequence(
+            format('%I.%I', 'marketplace', required.table_name), required.column_name
+          )) AS sequence_oid
+        ) AS linked
+        JOIN pg_class AS sequence ON sequence.oid = linked.sequence_oid
         JOIN pg_namespace AS namespace ON namespace.oid = sequence.relnamespace
         WHERE namespace.nspname = 'marketplace' AND sequence.relkind = 'S'
         ORDER BY sequence.relname
-      `)
+      `, [contracts.runtimeSequenceColumns.map(({ table }) => table.split('.').at(-1)), contracts.runtimeSequenceColumns.map(({ column }) => column)])
       issues.push(...runtimeSequencePrivilegeIssues(sequenceResult.rows, identity?.role_name))
       const liveColumns = await client.query(`
-        SELECT table_name, column_name FROM information_schema.columns
-        WHERE table_schema = 'marketplace'
+        SELECT relation.relname AS table_name, attribute.attname AS column_name
+        FROM pg_attribute AS attribute
+        JOIN pg_class AS relation ON relation.oid = attribute.attrelid
+        JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+        WHERE namespace.nspname = 'marketplace'
+          AND relation.relkind IN ('r', 'p', 'v', 'm', 'f')
+          AND attribute.attnum > 0 AND NOT attribute.attisdropped
       `)
       const liveColumnKeys = new Set(liveColumns.rows.map(({ table_name, column_name }) => `${table_name}.${column_name}`))
       const plannedColumns = new Set(plannedChanges.addedColumns ?? [])
@@ -344,13 +425,12 @@ async function inspectConnection(label, parsed, expected, ca, contracts, issues,
         FROM pg_constraint AS constraint_row
         JOIN pg_class AS table_relation ON table_relation.oid = constraint_row.conrelid
         JOIN pg_namespace AS namespace ON namespace.oid = table_relation.relnamespace
-        WHERE namespace.nspname = 'marketplace'
+        WHERE namespace.nspname = 'marketplace' AND constraint_row.contype IN ('c', 'u')
       `)
       const liveObjectNames = new Map()
       for (const row of liveObjects.rows) liveObjectNames.set(row.kind, [...(liveObjectNames.get(row.kind) ?? []), row.object_name])
       const objectContracts = [
         ['index', contracts.indexes],
-        ['foreignKey', contracts.foreignKeys],
         ['checkConstraint', contracts.checkConstraints],
         ['uniqueConstraint', contracts.uniqueConstraints],
       ]
@@ -359,7 +439,50 @@ async function inspectConnection(label, parsed, expected, ca, contracts, issues,
         const present = new Set(liveObjectNames.get(kind) ?? [])
         for (const name of expectedNames) if (!present.has(name)) missingSchemaObjects.push(`${kind}:${name}`)
       }
-      if (missingSchemaObjects.length) issues.push(`Marketplace indexes/constraints/foreign keys missing from the live schema: ${missingSchemaObjects.join(', ')}.`)
+      if (missingSchemaObjects.length) issues.push(`Marketplace indexes, check constraints, or unique constraints missing from the live schema: ${missingSchemaObjects.join(', ')}.`)
+
+      const liveForeignKeys = await client.query(`
+        SELECT source.relname AS table_name,
+               target_namespace.nspname AS target_schema,
+               target.relname AS target_table,
+               array_agg(source_attribute.attname::text ORDER BY source_key.ordinality) AS source_columns,
+               array_agg(target_attribute.attname::text ORDER BY source_key.ordinality) AS target_columns,
+               CASE constraint_row.confdeltype
+                 WHEN 'a' THEN 'no action' WHEN 'r' THEN 'restrict' WHEN 'c' THEN 'cascade'
+                 WHEN 'n' THEN 'set null' WHEN 'd' THEN 'set default'
+               END AS on_delete,
+               CASE constraint_row.confupdtype
+                 WHEN 'a' THEN 'no action' WHEN 'r' THEN 'restrict' WHEN 'c' THEN 'cascade'
+                 WHEN 'n' THEN 'set null' WHEN 'd' THEN 'set default'
+               END AS on_update
+        FROM pg_constraint AS constraint_row
+        JOIN pg_class AS source ON source.oid = constraint_row.conrelid
+        JOIN pg_namespace AS source_namespace ON source_namespace.oid = source.relnamespace
+        JOIN pg_class AS target ON target.oid = constraint_row.confrelid
+        JOIN pg_namespace AS target_namespace ON target_namespace.oid = target.relnamespace
+        CROSS JOIN LATERAL unnest(constraint_row.conkey) WITH ORDINALITY AS source_key(attnum, ordinality)
+        JOIN LATERAL unnest(constraint_row.confkey) WITH ORDINALITY AS target_key(attnum, ordinality)
+          ON target_key.ordinality = source_key.ordinality
+        JOIN pg_attribute AS source_attribute ON source_attribute.attrelid = source.oid AND source_attribute.attnum = source_key.attnum
+        JOIN pg_attribute AS target_attribute ON target_attribute.attrelid = target.oid AND target_attribute.attnum = target_key.attnum
+        WHERE source_namespace.nspname = 'marketplace' AND constraint_row.contype = 'f'
+        GROUP BY constraint_row.oid, source.relname, target_namespace.nspname, target.relname
+      `)
+      const missingForeignKeys = missingForeignKeyRelationships(contracts.foreignKeys, liveForeignKeys.rows)
+      if (missingForeignKeys.length) {
+        issues.push(`Marketplace foreign-key relationships missing from the live schema: ${missingForeignKeys.map((foreignKey) => `${foreignKey.table}(${foreignKey.columns.join(',')}) -> ${foreignKey.schema}.${foreignKey.targetTable}(${foreignKey.targetColumns.join(',')})`).join(', ')}.`)
+      }
+
+      const schemaOwner = await client.query(`
+        SELECT to_regrole($1) IS NOT NULL AS exists,
+               CASE WHEN to_regrole($1) IS NULL OR to_regrole($2) IS NULL THEN false ELSE pg_has_role($2, $1, 'SET') END AS can_set,
+               CASE WHEN to_regrole($1) IS NULL THEN false ELSE (SELECT NOT role.rolcanlogin AND NOT role.rolsuper AND NOT role.rolcreatedb AND NOT role.rolcreaterole AND NOT role.rolreplication AND NOT role.rolbypassrls FROM pg_roles role WHERE role.oid = to_regrole($1)) END AS role_safe,
+               CASE WHEN to_regrole($1) IS NULL THEN 0 ELSE (SELECT count(*)::integer FROM pg_class relation JOIN pg_namespace namespace ON namespace.oid = relation.relnamespace WHERE namespace.nspname = 'marketplace' AND relation.relowner = to_regrole($1) AND relation.relname <> '__drizzle_migrations' AND relation.relkind IN ('r','p')) END AS owned_application_tables
+      `, [process.env.MARKETPLACE_SCHEMA_OWNER_ROLE, process.env.MARKETPLACE_MIGRATION_DATABASE_ROLE])
+      const schemaOwnerState = schemaOwner.rows[0]
+      if (!schemaOwnerState?.exists || !schemaOwnerState?.can_set || !schemaOwnerState?.role_safe || Number(schemaOwnerState?.owned_application_tables) !== 32) {
+        issues.push('Migration role must have SET-only access to the safe non-login schema owner of all 32 Marketplace application tables.')
+      }
 
       const roleAccess = await client.query(`
         SELECT roles.role_name,
@@ -418,10 +541,21 @@ async function inspectConnection(label, parsed, expected, ca, contracts, issues,
       }
     }
 
-    if (!identity?.marketplace_schema_exists || !identity?.marketplace_create) issues.push('Migration role must have CREATE on marketplace before an approved migration.')
+    if (!identity?.marketplace_schema_exists || identity?.marketplace_create) issues.push('Migration login must not have direct CREATE on marketplace; DDL must run via the schema-owner role.')
     if (identity?.public_create) issues.push('Migration role must not have CREATE on public.')
+    if (identity?.marketplace_table_privilege_count > 0) issues.push('Migration role must not have application table DML privileges.')
     if (identity?.public_table_privilege_count > 0) issues.push(`Migration role has DML access to ${identity.public_table_privilege_count} public-schema relations.`)
     if (identity?.marketplace_usage !== true) issues.push('Migration role must have USAGE on marketplace.')
+    const schemaOwner = await client.query(`
+      SELECT to_regrole($1) IS NOT NULL AS exists,
+             CASE WHEN to_regrole($1) IS NULL THEN false ELSE pg_has_role(current_user, $1, 'SET') END AS can_set,
+             CASE WHEN to_regrole($1) IS NULL THEN false ELSE (SELECT NOT role.rolcanlogin AND NOT role.rolsuper AND NOT role.rolcreatedb AND NOT role.rolcreaterole AND NOT role.rolreplication AND NOT role.rolbypassrls FROM pg_roles role WHERE role.oid = to_regrole($1)) END AS role_safe,
+             CASE WHEN to_regrole($1) IS NULL THEN 0 ELSE (SELECT count(*)::integer FROM pg_class relation JOIN pg_namespace namespace ON namespace.oid = relation.relnamespace WHERE namespace.nspname = 'marketplace' AND relation.relowner = to_regrole($1) AND relation.relname <> '__drizzle_migrations' AND relation.relkind IN ('r','p')) END AS owned_application_tables
+    `, [process.env.MARKETPLACE_SCHEMA_OWNER_ROLE])
+    const schemaOwnerState = schemaOwner.rows[0]
+    if (!schemaOwnerState?.exists || !schemaOwnerState?.can_set || !schemaOwnerState?.role_safe || Number(schemaOwnerState?.owned_application_tables) !== 32) {
+      issues.push('Migration role must SET ROLE to the safe non-login owner of all 32 Marketplace application tables before DDL.')
+    }
     const ledgerPrivilege = await client.query(`
       SELECT to_regclass('supabase_migrations.schema_migrations') IS NOT NULL AS ledger_exists,
              CASE WHEN to_regclass('supabase_migrations.schema_migrations') IS NULL THEN false
@@ -467,30 +601,53 @@ async function main() {
     databaseName: process.env.MARKETPLACE_DATABASE_NAME,
     host: process.env.MARKETPLACE_DATABASE_HOST,
     schema: process.env.MARKETPLACE_DATABASE_SCHEMA,
+    runtimeRole: process.env.MARKETPLACE_DATABASE_ROLE,
+    migrationRole: process.env.MARKETPLACE_MIGRATION_DATABASE_ROLE,
+    schemaOwnerRole: process.env.MARKETPLACE_SCHEMA_OWNER_ROLE,
   }
   const expectedProjectRef = process.env.MARKETHUB_SUPABASE_PROJECT_REF?.trim().toLowerCase()
+  const ownerConfirmedProjectRef = process.env.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF?.trim().toLowerCase()
   if (expected.databaseName !== 'postgres') issues.push('MARKETPLACE_DATABASE_NAME must be postgres for the shared Supabase project.')
   if (expected.schema !== 'marketplace') issues.push('MARKETPLACE_DATABASE_SCHEMA must be exactly marketplace.')
   if (!expected.host) issues.push('MARKETPLACE_DATABASE_HOST is required.')
   if (!expectedProjectRef || !/^[a-z0-9]{20}$/i.test(expectedProjectRef)) issues.push('MARKETHUB_SUPABASE_PROJECT_REF must be configured in the protected environment.')
+  if (!ownerConfirmedProjectRef || ownerConfirmedProjectRef !== expectedProjectRef) issues.push('MARKETHUB_OWNER_CONFIRMED_PROJECT_REF must independently match the owner-confirmed Supabase project.')
   if (!process.env.MARKETPLACE_DATABASE_USER) issues.push('MARKETPLACE_DATABASE_USER is required.')
+  if (!expected.runtimeRole) issues.push('MARKETPLACE_DATABASE_ROLE is required.')
+  if (!expected.schemaOwnerRole) issues.push('MARKETPLACE_SCHEMA_OWNER_ROLE is required.')
   if (preflightOnly) {
     if (!process.env.MARKETHUB_PREFLIGHT_DATABASE_URL) issues.push('MARKETHUB_PREFLIGHT_DATABASE_URL is required for read-only preflight.')
-  } else if (!process.env.MARKETPLACE_DATABASE_URL || !process.env.MARKETPLACE_MIGRATION_DATABASE_URL) {
-    issues.push('Separate runtime and migration database URLs are required.')
+    if (!process.env.MARKETHUB_PREFLIGHT_DATABASE_LOGIN) issues.push('MARKETHUB_PREFLIGHT_DATABASE_LOGIN is required for read-only preflight.')
+    if (!process.env.MARKETHUB_PREFLIGHT_DATABASE_USER) issues.push('MARKETHUB_PREFLIGHT_DATABASE_USER is required for read-only preflight.')
+  } else if (!process.env.MARKETPLACE_DATABASE_URL || !process.env.MARKETPLACE_MIGRATION_DATABASE_URL || !process.env.MARKETHUB_PREFLIGHT_DATABASE_URL) {
+    issues.push('Separate runtime, migration, and read-only preflight database URLs are required.')
   }
+  if (!preflightOnly && (!process.env.MARKETHUB_PREFLIGHT_DATABASE_LOGIN || !process.env.MARKETHUB_PREFLIGHT_DATABASE_USER)) issues.push('Separate preflight login and PostgreSQL role settings are required.')
+  if (!preflightOnly && !expected.migrationRole) issues.push('MARKETPLACE_MIGRATION_DATABASE_ROLE is required.')
   if (issues.length) throw new Error(issues.join('\n'))
 
   const runtime = preflightOnly ? null : parseDatabaseUrl(process.env.MARKETPLACE_DATABASE_URL, 'MARKETPLACE_DATABASE_URL')
   const migrationUrl = preflightOnly ? process.env.MARKETHUB_PREFLIGHT_DATABASE_URL : process.env.MARKETPLACE_MIGRATION_DATABASE_URL
   const migration = parseDatabaseUrl(migrationUrl, preflightOnly ? 'MARKETHUB_PREFLIGHT_DATABASE_URL' : 'MARKETPLACE_MIGRATION_DATABASE_URL')
+  const preflightConnection = preflightOnly ? migration : parseDatabaseUrl(process.env.MARKETHUB_PREFLIGHT_DATABASE_URL, 'MARKETHUB_PREFLIGHT_DATABASE_URL')
   const hasProjectIdentity = (connection) => connection.url.hostname.toLowerCase().includes(expectedProjectRef ?? '') || connection.user.includes(expectedProjectRef ?? '')
   if (!hasProjectIdentity(migration)) issues.push('Preflight/migration URL does not identify the protected Supabase project.')
-  if (runtime && runtime.user !== decodeURIComponent(process.env.MARKETPLACE_DATABASE_USER)) issues.push('Runtime URL role does not match MARKETPLACE_DATABASE_USER.')
+  if (runtime && runtime.user !== decodeURIComponent(process.env.MARKETPLACE_DATABASE_USER)) issues.push('Runtime URL login does not match MARKETPLACE_DATABASE_USER.')
+  if (runtime && runtime.role !== expected.runtimeRole) issues.push('Runtime URL login does not map to MARKETPLACE_DATABASE_ROLE.')
   if (runtime && !hasProjectIdentity(runtime)) issues.push('Runtime URL does not identify the protected Supabase project.')
-  if (preflightOnly && migration.user === decodeURIComponent(process.env.MARKETPLACE_DATABASE_USER)) issues.push('Read-only preflight URL must use a separate role from the application runtime.')
-  if (runtime && runtime.user === migration.user) issues.push('Runtime and migration URLs must use distinct database roles.')
+  if (preflightOnly && migration.user !== process.env.MARKETHUB_PREFLIGHT_DATABASE_LOGIN) issues.push('Preflight URL login does not match MARKETHUB_PREFLIGHT_DATABASE_LOGIN.')
+  if (preflightOnly && migration.role !== process.env.MARKETHUB_PREFLIGHT_DATABASE_USER) issues.push('Preflight URL role does not match MARKETHUB_PREFLIGHT_DATABASE_USER.')
+  if (preflightOnly && migration.role === process.env.MARKETPLACE_DATABASE_ROLE) issues.push('Read-only preflight URL must use a separate role from the application runtime.')
+  if (!preflightOnly && migration.role !== expected.migrationRole) issues.push('Migration URL login does not map to MARKETPLACE_MIGRATION_DATABASE_ROLE.')
+  if (!preflightOnly && preflightConnection.user !== process.env.MARKETHUB_PREFLIGHT_DATABASE_LOGIN) issues.push('Preflight URL login does not match MARKETHUB_PREFLIGHT_DATABASE_LOGIN.')
+  if (preflightConnection.role !== process.env.MARKETHUB_PREFLIGHT_DATABASE_USER) issues.push('Preflight URL role does not match MARKETHUB_PREFLIGHT_DATABASE_USER.')
+  if (preflightConnection.role === expected.runtimeRole || preflightConnection.role === expected.migrationRole) issues.push('Preflight role must be distinct from runtime and migration roles.')
+  if (!hasProjectIdentity(preflightConnection)) issues.push('Preflight URL does not identify the protected Supabase project.')
+  if (runtime && runtime.role === migration.role) issues.push('Runtime and migration URLs must use distinct database roles.')
+  if (runtime && preflightConnection.role === runtime.role) issues.push('Runtime and preflight URLs must use distinct database roles.')
+  if (!preflightOnly && preflightConnection.role === migration.role) issues.push('Migration and preflight URLs must use distinct database roles.')
   if (runtime && (runtime.database !== migration.database || runtime.url.hostname.toLowerCase() !== migration.url.hostname.toLowerCase())) issues.push('Runtime and migration URLs must target the same database and host.')
+  if (runtime && (runtime.database !== preflightConnection.database || runtime.url.hostname.toLowerCase() !== preflightConnection.url.hostname.toLowerCase())) issues.push('Runtime and preflight URLs must target the same database and host.')
   if (migration.database !== expected.databaseName || migration.url.hostname.toLowerCase() !== expected.host.toLowerCase()) issues.push('Database connection URL does not match the configured Supabase database and host.')
   const ca = process.env.MARKETPLACE_DATABASE_CA?.replaceAll('\\n', '\n') || ''
   if (process.env.NODE_ENV === 'production' && !ca) issues.push('MARKETPLACE_DATABASE_CA is required for verified TLS.')
@@ -498,7 +655,10 @@ async function main() {
 
   const schemaSource = await readFile(path.join(platformDir, 'server', 'src', 'database', 'schema.ts'), 'utf8')
   const appSource = await readFile(path.join(platformDir, 'server', 'src', 'app.ts'), 'utf8')
-  const latestSnapshot = JSON.parse(await readFile(path.join(platformDir, 'server', 'src', 'database', 'marketplace-migrations', 'meta', '0007_snapshot.json'), 'utf8'))
+  const snapshotDirectory = path.join(platformDir, 'server', 'src', 'database', 'marketplace-migrations', 'meta')
+  const snapshotFiles = (await readdir(snapshotDirectory)).filter((filename) => /^\d+_snapshot\.json$/.test(filename)).sort()
+  if (!snapshotFiles.length) throw new Error('No Drizzle Marketplace schema snapshots were found.')
+  const latestSnapshot = JSON.parse(await readFile(path.join(snapshotDirectory, snapshotFiles.at(-1)), 'utf8'))
   const contracts = parseApplicationContracts(schemaSource, appSource, latestSnapshot)
   if (JSON.stringify(contracts.tables) !== JSON.stringify(contracts.healthTables)) issues.push('Drizzle schema tables do not match the /health/ready relation contract.')
   let plannedChanges = { createdTables: [], addedColumns: [] }
@@ -511,12 +671,14 @@ async function main() {
   if (issues.length) throw new Error(issues.join('\n'))
 
   const runtimeReport = runtime ? await inspectConnection('runtime', runtime, expected, ca, contracts, issues, plannedChanges) : null
-  const connectionReport = await inspectConnection(preflightOnly ? 'preflight' : 'migration', migration, expected, ca, contracts, issues, plannedChanges)
+  const migrationReport = preflightOnly ? null : await inspectConnection('migration', migration, expected, ca, contracts, issues, plannedChanges)
+  const preflightReport = await inspectConnection('preflight', preflightConnection, expected, ca, contracts, issues, plannedChanges)
+  const connectionReport = migrationReport ?? preflightReport
   if (process.env.MARKETHUB_POSTFLIGHT !== 'true' && connectionReport.marketplaceSellerTermsColumnExists === false
     && plannedChanges.addedColumns.includes('marketplace_seller_accounts.terms_accepted_at')) {
     warnings.push('Seller terms acceptance column is absent before migration and is covered by the approved Marketplace manifest.')
   }
-  const runtimeFingerprint = runtimeReport?.publicSchemaFingerprint ?? connectionReport.publicSchemaFingerprint
+  const runtimeFingerprint = runtimeReport?.publicSchemaFingerprint ?? migrationReport?.publicSchemaFingerprint ?? preflightReport.publicSchemaFingerprint
   const comparePath = options.comparePath
   if (comparePath) {
     const baseline = JSON.parse(await readFile(comparePath, 'utf8'))
@@ -529,7 +691,8 @@ async function main() {
     readOnly: true,
     target: { projectRef: expectedProjectRef, databaseName: expected.databaseName, host: expected.host, schema: expected.schema },
     runtime: runtimeReport,
-    [preflightOnly ? 'preflight' : 'migration']: connectionReport,
+    migration: migrationReport,
+    preflight: preflightReport,
     marketplaceSellerTermsColumnExists: connectionReport.marketplaceSellerTermsColumnExists ?? runtimeReport?.marketplaceSellerTermsColumnExists ?? null,
     plannedChanges,
     publicSchemaFingerprint: runtimeFingerprint,

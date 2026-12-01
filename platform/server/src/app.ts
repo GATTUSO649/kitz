@@ -125,7 +125,6 @@ app.get('/health/ready', async (request, response) => {
         ('marketplace_counties', 'SELECT'),
         ('marketplace_contact_unlocks', 'SELECT'), ('marketplace_contact_unlocks', 'INSERT'),
         ('marketplace_email_events', 'SELECT'), ('marketplace_email_events', 'INSERT'), ('marketplace_email_events', 'UPDATE'),
-        ('marketplace_featured_products', 'SELECT'), ('marketplace_featured_products', 'INSERT'), ('marketplace_featured_products', 'UPDATE'), ('marketplace_featured_products', 'DELETE'),
         ('marketplace_notifications', 'SELECT'), ('marketplace_notifications', 'INSERT'), ('marketplace_notifications', 'UPDATE'),
         ('marketplace_payments', 'SELECT'), ('marketplace_payments', 'INSERT'), ('marketplace_payments', 'UPDATE'),
         ('marketplace_payment_callbacks', 'SELECT'), ('marketplace_payment_callbacks', 'INSERT'), ('marketplace_payment_callbacks', 'UPDATE'),

@@ -13,6 +13,7 @@ const kitzOrigin = import.meta.env.VITE_KITZ_ORIGIN || 'https://kitz.onrender.co
 const matrixIntroStorageKey = 'matrix-intro-seen'
 const laundrySettingsStorageKey = 'laundry-page-settings'
 const laundryBookingsStorageKey = 'laundry-bookings'
+const marketHubCurrentYear = new Date().getFullYear()
 const formatKes = (value: number) => `KSh ${new Intl.NumberFormat('en-KE').format(value)}`
 const normalizeWhatsAppNumber = (value: string) => {
   const digits = value.replace(/\D/g, '')
@@ -1417,6 +1418,97 @@ function LegalPage({ kind }: { kind: 'terms' | 'privacy' }) {
   </main>
 }
 
+function ShopProductsDirectoryPage() {
+  const navigate = useNavigate()
+  const [categories, setCategories] = useState<MarketplaceCategory[]>([])
+  const [categoryError, setCategoryError] = useState('')
+  const [selectedCategory, setSelectedCategory] = useState('')
+  const [search, setSearch] = useState('')
+  const [featuredOnly, setFeaturedOnly] = useState(false)
+  const [page, setPage] = useState(1)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    marketplaceFetch('/api/v1/marketplace/categories', { signal: controller.signal })
+      .then(async (response) => {
+        const result = await response.json() as { data?: MarketplaceCategory[]; error?: { message?: string } }
+        if (!response.ok || !result.data) throw new Error(result.error?.message ?? 'Product categories could not be loaded.')
+        setCategories(result.data)
+        setCategoryError('')
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setCategoryError('Product categories are unavailable.')
+      })
+    return () => controller.abort()
+  }, [])
+
+  const openRentalApplication = () => {
+    void marketplaceFetch('/api/v1/marketplace/shop-rental/configuration').then(async (response) => {
+      const payload = await response.json() as { data?: { formUrl: string | null } }
+      if (payload.data?.formUrl) window.open(payload.data.formUrl, '_blank', 'noopener,noreferrer')
+      else navigate('/marketplace/shops/rent')
+    }).catch(() => navigate('/marketplace/shops/rent'))
+  }
+
+  return <div className="marketplace-shell matrix-marketplace matrix-marketplace-shops">
+    <header className="marketplace-header">
+      <Link to="/marketplace" className="market-brand" aria-label="MATRIX marketplace home"><SiteImage slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" /></Link>
+      <nav aria-label="Shop product navigation">
+        <Link className="market-home" to="/marketplace">Marketplace Home</Link>
+        <Link to="/marketplace/shops">Shop Products</Link>
+        <a href="#categories">Categories</a>
+        <a href="#products">Browse Products</a>
+      </nav>
+      <div className="market-actions"><button className="rent-shop-link" type="button" onClick={openRentalApplication}>Rent a Shop</button></div>
+    </header>
+
+    <main>
+      <section className="market-hero" id="top">
+        <div className="market-hero-copy">
+          <span className="hero-eyebrow">PRODUCTS FROM LOCAL SHOPS</span>
+          <h1>Discover <em>Shop Products</em></h1>
+          <p>Browse products listed by independent MATRIX shops and local sellers.</p>
+          <form className="market-search" onSubmit={(event) => { event.preventDefault(); setPage(1) }}>
+            <label className="sr-only" htmlFor="shop-product-search">Search products</label>
+            <Search size={18} />
+            <input id="shop-product-search" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1) }} placeholder="Search products..." />
+            <button type="submit">Search</button>
+          </form>
+        </div>
+      </section>
+
+      <section id="categories" className="category-select-section" aria-label="Filter products by category">
+        <label htmlFor="shop-product-category">Category</label>
+        <select id="shop-product-category" value={selectedCategory} onChange={(event) => { setSelectedCategory(event.target.value); setPage(1) }}>
+          <option value="">All categories</option>
+          {categories.map((category) => <option key={category.id} value={category.slug}>{category.name}</option>)}
+        </select>
+        {categoryError && <span role="status">{categoryError}</span>}
+      </section>
+
+      <section className="market-content">
+        <div className="listing-area" id="products">
+          <div className="section-title"><span /><h2>Explore Products</h2></div>
+          <div className="listing-tabs" role="group" aria-label="Product collection">
+            <button type="button" aria-pressed={!featuredOnly} onClick={() => { setFeaturedOnly(false); setPage(1) }}>All products</button>
+            <button type="button" aria-pressed={featuredOnly} onClick={() => { setFeaturedOnly(true); setPage(1) }}>Featured</button>
+          </div>
+          <ProductResults search={search} category={selectedCategory} filterQuery={featuredOnly ? 'featured=true' : ''} page={page} view="grid" onPageChange={setPage} />
+        </div>
+        <aside className="how-panel">
+          <h2>Find What You Need</h2>
+          <ol>
+            <li><b>1</b><span><strong>Browse Products</strong><small>Explore listings across product categories.</small></span></li>
+            <li><b>2</b><span><strong>Open a Listing</strong><small>Check the price, condition and location.</small></span></li>
+            <li><b>3</b><span><strong>Contact the Seller</strong><small>Connect directly about the product.</small></span></li>
+          </ol>
+        </aside>
+      </section>
+    </main>
+    <footer className="market-footer"><Link to="/marketplace" className="market-footer-brand" aria-label="MATRIX marketplace home"><SiteImage slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" /></Link><span className="market-footer-links"><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link></span><small>© {marketHubCurrentYear} MarketHub Kenya</small></footer>
+  </div>
+}
+
 function ShopsDirectoryPage() {
   const navigate = useNavigate()
   const [shops, setShops] = useState<Array<{ id: string; name: string; slug: string; description: string | null; logoUrl: string | null; coverUrl: string | null; categoryName: string | null; categorySlug: string | null }>>([])
@@ -1610,7 +1702,8 @@ export function App() {
     <Route path="/marketplace/seller/forgot-password" element={<SellerForgotPasswordPage />} />
     <Route path="/marketplace/seller/reset-password" element={<SellerResetPasswordPage />} />
     <Route path="/marketplace/seller/verify" element={<SellerVerifyPage />} />
-    <Route path="/marketplace/shops" element={<ShopsDirectoryPage />} />
+    <Route path="/marketplace/shops" element={<ShopProductsDirectoryPage />} />
+    <Route path="/marketplace/shops/directory" element={<ShopsDirectoryPage />} />
     <Route path="/marketplace/shops/activate" element={<ShopActivationPage />} />
     <Route path="/marketplace/shops/rent" element={<RentShopPage />} />
     <Route path="/marketplace/seller" element={<SellerPortalPage />} />

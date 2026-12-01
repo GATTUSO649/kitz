@@ -43,6 +43,11 @@ function migrationLedgerVersions(text) {
   return new Set(text.split(/\r?\n/).map((version) => version.trim()).filter(Boolean))
 }
 
+function actualDatabaseRole(url) {
+  const username = decodeURIComponent(url.username)
+  return url.hostname.toLowerCase().endsWith('.pooler.supabase.com') ? username.split('.')[0] : username
+}
+
 async function execute() {
   const manifestPath = path.resolve(argument('--manifest', manifestDefault))
   const ledgerPath = argument('--ledger')
@@ -56,28 +61,40 @@ async function execute() {
     databaseName: process.env.MARKETPLACE_DATABASE_NAME,
     host: process.env.MARKETPLACE_DATABASE_HOST,
     schema: process.env.MARKETPLACE_DATABASE_SCHEMA,
-    role: process.env.MARKETPLACE_MIGRATION_DATABASE_USER,
-    runtimeRole: process.env.MARKETPLACE_DATABASE_USER,
+    role: process.env.MARKETPLACE_MIGRATION_DATABASE_ROLE,
+    login: process.env.MARKETPLACE_MIGRATION_DATABASE_USER,
+    runtimeRole: process.env.MARKETPLACE_DATABASE_ROLE,
+    runtimeLogin: process.env.MARKETPLACE_DATABASE_USER,
+    schemaOwnerRole: process.env.MARKETPLACE_SCHEMA_OWNER_ROLE,
   }
   const configuredProjectRef = process.env.MARKETHUB_SUPABASE_PROJECT_REF?.trim().toLowerCase()
+  const ownerConfirmedProjectRef = process.env.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF?.trim().toLowerCase()
   for (const [name, value] of Object.entries({
     MARKETPLACE_DATABASE_NAME: expected.databaseName,
     MARKETPLACE_DATABASE_HOST: expected.host,
     MARKETPLACE_DATABASE_SCHEMA: expected.schema,
-    MARKETPLACE_MIGRATION_DATABASE_USER: expected.role,
-    MARKETPLACE_DATABASE_USER: expected.runtimeRole,
+    MARKETPLACE_MIGRATION_DATABASE_USER: expected.login,
+    MARKETPLACE_MIGRATION_DATABASE_ROLE: expected.role,
+    MARKETPLACE_DATABASE_USER: expected.runtimeLogin,
+    MARKETPLACE_DATABASE_ROLE: expected.runtimeRole,
+    MARKETPLACE_SCHEMA_OWNER_ROLE: expected.schemaOwnerRole,
     MARKETHUB_SUPABASE_PROJECT_REF: configuredProjectRef,
+    MARKETHUB_OWNER_CONFIRMED_PROJECT_REF: ownerConfirmedProjectRef,
     MARKETPLACE_DATABASE_CA: process.env.MARKETPLACE_DATABASE_CA,
     MARKETPLACE_MIGRATION_LEDGER_FILE: ledgerPath,
     MARKETHUB_PREFLIGHT_REPORT: process.env.MARKETHUB_PREFLIGHT_REPORT,
   })) if (!value) errors.push(`${name} is required.`)
   if (expected.databaseName !== 'postgres') errors.push('MARKETPLACE_DATABASE_NAME must be postgres.')
   if (expected.schema !== 'marketplace') errors.push('MARKETPLACE_DATABASE_SCHEMA must be marketplace.')
+  if (ownerConfirmedProjectRef && configuredProjectRef && ownerConfirmedProjectRef !== configuredProjectRef) errors.push('Owner-confirmed project reference does not match the configured Supabase project.')
+  if (expected.schemaOwnerRole && !/^[a-z_][a-z0-9_]*$/i.test(expected.schemaOwnerRole)) errors.push('MARKETPLACE_SCHEMA_OWNER_ROLE must be a simple PostgreSQL identifier.')
+  if (expected.login && expected.runtimeLogin && expected.login === expected.runtimeLogin) errors.push('Migration and runtime database logins must be distinct.')
   if (expected.role && expected.runtimeRole && expected.role === expected.runtimeRole) errors.push('Migration and runtime database roles must be distinct.')
   if (errors.length) throw Object.assign(new Error(errors.join('\n')), { stage: 'configuration' })
 
   const preflight = await loadPreflight(process.env.MARKETHUB_PREFLIGHT_REPORT, expected)
   if (preflight.migration?.identity?.role !== expected.role) throw Object.assign(new Error('Preflight migration role does not match the configured migration role.'), { stage: 'preflight' })
+  if (preflight.runtime?.identity?.role !== expected.runtimeRole) throw Object.assign(new Error('Preflight runtime role does not match the configured runtime role.'), { stage: 'preflight' })
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8'))
   const ledgerText = await readFile(ledgerPath, 'utf8')
   const rows = parseSupabaseMigrationLedger(ledgerText)
@@ -91,7 +108,7 @@ async function execute() {
 
   const databaseUrl = new URL(process.env.MARKETPLACE_MIGRATION_DATABASE_URL)
   if (!['postgres:', 'postgresql:'].includes(databaseUrl.protocol)) throw Object.assign(new Error('Migration URL must use PostgreSQL.'), { stage: 'identity' })
-  if (decodeURIComponent(databaseUrl.username) !== expected.role || databaseUrl.hostname.toLowerCase() !== expected.host.toLowerCase()
+  if (decodeURIComponent(databaseUrl.username) !== expected.login || actualDatabaseRole(databaseUrl) !== expected.role || databaseUrl.hostname.toLowerCase() !== expected.host.toLowerCase()
     || decodeURIComponent(databaseUrl.pathname.replace(/^\//, '')) !== expected.databaseName) {
     throw Object.assign(new Error('Migration URL does not match the configured database host, name, or role.'), { stage: 'identity' })
   }
@@ -120,12 +137,19 @@ async function execute() {
              ) AS public_relation_privileges,
              (SELECT count(*)::integer FROM pg_class AS relation JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
                WHERE namespace.nspname = 'public' AND pg_has_role(current_user, relation.relowner, 'USAGE')
-             ) AS public_owned_relations
-    `)).rows[0]
+             ) AS public_owned_relations,
+             CASE WHEN to_regrole($1) IS NULL THEN false ELSE pg_has_role(current_user, $1, 'SET') END AS can_set_schema_owner,
+             CASE WHEN to_regrole($1) IS NULL THEN false ELSE has_schema_privilege($1, 'marketplace', 'CREATE') END AS schema_owner_marketplace_create,
+             CASE WHEN to_regrole($1) IS NULL THEN false ELSE (SELECT NOT owner.rolcanlogin AND NOT owner.rolsuper AND NOT owner.rolcreatedb AND NOT owner.rolcreaterole AND NOT owner.rolreplication AND NOT owner.rolbypassrls FROM pg_roles owner WHERE owner.oid = to_regrole($1)) END AS schema_owner_role_safe,
+             CASE WHEN to_regrole($1) IS NULL THEN 0 ELSE (SELECT count(*)::integer FROM pg_class AS relation JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace WHERE namespace.nspname = 'marketplace' AND relation.relowner = to_regrole($1) AND relation.relname <> '__drizzle_migrations' AND relation.relkind IN ('r','p')) END AS schema_owner_table_count
+    `, [expected.schemaOwnerRole])).rows[0]
     if (identity.database_name !== expected.databaseName || identity.role_name !== expected.role || !identity.marketplace_exists
-      || !identity.marketplace_usage || !identity.marketplace_create || identity.public_create || identity.elevated_role
+      || !identity.marketplace_usage || identity.marketplace_create || identity.public_create || identity.elevated_role
       || identity.public_relation_privileges > 0 || identity.public_owned_relations > 0) {
       throw Object.assign(new Error('Connected database identity or migration-role privileges do not satisfy the Marketplace-only policy.'), { stage: 'identity' })
+    }
+    if (!identity.can_set_schema_owner || !identity.schema_owner_marketplace_create || !identity.schema_owner_role_safe || Number(identity.schema_owner_table_count) !== 32) {
+      throw Object.assign(new Error('Migration identity cannot safely SET ROLE to the non-login Marketplace owner of all 32 existing application tables.'), { stage: 'identity' })
     }
     const ledgerAccess = (await client.query(`
       SELECT to_regclass('supabase_migrations.schema_migrations') IS NOT NULL AS exists,
@@ -149,6 +173,7 @@ async function execute() {
 
     await client.query('BEGIN')
     transactionOpen = true
+    await client.query(`SET LOCAL ROLE "${expected.schemaOwnerRole}"`)
     await client.query("SET LOCAL search_path TO marketplace, pg_catalog")
     await client.query("SET LOCAL lock_timeout TO '10s'")
     await client.query("SET LOCAL statement_timeout TO '5min'")
@@ -163,7 +188,7 @@ async function execute() {
     return {
       status: 'passed',
       stage: 'complete',
-      target: { projectRef, databaseName: expected.databaseName, host: expected.host, schema: expected.schema, role: expected.role },
+      target: { projectRef, databaseName: expected.databaseName, host: expected.host, schema: expected.schema, role: expected.role, schemaOwnerRole: expected.schemaOwnerRole },
       preflightCheckedAt: preflight.checkedAt,
       migrationIds: applied,
       supabaseMigrationLedgerUpdated: false,

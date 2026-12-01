@@ -3916,6 +3916,10 @@ details.faq-card {
   font-size: 11px;
 }
 
+.matrix-marketplace-shops .how-panel > button {
+  display: none;
+}
+
 @media (max-width: 980px) {
   .laundry-page-shell:not(.laundry-shell-home) .laundry-nav-link {
     padding-inline: 7px;
