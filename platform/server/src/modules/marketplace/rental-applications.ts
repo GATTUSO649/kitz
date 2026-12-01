@@ -456,9 +456,25 @@ rentalAdminRouter.post('/shop-rental/applications/:id/approve', requireMarketpla
       }
       if (application.status === 'rejected' || application.status === 'withdrawn') return { kind: 'declined' as const }
       const planCode = input.data.planCode ?? application.preferredPlanCode
-      const [plan] = await transaction.select().from(marketplaceRentalPlans).where(and(eq(marketplaceRentalPlans.code, planCode), eq(marketplaceRentalPlans.active, true))).limit(1)
+      let [plan] = await transaction.select().from(marketplaceRentalPlans).where(and(eq(marketplaceRentalPlans.code, planCode), eq(marketplaceRentalPlans.active, true))).limit(1)
+      if (!plan) {
+        const [createdPlan] = await transaction.insert(marketplaceRentalPlans).values({
+          code: planCode,
+          name: 'Standard',
+          monthlyPriceKes: 0,
+          listingAllowance: 20,
+          imageAllowance: 8,
+          features: ['Approved shop account', 'Product listings'],
+          active: true,
+        }).onConflictDoNothing({ target: marketplaceRentalPlans.code }).returning()
+        plan = createdPlan ?? (await transaction.select().from(marketplaceRentalPlans).where(and(eq(marketplaceRentalPlans.code, planCode), eq(marketplaceRentalPlans.active, true))).limit(1))[0]
+      }
       if (!plan) return { kind: 'plan-not-found' as const }
-      const [county] = await transaction.select({ id: marketplaceCounties.id }).from(marketplaceCounties).where(ilike(marketplaceCounties.name, application.county)).limit(1)
+      const countyName = application.county.trim().toLowerCase() === 'nairobi' ? 'Nairobi City' : application.county
+      let [county] = await transaction.select({ id: marketplaceCounties.id }).from(marketplaceCounties).where(ilike(marketplaceCounties.name, countyName)).limit(1)
+      if (!county) {
+        county = (await transaction.select({ id: marketplaceCounties.id }).from(marketplaceCounties).where(ilike(marketplaceCounties.name, `%${countyName}%`)).limit(1))[0]
+      }
       if (!county) return { kind: 'county-not-found' as const }
       let account = await transaction.select({ id: marketplaceSellerAccounts.id, status: marketplaceSellerAccounts.status, passwordHash: marketplaceSellerAccounts.passwordHash }).from(marketplaceSellerAccounts).where(eq(marketplaceSellerAccounts.email, application.email)).limit(1)
       let accountId: string
@@ -474,7 +490,13 @@ rentalAdminRouter.post('/shop-rental/applications/:id/approve', requireMarketpla
       const slug = input.data.slug ?? application.preferredSlug
       const [existingSlug] = await transaction.select({ id: marketplaceShops.id }).from(marketplaceShops).where(eq(marketplaceShops.slug, slug)).limit(1)
       if (existingSlug) return { kind: 'slug-conflict' as const }
-      const [shopCategory] = await transaction.select({ id: marketplaceShopCategories.id }).from(marketplaceShopCategories).where(and(eq(marketplaceShopCategories.name, application.businessCategory), eq(marketplaceShopCategories.active, true))).limit(1)
+      let [shopCategory] = await transaction.select({ id: marketplaceShopCategories.id }).from(marketplaceShopCategories).where(and(eq(marketplaceShopCategories.name, application.businessCategory), eq(marketplaceShopCategories.active, true))).limit(1)
+      if (!shopCategory) {
+        const categoryName = application.businessCategory.trim() || 'General'
+        const categorySlug = categoryName.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 180) || 'general'
+        const [createdCategory] = await transaction.insert(marketplaceShopCategories).values({ name: categoryName, slug: categorySlug, active: true }).onConflictDoNothing({ target: marketplaceShopCategories.slug }).returning({ id: marketplaceShopCategories.id })
+        shopCategory = createdCategory ?? (await transaction.select({ id: marketplaceShopCategories.id }).from(marketplaceShopCategories).where(eq(marketplaceShopCategories.slug, categorySlug)).limit(1))[0]
+      }
       const [seller] = await transaction.insert(marketplaceSellers).values({ accountId, name: application.fullName, phone: application.phone, whatsapp: application.alternativePhone ?? application.phone, email: application.email, countyId: county.id, subcounty: application.town, town: application.town, area: application.businessLocation }).onConflictDoNothing().returning({ id: marketplaceSellers.id })
       let sellerId = seller?.id
       if (!sellerId) {

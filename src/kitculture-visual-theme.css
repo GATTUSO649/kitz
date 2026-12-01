@@ -1463,7 +1463,6 @@
 }
 
 @media (max-width: 420px) {
-  .portal-shell .portal-topbar-actions .portal-sell-item { min-height: 34px; padding: 0 9px; font-size: 10px; }
   .portal-shell .portal-main { padding-right: 10px; padding-left: 10px; }
   .portal-shell .portal-metric { min-height: 88px; padding: 10px; }
   .portal-shell .portal-metric strong { font-size: 22px; }

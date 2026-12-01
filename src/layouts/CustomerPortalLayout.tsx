@@ -75,9 +75,6 @@ export function CustomerPortalLayout({
     events.forEach((eventName) => window.addEventListener(eventName, renewOnActivity, { passive: true }))
     return () => events.forEach((eventName) => window.removeEventListener(eventName, renewOnActivity))
   }, [user.id])
-  const marketHubOrigin = (import.meta.env.VITE_MARKETHUB_ORIGIN || (import.meta.env.DEV ? 'http://127.0.0.1:5178' : '')).replace(/\/+$/, '')
-  const sellUrl = marketHubOrigin ? `${marketHubOrigin}/marketplace/seller/login` : '/account/marketplace'
-
   return <div className="portal-shell">
     {drawerOpen && <button className="portal-drawer-scrim" type="button" aria-label="Close customer navigation" onClick={() => setDrawerOpen(false)} />}
     <aside className={drawerOpen ? 'portal-sidebar is-open' : 'portal-sidebar'}>
@@ -101,7 +98,6 @@ export function CustomerPortalLayout({
         <button type="button" className="portal-menu-toggle" aria-label={drawerOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={drawerOpen} onClick={() => setDrawerOpen((open) => !open)}>{drawerOpen ? <X size={20} /> : <Menu size={20} />}</button>
         <Link to="/account/dashboard" className="portal-topbar-title" aria-label="MATRIX customer portal"><img src="/matrix-full-logo.png" alt="MATRIX" /></Link>
         <div className="portal-topbar-actions">
-          <a className="portal-sell-item" href={sellUrl} aria-label="Sell item">+ Sell Item</a>
           <Link to="/account/cart" className="portal-cart-link" aria-label={`Shopping cart, ${itemCount} ${itemCount === 1 ? 'item' : 'items'}`} title="Shopping cart"><ShoppingCart size={17} /><span className="portal-cart-count">{itemCount}</span></Link>
           <Link to="/account/support" aria-label="Help and support" title="Help and support"><CircleHelp size={17} /></Link>
           <div className="portal-account-menu">
