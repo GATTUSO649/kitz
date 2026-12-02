@@ -10,7 +10,7 @@ import { enqueueMarketplaceEmail } from '../email/outbox.js'
 import { hashSecret } from '../marketplace/security.js'
 import { createAccountRateLimiter, createSecurityRateLimiter } from '../../security/distributed-rate-limit.js'
 
-export type MarketplaceAdminRole = 'super_admin' | 'second_hand_admin' | 'seller_support_admin' | 'marketplace_finance_admin' | 'marketplace_moderator'
+export type MarketplaceAdminRole = 'super_admin' | 'second_hand_admin' | 'rental_admin' | 'seller_support_admin' | 'marketplace_finance_admin' | 'marketplace_moderator'
 export type MarketplacePermission = 'dashboard:read' | 'listings:read' | 'listings:manage' | 'moderation:manage' | 'categories:manage' | 'finance:read' | 'support:manage' | 'settings:manage' | 'admins:manage'
 
 const cookieName = 'mh_marketplace_admin'
@@ -28,7 +28,7 @@ const kitzPermissionByMarketplacePermission: Record<MarketplacePermission, strin
 
 export type MarketplaceAdminSession = { id: string; kitzAdminId: number; email: string; role: MarketplaceAdminRole; permissions: MarketplacePermission[] }
 
-const kitzAdminRoleSchema = z.enum(['super_admin', 'second_hand_admin', 'seller_support_admin', 'marketplace_finance_admin', 'marketplace_moderator'])
+const kitzAdminRoleSchema = z.enum(['super_admin', 'second_hand_admin', 'rental_admin', 'seller_support_admin', 'marketplace_finance_admin', 'marketplace_moderator'])
 const kitzAdminSchema = z.object({
   id: z.number().int().positive(),
   email: z.string().email(),

@@ -2098,7 +2098,9 @@ details.faq-card {
 @media (max-width: 560px) { .marketplace-header { height: auto; min-height: 56px; padding-block: 7px; flex-wrap: wrap; } .marketplace-header nav { order: 3; width: 100%; display: flex; gap: 15px; overflow-x: auto; padding: 4px 0 2px; font-size: 10px; } .marketplace-header nav a { min-height: 30px; flex: 0 0 auto; } .matrix-marketplace-secondhand .marketplace-header .market-actions { order: 4; width: auto; margin-left: auto; }.matrix-marketplace-shops .marketplace-header .market-actions { order: 4; width: 100%; margin: 8px 0 0; justify-content: flex-end; }.matrix-marketplace-shops .marketplace-header .market-actions .rental-login-link,.matrix-marketplace-shops .marketplace-header .market-actions .rent-shop-link { min-height: 36px; }.matrix-marketplace-shops .marketplace-header.is-menu-open .market-actions { width: 100%; } }
 
 @media (max-width: 800px) {
-  .market-mobile-menu { display: grid; order: 2; margin-left: auto; }
+  .matrix-marketplace-secondhand .market-mobile-menu { display: none !important; }
+  .matrix-marketplace-secondhand .marketplace-header nav { display: none !important; }
+  .matrix-marketplace-secondhand .marketplace-header.is-menu-open nav { display: none !important; }
   .marketplace-header nav { display: none; }
   .marketplace-header.is-menu-open { height: auto; min-height: 56px; flex-wrap: wrap; padding-block: 8px; }
   .marketplace-header.is-menu-open nav { order: 3; width: 100%; height: auto; display: flex; flex-wrap: wrap; gap: 7px; padding: 6px 0; }
@@ -2107,9 +2109,14 @@ details.faq-card {
 }
 @media (max-width: 560px) {
   .marketplace-header:not(.is-menu-open) .market-actions .shops-link { display: none; }
-  .matrix-marketplace-secondhand .marketplace-header:not(.is-menu-open) .market-actions { width: auto; }
+  .matrix-marketplace-secondhand .marketplace-header:not(.is-menu-open) .market-actions { width: auto; margin-left: auto; }
   .matrix-marketplace-secondhand .marketplace-header:not(.is-menu-open) .market-actions .sell-link { display: inline-flex; }
+  .matrix-marketplace-secondhand .marketplace-header:not(.is-menu-open) .market-actions .shops-link,
+  .matrix-marketplace-secondhand .marketplace-header:not(.is-menu-open) .market-actions .rental-login-link,
+  .matrix-marketplace-secondhand .marketplace-header:not(.is-menu-open) nav { display: none; }
   .marketplace-header.is-menu-open .market-actions > a { flex: 1; justify-content: center; text-align: center; }
+  .matrix-marketplace-secondhand .marketplace-header.is-menu-open nav,
+  .matrix-marketplace-secondhand .marketplace-header.is-menu-open .market-actions { display: flex; }
 }
 
 .seller-dashboard-shell { --seller-ink: #172a20; --seller-muted: #68786e; --seller-green: #0d4da2; --seller-line: #e2e9e4; min-height: 100vh; display: grid; grid-template-columns: 238px minmax(0, 1fr); color: var(--seller-ink); background: #f3f6f4; font-family: 'DM Sans', sans-serif; }

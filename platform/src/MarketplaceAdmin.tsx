@@ -590,13 +590,13 @@ export function MarketplaceAdminPage() {
         {notice && <p className="admin-success-message" role="status">{notice}</p>}
         {loading ? <div className="admin-loading">Loading persisted marketplace records…</div> : null}
         {!loading && section === 'email-compose' && <div className="admin-email-compose">
-          <div className="admin-panel"><header><div><h2>Compose operational email</h2><span>Single recipient · queued through the configured MarketHub provider</span></div></header><form onSubmit={(event) => { event.preventDefault(); if (window.confirm(`Queue this email for ${emailRecipient.trim()}?`)) void queueComposedEmail() }}>
+          <div className="admin-panel"><header><div><h2>Compose operational email</h2><span>Single recipient · queued through the configured MATRIX provider</span></div></header><form onSubmit={(event) => { event.preventDefault(); if (window.confirm(`Queue this email for ${emailRecipient.trim()}?`)) void queueComposedEmail() }}>
             <label>Recipient email<input type="email" required maxLength={254} value={emailRecipient} onChange={(event) => setEmailRecipient(event.target.value)} placeholder="recipient@example.com" /></label>
-            <label>Subject<input required minLength={2} maxLength={180} value={emailSubject} onChange={(event) => setEmailSubject(event.target.value)} placeholder="A message from MarketHub" /></label>
+            <label>Subject<input required minLength={2} maxLength={180} value={emailSubject} onChange={(event) => setEmailSubject(event.target.value)} placeholder="A message from MATRIX" /></label>
             <label>Message<textarea required minLength={2} maxLength={5000} rows={10} value={emailBody} onChange={(event) => setEmailBody(event.target.value)} placeholder="Write your message in plain text." /></label>
             <div className="admin-email-compose-actions"><button className="admin-reconcile" type="button" disabled={busy || !emailSubject.trim() || !emailBody.trim()} onClick={() => void queueComposedEmail(true)}>{busy ? 'Queueing…' : 'Send test to me'}</button><button type="submit" disabled={busy || !emailRecipient.trim() || !emailSubject.trim() || !emailBody.trim()}>{busy ? 'Queueing…' : 'Review and queue'}</button></div>
           </form></div>
-          <aside className="admin-panel admin-email-preview"><header><div><h2>Preview</h2><span>Plain-text content in MarketHub branding</span></div></header><article><strong>{emailSubject.trim() || 'Your subject will appear here'}</strong><div>{emailBody || 'Your message preview will appear here.'}</div><footer>MarketHub Kenya · Authorized administrator message</footer></article></aside>
+          <aside className="admin-panel admin-email-preview"><header><div><h2>Preview</h2><span>Plain-text content in MATRIX branding</span></div></header><article><strong>{emailSubject.trim() || 'Your subject will appear here'}</strong><div>{emailBody || 'Your message preview will appear here.'}</div><footer>MATRIX Kenya · Authorized administrator message</footer></article></aside>
         </div>}
         {!loading && ['email-dashboard', 'email-sent', 'email-failed', 'email-queue'].includes(section) && <div className="admin-email-console">
           {section === 'email-dashboard' && <>
@@ -633,12 +633,12 @@ export function MarketplaceAdminPage() {
   </div>
 
   if (isActivate || isVerify) return <div className="admin-login-page admin-invitation-page">
-    <Link to="/" className="admin-login-brand"><Tag size={56} strokeWidth={2.2} /><span><strong><em>Market</em>Hub</strong><small>Buy · Sell · Reuse · Save</small></span></Link>
+    <Link to="/" className="admin-login-brand"><Tag size={56} strokeWidth={2.2} /><span><strong>MATRIX</strong><small>Buy · Sell · Reuse · Save</small></span></Link>
     <main><span className="admin-eyebrow">KITCULTURE ADMINISTRATOR ACCESS</span><h1>Continue through Kitz</h1><p>Marketplace administrator invitations and verification are managed by KitCulture Super Admin.</p><a className="admin-login-submit" href={`${kitzAdminOrigin}/admin/access`}>Open administrator access</a></main>
   </div>
 
   if (isLogin) return <div className="admin-login-page">
-    <Link to="/" className="admin-login-brand"><Tag size={56} strokeWidth={2.2} /><span><strong><em>Market</em>Hub</strong><small>Buy · Sell · Reuse · Save</small></span></Link>
+    <Link to="/" className="admin-login-brand"><Tag size={56} strokeWidth={2.2} /><span><strong>MATRIX</strong><small>Buy · Sell · Reuse · Save</small></span></Link>
     <main>
       <span className="admin-eyebrow">MARKETPLACE ADMINISTRATION</span>
       <h1>Welcome back</h1>
@@ -650,12 +650,12 @@ export function MarketplaceAdminPage() {
         <label>Password<span className="admin-login-field"><LockKeyhole size={18} aria-hidden="true" /><input type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder="Enter your password" required value={password} onChange={(event) => setPassword(event.target.value)} /><button className="admin-password-toggle" type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword((visible) => !visible)}>{showPassword ? <EyeOff size={18} /> : <Eye size={18} />}</button></span></label>
         <button className="admin-login-submit" disabled={busy}>{busy ? 'Signing in…' : <>Sign in <ArrowRight size={16} /></>}</button>
       </form>
-      <Link to="/">Back to MarketHub</Link>
+      <Link to="/">Back to MATRIX</Link>
     </main>
   </div>
 
   if (isActivate) return <div className="admin-login-page admin-invitation-page">
-    <Link to="/" className="admin-login-brand"><Tag size={56} strokeWidth={2.2} /><span><strong><em>Market</em>Hub</strong><small>Buy · Sell · Reuse · Save</small></span></Link>
+    <Link to="/" className="admin-login-brand"><Tag size={56} strokeWidth={2.2} /><span><strong>MATRIX</strong><small>Buy · Sell · Reuse · Save</small></span></Link>
     <main><span className="admin-eyebrow">SECOND-HAND ADMIN INVITATION</span><h1>Set your password</h1><p>Complete onboarding, then verify your email in the separate message we send.</p>
       {error && <div className="admin-alert" role="alert"><CircleAlert size={16} />{error}</div>}
       {notice ? <div className="admin-invite-success"><Mail size={18} /><span>{notice}</span><Link to="/admin/marketplace/login">Back to sign in</Link></div> : verificationToken ? <form onSubmit={activateAdminInvitation}>
@@ -668,7 +668,7 @@ export function MarketplaceAdminPage() {
   </div>
 
   if (isVerify) return <div className="admin-login-page admin-invitation-page">
-    <Link to="/" className="admin-login-brand"><Tag size={56} strokeWidth={2.2} /><span><strong><em>Market</em>Hub</strong><small>Buy · Sell · Reuse · Save</small></span></Link>
+    <Link to="/" className="admin-login-brand"><Tag size={56} strokeWidth={2.2} /><span><strong>MATRIX</strong><small>Buy · Sell · Reuse · Save</small></span></Link>
     <main><span className="admin-eyebrow">SECOND-HAND ADMIN EMAIL VERIFICATION</span><h1>Verify your email</h1><p>Confirm this address to activate your administrator access.</p>
       {error && <div className="admin-alert" role="alert"><CircleAlert size={16} />{error}</div>}
       {notice ? <div className="admin-invite-success"><ShieldCheck size={18} /><span>{notice}</span><Link to="/admin/marketplace/login">Go to sign in</Link></div> : verificationToken ? <button className="admin-login-submit" type="button" disabled={busy} onClick={() => void verifyAdminEmail()}>{busy ? 'Verifying…' : 'Verify email and activate'}</button> : <div className="admin-alert" role="alert"><CircleAlert size={16} />This verification link is missing its token.</div>}

@@ -203,7 +203,7 @@ marketplaceRouter.get('/products/:slug', async (request, response, next) => {
       .innerJoin(marketplaceSellers, eq(marketplaceProducts.sellerId, marketplaceSellers.id))
       .innerJoin(marketplaceCounties, eq(marketplaceSellers.countyId, marketplaceCounties.id))
       .leftJoin(marketplaceShops, eq(marketplaceProducts.shopId, marketplaceShops.id))
-      .where(and(eq(marketplaceProducts.slug, slug.data), eq(marketplaceProducts.status, 'published'), gt(marketplaceProducts.expiresAt, new Date()), eq(marketplaceCategories.active, true)))
+      .where(and(eq(marketplaceProducts.slug, slug.data), eq(marketplaceProducts.status, 'published'), gt(marketplaceProducts.expiresAt, new Date()), eq(marketplaceCategories.active, true), isNull(marketplaceProducts.shopId)))
       .limit(1)
     if (!product) {
       response.status(404).json({ error: { code: 'LISTING_NOT_FOUND', message: 'This listing is not available.' } })
@@ -253,7 +253,7 @@ marketplaceRouter.get('/products/:slug/images/:imageIndex/share', productShareIm
   try {
     const [product] = await database.select({ id: marketplaceProducts.id }).from(marketplaceProducts)
       .innerJoin(marketplaceCategories, eq(marketplaceProducts.categoryId, marketplaceCategories.id))
-      .where(and(eq(marketplaceProducts.slug, slug.data), eq(marketplaceProducts.status, 'published'), gt(marketplaceProducts.expiresAt, new Date()), eq(marketplaceCategories.active, true)))
+      .where(and(eq(marketplaceProducts.slug, slug.data), eq(marketplaceProducts.status, 'published'), gt(marketplaceProducts.expiresAt, new Date()), eq(marketplaceCategories.active, true), isNull(marketplaceProducts.shopId)))
       .limit(1)
     if (!product) {
       response.status(404).json({ error: { code: 'LISTING_NOT_FOUND', message: 'This listing is not available.' } })
@@ -373,7 +373,7 @@ marketplaceRouter.post('/products/:slug/views', productViewLimiter, async (reque
     return
   }
   const [product] = await database.select({ id: marketplaceProducts.id }).from(marketplaceProducts)
-    .where(and(eq(marketplaceProducts.slug, slug.data), eq(marketplaceProducts.status, 'published'), gt(marketplaceProducts.expiresAt, new Date()))).limit(1)
+    .where(and(eq(marketplaceProducts.slug, slug.data), eq(marketplaceProducts.status, 'published'), gt(marketplaceProducts.expiresAt, new Date()), isNull(marketplaceProducts.shopId))).limit(1)
   if (product) await database.insert(marketplaceProductViews).values({ productId: product.id })
   response.status(202).json({ data: { recorded: Boolean(product) } })
 })
@@ -390,7 +390,7 @@ marketplaceRouter.post('/products/:slug/reports', productReportLimiter, async (r
     return
   }
   const [product] = await database.select({ id: marketplaceProducts.id, reference: marketplaceProducts.reference, title: marketplaceProducts.title }).from(marketplaceProducts)
-    .where(and(eq(marketplaceProducts.slug, slug.data), eq(marketplaceProducts.status, 'published'), gt(marketplaceProducts.expiresAt, new Date()))).limit(1)
+    .where(and(eq(marketplaceProducts.slug, slug.data), eq(marketplaceProducts.status, 'published'), gt(marketplaceProducts.expiresAt, new Date()), isNull(marketplaceProducts.shopId))).limit(1)
   if (!product) {
     response.status(404).json({ error: { code: 'LISTING_NOT_FOUND', message: 'This listing is not available.' } })
     return
