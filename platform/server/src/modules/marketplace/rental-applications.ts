@@ -12,6 +12,8 @@ import { requireMarketplacePermission, type MarketplaceAdminSession } from '../a
 export const rentalApplicationRouter = Router()
 export const rentalAdminRouter = Router()
 
+const requireRentalAdmin = () => requireMarketplacePermission(['support:manage', 'settings:manage'], 'rental_admin')
+
 const applicationSchema = z.object({
   sourceSubmissionId: z.string().trim().min(8).max(120),
   fullName: z.string().trim().min(2).max(160),
@@ -277,7 +279,31 @@ rentalApplicationRouter.post('/shop-rental/applications/intake', async (request,
   }
 })
 
-rentalAdminRouter.get('/shop-rental/shops', requireMarketplacePermission(['support:manage', 'settings:manage']), async (request, response, next) => {
+rentalAdminRouter.get('/shop-rental/dashboard', requireRentalAdmin(), async (_request, response, next) => {
+  if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Rental administration is temporarily unavailable.' } })
+  try {
+    const [shopStates, applicationStates] = await Promise.all([
+      database.select({ status: marketplaceShops.status, total: count() }).from(marketplaceShops).groupBy(marketplaceShops.status),
+      database.select({ status: marketplaceShopRentalApplications.status, total: count() }).from(marketplaceShopRentalApplications).groupBy(marketplaceShopRentalApplications.status),
+    ])
+    const shopCount = (status: string) => Number(shopStates.find((item) => item.status === status)?.total ?? 0)
+    const applicationCount = (status: string) => Number(applicationStates.find((item) => item.status === status)?.total ?? 0)
+    response.setHeader('Cache-Control', 'no-store')
+    response.json({ data: {
+      shops: {
+        total: shopStates.reduce((total, item) => total + Number(item.total), 0),
+        active: shopCount('active'),
+        suspended: shopCount('suspended'),
+      },
+      applications: {
+        total: applicationStates.reduce((total, item) => total + Number(item.total), 0),
+        pending: ['submitted', 'under_review', 'additional_info_required'].reduce((total, status) => total + applicationCount(status), 0),
+      },
+    } })
+  } catch (error) { next(error) }
+})
+
+rentalAdminRouter.get('/shop-rental/shops', requireRentalAdmin(), async (request, response, next) => {
   if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Shop accounts are temporarily unavailable.' } })
   const parsed = z.object({ q: z.string().trim().max(160).optional(), page: z.coerce.number().int().min(1).default(1) }).safeParse(request.query)
   if (!parsed.success) return response.status(400).json({ error: { code: 'INVALID_SHOP_QUERY', message: 'Shop account filters are invalid.' } })
@@ -308,22 +334,17 @@ rentalAdminRouter.get('/shop-rental/shops', requireMarketplacePermission(['suppo
       .where(conditions.length ? and(...conditions) : undefined)
       .orderBy(desc(marketplaceShops.createdAt)).limit(50).offset((parsed.data.page - 1) * 50)
     const shopIds = shops.map((shop) => shop.id)
-    const [productCounts, subscriptions] = shopIds.length ? await Promise.all([
-      database.select({ shopId: marketplaceProducts.shopId, total: count() }).from(marketplaceProducts)
-        .where(inArray(marketplaceProducts.shopId, shopIds)).groupBy(marketplaceProducts.shopId),
-      database.select({ shopId: marketplaceShopSubscriptions.shopId, status: marketplaceShopSubscriptions.status, startsAt: marketplaceShopSubscriptions.startsAt, expiresAt: marketplaceShopSubscriptions.expiresAt, planName: marketplaceRentalPlans.name, monthlyPriceKes: marketplaceRentalPlans.monthlyPriceKes, listingAllowance: marketplaceRentalPlans.listingAllowance })
+    const subscriptions = shopIds.length ? await database.select({ shopId: marketplaceShopSubscriptions.shopId, status: marketplaceShopSubscriptions.status, startsAt: marketplaceShopSubscriptions.startsAt, expiresAt: marketplaceShopSubscriptions.expiresAt, planName: marketplaceRentalPlans.name, monthlyPriceKes: marketplaceRentalPlans.monthlyPriceKes, listingAllowance: marketplaceRentalPlans.listingAllowance })
         .from(marketplaceShopSubscriptions).innerJoin(marketplaceRentalPlans, eq(marketplaceShopSubscriptions.planId, marketplaceRentalPlans.id))
-        .where(inArray(marketplaceShopSubscriptions.shopId, shopIds)).orderBy(desc(marketplaceShopSubscriptions.createdAt)),
-    ]) : [[], []]
-    const productCountByShop = new Map(productCounts.map((item) => [item.shopId, Number(item.total)]))
+        .where(inArray(marketplaceShopSubscriptions.shopId, shopIds)).orderBy(desc(marketplaceShopSubscriptions.createdAt)) : []
     const subscriptionByShop = new Map<string, typeof subscriptions[number]>()
     for (const subscription of subscriptions) if (!subscriptionByShop.has(subscription.shopId)) subscriptionByShop.set(subscription.shopId, subscription)
     response.setHeader('Cache-Control', 'no-store')
-    response.json({ data: shops.map((shop) => ({ ...shop, productCount: productCountByShop.get(shop.id) ?? 0, subscription: subscriptionByShop.get(shop.id) ?? null })), pagination: { page: parsed.data.page, limit: 50 } })
+    response.json({ data: shops.map((shop) => ({ ...shop, subscription: subscriptionByShop.get(shop.id) ?? null })), pagination: { page: parsed.data.page, limit: 50 } })
   } catch (error) { next(error) }
 })
 
-rentalAdminRouter.patch('/shop-rental/shops/:id/status', requireMarketplacePermission(['support:manage', 'settings:manage']), async (request, response, next) => {
+rentalAdminRouter.patch('/shop-rental/shops/:id/status', requireRentalAdmin(), async (request, response, next) => {
   if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Shop accounts are temporarily unavailable.' } })
   const id = z.string().uuid().safeParse(request.params.id)
   const input = z.object({ status: z.enum(['active', 'suspended']) }).strict().safeParse(request.body)
@@ -347,7 +368,7 @@ rentalAdminRouter.patch('/shop-rental/shops/:id/status', requireMarketplacePermi
   } catch (error) { next(error) }
 })
 
-rentalAdminRouter.get('/shop-rental/applications', requireMarketplacePermission(['support:manage', 'settings:manage']), async (request, response, next) => {
+rentalAdminRouter.get('/shop-rental/applications', requireRentalAdmin(), async (request, response, next) => {
   if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Shop applications are temporarily unavailable.' } })
   const parsed = z.object({ status: z.enum(['draft', 'submitted', 'under_review', 'additional_info_required', 'approved', 'rejected', 'withdrawn']).optional(), q: z.string().trim().max(160).optional(), page: z.coerce.number().int().min(1).default(1) }).safeParse(request.query)
   if (!parsed.success) return response.status(400).json({ error: { code: 'INVALID_APPLICATION_QUERY', message: 'Shop application filters are invalid.' } })
@@ -361,7 +382,7 @@ rentalAdminRouter.get('/shop-rental/applications', requireMarketplacePermission(
   } catch (error) { next(error) }
 })
 
-rentalAdminRouter.get('/shop-rental/applications/:id', requireMarketplacePermission(['support:manage', 'settings:manage']), async (request, response, next) => {
+rentalAdminRouter.get('/shop-rental/applications/:id', requireRentalAdmin(), async (request, response, next) => {
   if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Shop applications are temporarily unavailable.' } })
   const id = z.string().uuid().safeParse(request.params.id)
   if (!id.success) return response.status(400).json({ error: { code: 'INVALID_APPLICATION', message: 'The application identifier is invalid.' } })
@@ -374,7 +395,7 @@ rentalAdminRouter.get('/shop-rental/applications/:id', requireMarketplacePermiss
   } catch (error) { next(error) }
 })
 
-rentalAdminRouter.post('/shop-rental/applications/:id/review', requireMarketplacePermission(['support:manage', 'settings:manage']), async (request, response, next) => {
+rentalAdminRouter.post('/shop-rental/applications/:id/review', requireRentalAdmin(), async (request, response, next) => {
   if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Shop applications are temporarily unavailable.' } })
   const id = z.string().uuid().safeParse(request.params.id)
   if (!id.success) return response.status(400).json({ error: { code: 'INVALID_APPLICATION', message: 'The application identifier is invalid.' } })
@@ -393,7 +414,7 @@ rentalAdminRouter.post('/shop-rental/applications/:id/review', requireMarketplac
   } catch (error) { next(error) }
 })
 
-rentalAdminRouter.post('/shop-rental/applications/:id/request-information', requireMarketplacePermission(['support:manage', 'settings:manage']), async (request, response, next) => {
+rentalAdminRouter.post('/shop-rental/applications/:id/request-information', requireRentalAdmin(), async (request, response, next) => {
   if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Shop applications are temporarily unavailable.' } })
   const id = z.string().uuid().safeParse(request.params.id)
   const input = z.object({ message: z.string().trim().min(5).max(1000) }).strict().safeParse(request.body)
@@ -419,7 +440,7 @@ rentalAdminRouter.post('/shop-rental/applications/:id/request-information', requ
   } catch (error) { next(error) }
 })
 
-rentalAdminRouter.post('/shop-rental/applications/:id/decline', requireMarketplacePermission(['support:manage', 'settings:manage']), async (request, response, next) => {
+rentalAdminRouter.post('/shop-rental/applications/:id/decline', requireRentalAdmin(), async (request, response, next) => {
   if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Shop applications are temporarily unavailable.' } })
   const id = z.string().uuid().safeParse(request.params.id)
   const input = z.object({ reason: z.string().trim().min(5).max(1000) }).strict().safeParse(request.body)
@@ -440,7 +461,7 @@ rentalAdminRouter.post('/shop-rental/applications/:id/decline', requireMarketpla
   } catch (error) { next(error) }
 })
 
-rentalAdminRouter.post('/shop-rental/applications/:id/approve', requireMarketplacePermission(['support:manage', 'settings:manage']), async (request, response, next) => {
+rentalAdminRouter.post('/shop-rental/applications/:id/approve', requireRentalAdmin(), async (request, response, next) => {
   if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Shop applications are temporarily unavailable.' } })
   const id = z.string().uuid().safeParse(request.params.id)
   const input = z.object({ planCode: z.string().trim().min(1).max(80).optional(), shopName: z.string().trim().min(2).max(160).optional(), slug: z.string().trim().lowercase().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(180).optional() }).strict().safeParse(request.body)

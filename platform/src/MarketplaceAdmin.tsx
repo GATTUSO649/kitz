@@ -8,7 +8,7 @@ type AdminUser = { id: string; email: string; role: string; permissions: string[
 type Listing = { reference: string; title: string; status: string; priceKes: number; category: string; county: string; town: string }
 type MarketplaceSellerAccount = { id: string; email: string; status: 'pending' | 'active' | 'suspended'; emailVerifiedAt: string | null; createdAt: string; sellerName: string | null; town: string | null; county: string | null }
 type RentalApplication = { id: string; applicationReference: string; fullName: string; email: string; phone: string; county: string; town: string; businessName: string; businessCategory: string; preferredShopName: string; preferredPlanCode: string; status: 'draft' | 'submitted' | 'under_review' | 'additional_info_required' | 'approved' | 'rejected' | 'withdrawn'; createdAt: string }
-type ShopAccount = { id: string; name: string; slug: string; status: string; createdAt: string; accountEmail: string; accountStatus: string; emailVerifiedAt: string | null; sellerName: string | null; phone: string | null; county: string | null; town: string | null; productCount: number; subscription: { status: string; startsAt: string | null; expiresAt: string | null; planName: string; monthlyPriceKes: number; listingAllowance: number } | null }
+type ShopAccount = { id: string; name: string; slug: string; status: string; createdAt: string; accountEmail: string; accountStatus: string; emailVerifiedAt: string | null; sellerName: string | null; phone: string | null; county: string | null; town: string | null; subscription: { status: string; startsAt: string | null; expiresAt: string | null; planName: string; monthlyPriceKes: number; listingAllowance: number } | null }
 
 type Category = { id: string; name: string; slug: string; active: boolean; sortOrder: number }
 type Payment = { reference: string; transactionId: string; merchantRequestId: string; checkoutRequestId: string | null; purpose: string; amountKes: number; currency: string; status: string; phone: string; createdAt: string; updatedAt: string; stkPushSubmittedAt: string | null; stkPushResponseAt: string | null; callbackReceivedAt: string | null; verificationCompletedAt: string | null; finalizedAt: string | null; providerResponseCode: string | null; providerResponseDescription: string | null; failureCategory: string | null; failureReason: string | null; providerReceipt: string | null; transactionAt: string | null; verifiedAt: string | null; listingReference: string | null }
@@ -28,6 +28,7 @@ type FeePriceBand = { minPriceKes: number; maxPriceKes: number | null; feeKes: n
 type FeeSettings = { publication: FeePriceBand[]; contactUnlock: FeePriceBand[]; listingExpiryDays: number }
 type FooterSocialSettings = { facebookUrl: string; xUrl: string; youtubeUrl: string; whatsappPhone: string; contactEmail: string; contactPhone: string }
 type Dashboard = { listings: { total: number; published: number; pendingPayment: number; sold: number; expired: number; suspended: number }; payments: { successful: number; failed: number; pending: number; ambiguous: number }; reports: { open: number }; revenueKes?: { publication: number; contactUnlock: number }; recentListings: Listing[] }
+type RentalDashboard = { shops: { total: number; active: number; suspended: number }; applications: { total: number; pending: number } }
 
 const adminApi = '/api/v1/admin/marketplace'
 const sectionTitles: Record<string, string> = { dashboard: 'Dashboard', listings: 'Listings', payments: 'All Transactions', buyers: 'Buyers', reports: 'Reports', sellers: 'Sellers', shops: 'Shop Accounts', 'rental-applications': 'Rental Applications', categories: 'Categories', admins: 'Admin Users', settings: 'Settings', revenue: 'Revenue Overview', 'publication-fees': 'Publication Fees', 'contact-unlock-fees': 'Contact Unlock Fees', analytics: 'Marketplace Analytics', 'listing-performance': 'Listing Performance', 'payment-reports': 'Payment Reports', reconciliation: 'M-Pesa Reconciliation', activity: 'Activity Logs', notifications: 'Notifications', 'email-dashboard': 'Email Dashboard', 'email-compose': 'Compose Email', 'email-sent': 'Sent Emails', 'email-failed': 'Failed Emails', 'email-queue': 'Email Queue' }
@@ -61,23 +62,27 @@ function FeePriceBandsEditor({ title, bands, disabled, onChange }: { title: stri
   return <section className="fee-bands-editor"><header><h3>{title}</h3><span>Fixed fee in KSh</span></header>{bands.map((band, index) => <div className="fee-band-row" key={`${title}-${index}`}><strong>Band {index + 1}</strong><label>From<input type="number" min="1" max="100000000" value={band.minPriceKes} readOnly /></label><label>To<input type="number" min={band.minPriceKes} max="100000000" placeholder="No limit" value={band.maxPriceKes ?? ''} onChange={(event) => { if (event.target.value || index === bands.length - 1) updateBand(index, { maxPriceKes: event.target.value ? Number(event.target.value) : null }) }} /></label><label>Fee<input type="number" min="0" max="100000" placeholder="Set fee" value={band.feeKes ?? ''} onChange={(event) => updateBand(index, { feeKes: event.target.value === '' ? null : Number(event.target.value) })} /></label>{index === bands.length - 1 && bands.length > 1 && <button className="admin-reconcile is-danger" type="button" disabled={disabled} onClick={removeLastBand}>Remove</button>}</div>)}<button className="admin-reconcile" type="button" disabled={disabled || bands.at(-1)?.maxPriceKes === null} onClick={addBand}>Add price range</button></section>
 }
 
-function MarketplaceAdminSidebar({ section, permissions, onLogout }: { section: string; permissions: string[]; onLogout: () => void }) {
+function MarketplaceAdminSidebar({ section, permissions, role, onLogout }: { section: string; permissions: string[]; role?: string; onLogout: () => void }) {
+  const isRentalAdmin = role === 'rental_admin' || (!permissions.includes('listings:read') && permissions.includes('support:manage'))
+  const portalBase = isRentalAdmin ? '/admin/marketplace/rental/dashboard' : '/admin/marketplace/dashboard'
   const [collapsedGroups, setCollapsedGroups] = useState<string[]>(() => {
     try { return JSON.parse(localStorage.getItem('mh-admin-collapsed-groups') ?? '[]') as string[] } catch { return [] }
   })
   useEffect(() => {
     try { localStorage.setItem('mh-admin-collapsed-groups', JSON.stringify(collapsedGroups)) } catch { /* Sidebar preference is nonessential. */ }
   }, [collapsedGroups])
-  const link = (target: string, label: string, Icon: typeof LayoutDashboard, href?: string) => <Link className={section === target ? 'active' : ''} to={href ?? `/admin/marketplace/dashboard?section=${target}`} key={`${target}-${label}`}><Icon /><span>{label}</span></Link>
+  const link = (target: string, label: string, Icon: typeof LayoutDashboard, href?: string) => <Link className={section === target ? 'active' : ''} to={href ?? `${portalBase}?section=${target}`} key={`${target}-${label}`}><Icon /><span>{label}</span></Link>
   const group = (title: string, items: ReactNode[]) => <div className="admin-nav-group" key={title}><button type="button" aria-expanded={!collapsedGroups.includes(title)} onClick={() => setCollapsedGroups((current) => current.includes(title) ? current.filter((value) => value !== title) : [...current, title])}><span>{title}</span><ChevronDown aria-hidden="true" /></button>{!collapsedGroups.includes(title) && <div>{items}</div>}</div>
   return <aside className="admin-sidebar">
-    <Link to="/admin/marketplace/dashboard" className="admin-logo" aria-label="MATRIX marketplace administration"><Tags /><SiteImage slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" /><span><small>Marketplace Admin</small></span></Link>
-    <nav aria-label="Marketplace administration">
+    <Link to={portalBase} className="admin-logo" aria-label={`MATRIX ${isRentalAdmin ? 'rental' : 'marketplace'} administration`}><Tags /><SiteImage slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" /><span><small>{isRentalAdmin ? 'Rental Admin' : 'Marketplace Admin'}</small></span></Link>
+    <nav aria-label={`${isRentalAdmin ? 'Rental' : 'Marketplace'} administration`}>
       {group('OVERVIEW', [link('dashboard', 'Dashboard', LayoutDashboard)])}
+      {isRentalAdmin && group('RENTAL OPERATIONS', [link('shops', 'Shop Accounts', Store), link('rental-applications', 'Rental Applications', Store)])}
+      {!isRentalAdmin && <>
       {group('MARKETPLACE', [
         ...(permissions.includes('listings:read') || permissions.includes('listings:manage') ? [link('listings', 'Listings', Box)] : []),
         ...(permissions.includes('categories:manage') ? [link('categories', 'Categories', Tags)] : []),
-        ...(permissions.includes('support:manage') ? [link('shops', 'Shop Accounts', Store), link('rental-applications', 'Rental Applications', Store), link('sellers', 'Sellers', ShieldCheck), link('buyers', 'Buyers', BadgeDollarSign)] : []),
+        ...(permissions.includes('support:manage') ? [link('sellers', 'Sellers', ShieldCheck), link('buyers', 'Buyers', BadgeDollarSign)] : []),
       ])}
       {permissions.includes('finance:read') && group('PAYMENTS', [
         link('payments', 'All Transactions', CreditCard),
@@ -108,8 +113,9 @@ function MarketplaceAdminSidebar({ section, permissions, onLogout }: { section: 
         link('email-failed', 'Failed Emails', CircleAlert),
         link('email-queue', 'Email Queue', Activity),
       ])}
+      </>}
     </nav>
-    <div className="admin-sidebar-bottom"><span><ShieldCheck /><span><b>Marketplace only</b><small>Kitz access is separate</small></span></span><button type="button" onClick={onLogout}><LogOut />Sign out</button></div>
+    <div className="admin-sidebar-bottom"><span><ShieldCheck /><span><b>{isRentalAdmin ? 'Rental operations only' : 'Marketplace only'}</b><small>Kitz access is separate</small></span></span><button type="button" onClick={onLogout}><LogOut />Sign out</button></div>
   </aside>
 }
 
@@ -122,6 +128,7 @@ export function MarketplaceAdminPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [admin, setAdmin] = useState<AdminUser | null>(null)
   const [dashboard, setDashboard] = useState<Dashboard | null>(null)
+  const [rentalDashboard, setRentalDashboard] = useState<RentalDashboard | null>(null)
   const [listings, setListings] = useState<Listing[]>([])
   const [payments, setPayments] = useState<Payment[]>([])
   const [paymentSearch, setPaymentSearch] = useState('')
@@ -169,8 +176,11 @@ export function MarketplaceAdminPage() {
   const isLogin = window.location.pathname.endsWith('/login')
   const isActivate = window.location.pathname.endsWith('/activate')
   const isVerify = window.location.pathname.endsWith('/verify')
+  const isRentalLogin = window.location.pathname.startsWith('/admin/marketplace/rental/')
   const verificationToken = searchParams.get('token') ?? ''
   const section = searchParams.get('section') ?? 'dashboard'
+  const isRentalAdmin = admin?.role === 'rental_admin'
+  const portalBase = isRentalAdmin ? '/admin/marketplace/rental/dashboard' : '/admin/marketplace/dashboard'
 
   useEffect(() => {
     setPaymentStatusFilter(searchParams.get('paymentStatus') ?? '')
@@ -187,6 +197,13 @@ export function MarketplaceAdminPage() {
       const session = await sessionResponse.json() as { data?: AdminUser; error?: { message?: string } }
       if (!sessionResponse.ok || !session.data) throw new Error(session.error?.message ?? 'Sign in to continue.')
       setAdmin(session.data)
+      const isRentalAdmin = session.data.role === 'rental_admin'
+      const rentalSections = ['dashboard', 'shops', 'rental-applications']
+      const onRentalRoute = window.location.pathname.startsWith('/admin/marketplace/rental/')
+      if ((isRentalAdmin && (!onRentalRoute || !rentalSections.includes(section))) || (!isRentalAdmin && (onRentalRoute || ['shops', 'rental-applications'].includes(section)))) {
+        navigate(isRentalAdmin ? '/admin/marketplace/rental/dashboard?section=dashboard' : '/admin/marketplace/dashboard?section=dashboard', { replace: true })
+        return
+      }
       const listingQuery = new URLSearchParams({ limit: '50' })
       if (listingSearch.trim()) listingQuery.set('q', listingSearch.trim())
       const paymentQuery = new URLSearchParams({ page: String(paymentPage) })
@@ -205,7 +222,8 @@ export function MarketplaceAdminPage() {
       if (section === 'email-failed') emailQuery.set('status', 'failed')
       if (section === 'email-queue') emailQuery.set('status', 'queued')
       if (emailSearch.trim()) emailQuery.set('q', emailSearch.trim())
-      const endpoint = section === 'listings' ? `${adminApi}/listings?${listingQuery}`
+      const endpoint = section === 'dashboard' && isRentalAdmin ? `${adminApi}/shop-rental/dashboard`
+        : section === 'listings' ? `${adminApi}/listings?${listingQuery}`
         : section === 'payments' || section === 'reconciliation' ? `${adminApi}/payments?${section === 'reconciliation' ? new URLSearchParams({ page: String(paymentPage), status: paymentStatusFilter || 'ambiguous' }) : paymentQuery}`
           : section === 'buyers' ? `${adminApi}/buyers?page=1`
             : section === 'activity' ? `${adminApi}/activity?page=1`
@@ -222,9 +240,10 @@ export function MarketplaceAdminPage() {
                 : section === 'categories' ? `${adminApi}/categories`
                   : `${adminApi}/dashboard`
       const response = await marketplaceFetch(endpoint, { signal: controller.signal })
-      const result = await response.json() as { data?: Dashboard | Listing[] | Payment[] | ListingReport[] | MarketplaceSellerAccount[] | ShopAccount[] | RentalApplication[] | Category[] | FeeSettings | FooterSocialSettings | BuyerRecord[] | ActivityRecord[] | NotificationRecord[] | EmailConsole | RevenueRecord[] | MarketplaceAnalytics | PaymentSummary; pagination?: PaymentPagination; error?: { message?: string } }
+      const result = await response.json() as { data?: Dashboard | RentalDashboard | Listing[] | Payment[] | ListingReport[] | MarketplaceSellerAccount[] | ShopAccount[] | RentalApplication[] | Category[] | FeeSettings | FooterSocialSettings | BuyerRecord[] | ActivityRecord[] | NotificationRecord[] | EmailConsole | RevenueRecord[] | MarketplaceAnalytics | PaymentSummary; pagination?: PaymentPagination; error?: { message?: string } }
       if (!response.ok || !result.data) throw new Error(result.error?.message ?? 'Marketplace data could not be loaded.')
-      if (section === 'listings') setListings(result.data as Listing[])
+      if (section === 'dashboard' && isRentalAdmin) setRentalDashboard(result.data as RentalDashboard)
+      else if (section === 'listings') setListings(result.data as Listing[])
       else if (section === 'payments') { setPayments(result.data as Payment[]); setPaymentPagination(result.pagination ?? null) }
       else if (section === 'buyers') setBuyers(result.data as BuyerRecord[])
       else if (section === 'activity') setActivityLogs(result.data as ActivityRecord[])
@@ -349,7 +368,7 @@ export function MarketplaceAdminPage() {
     setError('')
     try {
       const response = await marketplaceFetch(`${adminApi}/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) })
-      const result = await response.json() as { data?: { activationRequired?: boolean; activationToken?: string; roleNumber?: string; email?: string }; error?: { message?: string } }
+      const result = await response.json() as { data?: { activationRequired?: boolean; activationToken?: string; roleNumber?: string; email?: string; role?: string }; error?: { message?: string } }
       if (!response.ok) throw new Error(result.error?.message ?? 'Sign in failed.')
       if (result.data?.activationRequired && result.data.activationToken && result.data.roleNumber && result.data.email) {
         const activationUrl = new URL('/admin/activate', kitzAdminOrigin)
@@ -360,7 +379,7 @@ export function MarketplaceAdminPage() {
         return
       }
       setPassword('')
-      navigate(`/admin/marketplace/dashboard${searchParams.get('section') === 'shops' ? '?section=shops' : ''}`, { replace: true })
+      navigate(result.data?.role === 'rental_admin' ? `/admin/marketplace/rental/dashboard?section=${searchParams.get('section') === 'rental-applications' ? 'rental-applications' : 'dashboard'}` : `/admin/marketplace/dashboard${searchParams.get('section') === 'shops' ? '?section=shops' : ''}`, { replace: true })
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Sign in failed.')
     } finally {
@@ -640,9 +659,9 @@ export function MarketplaceAdminPage() {
   if (isLogin) return <div className="admin-login-page">
     <Link to="/" className="admin-login-brand"><Tag size={56} strokeWidth={2.2} /><span><strong>MARKET HUB</strong><small>Buy · Sell · Reuse · Save</small></span></Link>
     <main>
-      <span className="admin-eyebrow">MARKETPLACE ADMINISTRATION</span>
-      <h1>Welcome back</h1>
-      <p>Sign in to manage second-hand marketplace operations.</p>
+      <span className="admin-eyebrow">{isRentalLogin ? 'RENTAL ADMINISTRATION' : 'MARKETPLACE ADMINISTRATION'}</span>
+      <h1>{isRentalLogin ? 'Rental operations' : 'Welcome back'}</h1>
+      <p>{isRentalLogin ? 'Sign in to manage rental shop accounts and applications.' : 'Sign in to manage second-hand marketplace operations.'}</p>
       <p>First-time sign-in: use your assigned role number as the temporary password to set a private password and verify your email.</p>
       {error && <div className="admin-alert" role="alert"><CircleAlert size={16} />{error}</div>}
       <form onSubmit={login}>
@@ -690,7 +709,7 @@ export function MarketplaceAdminPage() {
 
   if (section === 'shops') return <div className="admin-app">
     <MarketplaceAdminSidebar section={section} permissions={admin?.permissions ?? []} onLogout={() => void logout()} />
-    <main className="admin-main"><header className="admin-topbar"><Link to="/admin/marketplace/dashboard">Marketplace dashboard</Link><span className="admin-user"><b>{admin?.role.replaceAll('_', ' ')}</b><small>{admin?.email}</small></span></header><section className="admin-workspace"><div className="admin-page-title"><div><span>RENTED SHOP MANAGEMENT</span><h1>Shop accounts</h1></div><span>{shopAccounts.length} shops</span></div>{error && <div className="admin-alert" role="alert"><CircleAlert size={16} />{error}</div>}{notice && <p className="admin-success-message" role="status">{notice}</p>}<div className="admin-panel"><header><div><h2>Rented shops</h2><span>Seller access, rental plan and catalogue status</span></div><Store /></header><div className="admin-table-wrap"><table><thead><tr><th>Shop</th><th>Owner</th><th>Location</th><th>Rental plan</th><th>Products</th><th>Subscription</th><th>Access</th><th>Action</th></tr></thead><tbody>{shopAccounts.map((shop) => <tr key={shop.id}><td><strong>{shop.name}</strong><small><a href={`/marketplace/shops/${encodeURIComponent(shop.slug)}`} target="_blank" rel="noreferrer">/{shop.slug}</a></small><small>{formatEAT(shop.createdAt)}</small></td><td>{shop.sellerName ?? 'Shop owner'}<small>{shop.accountEmail}</small><small>{shop.emailVerifiedAt ? 'Email verified' : 'Email pending'}</small></td><td>{shop.town && shop.county ? `${shop.town}, ${shop.county}` : shop.county ?? '—'}{shop.phone && <small>{shop.phone}</small>}</td><td>{shop.subscription?.planName ?? 'Not assigned'}<small>{shop.subscription ? `${shop.subscription.listingAllowance} products · ${kes(shop.subscription.monthlyPriceKes)}/month` : 'Plan unavailable'}</small></td><td>{shop.productCount}</td><td><span className={`status-pill status-${shop.subscription?.status ?? 'pending'}`}>{shop.subscription?.status ?? 'not assigned'}</span>{shop.subscription?.expiresAt && <small>Until {formatEAT(shop.subscription.expiresAt)}</small>}</td><td><span className={`status-pill status-${shop.status}`}>Shop {shop.status}</span><small>Account {shop.accountStatus}</small></td><td>{['active', 'suspended'].includes(shop.status) && <button className="admin-reconcile" type="button" disabled={busy} onClick={() => void updateShopStatus(shop)}>{shop.status === 'active' ? 'Suspend' : 'Reactivate'}</button>}</td></tr>)}{!shopAccounts.length && !loading && <tr><td colSpan={8}>No rented shop accounts found.</td></tr>}</tbody></table></div></div></section></main>
+    <main className="admin-main"><header className="admin-topbar"><Link to={portalBase}>Rental dashboard</Link><span className="admin-user"><b>{admin?.role.replaceAll('_', ' ')}</b><small>{admin?.email}</small></span></header><section className="admin-workspace"><div className="admin-page-title"><div><span>RENTED SHOP MANAGEMENT</span><h1>Shop accounts</h1></div><span>{shopAccounts.length} shops</span></div>{error && <div className="admin-alert" role="alert"><CircleAlert size={16} />{error}</div>}{notice && <p className="admin-success-message" role="status">{notice}</p>}<div className="admin-panel"><header><div><h2>Rented shops</h2><span>Seller access and rental plan</span></div><Store /></header><div className="admin-table-wrap"><table><thead><tr><th>Shop</th><th>Owner</th><th>Location</th><th>Rental plan</th><th>Subscription</th><th>Access</th><th>Action</th></tr></thead><tbody>{shopAccounts.map((shop) => <tr key={shop.id}><td><strong>{shop.name}</strong><small><a href={`/marketplace/shops/${encodeURIComponent(shop.slug)}`} target="_blank" rel="noreferrer">/{shop.slug}</a></small><small>{formatEAT(shop.createdAt)}</small></td><td>{shop.sellerName ?? 'Shop owner'}<small>{shop.accountEmail}</small><small>{shop.emailVerifiedAt ? 'Email verified' : 'Email pending'}</small></td><td>{shop.town && shop.county ? `${shop.town}, ${shop.county}` : shop.county ?? '—'}{shop.phone && <small>{shop.phone}</small>}</td><td>{shop.subscription?.planName ?? 'Not assigned'}<small>{shop.subscription ? `${shop.subscription.listingAllowance} products · ${kes(shop.subscription.monthlyPriceKes)}/month` : 'Plan unavailable'}</small></td><td><span className={`status-pill status-${shop.subscription?.status ?? 'pending'}`}>{shop.subscription?.status ?? 'not assigned'}</span>{shop.subscription?.expiresAt && <small>Until {formatEAT(shop.subscription.expiresAt)}</small>}</td><td><span className={`status-pill status-${shop.status}`}>Shop {shop.status}</span><small>Account {shop.accountStatus}</small></td><td>{['active', 'suspended'].includes(shop.status) && <button className="admin-reconcile" type="button" disabled={busy} onClick={() => void updateShopStatus(shop)}>{shop.status === 'active' ? 'Suspend' : 'Reactivate'}</button>}</td></tr>)}{!shopAccounts.length && !loading && <tr><td colSpan={7}>No rented shop accounts found.</td></tr>}</tbody></table></div></div></section></main>
   </div>
 
   if (section === 'categories') return <div className="admin-app">
@@ -703,15 +722,18 @@ export function MarketplaceAdminPage() {
     <main className="admin-main"><header className="admin-topbar"><Link to="/admin/marketplace/dashboard">Marketplace dashboard</Link><span className="admin-user"><b>{admin?.role.replaceAll('_', ' ')}</b><small>{admin?.email}</small></span></header><section className="admin-workspace"><div className="admin-page-title"><div><span>MARKETPLACE OPERATIONS</span><h1>Settings</h1></div></div>{error && <div className="admin-alert" role="alert">{error}</div>}{notice && <p className="admin-success-message" role="status">{notice}</p>}<div className="admin-panel admin-settings-panel"><header><div><h2>Price-based fees</h2><span>Fixed KSh charges by product price. The 1–50 KSh band is free by default.</span></div></header><form className="marketplace-fee-form" onSubmit={saveFees}><FeePriceBandsEditor title="Product posting" bands={feeSettings.publication} disabled={busy} onChange={(publication) => setFeeSettings((current) => ({ ...current, publication }))} /><FeePriceBandsEditor title="Contact viewing" bands={feeSettings.contactUnlock} disabled={busy} onChange={(contactUnlock) => setFeeSettings((current) => ({ ...current, contactUnlock }))} /><label>Listing visibility (days)<input type="number" min="1" max="365" step="1" value={feeSettings.listingExpiryDays} onChange={(event) => setFeeSettings((current) => ({ ...current, listingExpiryDays: Number(event.target.value) }))} /></label><small>Published listings become unavailable when this period ends. Leave a fee blank only while configuring the remaining price ranges.</small><button disabled={busy}>{busy ? 'Saving...' : 'Save fee ranges'}</button></form></div><div className="admin-panel admin-settings-panel"><header><h2>Footer social links</h2><span>Only configured destinations are clickable</span></header><form onSubmit={saveFooterSocialSettings}><label>Facebook profile URL<input type="url" value={footerSocialSettings.facebookUrl} onChange={(event) => setFooterSocialSettings((current) => ({ ...current, facebookUrl: event.target.value }))} placeholder="https://facebook.com/your-page" /></label><label>X profile URL<input type="url" value={footerSocialSettings.xUrl} onChange={(event) => setFooterSocialSettings((current) => ({ ...current, xUrl: event.target.value }))} placeholder="https://x.com/your-profile" /></label><label>YouTube channel URL<input type="url" value={footerSocialSettings.youtubeUrl} onChange={(event) => setFooterSocialSettings((current) => ({ ...current, youtubeUrl: event.target.value }))} placeholder="https://youtube.com/@your-channel" /></label><label>WhatsApp mobile number (Kenya)<input type="tel" inputMode="tel" value={footerSocialSettings.whatsappPhone} onChange={(event) => setFooterSocialSettings((current) => ({ ...current, whatsappPhone: event.target.value }))} placeholder="0712 345 678" /></label><label>Public contact email<input type="email" autoComplete="email" value={footerSocialSettings.contactEmail} onChange={(event) => setFooterSocialSettings((current) => ({ ...current, contactEmail: event.target.value }))} placeholder="hello@example.co.ke" /></label><label>Public contact phone (Kenya)<input type="tel" inputMode="tel" value={footerSocialSettings.contactPhone} onChange={(event) => setFooterSocialSettings((current) => ({ ...current, contactPhone: event.target.value }))} placeholder="0712 345 678" /></label><small>Configured social profiles and contact details are linked on the public landing and marketplace footers.</small><button disabled={busy}>{busy ? 'Saving...' : 'Save footer links'}</button></form></div></section></main>
   </div>
 
-  const title = sectionTitles[section] ?? 'Dashboard'
+  const title = isRentalAdmin && section === 'dashboard' ? 'Rental Operations' : sectionTitles[section] ?? 'Dashboard'
   return <div className="admin-app">
     <MarketplaceAdminSidebar section={section} permissions={admin?.permissions ?? []} onLogout={() => void logout()} />
     <main className="admin-main">
-      <header className="admin-topbar">{admin?.permissions.includes('listings:manage') && <form className="admin-listing-search" onSubmit={searchListings}><label><Search /><input value={listingSearchInput} onChange={(event) => setListingSearchInput(event.target.value)} placeholder="Search marketplace listings" aria-label="Search marketplace listings" /></label><button type="submit">Search</button></form>}<div><span className="admin-status"><Activity /> Marketplace</span><span className="admin-user"><b>{admin?.role.replaceAll('_', ' ') ?? 'Admin'}</b><small>{admin?.email}</small></span><ChevronDown size={15} /></div></header>
+      <header className="admin-topbar">{!isRentalAdmin && admin?.permissions.includes('listings:manage') && <form className="admin-listing-search" onSubmit={searchListings}><label><Search /><input value={listingSearchInput} onChange={(event) => setListingSearchInput(event.target.value)} placeholder="Search marketplace listings" aria-label="Search marketplace listings" /></label><button type="submit">Search</button></form>}<div><span className="admin-status"><Activity /> {isRentalAdmin ? 'Rental administration' : 'Marketplace'}</span><span className="admin-user"><b>{admin?.role.replaceAll('_', ' ') ?? 'Admin'}</b><small>{admin?.email}</small></span><ChevronDown size={15} /></div></header>
       <section className="admin-workspace"><div className="admin-page-title"><div><span>MARKETPLACE OPERATIONS</span><h1>{title}</h1></div><p><MapPin size={14} /> Kenya</p></div>
         {error && <div className="admin-alert" role="alert"><CircleAlert size={16} />{error}</div>}
         {loading ? <div className="admin-loading">Loading marketplace data…</div> : section === 'dashboard' ? <>
-          {dashboard && <>
+          {isRentalAdmin ? rentalDashboard && <>
+            <div className="admin-kpis"><article><span><Store /></span><div><small>Total shop accounts</small><strong>{rentalDashboard.shops.total.toLocaleString('en-KE')}</strong></div></article><article><span><Check /></span><div><small>Active shop accounts</small><strong>{rentalDashboard.shops.active.toLocaleString('en-KE')}</strong></div></article><article><span><CircleAlert /></span><div><small>Suspended shop accounts</small><strong>{rentalDashboard.shops.suspended.toLocaleString('en-KE')}</strong></div></article><article><span><Activity /></span><div><small>Pending applications</small><strong>{rentalDashboard.applications.pending.toLocaleString('en-KE')}</strong><em>{rentalDashboard.applications.total.toLocaleString('en-KE')} total applications</em></div></article></div>
+            <div className="admin-panel"><header><h2>Rental operations</h2></header><div className="admin-quick-actions"><Link className="admin-reconcile" to={`${portalBase}?section=shops`}><Store size={16} /> View shop accounts</Link><Link className="admin-reconcile" to={`${portalBase}?section=rental-applications`}><Activity size={16} /> Review applications</Link></div></div>
+          </> : dashboard && <>
             <div className="admin-kpis"><article><span><Box /></span><div><small>Total listings</small><strong>{dashboard.listings.total.toLocaleString('en-KE')}</strong><em>{dashboard.listings.published.toLocaleString('en-KE')} published</em></div></article><article><span><CreditCard /></span><div><small>Successful payments</small><strong>{dashboard.payments.successful.toLocaleString('en-KE')}</strong><em>{dashboard.payments.pending} pending</em></div></article><article><span><CircleAlert /></span><div><small>Open reports</small><strong>{dashboard.reports.open.toLocaleString('en-KE')}</strong><em>Requires attention</em></div></article>{dashboard.revenueKes && <article><span><BadgeDollarSign /></span><div><small>Marketplace revenue</small><strong>{kes(dashboard.revenueKes.publication + dashboard.revenueKes.contactUnlock)}</strong><em>Verified fees only</em></div></article>}</div>
             <div className="admin-panel"><header><h2>Recent listings</h2><Link to="/admin/marketplace/dashboard?section=listings">View listings <ArrowRight size={14} /></Link></header><div className="admin-table-wrap"><table><thead><tr><th>Listing</th><th>Category</th><th>Location</th><th>Price</th><th>Status</th></tr></thead><tbody>{dashboard.recentListings.length ? dashboard.recentListings.map((item) => <tr key={item.reference}><td><b>{item.title}</b><small>{item.reference}</small></td><td>{item.category}</td><td>{item.county}</td><td>{kes(item.priceKes)}</td><td><span className={`status-pill status-${item.status}`}>{item.status.replaceAll('_', ' ')}</span></td></tr>) : <tr><td colSpan={5}>No listings have been submitted.</td></tr>}</tbody></table></div></div>
             <div className="admin-small-stats"><span><b>Pending payment</b>{dashboard.listings.pendingPayment}</span><span><b>Sold</b>{dashboard.listings.sold}</span><span><b>Suspended</b>{dashboard.listings.suspended}</span><span><b>Failed payments</b>{dashboard.payments.failed}</span><span><b>Ambiguous payments</b>{dashboard.payments.ambiguous}</span></div>

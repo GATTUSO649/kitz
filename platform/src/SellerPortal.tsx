@@ -66,8 +66,13 @@ function isSellerSection(value: string | null): value is SellerSection {
   return value !== null && sellerSections.includes(value as SellerSection)
 }
 
-async function getError(_response: Response, fallback: string) {
-  return fallback
+async function getErrorDetails(response: Response, fallback: string) {
+  const payload = await response.json().catch(() => null) as { error?: { code?: string; message?: string } } | null
+  return { code: payload?.error?.code ?? null, message: payload?.error?.message ?? fallback }
+}
+
+async function getError(response: Response, fallback: string) {
+  return (await getErrorDetails(response, fallback)).message
 }
 
 function SellerAuthBrand() {
@@ -173,11 +178,19 @@ export function SellerLoginPage({ shopOwner = false }: { shopOwner?: boolean } =
     setBusy(true)
     setError('')
     try {
-      const response = await marketplaceFetch(`${sellerApi}${shopOwner ? '/shop-owner/login' : '/login'}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) })
-      if (!response.ok) throw new Error(await getError(response, 'Sign in failed.'))
+      const loginEndpoint = shopOwner ? '/api/v1/marketplace/shop-owner/login' : `${sellerApi}/login`
+      const response = await marketplaceFetch(loginEndpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) })
+      if (!response.ok) {
+        const failure = await getErrorDetails(response, 'Sign in failed.')
+        if (!shopOwner && failure.code === 'RENTAL_SELLER_LOGIN_REQUIRED') {
+          navigate('/marketplace/shop-owner/login', { replace: true })
+          return
+        }
+        throw new Error(failure.message)
+      }
       navigate(shopOwner ? '/marketplace/shop-owner' : '/marketplace/seller', { replace: true })
-    } catch {
-      setError('Sign in failed. Please check your details and try again.')
+    } catch (issue) {
+      setError(issue instanceof Error ? issue.message : 'Sign in failed. Please check your details and try again.')
     } finally {
       setBusy(false)
     }

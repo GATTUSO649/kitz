@@ -272,8 +272,18 @@ function sessionCookie(token: string, expiresAt: Date): string {
   return `${cookieName}=${token}; Path=/api/v1/admin/marketplace; HttpOnly; SameSite=Strict; Expires=${expiresAt.toUTCString()}${secure}`
 }
 
-export function requireMarketplacePermission(permission: MarketplacePermission | readonly MarketplacePermission[]) {
+export function requireMarketplacePermission(permission: MarketplacePermission | readonly MarketplacePermission[], requiredRole?: MarketplaceAdminRole) {
   return async (request: Request, response: Response, next: NextFunction) => {
+    const existingSession = response.locals.marketplaceAdmin as MarketplaceAdminSession | undefined
+    if (existingSession) {
+      const requiredPermissions = typeof permission === 'string' ? [permission] : permission
+      if ((requiredRole && existingSession.role !== requiredRole) || !requiredPermissions.some((candidate) => existingSession.permissions.includes(candidate))) {
+        response.status(403).json({ error: { code: 'ADMIN_FORBIDDEN', message: 'You do not have permission to perform this action.' } })
+        return
+      }
+      next()
+      return
+    }
     if (!database) {
       response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Marketplace administration is temporarily unavailable.' } })
       return
@@ -302,6 +312,10 @@ export function requireMarketplacePermission(permission: MarketplacePermission |
       const authorization = await authorizeKitzAdmin(session.kitzAdminId, firstRequiredPermission)
       if (!authorization.accountActive || !authorization.admin) {
         response.status(401).json({ error: { code: 'ADMIN_UNAUTHENTICATED', message: 'Sign in to continue.' } })
+        return
+      }
+      if (requiredRole && authorization.admin.role !== requiredRole) {
+        response.status(403).json({ error: { code: 'ADMIN_FORBIDDEN', message: 'This administrator portal is not available to your role.' } })
         return
       }
       if (!authorization.permissions.some((candidate) => requiredPermissions.includes(candidate))) {

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { X509Certificate } from 'node:crypto'
+import express from 'express'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,6 +10,8 @@ import { after, before, test } from 'node:test'
 delete process.env.MARKETPLACE_DATABASE_URL
 process.env.KITCULTURE_MARKETPLACE_AUTH_URL = 'https://kitz.example.test/api/v1/admin/marketplace/authenticate'
 const { app } = await import('./app.js')
+const { marketplaceAdminDataRouter } = await import('./modules/admin/marketplace-routes.js')
+const { rentalAdminRouter } = await import('./modules/marketplace/rental-applications.js')
 const { getMarketplaceDatabaseConfig, marketplaceDatabaseStartupDiagnostic, marketplacePostgresSslOptions } = await import('./database/connection.js')
 const server = app.listen(0, '127.0.0.1')
 let origin = ''
@@ -21,6 +24,47 @@ before(async () => {
 
 after(async () => {
   await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()))
+})
+
+async function requestWithMarketplaceRole(router: express.Router, role: 'rental_admin' | 'second_hand_admin', paths: string[]) {
+  const isolatedApp = express()
+  isolatedApp.use((_request, response, next) => {
+    response.locals.marketplaceAdmin = {
+      id: '00000000-0000-4000-8000-000000000001',
+      kitzAdminId: 1,
+      email: 'admin@example.test',
+      role,
+      permissions: ['dashboard:read', 'listings:read', 'support:manage', 'settings:manage'],
+    }
+    next()
+  })
+  isolatedApp.use('/api/v1/admin/marketplace', router)
+  const isolatedServer = isolatedApp.listen(0, '127.0.0.1')
+  await new Promise<void>((resolve) => isolatedServer.once('listening', resolve))
+  const address = isolatedServer.address()
+  if (!address || typeof address === 'string') throw new Error('Test server did not bind to a TCP port.')
+  try {
+    return await Promise.all(paths.map(async (path) => {
+      const response = await fetch(`http://127.0.0.1:${address.port}/api/v1/admin/marketplace${path}`)
+      return { status: response.status, body: await response.json() as { error?: { code?: string } } }
+    }))
+  } finally {
+    await new Promise<void>((resolve, reject) => isolatedServer.close((error) => error ? reject(error) : resolve()))
+  }
+}
+
+test('rental and second-hand admin API routers reject cross-portal access', async () => {
+  const secondHandData = await requestWithMarketplaceRole(marketplaceAdminDataRouter, 'rental_admin', ['/dashboard', '/listings', '/buyers'])
+  for (const response of secondHandData) {
+    assert.equal(response.status, 403)
+    assert.equal(response.body.error?.code, 'ADMIN_FORBIDDEN')
+  }
+
+  const rentalData = await requestWithMarketplaceRole(rentalAdminRouter, 'second_hand_admin', ['/shop-rental/dashboard', '/shop-rental/shops'])
+  for (const response of rentalData) {
+    assert.equal(response.status, 403)
+    assert.equal(response.body.error?.code, 'ADMIN_FORBIDDEN')
+  }
 })
 
 test('security rejection logs are correlated and omit the requested API path', async () => {
@@ -50,6 +94,16 @@ test('public catalogue fails closed when the marketplace database is not configu
   const response = await fetch(`${origin}/api/v1/marketplace/products`)
   assert.equal(response.status, 503)
   assert.equal((await response.json()).error.code, 'MARKETPLACE_UNAVAILABLE')
+})
+
+test('rental seller login uses the mounted shop-owner authentication route', async () => {
+  const [correctRoute, incorrectRoute] = await Promise.all([
+    fetch(`${origin}/api/v1/marketplace/shop-owner/login`, { method: 'POST', headers: { Origin: 'http://127.0.0.1:5174', 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'seller@example.test', password: 'correct-password' }) }),
+    fetch(`${origin}/api/v1/marketplace/seller/shop-owner/login`, { method: 'POST', headers: { Origin: 'http://127.0.0.1:5174', 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'seller@example.test', password: 'correct-password' }) }),
+  ])
+  assert.equal(correctRoute.status, 503)
+  assert.equal((await correctRoute.json()).error.code, 'MARKETPLACE_UNAVAILABLE')
+  assert.equal(incorrectRoute.status, 404)
 })
 
 test('content security policy allows seller previews and Cloudinary product images', async () => {

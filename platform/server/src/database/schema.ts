@@ -167,6 +167,158 @@ export const marketplaceShopSubscriptions = marketplaceSchema.table('marketplace
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [index('marketplace_shop_subscriptions_shop_status_idx').on(table.shopId, table.status, table.expiresAt)])
 
+export const marketplaceRentalUnits = marketplaceSchema.table('marketplace_rental_units', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  unitNumber: varchar('unit_number', { length: 40 }).notNull(),
+  name: varchar('name', { length: 160 }).notNull(),
+  building: varchar('building', { length: 160 }).notNull(),
+  market: varchar('market', { length: 160 }).notNull(),
+  countyId: uuid('county_id').references(() => marketplaceCounties.id, { onDelete: 'restrict' }),
+  town: varchar('town', { length: 120 }).notNull(),
+  exactLocation: varchar('exact_location', { length: 240 }).notNull(),
+  floor: varchar('floor', { length: 40 }),
+  sizeSqm: integer('size_sqm'),
+  categoryId: uuid('category_id').references(() => marketplaceShopCategories.id, { onDelete: 'set null' }),
+  monthlyRentKes: bigint('monthly_rent_kes', { mode: 'number' }).notNull(),
+  securityDepositKes: bigint('security_deposit_kes', { mode: 'number' }).notNull().default(0),
+  description: text('description'),
+  facilities: jsonb('facilities').$type<string[]>().notNull().default([]),
+  photographs: jsonb('photographs').$type<string[]>().notNull().default([]),
+  status: varchar('status', { length: 24 }).notNull().default('available'),
+  administrativeNotes: text('administrative_notes'),
+  createdAt: createdAt(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex('marketplace_rental_units_number_location_uq').on(table.building, table.market, table.unitNumber),
+  index('marketplace_rental_units_status_idx').on(table.status),
+  check('marketplace_rental_units_status_ck', sql`${table.status} IN ('available', 'occupied', 'reserved', 'maintenance', 'suspended', 'vacated')`),
+])
+
+export const marketplaceRentalAssignments = marketplaceSchema.table('marketplace_rental_assignments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  assignmentReference: varchar('assignment_reference', { length: 32 }).notNull(),
+  unitId: uuid('unit_id').notNull().references(() => marketplaceRentalUnits.id, { onDelete: 'restrict' }),
+  sellerAccountId: uuid('seller_account_id').notNull().references(() => marketplaceSellerAccounts.id, { onDelete: 'restrict' }),
+  applicationId: uuid('application_id').references(() => marketplaceShopRentalApplications.id, { onDelete: 'set null' }),
+  tenancyStartAt: timestamp('tenancy_start_at', { withTimezone: true }).notNull(),
+  billingStartAt: timestamp('billing_start_at', { withTimezone: true }).notNull(),
+  rentDueDay: integer('rent_due_day').notNull().default(1),
+  agreementDurationMonths: integer('agreement_duration_months').notNull().default(12),
+  monthlyRentKes: bigint('monthly_rent_kes', { mode: 'number' }).notNull(),
+  securityDepositKes: bigint('security_deposit_kes', { mode: 'number' }).notNull().default(0),
+  specialConditions: text('special_conditions'),
+  status: varchar('status', { length: 24 }).notNull().default('active'),
+  assignedByAdminId: uuid('assigned_by_admin_id').references(() => marketplaceAdminUsers.id, { onDelete: 'set null' }),
+  terminatedAt: timestamp('terminated_at', { withTimezone: true }),
+  terminationReason: text('termination_reason'),
+  createdAt: createdAt(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex('marketplace_rental_assignments_reference_uq').on(table.assignmentReference),
+  uniqueIndex('marketplace_rental_assignments_active_unit_uq').on(table.unitId).where(sql`${table.status} = 'active'`),
+  index('marketplace_rental_assignments_seller_idx').on(table.sellerAccountId, table.status),
+  check('marketplace_rental_assignments_status_ck', sql`${table.status} IN ('active', 'terminated', 'reassigned', 'expired')`),
+])
+
+export const marketplaceRentalTenancies = marketplaceSchema.table('marketplace_rental_tenancies', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenancyReference: varchar('tenancy_reference', { length: 32 }).notNull(),
+  assignmentId: uuid('assignment_id').notNull().references(() => marketplaceRentalAssignments.id, { onDelete: 'restrict' }),
+  unitId: uuid('unit_id').notNull().references(() => marketplaceRentalUnits.id, { onDelete: 'restrict' }),
+  sellerAccountId: uuid('seller_account_id').notNull().references(() => marketplaceSellerAccounts.id, { onDelete: 'restrict' }),
+  agreementDocumentUrl: varchar('agreement_document_url', { length: 2048 }),
+  startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
+  endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+  monthlyRentKes: bigint('monthly_rent_kes', { mode: 'number' }).notNull(),
+  securityDepositKes: bigint('security_deposit_kes', { mode: 'number' }).notNull().default(0),
+  status: varchar('status', { length: 24 }).notNull().default('active'),
+  createdAt: createdAt(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex('marketplace_rental_tenancies_reference_uq').on(table.tenancyReference),
+  index('marketplace_rental_tenancies_seller_status_idx').on(table.sellerAccountId, table.status),
+  check('marketplace_rental_tenancies_status_ck', sql`${table.status} IN ('draft', 'active', 'expiring', 'expired', 'terminated')`),
+])
+
+export const marketplaceRentalInvoices = marketplaceSchema.table('marketplace_rental_invoices', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  invoiceReference: varchar('invoice_reference', { length: 32 }).notNull(),
+  tenancyId: uuid('tenancy_id').notNull().references(() => marketplaceRentalTenancies.id, { onDelete: 'restrict' }),
+  unitId: uuid('unit_id').notNull().references(() => marketplaceRentalUnits.id, { onDelete: 'restrict' }),
+  sellerAccountId: uuid('seller_account_id').notNull().references(() => marketplaceSellerAccounts.id, { onDelete: 'restrict' }),
+  billingPeriod: varchar('billing_period', { length: 7 }).notNull(),
+  dueAt: timestamp('due_at', { withTimezone: true }).notNull(),
+  amountKes: bigint('amount_kes', { mode: 'number' }).notNull(),
+  paidKes: bigint('paid_kes', { mode: 'number' }).notNull().default(0),
+  balanceKes: bigint('balance_kes', { mode: 'number' }).notNull(),
+  status: varchar('status', { length: 24 }).notNull().default('pending'),
+  createdAt: createdAt(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex('marketplace_rental_invoices_reference_uq').on(table.invoiceReference),
+  uniqueIndex('marketplace_rental_invoices_tenancy_period_uq').on(table.tenancyId, table.billingPeriod),
+  index('marketplace_rental_invoices_status_due_idx').on(table.status, table.dueAt),
+  check('marketplace_rental_invoices_status_ck', sql`${table.status} IN ('pending', 'paid', 'partially_paid', 'overdue', 'reversed', 'cancelled')`),
+])
+
+export const marketplaceRentalPayments = marketplaceSchema.table('marketplace_rental_payments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  paymentReference: varchar('payment_reference', { length: 40 }).notNull(),
+  invoiceId: uuid('invoice_id').notNull().references(() => marketplaceRentalInvoices.id, { onDelete: 'restrict' }),
+  tenancyId: uuid('tenancy_id').notNull().references(() => marketplaceRentalTenancies.id, { onDelete: 'restrict' }),
+  sellerAccountId: uuid('seller_account_id').notNull().references(() => marketplaceSellerAccounts.id, { onDelete: 'restrict' }),
+  amountKes: bigint('amount_kes', { mode: 'number' }).notNull(),
+  paymentMethod: varchar('payment_method', { length: 24 }).notNull().default('mpesa'),
+  transactionCode: varchar('transaction_code', { length: 64 }),
+  merchantRequestId: varchar('merchant_request_id', { length: 100 }),
+  checkoutRequestId: varchar('checkout_request_id', { length: 100 }),
+  phone: varchar('phone', { length: 16 }),
+  status: varchar('status', { length: 24 }).notNull().default('pending'),
+  callbackReceivedAt: timestamp('callback_received_at', { withTimezone: true }),
+  verifiedAt: timestamp('verified_at', { withTimezone: true }),
+  failureReason: varchar('failure_reason', { length: 240 }),
+  receiptUrl: varchar('receipt_url', { length: 2048 }),
+  createdAt: createdAt(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex('marketplace_rental_payments_reference_uq').on(table.paymentReference),
+  index('marketplace_rental_payments_status_idx').on(table.status, table.createdAt),
+  check('marketplace_rental_payments_status_ck', sql`${table.status} IN ('pending', 'succeeded', 'failed', 'reversed', 'refunded')`),
+])
+
+export const marketplaceRentalMaintenance = marketplaceSchema.table('marketplace_rental_maintenance', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  requestReference: varchar('request_reference', { length: 32 }).notNull(),
+  unitId: uuid('unit_id').notNull().references(() => marketplaceRentalUnits.id, { onDelete: 'restrict' }),
+  sellerAccountId: uuid('seller_account_id').notNull().references(() => marketplaceSellerAccounts.id, { onDelete: 'restrict' }),
+  description: text('description').notNull(),
+  photographs: jsonb('photographs').$type<string[]>().notNull().default([]),
+  priority: varchar('priority', { length: 24 }).notNull().default('normal'),
+  status: varchar('status', { length: 24 }).notNull().default('open'),
+  assignedPersonnel: varchar('assigned_personnel', { length: 160 }),
+  repairCostKes: bigint('repair_cost_kes', { mode: 'number' }).notNull().default(0),
+  resolutionNotes: text('resolution_notes'),
+  resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+  createdAt: createdAt(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex('marketplace_rental_maintenance_reference_uq').on(table.requestReference),
+  index('marketplace_rental_maintenance_status_idx').on(table.status, table.priority),
+  check('marketplace_rental_maintenance_priority_ck', sql`${table.priority} IN ('low', 'normal', 'high', 'urgent')`),
+  check('marketplace_rental_maintenance_status_ck', sql`${table.status} IN ('open', 'assigned', 'in_progress', 'completed', 'rejected')`),
+])
+
+export const marketplaceRentalNotifications = marketplaceSchema.table('marketplace_rental_notifications', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  recipientRole: varchar('recipient_role', { length: 24 }).notNull(),
+  recipientAccountId: uuid('recipient_account_id'),
+  type: varchar('type', { length: 48 }).notNull(),
+  title: varchar('title', { length: 160 }).notNull(),
+  body: text('body').notNull(),
+  readAt: timestamp('read_at', { withTimezone: true }),
+  createdAt: createdAt(),
+}, (table) => [index('marketplace_rental_notifications_recipient_idx').on(table.recipientRole, table.recipientAccountId, table.readAt)])
+
 export const marketplaceShopActivationTokens = marketplaceSchema.table('marketplace_shop_activation_tokens', {
   id: uuid('id').primaryKey().defaultRandom(),
   sellerAccountId: uuid('seller_account_id').notNull().references(() => marketplaceSellerAccounts.id, { onDelete: 'cascade' }),

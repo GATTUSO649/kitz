@@ -30,6 +30,20 @@ marketplaceAdminDataRouter.get('/diagnostics/workers', requireMarketplacePermiss
   } })
 })
 const adminSession = (response: import('express').Response) => response.locals.marketplaceAdmin as MarketplaceAdminSession
+const requireMarketplaceDataSession = requireMarketplacePermission('dashboard:read')
+marketplaceAdminDataRouter.use((request, response, next) => {
+  if (request.path.startsWith('/shop-rental/')) {
+    next()
+    return
+  }
+  requireMarketplaceDataSession(request, response, () => {
+    if (adminSession(response).role === 'rental_admin') {
+      response.status(403).json({ error: { code: 'ADMIN_FORBIDDEN', message: 'Second-hand marketplace data is not available in the rental administration portal.' } })
+      return
+    }
+    next()
+  })
+})
 const adminEmailSendLimiter = createSecurityRateLimiter('admin.email-send', { windowMs: 60_000, limit: 5 })
 const marketplacePaymentStatus = z.enum(['initiated', 'pending', 'processing', 'ambiguous', 'succeeded', 'failed', 'cancelled', 'expired', 'reversed', 'refunded'])
 const marketplacePaymentPurpose = z.enum(['PRODUCT_PUBLICATION', 'CONTACT_UNLOCK'])
@@ -435,6 +449,10 @@ marketplaceAdminDataRouter.get('/revenue', requireMarketplacePermission('finance
 })
 
 marketplaceAdminDataRouter.get('/analytics', requireMarketplacePermission('dashboard:read'), async (request, response, next) => {
+  if (adminSession(response).role === 'rental_admin') {
+    response.status(403).json({ error: { code: 'ADMIN_FORBIDDEN', message: 'Marketplace analytics are not available in the rental administration portal.' } })
+    return
+  }
   const parsed = adminPageQuery.safeParse(request.query)
   if (!parsed.success || (parsed.data.from && parsed.data.to && parsed.data.from > parsed.data.to)) {
     response.status(400).json({ error: { code: 'INVALID_QUERY', message: 'Analytics date filters are invalid.' } })
@@ -465,6 +483,10 @@ marketplaceAdminDataRouter.get('/analytics', requireMarketplacePermission('dashb
 })
 
 marketplaceAdminDataRouter.get('/dashboard', requireMarketplacePermission('dashboard:read'), async (_request, response, next) => {
+  if (adminSession(response).role === 'rental_admin') {
+    response.status(403).json({ error: { code: 'ADMIN_FORBIDDEN', message: 'Marketplace dashboard data is not available in the rental administration portal.' } })
+    return
+  }
   if (!database) {
     response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Marketplace administration is temporarily unavailable.' } })
     return
