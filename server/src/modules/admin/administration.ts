@@ -1,7 +1,7 @@
 import type { AdministratorRole } from '../../database/admin-schema.js'
 
-export const administratorRoles: AdministratorRole[] = ['super_admin', 'it_admin', 'sales_admin', 'finance_admin', 'inventory_admin', 'marketing_admin', 'content_admin', 'second_hand_admin', 'seller_support_admin', 'marketplace_finance_admin', 'marketplace_moderator', 'laundry_admin']
-export const marketplaceAdministratorRoles: ReadonlySet<AdministratorRole> = new Set(['second_hand_admin', 'seller_support_admin', 'marketplace_finance_admin', 'marketplace_moderator'])
+export const administratorRoles: AdministratorRole[] = ['super_admin', 'it_admin', 'sales_admin', 'finance_admin', 'inventory_admin', 'marketing_admin', 'content_admin', 'second_hand_admin', 'rental_admin', 'seller_support_admin', 'marketplace_finance_admin', 'marketplace_moderator', 'laundry_admin']
+export const marketplaceAdministratorRoles: ReadonlySet<AdministratorRole> = new Set(['second_hand_admin', 'rental_admin', 'seller_support_admin', 'marketplace_finance_admin', 'marketplace_moderator'])
 
 export function isMarketplaceRoleNumberActivation(input: { role: AdministratorRole | null; status: string; roleNumber: string | null; emailVerifiedAt: Date | null; password: string }): boolean {
   return input.status === 'pending'
@@ -118,6 +118,7 @@ export const defaultAdministratorPermissions: Record<AdministratorRole, Readonly
   marketing_admin: new Set(['marketing.dashboard.view', 'marketing.campaigns.view', 'marketing.campaigns.create', 'marketing.campaigns.edit', 'marketing.campaigns.publish', 'marketing.promotions.view', 'marketing.promotions.manage', 'marketing.coupons.view', 'marketing.coupons.manage', 'marketing.audiences.view', 'marketing.audiences.manage', 'marketing.email.view', 'marketing.email.create', 'marketing.email.send', 'marketing.notifications.manage', 'marketing.content.manage', 'marketing.analytics.view', 'marketing.reports.export', 'marketing.audit.view', 'marketing.settings.manage', 'marketing.manage_campaigns', 'marketing.manage_promotions', 'audit.view']),
   content_admin: new Set(['content.manage_products', 'content.manage_categories', 'content.manage_content', 'audit.view']),
   second_hand_admin: new Set(['marketplace.dashboard.read', 'marketplace.listings.read', 'marketplace.listings.manage', 'marketplace.categories.manage', 'marketplace.moderation.manage', 'audit.view']),
+  rental_admin: new Set(['marketplace.dashboard.read', 'marketplace.support.manage', 'marketplace.settings.manage', 'audit.view']),
   seller_support_admin: new Set(['marketplace.dashboard.read', 'marketplace.listings.read', 'marketplace.support.manage', 'audit.view']),
   marketplace_finance_admin: new Set(['marketplace.dashboard.read', 'marketplace.finance.read', 'marketplace.finance.reconcile', 'audit.view']),
   marketplace_moderator: new Set(['marketplace.dashboard.read', 'marketplace.listings.read', 'marketplace.moderation.manage', 'marketplace.support.manage', 'audit.view']),
@@ -129,7 +130,7 @@ export function hasAdministratorPermission(role: AdministratorRole | null | unde
 }
 
 export function rolePrefix(role: AdministratorRole) {
-  return ({ super_admin: 'SUPER', it_admin: 'IT', sales_admin: 'SALES', finance_admin: 'FIN', inventory_admin: 'INV', marketing_admin: 'MKT', content_admin: 'CONTENT', second_hand_admin: 'SH', seller_support_admin: 'SS', marketplace_finance_admin: 'MF', marketplace_moderator: 'MM', laundry_admin: 'LAUNDRY' })[role]
+  return ({ super_admin: 'SUPER', it_admin: 'IT', sales_admin: 'SALES', finance_admin: 'FIN', inventory_admin: 'INV', marketing_admin: 'MKT', content_admin: 'CONTENT', second_hand_admin: 'SH', rental_admin: 'RENTAL', seller_support_admin: 'SS', marketplace_finance_admin: 'MF', marketplace_moderator: 'MM', laundry_admin: 'LAUNDRY' })[role]
 }
 
 export function administratorPortal(role: AdministratorRole) {
@@ -142,6 +143,7 @@ export function administratorPortal(role: AdministratorRole) {
     marketing_admin: '/marketing-admin/dashboard',
     content_admin: '/content-admin/dashboard',
     second_hand_admin: '/marketplace-admin/dashboard',
+    rental_admin: '/marketplace-admin/rental-applications',
     seller_support_admin: '/marketplace-admin/support',
     marketplace_finance_admin: '/marketplace-admin/finance',
     marketplace_moderator: '/marketplace-admin/moderation',
@@ -161,6 +163,7 @@ export function administratorLoginPath(role: AdministratorRole | null) {
     marketing_admin: '/marketing-admin/login',
     content_admin: '/content-admin/login',
     second_hand_admin: '/admin/access',
+    rental_admin: '/admin/access',
     seller_support_admin: '/admin/access',
     marketplace_finance_admin: '/admin/access',
     marketplace_moderator: '/admin/access',

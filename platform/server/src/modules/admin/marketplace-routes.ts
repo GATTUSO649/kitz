@@ -545,10 +545,14 @@ marketplaceAdminDataRouter.patch('/listings/:reference/status', requireMarketpla
     return
   }
   try {
-    const [product] = await database.select({ id: marketplaceProducts.id, status: marketplaceProducts.status, publishedAt: marketplaceProducts.publishedAt, title: marketplaceProducts.title, sellerName: marketplaceSellers.name, sellerEmail: marketplaceSellers.email }).from(marketplaceProducts)
+    const [product] = await database.select({ id: marketplaceProducts.id, status: marketplaceProducts.status, publishedAt: marketplaceProducts.publishedAt, title: marketplaceProducts.title, shopId: marketplaceProducts.shopId, sellerName: marketplaceSellers.name, sellerEmail: marketplaceSellers.email }).from(marketplaceProducts)
       .innerJoin(marketplaceSellers, eq(marketplaceProducts.sellerId, marketplaceSellers.id)).where(eq(marketplaceProducts.reference, reference.data)).limit(1)
     if (!product) {
       response.status(404).json({ error: { code: 'LISTING_NOT_FOUND', message: 'The listing could not be found.' } })
+      return
+    }
+    if (product.shopId) {
+      response.status(409).json({ error: { code: 'RENTAL_PRODUCT_MANAGEMENT_REQUIRED', message: 'Rented-shop products must be managed by the Rental Admin.' } })
       return
     }
     if (parsed.data.status === 'published' && (product.status !== 'suspended' || !product.publishedAt)) {

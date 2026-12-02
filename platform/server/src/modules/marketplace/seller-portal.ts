@@ -326,6 +326,28 @@ marketplaceSellerAuthRouter.post('/seller/login', loginLimiter, async (request, 
   }
 })
 
+marketplaceSellerAuthRouter.post('/shop-owner/login', loginLimiter, async (request, response, next) => {
+  const parsed = loginSchema.safeParse(request.body)
+  if (!parsed.success) return response.status(400).json({ error: { code: 'INVALID_SHOP_OWNER_LOGIN', message: 'Enter a valid email address and password.' } })
+  if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Rental seller sign-in is temporarily unavailable.' } })
+  try {
+    const [account] = await database.select({ id: marketplaceSellerAccounts.id, passwordHash: marketplaceSellerAccounts.passwordHash, status: marketplaceSellerAccounts.status })
+      .from(marketplaceSellerAccounts).where(eq(marketplaceSellerAccounts.email, parsed.data.email.toLowerCase())).limit(1)
+    const validPassword = account ? await bcrypt.compare(parsed.data.password, account.passwordHash) : false
+    if (!account || !validPassword) return response.status(401).json({ error: { code: 'SHOP_OWNER_INVALID_LOGIN', message: 'Rental seller email or password is incorrect.' } })
+    if (account.status !== 'active') return response.status(403).json({ error: { code: 'SHOP_OWNER_ACCOUNT_NOT_ACTIVE', message: 'This rental seller account is not active or has not been accepted.' } })
+    const [shop] = await database.select({ id: marketplaceShops.id, status: marketplaceShops.status })
+      .from(marketplaceShops).where(and(eq(marketplaceShops.sellerAccountId, account.id), eq(marketplaceShops.status, 'active'))).limit(1)
+    if (!shop) return response.status(403).json({ error: { code: 'RENTAL_SHOP_ACCOUNT_REQUIRED', message: 'Only approved rental shop sellers can use this sign-in.' } })
+    const token = randomBytes(32).toString('base64url')
+    const expiresAt = new Date(Date.now() + sessionLifetimeMs)
+    await database.insert(marketplaceSellerSessions).values({ sellerAccountId: account.id, tokenHash: tokenHash(token), expiresAt })
+    response.setHeader('Set-Cookie', sessionCookie(token, expiresAt))
+    response.setHeader('Cache-Control', 'no-store')
+    response.json({ data: { signedIn: true, accountType: 'rental_shop_owner', expiresAt: expiresAt.toISOString() } })
+  } catch (error) { next(error) }
+})
+
 marketplaceSellerAuthRouter.get('/seller/session', requireMarketplaceSeller, (_request, response) => {
   response.setHeader('Cache-Control', 'no-store')
   response.json({ data: currentSeller(response) })

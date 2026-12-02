@@ -15,7 +15,7 @@ const portals = [
   { title: 'Marketing Admin', detail: 'Campaigns and marketing activities', bullets: ['Campaign management', 'Customer notifications', 'Marketing analytics'], href: '/marketing-admin/login', icon: Megaphone, tone: 'pink' },
   { title: 'Content Admin', detail: 'Products and content operations', bullets: ['Catalogue content', 'Categories and taxonomy', 'Homepage content'], href: '/content-admin/login', icon: BarChart3, tone: 'indigo' },
   { title: 'Second-Hand Admin', detail: 'MarketHub marketplace operations', bullets: ['Listing moderation', 'Seller support', 'Marketplace payments'], href: marketHubAdminHref, icon: Store, tone: 'green' },
-  { title: 'Shop Accounts Admin', detail: 'Manage rented shop accounts on MarketHub', bullets: ['Review rental applications', 'View shop plans and listings', 'Suspend or reactivate shop access'], href: marketHubOrigin ? `${marketHubOrigin}/admin/marketplace/login?section=shops` : null, icon: Store, tone: 'teal' },
+  { title: 'Rental Admin', detail: 'Manage approved rental shops and rental applications', bullets: ['Review and verify rental applications', 'Manage rental plans and fees', 'Suspend or reactivate rented shops'], href: marketHubOrigin ? `${marketHubOrigin}/admin/marketplace/login?section=rental-applications` : null, icon: Store, tone: 'teal' },
   { title: 'Laundry Admin', detail: 'Laundry administration access', bullets: ['Role-bound sign-in', 'Laundry operations status', 'Booking tools pending API integration'], href: '/laundry-admin/login', icon: Shirt, tone: 'blue' },
 ] as const
 
@@ -32,7 +32,7 @@ function AccessCard({ portal }: { portal: typeof portals[number] }) {
     ? portal.href.startsWith('http')
       ? <a className="access-card-button" href={portal.href}><LogIn size={16} /> Login</a>
       : <Link className="access-card-button" to={portal.href}><LogIn size={16} /> Login</Link>
-    : <span className="access-card-button" aria-disabled="true">{portal.title === 'Second-Hand Admin' || portal.title === 'Shop Accounts Admin' ? 'MarketHub URL not configured' : 'Secure access not available yet'}</span>
+    : <span className="access-card-button" aria-disabled="true">{portal.title === 'Second-Hand Admin' || portal.title === 'Rental Admin' ? 'MATRIX admin URL not configured' : 'Secure access not available yet'}</span>
   return <article className={`access-card tone-${portal.tone}`}><div className="access-card-heading"><span className="access-card-icon"><Icon size={25} /></span><div><h2>{portal.title}</h2><p>{portal.detail}</p></div></div><ul>{portal.bullets.map((bullet) => <li key={bullet}><ShieldCheck size={14} />{bullet}</li>)}</ul>{login}</article>
 }
 
