@@ -315,6 +315,11 @@ marketplaceSellerAuthRouter.post('/seller/login', loginLimiter, async (request, 
       response.status(403).json({ error: { code: 'SELLER_ACCOUNT_DISABLED', message: 'This seller account is not active.' } })
       return
     }
+    const [rentalShop] = await database.select({ id: marketplaceShops.id }).from(marketplaceShops).where(eq(marketplaceShops.sellerAccountId, account.id)).limit(1)
+    if (rentalShop) {
+      response.status(403).json({ error: { code: 'RENTAL_SELLER_LOGIN_REQUIRED', message: 'This is a rental shop account. Use the rental seller sign-in.' } })
+      return
+    }
     const token = randomBytes(32).toString('base64url')
     const expiresAt = new Date(Date.now() + sessionLifetimeMs)
     await database.insert(marketplaceSellerSessions).values({ sellerAccountId: account.id, tokenHash: tokenHash(token), expiresAt })

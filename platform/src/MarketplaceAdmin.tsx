@@ -596,7 +596,7 @@ export function MarketplaceAdminPage() {
             <label>Message<textarea required minLength={2} maxLength={5000} rows={10} value={emailBody} onChange={(event) => setEmailBody(event.target.value)} placeholder="Write your message in plain text." /></label>
             <div className="admin-email-compose-actions"><button className="admin-reconcile" type="button" disabled={busy || !emailSubject.trim() || !emailBody.trim()} onClick={() => void queueComposedEmail(true)}>{busy ? 'Queueing…' : 'Send test to me'}</button><button type="submit" disabled={busy || !emailRecipient.trim() || !emailSubject.trim() || !emailBody.trim()}>{busy ? 'Queueing…' : 'Review and queue'}</button></div>
           </form></div>
-          <aside className="admin-panel admin-email-preview"><header><div><h2>Preview</h2><span>Plain-text content in MATRIX branding</span></div></header><article><strong>{emailSubject.trim() || 'Your subject will appear here'}</strong><div>{emailBody || 'Your message preview will appear here.'}</div><footer>MATRIX Kenya · Authorized administrator message</footer></article></aside>
+          <aside className="admin-panel admin-email-preview"><header><div><h2>Preview</h2><span>Plain-text content in Market Hub branding</span></div></header><article><strong>{emailSubject.trim() || 'Your subject will appear here'}</strong><div>{emailBody || 'Your message preview will appear here.'}</div><footer>Market Hub Kenya · Authorized administrator message</footer></article></aside>
         </div>}
         {!loading && ['email-dashboard', 'email-sent', 'email-failed', 'email-queue'].includes(section) && <div className="admin-email-console">
           {section === 'email-dashboard' && <>
@@ -633,12 +633,12 @@ export function MarketplaceAdminPage() {
   </div>
 
   if (isActivate || isVerify) return <div className="admin-login-page admin-invitation-page">
-    <Link to="/" className="admin-login-brand"><Tag size={56} strokeWidth={2.2} /><span><strong>MATRIX</strong><small>Buy · Sell · Reuse · Save</small></span></Link>
+    <Link to="/" className="admin-login-brand"><Tag size={56} strokeWidth={2.2} /><span><strong>MARKET HUB</strong><small>Buy · Sell · Reuse · Save</small></span></Link>
     <main><span className="admin-eyebrow">KITCULTURE ADMINISTRATOR ACCESS</span><h1>Continue through Kitz</h1><p>Marketplace administrator invitations and verification are managed by KitCulture Super Admin.</p><a className="admin-login-submit" href={`${kitzAdminOrigin}/admin/access`}>Open administrator access</a></main>
   </div>
 
   if (isLogin) return <div className="admin-login-page">
-    <Link to="/" className="admin-login-brand"><Tag size={56} strokeWidth={2.2} /><span><strong>MATRIX</strong><small>Buy · Sell · Reuse · Save</small></span></Link>
+    <Link to="/" className="admin-login-brand"><Tag size={56} strokeWidth={2.2} /><span><strong>MARKET HUB</strong><small>Buy · Sell · Reuse · Save</small></span></Link>
     <main>
       <span className="admin-eyebrow">MARKETPLACE ADMINISTRATION</span>
       <h1>Welcome back</h1>
@@ -655,7 +655,7 @@ export function MarketplaceAdminPage() {
   </div>
 
   if (isActivate) return <div className="admin-login-page admin-invitation-page">
-    <Link to="/" className="admin-login-brand"><Tag size={56} strokeWidth={2.2} /><span><strong>MATRIX</strong><small>Buy · Sell · Reuse · Save</small></span></Link>
+    <Link to="/" className="admin-login-brand"><Tag size={56} strokeWidth={2.2} /><span><strong>MARKET HUB</strong><small>Buy · Sell · Reuse · Save</small></span></Link>
     <main><span className="admin-eyebrow">SECOND-HAND ADMIN INVITATION</span><h1>Set your password</h1><p>Complete onboarding, then verify your email in the separate message we send.</p>
       {error && <div className="admin-alert" role="alert"><CircleAlert size={16} />{error}</div>}
       {notice ? <div className="admin-invite-success"><Mail size={18} /><span>{notice}</span><Link to="/admin/marketplace/login">Back to sign in</Link></div> : verificationToken ? <form onSubmit={activateAdminInvitation}>
@@ -668,7 +668,7 @@ export function MarketplaceAdminPage() {
   </div>
 
   if (isVerify) return <div className="admin-login-page admin-invitation-page">
-    <Link to="/" className="admin-login-brand"><Tag size={56} strokeWidth={2.2} /><span><strong>MATRIX</strong><small>Buy · Sell · Reuse · Save</small></span></Link>
+    <Link to="/" className="admin-login-brand"><Tag size={56} strokeWidth={2.2} /><span><strong>MARKET HUB</strong><small>Buy · Sell · Reuse · Save</small></span></Link>
     <main><span className="admin-eyebrow">SECOND-HAND ADMIN EMAIL VERIFICATION</span><h1>Verify your email</h1><p>Confirm this address to activate your administrator access.</p>
       {error && <div className="admin-alert" role="alert"><CircleAlert size={16} />{error}</div>}
       {notice ? <div className="admin-invite-success"><ShieldCheck size={18} /><span>{notice}</span><Link to="/admin/marketplace/login">Go to sign in</Link></div> : verificationToken ? <button className="admin-login-submit" type="button" disabled={busy} onClick={() => void verifyAdminEmail()}>{busy ? 'Verifying…' : 'Verify email and activate'}</button> : <div className="admin-alert" role="alert"><CircleAlert size={16} />This verification link is missing its token.</div>}

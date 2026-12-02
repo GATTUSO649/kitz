@@ -74,10 +74,10 @@ const eventCopy: Record<MarketplaceEmailKind, { subject: string; intro: string }
   marketplace_admin_verification: { subject: 'Verify your MarketHub administrator account', intro: 'Your password is set. Confirm your email address to activate Second-hand admin access.' },
   admin_custom_message: { subject: 'A message from MarketHub', intro: '' },
   shop_rental_application_received: { subject: 'We received your MarketHub shop rental application', intro: 'Your application has been received and is awaiting review.' },
-  shop_rental_application_approved: { subject: 'Your MarketHub Online Shop Application Has Been Approved', intro: 'Your shop rental application has been approved.' },
+  shop_rental_application_approved: { subject: 'Your Market Hub rental shop application has been approved', intro: 'Your shop rental application has been approved. Open the separate secure activation email to verify your address and set your rental shop password.' },
   shop_rental_application_declined: { subject: 'An update on your MarketHub shop rental application', intro: 'Your application was not approved at this time.' },
   shop_rental_application_information_required: { subject: 'More information needed for your MarketHub shop application', intro: 'The review team needs additional information before continuing.' },
-  shop_account_activation: { subject: 'Activate your MarketHub shop account', intro: 'Open your secure activation link to set up your shop account.' },
+  shop_account_activation: { subject: 'Verify and set up your rental seller account', intro: 'Open this secure verification link to confirm the rental seller email and set a new password. The rental shop will become available after activation.' },
 }
 
 function safeValue(value: unknown, maximum = 240): string {
