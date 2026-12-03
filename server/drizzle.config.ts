@@ -22,6 +22,7 @@ const ssl = createPostgresSslOptions({
 
 export default defineConfig({
   dialect: 'postgresql',
+  // Preserve the combined legacy snapshot until its Admin objects are reconciled; new Admin migrations use drizzle.admin.config.ts.
   schema: ['./server/src/database/schema.ts', './server/src/database/admin-schema.ts'],
   out: './server/src/database/postgres-drizzle-migrations',
   dbCredentials: {

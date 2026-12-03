@@ -7,7 +7,8 @@ import { SiteImage } from './SiteImages'
 type AdminUser = { id: string; email: string; role: string; permissions: string[] }
 type Listing = { reference: string; title: string; status: string; priceKes: number; category: string; county: string; town: string }
 type MarketplaceSellerAccount = { id: string; email: string; status: 'pending' | 'active' | 'suspended'; emailVerifiedAt: string | null; createdAt: string; sellerName: string | null; town: string | null; county: string | null }
-type RentalApplication = { id: string; applicationReference: string; fullName: string; email: string; phone: string; county: string; town: string; businessName: string; businessCategory: string; preferredShopName: string; preferredPlanCode: string; status: 'draft' | 'submitted' | 'under_review' | 'additional_info_required' | 'approved' | 'rejected' | 'withdrawn'; createdAt: string }
+type RentalApplication = { id: string; applicationReference: string; sellerAccountId?: string | null; fullName: string; email: string; phone: string; county: string; town: string; businessName: string; businessCategory: string; preferredShopName: string; preferredPlanCode: string; status: 'draft' | 'submitted' | 'under_review' | 'additional_info_required' | 'approved' | 'rejected' | 'withdrawn'; createdAt: string }
+type PhysicalRentalUnit = { id: string; unitNumber: string; name: string; building: string; market: string; town: string; exactLocation: string; floor: string | null; sizeSqm: number | null; monthlyRentKes: number; securityDepositKes: number; status: string }
 type ShopAccount = { id: string; name: string; slug: string; status: string; createdAt: string; accountEmail: string; accountStatus: string; emailVerifiedAt: string | null; sellerName: string | null; phone: string | null; county: string | null; town: string | null; subscription: { status: string; startsAt: string | null; expiresAt: string | null; planName: string; monthlyPriceKes: number; listingAllowance: number } | null }
 
 type Category = { id: string; name: string; slug: string; active: boolean; sortOrder: number }
@@ -31,7 +32,7 @@ type Dashboard = { listings: { total: number; published: number; pendingPayment:
 type RentalDashboard = { shops: { total: number; active: number; suspended: number }; applications: { total: number; pending: number } }
 
 const adminApi = '/api/v1/admin/marketplace'
-const sectionTitles: Record<string, string> = { dashboard: 'Dashboard', listings: 'Listings', payments: 'All Transactions', buyers: 'Buyers', reports: 'Reports', sellers: 'Sellers', shops: 'Shop Accounts', 'rental-applications': 'Rental Applications', categories: 'Categories', admins: 'Admin Users', settings: 'Settings', revenue: 'Revenue Overview', 'publication-fees': 'Publication Fees', 'contact-unlock-fees': 'Contact Unlock Fees', analytics: 'Marketplace Analytics', 'listing-performance': 'Listing Performance', 'payment-reports': 'Payment Reports', reconciliation: 'M-Pesa Reconciliation', activity: 'Activity Logs', notifications: 'Notifications', 'email-dashboard': 'Email Dashboard', 'email-compose': 'Compose Email', 'email-sent': 'Sent Emails', 'email-failed': 'Failed Emails', 'email-queue': 'Email Queue' }
+const sectionTitles: Record<string, string> = { dashboard: 'Dashboard', listings: 'Listings', payments: 'All Transactions', buyers: 'Buyers', reports: 'Reports', sellers: 'Sellers', shops: 'Shop Accounts', 'rental-applications': 'Rental Applications', 'physical-shops': 'Physical Shops', categories: 'Categories', admins: 'Admin Users', settings: 'Settings', revenue: 'Revenue Overview', 'publication-fees': 'Publication Fees', 'contact-unlock-fees': 'Contact Unlock Fees', analytics: 'Marketplace Analytics', 'listing-performance': 'Listing Performance', 'payment-reports': 'Payment Reports', reconciliation: 'M-Pesa Reconciliation', activity: 'Activity Logs', notifications: 'Notifications', 'email-dashboard': 'Email Dashboard', 'email-compose': 'Compose Email', 'email-sent': 'Sent Emails', 'email-failed': 'Failed Emails', 'email-queue': 'Email Queue' }
 const kitzAdminOrigin = import.meta.env.VITE_KITZ_ORIGIN || 'https://kitz.onrender.com'
 const kes = (value: number) => `KSh ${new Intl.NumberFormat('en-KE').format(value)}`
 const formatEAT = (value: string | null | undefined) => value ? new Intl.DateTimeFormat('en-KE', { timeZone: 'Africa/Nairobi', day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZoneName: 'short' }).format(new Date(value)) : 'Not recorded'
@@ -77,7 +78,7 @@ function MarketplaceAdminSidebar({ section, permissions, role, onLogout }: { sec
     <Link to={portalBase} className="admin-logo" aria-label={`MATRIX ${isRentalAdmin ? 'rental' : 'marketplace'} administration`}><Tags /><SiteImage slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" /><span><small>{isRentalAdmin ? 'Rental Admin' : 'Marketplace Admin'}</small></span></Link>
     <nav aria-label={`${isRentalAdmin ? 'Rental' : 'Marketplace'} administration`}>
       {group('OVERVIEW', [link('dashboard', 'Dashboard', LayoutDashboard)])}
-      {isRentalAdmin && group('RENTAL OPERATIONS', [link('shops', 'Shop Accounts', Store), link('rental-applications', 'Rental Applications', Store)])}
+      {isRentalAdmin && group('RENTAL OPERATIONS', [link('physical-shops', 'Physical Shops', Store), link('rental-applications', 'Rental Applications', Store), link('shops', 'Online Shop Accounts', Store)])}
       {!isRentalAdmin && <>
       {group('MARKETPLACE', [
         ...(permissions.includes('listings:read') || permissions.includes('listings:manage') ? [link('listings', 'Listings', Box)] : []),
@@ -161,6 +162,12 @@ export function MarketplaceAdminPage() {
   const [sellerAccounts, setSellerAccounts] = useState<MarketplaceSellerAccount[]>([])
   const [shopAccounts, setShopAccounts] = useState<ShopAccount[]>([])
   const [rentalApplications, setRentalApplications] = useState<RentalApplication[]>([])
+  const [physicalUnits, setPhysicalUnits] = useState<PhysicalRentalUnit[]>([])
+  const [unitFormOpen, setUnitFormOpen] = useState(false)
+  const [assignmentApplicationId, setAssignmentApplicationId] = useState('')
+  const [assignmentUnitId, setAssignmentUnitId] = useState('')
+  const [tenancyStart, setTenancyStart] = useState(new Date().toISOString().slice(0, 16))
+  const [billingStart, setBillingStart] = useState(new Date().toISOString().slice(0, 16))
   const [rentalStatusFilter, setRentalStatusFilter] = useState('')
   const [feeSettings, setFeeSettings] = useState<FeeSettings>({ publication: [{ minPriceKes: 1, maxPriceKes: 50, feeKes: 0 }, { minPriceKes: 51, maxPriceKes: null, feeKes: null }], contactUnlock: [{ minPriceKes: 1, maxPriceKes: 50, feeKes: 0 }, { minPriceKes: 51, maxPriceKes: null, feeKes: null }], listingExpiryDays: 7 })
   const [footerSocialSettings, setFooterSocialSettings] = useState<FooterSocialSettings>({ facebookUrl: '', xUrl: '', youtubeUrl: '', whatsappPhone: '', contactEmail: '', contactPhone: '' })
@@ -198,7 +205,7 @@ export function MarketplaceAdminPage() {
       if (!sessionResponse.ok || !session.data) throw new Error(session.error?.message ?? 'Sign in to continue.')
       setAdmin(session.data)
       const isRentalAdmin = session.data.role === 'rental_admin'
-      const rentalSections = ['dashboard', 'shops', 'rental-applications']
+      const rentalSections = ['dashboard', 'shops', 'rental-applications', 'physical-shops']
       const onRentalRoute = window.location.pathname.startsWith('/admin/marketplace/rental/')
       if ((isRentalAdmin && (!onRentalRoute || !rentalSections.includes(section))) || (!isRentalAdmin && (onRentalRoute || ['shops', 'rental-applications'].includes(section)))) {
         navigate(isRentalAdmin ? '/admin/marketplace/rental/dashboard?section=dashboard' : '/admin/marketplace/dashboard?section=dashboard', { replace: true })
@@ -235,12 +242,13 @@ export function MarketplaceAdminPage() {
             : section === 'sellers' ? `${adminApi}/seller-accounts`
               : section === 'shops' ? `${adminApi}/shop-rental/shops`
               : section === 'rental-applications' ? `${adminApi}/shop-rental/applications${rentalStatusFilter ? `?status=${encodeURIComponent(rentalStatusFilter)}` : ''}`
+              : section === 'physical-shops' ? `${adminApi}/shop-rental/units`
               : section.startsWith('email-') ? `${adminApi}/emails?${emailQuery}`
                 : section === 'settings' ? `${adminApi}/settings/fees`
                 : section === 'categories' ? `${adminApi}/categories`
                   : `${adminApi}/dashboard`
       const response = await marketplaceFetch(endpoint, { signal: controller.signal })
-      const result = await response.json() as { data?: Dashboard | RentalDashboard | Listing[] | Payment[] | ListingReport[] | MarketplaceSellerAccount[] | ShopAccount[] | RentalApplication[] | Category[] | FeeSettings | FooterSocialSettings | BuyerRecord[] | ActivityRecord[] | NotificationRecord[] | EmailConsole | RevenueRecord[] | MarketplaceAnalytics | PaymentSummary; pagination?: PaymentPagination; error?: { message?: string } }
+      const result = await response.json() as { data?: Dashboard | RentalDashboard | Listing[] | Payment[] | ListingReport[] | MarketplaceSellerAccount[] | ShopAccount[] | RentalApplication[] | PhysicalRentalUnit[] | Category[] | FeeSettings | FooterSocialSettings | BuyerRecord[] | ActivityRecord[] | NotificationRecord[] | EmailConsole | RevenueRecord[] | MarketplaceAnalytics | PaymentSummary; pagination?: PaymentPagination; error?: { message?: string } }
       if (!response.ok || !result.data) throw new Error(result.error?.message ?? 'Marketplace data could not be loaded.')
       if (section === 'dashboard' && isRentalAdmin) setRentalDashboard(result.data as RentalDashboard)
       else if (section === 'listings') setListings(result.data as Listing[])
@@ -256,6 +264,13 @@ export function MarketplaceAdminPage() {
       else if (section === 'sellers') setSellerAccounts(result.data as MarketplaceSellerAccount[])
       else if (section === 'shops') setShopAccounts(result.data as ShopAccount[])
       else if (section === 'rental-applications') setRentalApplications(result.data as RentalApplication[])
+      else if (section === 'physical-shops') {
+        setPhysicalUnits(result.data as PhysicalRentalUnit[])
+        const applicationsResponse = await marketplaceFetch(`${adminApi}/shop-rental/applications?status=approved`, { signal: controller.signal })
+        const applicationsResult = await applicationsResponse.json() as { data?: RentalApplication[]; error?: { message?: string } }
+        if (!applicationsResponse.ok || !applicationsResult.data) throw new Error(applicationsResult.error?.message ?? 'Approved rental applicants could not be loaded.')
+        setRentalApplications(applicationsResult.data)
+      }
       else if (section === 'settings') {
         setFeeSettings(result.data as FeeSettings)
         const socialResponse = await marketplaceFetch(`${adminApi}/settings/footer-social-links`, { signal: controller.signal })
@@ -598,6 +613,69 @@ export function MarketplaceAdminPage() {
     setCategoryName('')
   }
 
+  async function createPhysicalUnit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const formElement = event.currentTarget
+    const form = new FormData(formElement)
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      const response = await marketplaceFetch(`${adminApi}/shop-rental/units`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+        unitNumber: form.get('unitNumber'),
+        name: form.get('name'),
+        building: form.get('building'),
+        market: form.get('market'),
+        town: form.get('town'),
+        exactLocation: form.get('exactLocation'),
+        floor: form.get('floor') || null,
+        sizeSqm: form.get('sizeSqm') ? Number(form.get('sizeSqm')) : null,
+        monthlyRentKes: Number(form.get('monthlyRentKes')),
+        securityDepositKes: Number(form.get('securityDepositKes') || 0),
+        description: form.get('description') || null,
+        facilities: String(form.get('facilities') ?? '').split(',').map((item) => item.trim()).filter(Boolean),
+        photographs: String(form.get('photographs') ?? '').split(/\r?\n/).map((item) => item.trim()).filter(Boolean),
+      }) })
+      const result = await response.json() as { data?: { id: string }; error?: { message?: string } }
+      if (!response.ok || !result.data) throw new Error(result.error?.message ?? 'Physical shop could not be saved.')
+      formElement.reset()
+      setUnitFormOpen(false)
+      setNotice('Physical shop registered and available for assignment.')
+      const refresh = await marketplaceFetch(`${adminApi}/shop-rental/units`)
+      const refreshed = await refresh.json() as { data?: PhysicalRentalUnit[] }
+      if (refresh.ok && refreshed.data) setPhysicalUnits(refreshed.data)
+    } catch (issue) {
+      setError(issue instanceof Error ? issue.message : 'Physical shop could not be saved.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function assignPhysicalUnit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const selectedApplication = rentalApplications.find((item) => item.id === assignmentApplicationId)
+    if (!selectedApplication?.sellerAccountId || !assignmentUnitId) {
+      setError('Choose an approved application with a linked seller account and an available shop.')
+      return
+    }
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      const response = await marketplaceFetch(`${adminApi}/shop-rental/units/${assignmentUnitId}/assign`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ applicationId: assignmentApplicationId, startsAt: new Date(tenancyStart).toISOString(), billingStartsAt: new Date(billingStart).toISOString(), rentDueDay: 1, agreementDurationMonths: 12 }) })
+      const result = await response.json() as { data?: { assignmentReference?: string; status?: string; activationEmailQueued?: boolean }; error?: { message?: string } }
+      if (!response.ok || !result.data) throw new Error(result.error?.message ?? 'Rental assignment could not be completed.')
+      setNotice(`Assignment ${result.data.assignmentReference} created. ${result.data.activationEmailQueued ? 'Activation email queued.' : 'Seller access activated.'}`)
+      setPhysicalUnits((current) => current.map((unit) => unit.id === assignmentUnitId ? { ...unit, status: result.data?.status === 'active' ? 'occupied' : 'reserved' } : unit))
+      setAssignmentApplicationId('')
+      setAssignmentUnitId('')
+    } catch (issue) {
+      setError(issue instanceof Error ? issue.message : 'Rental assignment could not be completed.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const dataSections = ['payments', 'reconciliation', 'buyers', 'activity', 'notifications', 'email-dashboard', 'email-compose', 'email-sent', 'email-failed', 'email-queue', 'revenue', 'publication-fees', 'contact-unlock-fees', 'analytics', 'listing-performance', 'payment-reports']
   if (dataSections.includes(section)) return <div className="admin-app">
     <MarketplaceAdminSidebar section={section} permissions={admin?.permissions ?? []} onLogout={() => void logout()} />
@@ -696,6 +774,17 @@ export function MarketplaceAdminPage() {
   </div>
 
   if (section === 'admins') return <div className="admin-app"><main className="admin-main"><section className="admin-workspace"><div className="admin-page-title"><div><span>PEOPLE &amp; ACCESS</span><h1>Second-hand administrators</h1></div></div><div className="admin-panel"><p>Administrator invitations, approvals, roles and permissions are managed in KitCulture Super Admin.</p><a className="admin-login-submit" href={`${kitzAdminOrigin}/super-admin/dashboard`}>Open Kitz Super Admin</a></div></section></main></div>
+
+  if (section === 'physical-shops') return <div className="admin-app">
+    <MarketplaceAdminSidebar section={section} permissions={admin?.permissions ?? []} role={admin?.role} onLogout={() => void logout()} />
+    <main className="admin-main"><header className="admin-topbar"><Link to={portalBase}>Rental dashboard</Link><span className="admin-user"><b>{admin?.role.replaceAll('_', ' ')}</b><small>{admin?.email}</small></span></header><section className="admin-workspace">
+      <div className="admin-page-title"><div><span>PHYSICAL RENTAL INVENTORY</span><h1>Physical Shops</h1></div><button className="admin-reconcile" type="button" onClick={() => setUnitFormOpen((open) => !open)}><Plus size={15} />{unitFormOpen ? 'Close form' : 'Register shop'}</button></div>
+      {error && <div className="admin-alert" role="alert"><CircleAlert size={16} />{error}</div>}{notice && <p className="admin-success-message" role="status">{notice}</p>}
+      {unitFormOpen && <div className="admin-panel"><header><div><h2>Register a physical shop</h2><span>Official rent and deposit are stored on the unit record.</span></div></header><form className="admin-rental-unit-form" onSubmit={(event) => void createPhysicalUnit(event)}><label>Shop number<input name="unitNumber" required maxLength={40} /></label><label>Shop name<input name="name" required maxLength={160} /></label><label>Building<input name="building" required maxLength={160} /></label><label>Market<input name="market" required maxLength={160} /></label><label>Town<input name="town" required maxLength={120} /></label><label>Floor<input name="floor" maxLength={40} /></label><label>Size (m²)<input name="sizeSqm" type="number" min="1" /></label><label>Monthly rent (KES)<input name="monthlyRentKes" type="number" min="1" required /></label><label>Security deposit (KES)<input name="securityDepositKes" type="number" min="0" defaultValue="0" required /></label><label className="wide">Exact location<input name="exactLocation" required maxLength={240} /></label><label className="wide">Description<textarea name="description" rows={3} maxLength={4000} /></label><label className="wide">Facilities, comma separated<input name="facilities" /></label><label className="wide">Photograph URLs, one per line<textarea name="photographs" rows={3} placeholder="HTTPS image URLs" /></label><button className="admin-reconcile" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save physical shop'}</button></form></div>}
+      <div className="admin-panel"><header><div><h2>Assign an approved seller</h2><span>Activation and tenancy status are recorded together.</span></div><ShieldCheck /></header><form className="admin-rental-assignment-form" onSubmit={(event) => void assignPhysicalUnit(event)}><label>Approved applicant<select value={assignmentApplicationId} onChange={(event) => setAssignmentApplicationId(event.target.value)} required><option value="">Select applicant</option>{rentalApplications.filter((application) => application.sellerAccountId).map((application) => <option key={application.id} value={application.id}>{application.fullName} · {application.businessName} · {application.applicationReference}</option>)}</select></label><label>Available physical shop<select value={assignmentUnitId} onChange={(event) => setAssignmentUnitId(event.target.value)} required><option value="">Select shop</option>{physicalUnits.filter((unit) => unit.status === 'available').map((unit) => <option key={unit.id} value={unit.id}>{unit.unitNumber} · {unit.name} · {unit.building} · {kes(unit.monthlyRentKes)}/month</option>)}</select></label><label>Tenancy starts<input type="datetime-local" value={tenancyStart} onChange={(event) => setTenancyStart(event.target.value)} required /></label><label>Billing starts<input type="datetime-local" value={billingStart} onChange={(event) => setBillingStart(event.target.value)} required /></label><button className="admin-reconcile" type="submit" disabled={busy || !physicalUnits.some((unit) => unit.status === 'available') || !rentalApplications.some((application) => application.sellerAccountId)}>{busy ? 'Assigning…' : 'Assign shop and activate tenancy'}</button></form></div>
+      <div className="admin-panel"><header><div><h2>Physical shop register</h2><span>{physicalUnits.length} units</span></div></header><div className="admin-table-wrap"><table><thead><tr><th>Shop</th><th>Building / market</th><th>Location</th><th>Monthly rent</th><th>Deposit</th><th>Status</th></tr></thead><tbody>{physicalUnits.map((unit) => <tr key={unit.id}><td><strong>{unit.unitNumber} · {unit.name}</strong><small>{unit.floor ?? 'Floor not recorded'}{unit.sizeSqm ? ` · ${unit.sizeSqm} m²` : ''}</small></td><td>{unit.building}<small>{unit.market}</small></td><td>{unit.exactLocation}<small>{unit.town}</small></td><td>{kes(unit.monthlyRentKes)}</td><td>{kes(unit.securityDepositKes)}</td><td><span className={`status-pill status-${unit.status}`}>{unit.status}</span></td></tr>)}{!physicalUnits.length && <tr><td colSpan={6}>No physical rental shops have been registered.</td></tr>}</tbody></table></div></div>
+    </section></main>
+  </div>
 
   if (section === 'rental-applications') return <div className="admin-app">
     <MarketplaceAdminSidebar section={section} permissions={admin?.permissions ?? []} onLogout={() => void logout()} />

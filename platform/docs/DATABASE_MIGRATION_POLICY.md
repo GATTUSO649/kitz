@@ -8,12 +8,37 @@ The root `supabase/migrations/` directory is shared by Kitz and MarketHub and is
 
 ## Credentials and permissions
 
-- Runtime: `MARKETPLACE_DATABASE_URL` and `MARKETPLACE_DATABASE_USER` use a dedicated least-privilege role. It may use only the `marketplace` schema and the DML privileges required by the API. It must not be a superuser, create databases/roles, create objects, bypass row security, or have DML access to Kitz `public` relations.
+- Runtime: MarketHub prefers the existing customer `DATABASE_URL`; `MARKETPLACE_DATABASE_URL` is a same-target compatibility alias only. `MARKETPLACE_DATABASE_USER` and `MARKETPLACE_DATABASE_ROLE` validate the URL login and mapped role. Production must not map to `postgres`; the owner-approved customer role must retain only the necessary Kitz `public` and MarketHub `marketplace` privileges. Kitz and MarketHub services each maintain their own process-local pool to this same customer database.
 - Preflight: `MARKETHUB_PREFLIGHT_DATABASE_URL` is a read-only role. It may inspect catalog metadata and read the Supabase migration ledger, but must not change rows or schema.
 - Migration: `MARKETPLACE_MIGRATION_DATABASE_URL` is a separate Marketplace DDL role. It may create/alter approved objects in `marketplace`, but must not write the Supabase ledger, create or alter objects in `public`, read/write Kitz rows, own Kitz objects, bypass RLS, or have cluster-wide superuser/role/database privileges. `MARKETPLACE_MIGRATION_DATABASE_USER` must match this role.
 - TLS: production URLs must use the configured Supabase host and `MARKETPLACE_DATABASE_CA` with certificate verification enabled. Never log URLs or credentials.
 
 The preflight reports `anon`, `authenticated`, and `service_role` access to Marketplace objects. `anon` and `authenticated` must not have Marketplace schema/table access. The service-role result is reported for review; the Express application uses its own runtime role and does not expose Marketplace through the Supabase Data API. Seller posting, public browsing, and admin permissions are additionally exercised through MarketHub API tests; client-side visibility is not an authorization boundary.
+
+## VS Code read-only database client
+
+Register the existing owner-approved read-only preflight connection in the VS Code database client's connection manager. `dbclient-get-databases` and related tools use a registered active connection; `Connection not found` means the client has no usable registered connection in this workspace/session. It does not by itself establish that Supabase is unavailable or that credentials are invalid.
+
+Use the PostgreSQL driver and these settings, sourced from protected configuration rather than copied into workspace files:
+
+| Client field | Value/source |
+|---|---|
+| Host | `MARKETPLACE_DATABASE_HOST` from the owner-approved target |
+| Port | Port in the existing `MARKETHUB_PREFLIGHT_DATABASE_URL` (normally 5432; use the URL's actual port) |
+| Database | `postgres` |
+| User | `MARKETHUB_PREFLIGHT_DATABASE_LOGIN` |
+| Password | Existing owner-managed read-only credential from the protected secret store |
+| SSL/TLS | Required; verify server certificate and hostname using the approved Supabase CA from `MARKETPLACE_DATABASE_CA` |
+| Default schema | `marketplace`; include `pg_catalog` for metadata queries |
+| PostgreSQL role | `MARKETHUB_PREFLIGHT_DATABASE_USER` (`markethub_preflight`) |
+
+Store the connection in the extension's secure user-level connection store, not `.env`, `.vscode/settings.json`, `launch.json`, tasks, source control, or chat. After registering, connect/activate the profile and refresh the database list. The preflight identity should have catalog access, `USAGE` on `marketplace`, and `SELECT` on `supabase_migrations.schema_migrations`, with no application-table DML/DDL privileges. Validate only with read-only metadata queries; never use the flagged runtime URL for production inspection.
+
+## Credential diagnosis and repair
+
+Compare the parsed URL host, database, URL login, and pooler-mapped PostgreSQL role with their corresponding `MARKETPLACE_*` settings without printing the URL. A local structural match does not prove the password works. PostgreSQL SQLSTATE `28P01` is an authentication rejection; it does not distinguish an incorrect password from a rotated/expired credential or a server-side authentication policy change. An authorized database owner must verify the existing secret in the protected store and, if necessary, rotate that existing identity's secret through the approved Supabase/secret-management process, then update the protected secret. Do not substitute runtime credentials, create a new identity, or reset a password automatically.
+
+The runtime URL must map to `MARKETPLACE_DATABASE_ROLE=markethub_runtime`, not `postgres`; repair the existing runtime secret through its protected service configuration only after the owner verifies the intended least-privilege role and deployment impact. For preflight, independently configure `MARKETHUB_PREFLIGHT_DATABASE_URL`, `MARKETHUB_PREFLIGHT_DATABASE_LOGIN`, and `MARKETHUB_OWNER_CONFIRMED_PROJECT_REF`. The owner-confirmed project reference must come from Supabase Dashboard confirmation and must not be copied from the URL or another environment variable.
 
 ## Migration authoring and audit
 

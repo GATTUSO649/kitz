@@ -96,14 +96,32 @@ test('public catalogue fails closed when the marketplace database is not configu
   assert.equal((await response.json()).error.code, 'MARKETPLACE_UNAVAILABLE')
 })
 
-test('rental seller login uses the mounted shop-owner authentication route', async () => {
-  const [correctRoute, incorrectRoute] = await Promise.all([
+test('dedicated Rental Seller login route is mounted separately from shared seller routes', async () => {
+  const [dedicatedRoute, legacyRoute, incorrectRoute] = await Promise.all([
+    fetch(`${origin}/api/v1/marketplace/rental-seller/login`, { method: 'POST', headers: { Origin: 'http://127.0.0.1:5174', 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'seller@example.test', password: 'correct-password' }) }),
     fetch(`${origin}/api/v1/marketplace/shop-owner/login`, { method: 'POST', headers: { Origin: 'http://127.0.0.1:5174', 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'seller@example.test', password: 'correct-password' }) }),
     fetch(`${origin}/api/v1/marketplace/seller/shop-owner/login`, { method: 'POST', headers: { Origin: 'http://127.0.0.1:5174', 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'seller@example.test', password: 'correct-password' }) }),
   ])
-  assert.equal(correctRoute.status, 503)
-  assert.equal((await correctRoute.json()).error.code, 'MARKETPLACE_UNAVAILABLE')
+  assert.equal(dedicatedRoute.status, 503)
+  assert.equal((await dedicatedRoute.json()).error.code, 'MARKETPLACE_UNAVAILABLE')
+  assert.equal(legacyRoute.status, 503)
+  assert.equal((await legacyRoute.json()).error.code, 'MARKETPLACE_UNAVAILABLE')
   assert.equal(incorrectRoute.status, 404)
+})
+
+test('rental seller and physical shop APIs fail closed when the marketplace database is unavailable', async () => {
+  const paths = [
+    '/api/v1/marketplace/rental-seller/dashboard',
+    '/api/v1/marketplace/rental-seller/invoices',
+    '/api/v1/marketplace/rental-seller/agreement',
+    '/api/v1/marketplace/rental-seller/maintenance',
+    '/api/v1/admin/marketplace/shop-rental/units',
+  ]
+  const responses = await Promise.all(paths.map((path) => fetch(`${origin}${path}`)))
+  for (const response of responses) {
+    assert.equal(response.status, 503)
+    assert.equal((await response.json()).error.code, 'MARKETPLACE_UNAVAILABLE')
+  }
 })
 
 test('content security policy allows seller previews and Cloudinary product images', async () => {
@@ -424,6 +442,23 @@ test('database configuration accepts the shared postgres database only with matc
   }), /MARKETPLACE_DATABASE_SCHEMA/)
 })
 
+test('MarketHub prefers the shared customer URL and rejects conflicting legacy targets', () => {
+  const shared = getMarketplaceDatabaseConfig({
+    DATABASE_URL: 'postgresql://marketplace_app:secret@db.example.supabase.co:5432/postgres',
+    MARKETPLACE_DATABASE_NAME: 'postgres',
+    MARKETPLACE_DATABASE_HOST: 'db.example.supabase.co',
+    MARKETPLACE_DATABASE_SCHEMA: 'marketplace',
+    NODE_ENV: 'development',
+  })
+  assert.equal(shared?.connectionString.startsWith('postgresql://marketplace_app:'), true)
+  assert.throws(() => getMarketplaceDatabaseConfig({
+    DATABASE_URL: 'postgresql://marketplace_app:secret@db.other.supabase.co:5432/postgres',
+    MARKETPLACE_DATABASE_URL: 'postgresql://marketplace_app:secret@db.example.supabase.co:5432/postgres',
+    MARKETPLACE_DATABASE_SCHEMA: 'marketplace',
+    NODE_ENV: 'development',
+  }), /must target the same customer database/)
+})
+
 test('production database configuration requires verified TLS and its CA', () => {
   const certificate = rootCertificates.find((pem) => {
     const parsedCertificate = new X509Certificate(pem)
@@ -435,6 +470,7 @@ test('production database configuration requires verified TLS and its CA', () =>
     MARKETPLACE_DATABASE_NAME: 'postgres',
     MARKETPLACE_DATABASE_HOST: 'db.example.supabase.co',
     MARKETPLACE_DATABASE_USER: 'marketplace_app',
+    MARKETPLACE_DATABASE_ROLE: 'marketplace_app',
     MARKETPLACE_DATABASE_SCHEMA: 'marketplace',
     MARKETPLACE_DATABASE_CA: certificate,
     NODE_ENV: 'production',
@@ -442,10 +478,20 @@ test('production database configuration requires verified TLS and its CA', () =>
   assert.deepEqual(config?.ssl, { ca: certificate, rejectUnauthorized: true })
   assert.throws(() => getMarketplaceDatabaseConfig({ NODE_ENV: 'production' }), /MARKETPLACE_DATABASE_URL/)
   assert.throws(() => getMarketplaceDatabaseConfig({
+    DATABASE_URL: 'postgresql://postgres:secret@db.example.supabase.co:5432/postgres',
+    MARKETPLACE_DATABASE_NAME: 'postgres',
+    MARKETPLACE_DATABASE_HOST: 'db.example.supabase.co',
+    MARKETPLACE_DATABASE_SCHEMA: 'marketplace',
+    MARKETPLACE_DATABASE_ROLE: 'postgres',
+    MARKETPLACE_DATABASE_CA: certificate,
+    NODE_ENV: 'production',
+  }), /elevated postgres role/)
+  assert.throws(() => getMarketplaceDatabaseConfig({
     MARKETPLACE_DATABASE_URL: 'postgresql://marketplace_app:secret@db.example.supabase.co:5432/postgres',
     MARKETPLACE_DATABASE_NAME: 'postgres',
     MARKETPLACE_DATABASE_HOST: 'db.example.supabase.co',
     MARKETPLACE_DATABASE_USER: 'marketplace_app',
+    MARKETPLACE_DATABASE_ROLE: 'marketplace_app',
     MARKETPLACE_DATABASE_SCHEMA: 'marketplace',
     NODE_ENV: 'production',
   }), /MarketHub MARKETPLACE_DATABASE_URL.*MARKETPLACE_DATABASE_CA/)

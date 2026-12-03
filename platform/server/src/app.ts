@@ -13,6 +13,7 @@ import { marketplaceAdminDataRouter } from './modules/admin/marketplace-routes.j
 import { marketplaceSecurityFeedRouter } from './modules/admin/marketplace-security-feed.js'
 import { marketplaceSellerPasswordRecoveryRouter } from './modules/marketplace/seller-password-recovery.js'
 import { marketplaceSellerAuthRouter, marketplaceSellerDataRouter } from './modules/marketplace/seller-portal.js'
+import { rentalSellerRouter } from './modules/marketplace/rental-seller.js'
 import { submissionRouter } from './modules/marketplace/submission.js'
 import { marketplaceRouter } from './modules/marketplace/routes.js'
 import { paymentRouter } from './modules/payments/routes.js'
@@ -111,6 +112,8 @@ app.get('/health/ready', async (request, response) => {
         ('marketplace_product_reports'), ('marketplace_product_views'), ('marketplace_products'),
         ('marketplace_seller_accounts'), ('marketplace_seller_password_reset_tokens'), ('marketplace_seller_sessions'),
         ('marketplace_seller_verification_tokens'), ('marketplace_sellers'), ('marketplace_rental_plans'),
+        ('marketplace_rental_assignments'), ('marketplace_rental_invoices'), ('marketplace_rental_maintenance'),
+        ('marketplace_rental_notifications'), ('marketplace_rental_payments'), ('marketplace_rental_tenancies'), ('marketplace_rental_units'),
         ('marketplace_shop_rental_application'), ('marketplace_shop_rental_application_history'), ('marketplace_shops'),
         ('marketplace_shop_subscriptions'), ('marketplace_shop_activation_tokens'), ('marketplace_shop_categories'), ('marketplace_settings'),
         ('marketplace_subcategories')
@@ -139,6 +142,13 @@ app.get('/health/ready', async (request, response) => {
         ('marketplace_seller_password_reset_tokens', 'SELECT'), ('marketplace_seller_password_reset_tokens', 'INSERT'), ('marketplace_seller_password_reset_tokens', 'UPDATE'),
         ('marketplace_sellers', 'SELECT'), ('marketplace_sellers', 'INSERT'), ('marketplace_sellers', 'UPDATE'),
         ('marketplace_rental_plans', 'SELECT'), ('marketplace_rental_plans', 'INSERT'), ('marketplace_rental_plans', 'UPDATE'),
+        ('marketplace_rental_assignments', 'SELECT'), ('marketplace_rental_assignments', 'INSERT'), ('marketplace_rental_assignments', 'UPDATE'),
+        ('marketplace_rental_invoices', 'SELECT'),
+        ('marketplace_rental_maintenance', 'SELECT'), ('marketplace_rental_maintenance', 'INSERT'),
+        ('marketplace_rental_notifications', 'SELECT'), ('marketplace_rental_notifications', 'INSERT'), ('marketplace_rental_notifications', 'UPDATE'),
+        ('marketplace_rental_payments', 'SELECT'),
+        ('marketplace_rental_tenancies', 'SELECT'), ('marketplace_rental_tenancies', 'INSERT'), ('marketplace_rental_tenancies', 'UPDATE'),
+        ('marketplace_rental_units', 'SELECT'), ('marketplace_rental_units', 'INSERT'), ('marketplace_rental_units', 'UPDATE'),
         ('marketplace_shop_rental_application', 'SELECT'), ('marketplace_shop_rental_application', 'INSERT'), ('marketplace_shop_rental_application', 'UPDATE'),
         ('marketplace_shop_rental_application_history', 'SELECT'), ('marketplace_shop_rental_application_history', 'INSERT'),
         ('marketplace_shops', 'SELECT'), ('marketplace_shops', 'INSERT'), ('marketplace_shops', 'UPDATE'),
@@ -183,6 +193,7 @@ app.get('/health/ready', async (request, response) => {
 app.use('/api/v1/marketplace', marketplaceRouter)
 app.use(marketplaceSecurityFeedRouter)
 app.use('/api/v1/marketplace', marketplaceSellerAuthRouter)
+app.use('/api/v1/marketplace/rental-seller', rentalSellerRouter)
 app.use('/api/v1/marketplace', marketplaceSellerPasswordRecoveryRouter)
 app.use('/api/v1/marketplace', marketplaceSellerDataRouter)
 app.use('/api/v1/marketplace', submissionRouter)

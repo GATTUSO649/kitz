@@ -1,10 +1,10 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import bcrypt from 'bcryptjs'
-import { and, count, desc, eq, ilike, inArray, isNull, or } from 'drizzle-orm'
+import { and, count, desc, eq, gt, ilike, inArray, isNull, or } from 'drizzle-orm'
 import { Router, type Response } from 'express'
 import { z } from 'zod'
 import { database } from '../../database/connection.js'
-import { marketplaceAdminUsers, marketplaceAuditLogs, marketplaceCounties, marketplaceProducts, marketplaceRentalPlans, marketplaceSellerAccounts, marketplaceSellers, marketplaceShopActivationTokens, marketplaceShopCategories, marketplaceShopRentalApplicationHistory, marketplaceShopRentalApplications, marketplaceShops, marketplaceShopSubscriptions } from '../../database/schema.js'
+import { marketplaceAdminUsers, marketplaceAuditLogs, marketplaceCounties, marketplaceProducts, marketplaceRentalAssignments, marketplaceRentalNotifications, marketplaceRentalPlans, marketplaceRentalTenancies, marketplaceRentalUnits, marketplaceSellerAccounts, marketplaceSellers, marketplaceShopActivationTokens, marketplaceShopCategories, marketplaceShopRentalApplicationHistory, marketplaceShopRentalApplications, marketplaceShops, marketplaceShopSubscriptions } from '../../database/schema.js'
 import { normalizeKenyanPhone } from './security.js'
 import { enqueueMarketplaceEmail } from '../email/outbox.js'
 import { requireMarketplacePermission, type MarketplaceAdminSession } from '../admin/marketplace-auth.js'
@@ -303,6 +303,186 @@ rentalAdminRouter.get('/shop-rental/dashboard', requireRentalAdmin(), async (_re
   } catch (error) { next(error) }
 })
 
+const physicalAssignmentSchema = z.object({
+  sellerAccountId: z.string().uuid().optional(),
+  applicationId: z.string().uuid().optional(),
+  startsAt: z.string().datetime({ offset: true }),
+  billingStartsAt: z.string().datetime({ offset: true }),
+  rentDueDay: z.number().int().min(1).max(28).default(1),
+  agreementDurationMonths: z.number().int().min(1).max(120).default(12),
+  specialConditions: z.string().trim().max(4000).optional(),
+}).strict().refine((value) => Boolean(value.sellerAccountId || value.applicationId))
+
+const physicalUnitSchema = z.object({
+  unitNumber: z.string().trim().min(1).max(40),
+  name: z.string().trim().min(2).max(160),
+  building: z.string().trim().min(2).max(160),
+  market: z.string().trim().min(2).max(160),
+  countyId: z.string().uuid().nullable().optional(),
+  town: z.string().trim().min(2).max(120),
+  exactLocation: z.string().trim().min(2).max(240),
+  floor: z.string().trim().max(40).nullable().optional(),
+  sizeSqm: z.number().int().positive().max(100_000).nullable().optional(),
+  categoryId: z.string().uuid().nullable().optional(),
+  monthlyRentKes: z.number().int().positive().max(100_000_000),
+  securityDepositKes: z.number().int().min(0).max(100_000_000).default(0),
+  description: z.string().trim().max(4000).nullable().optional(),
+  facilities: z.array(z.string().trim().min(1).max(120)).max(30).default([]),
+  photographs: z.array(z.string().url().max(2048)).max(10).default([]),
+}).strict()
+
+rentalAdminRouter.get('/shop-rental/units', requireRentalAdmin(), async (_request, response, next) => {
+  if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Physical rental units are temporarily unavailable.' } })
+  try {
+    const units = await database.select({
+      id: marketplaceRentalUnits.id,
+      unitNumber: marketplaceRentalUnits.unitNumber,
+      name: marketplaceRentalUnits.name,
+      building: marketplaceRentalUnits.building,
+      market: marketplaceRentalUnits.market,
+      town: marketplaceRentalUnits.town,
+      exactLocation: marketplaceRentalUnits.exactLocation,
+      floor: marketplaceRentalUnits.floor,
+      sizeSqm: marketplaceRentalUnits.sizeSqm,
+      monthlyRentKes: marketplaceRentalUnits.monthlyRentKes,
+      securityDepositKes: marketplaceRentalUnits.securityDepositKes,
+      status: marketplaceRentalUnits.status,
+    }).from(marketplaceRentalUnits).orderBy(marketplaceRentalUnits.building, marketplaceRentalUnits.unitNumber).limit(500)
+    response.setHeader('Cache-Control', 'no-store')
+    response.json({ data: units })
+  } catch (error) { next(error) }
+})
+
+rentalAdminRouter.post('/shop-rental/units', requireRentalAdmin(), async (request, response, next) => {
+  const parsed = physicalUnitSchema.safeParse(request.body)
+  if (!parsed.success) return response.status(400).json({ error: { code: 'INVALID_RENTAL_UNIT', message: 'Check the physical shop details and rental terms.' } })
+  if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Physical rental units are temporarily unavailable.' } })
+  const actor = adminSession(response)
+  try {
+    const [unit] = await database.transaction(async (transaction) => {
+      const created = await transaction.insert(marketplaceRentalUnits).values({
+        unitNumber: parsed.data.unitNumber,
+        name: parsed.data.name,
+        building: parsed.data.building,
+        market: parsed.data.market,
+        countyId: parsed.data.countyId ?? null,
+        town: parsed.data.town,
+        exactLocation: parsed.data.exactLocation,
+        floor: parsed.data.floor ?? null,
+        sizeSqm: parsed.data.sizeSqm ?? null,
+        categoryId: parsed.data.categoryId ?? null,
+        monthlyRentKes: parsed.data.monthlyRentKes,
+        securityDepositKes: parsed.data.securityDepositKes,
+        description: parsed.data.description ?? null,
+        facilities: parsed.data.facilities,
+        photographs: parsed.data.photographs,
+      }).returning({ id: marketplaceRentalUnits.id, unitNumber: marketplaceRentalUnits.unitNumber, status: marketplaceRentalUnits.status })
+      if (created[0]) await transaction.insert(marketplaceAuditLogs).values({ adminUserId: actor.id, action: 'rental.unit_created', resourceType: 'marketplace_rental_unit', resourceId: created[0].id, metadata: { unitNumber: parsed.data.unitNumber, building: parsed.data.building, market: parsed.data.market } })
+      return created
+    })
+    response.status(201).json({ data: unit })
+  } catch (error) {
+    if (error && typeof error === 'object' && 'code' in error && error.code === '23505') return response.status(409).json({ error: { code: 'RENTAL_UNIT_NUMBER_EXISTS', message: 'That shop number is already registered in this building and market.' } })
+    next(error)
+  }
+})
+
+rentalAdminRouter.post('/shop-rental/units/:unitId/assign', requireRentalAdmin(), async (request, response, next) => {
+  const unitId = z.string().uuid().safeParse(request.params.unitId)
+  const input = physicalAssignmentSchema.safeParse(request.body)
+  if (!unitId.success || !input.success) return response.status(400).json({ error: { code: 'INVALID_RENTAL_ASSIGNMENT', message: 'Select an eligible seller and provide valid tenancy dates.' } })
+  if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Rental assignments are temporarily unavailable.' } })
+  const actor = adminSession(response)
+  try {
+    const result = await database.transaction(async (transaction) => {
+      const [unit] = await transaction.select({ id: marketplaceRentalUnits.id, unitNumber: marketplaceRentalUnits.unitNumber, name: marketplaceRentalUnits.name, monthlyRentKes: marketplaceRentalUnits.monthlyRentKes, securityDepositKes: marketplaceRentalUnits.securityDepositKes, status: marketplaceRentalUnits.status })
+        .from(marketplaceRentalUnits).where(eq(marketplaceRentalUnits.id, unitId.data)).for('update').limit(1)
+      if (!unit) return { kind: 'unit-not-found' as const }
+      if (unit.status !== 'available') return { kind: 'unit-unavailable' as const }
+
+      let applicationId = input.data.applicationId ?? null
+      let sellerAccountId = input.data.sellerAccountId ?? null
+      if (applicationId) {
+        const [application] = await transaction.select({ id: marketplaceShopRentalApplications.id, status: marketplaceShopRentalApplications.status, sellerAccountId: marketplaceShopRentalApplications.sellerAccountId })
+          .from(marketplaceShopRentalApplications).where(eq(marketplaceShopRentalApplications.id, applicationId)).for('update').limit(1)
+        if (!application || application.status !== 'approved' || !application.sellerAccountId) return { kind: 'applicant-ineligible' as const }
+        if (sellerAccountId && sellerAccountId !== application.sellerAccountId) return { kind: 'seller-mismatch' as const }
+        sellerAccountId = application.sellerAccountId
+      }
+      if (!sellerAccountId) return { kind: 'applicant-ineligible' as const }
+      const [account] = await transaction.select({ id: marketplaceSellerAccounts.id, email: marketplaceSellerAccounts.email, status: marketplaceSellerAccounts.status, emailVerifiedAt: marketplaceSellerAccounts.emailVerifiedAt })
+        .from(marketplaceSellerAccounts).where(eq(marketplaceSellerAccounts.id, sellerAccountId)).for('update').limit(1)
+      if (!account || (account.status !== 'active' && !(account.status === 'pending' && applicationId)) || (account.status === 'active' && !account.emailVerifiedAt)) return { kind: 'seller-ineligible' as const }
+
+      const [existingAssignment] = await transaction.select({ id: marketplaceRentalAssignments.id })
+        .from(marketplaceRentalAssignments).innerJoin(marketplaceRentalTenancies, eq(marketplaceRentalTenancies.assignmentId, marketplaceRentalAssignments.id))
+        .where(and(eq(marketplaceRentalAssignments.sellerAccountId, account.id), eq(marketplaceRentalAssignments.status, 'active'), inArray(marketplaceRentalTenancies.status, ['active', 'expiring']))).limit(1)
+      if (existingAssignment) return { kind: 'seller-already-assigned' as const }
+      const [shop] = await transaction.select({ id: marketplaceShops.id }).from(marketplaceShops).where(eq(marketplaceShops.sellerAccountId, account.id)).limit(1)
+      if (!shop) return { kind: 'shop-profile-required' as const }
+
+      const startAt = new Date(input.data.startsAt)
+      const endsAt = new Date(startAt)
+      endsAt.setUTCMonth(endsAt.getUTCMonth() + input.data.agreementDurationMonths)
+      const assignmentReference = `RA-${randomBytes(8).toString('hex').toUpperCase()}`
+      const tenancyReference = `RT-${randomBytes(8).toString('hex').toUpperCase()}`
+      const [assignment] = await transaction.insert(marketplaceRentalAssignments).values({
+        assignmentReference,
+        unitId: unit.id,
+        sellerAccountId: account.id,
+        applicationId,
+        tenancyStartAt: startAt,
+        billingStartAt: new Date(input.data.billingStartsAt),
+        rentDueDay: input.data.rentDueDay,
+        agreementDurationMonths: input.data.agreementDurationMonths,
+        monthlyRentKes: unit.monthlyRentKes,
+        securityDepositKes: unit.securityDepositKes,
+        specialConditions: input.data.specialConditions ?? null,
+        status: 'active',
+        assignedByAdminId: actor.id,
+      }).returning({ id: marketplaceRentalAssignments.id })
+      if (!assignment) throw new Error('Rental assignment could not be created.')
+      await transaction.insert(marketplaceRentalTenancies).values({
+        tenancyReference,
+        assignmentId: assignment.id,
+        unitId: unit.id,
+        sellerAccountId: account.id,
+        startsAt: startAt,
+        endsAt,
+        monthlyRentKes: unit.monthlyRentKes,
+        securityDepositKes: unit.securityDepositKes,
+        status: account.status === 'active' ? 'active' : 'draft',
+      })
+      await transaction.update(marketplaceRentalUnits).set({ status: account.status === 'active' ? 'occupied' : 'reserved', updatedAt: new Date() }).where(eq(marketplaceRentalUnits.id, unit.id))
+      await transaction.insert(marketplaceRentalNotifications).values({ recipientRole: 'rental_seller', recipientAccountId: account.id, type: 'shop_assignment', title: 'Rental shop assigned', body: `${unit.unitNumber} at ${unit.name} has been assigned to your account.` })
+      await transaction.insert(marketplaceAuditLogs).values({ adminUserId: actor.id, action: 'rental.shop_assigned', resourceType: 'marketplace_rental_assignment', resourceId: assignment.id, metadata: { sellerAccountId: account.id, unitId: unit.id, applicationId, assignmentReference, tenancyReference } })
+
+      let activationEmailQueued = false
+      if (account.status === 'pending' && applicationId) {
+        const now = new Date()
+        const [activeToken] = await transaction.select({ id: marketplaceShopActivationTokens.id }).from(marketplaceShopActivationTokens)
+          .where(and(eq(marketplaceShopActivationTokens.sellerAccountId, account.id), eq(marketplaceShopActivationTokens.applicationId, applicationId), isNull(marketplaceShopActivationTokens.consumedAt), gt(marketplaceShopActivationTokens.expiresAt, now))).limit(1)
+        if (!activeToken) {
+          const rawToken = randomBytes(32).toString('base64url')
+          await transaction.insert(marketplaceShopActivationTokens).values({ sellerAccountId: account.id, applicationId, tokenHash: tokenHash(rawToken), expiresAt: new Date(now.getTime() + 72 * 60 * 60_000) })
+          const baseUrl = process.env.PLATFORM_ORIGIN || 'http://127.0.0.1:5178'
+          await enqueueMarketplaceEmail(transaction, { eventKey: `rental-assignment:${assignment.id}:activation`, to: account.email, kind: 'shop_account_activation', data: { name: account.email, businessName: unit.name, shopName: unit.name, applicationReference: assignmentReference, actionUrl: `${baseUrl}/marketplace/shops/activate?token=${encodeURIComponent(rawToken)}` } })
+          activationEmailQueued = true
+        }
+      }
+      return { kind: 'assigned' as const, assignmentReference, tenancyReference, activationEmailQueued, status: account.status === 'active' ? 'active' : 'pending_activation' }
+    })
+    if (result.kind === 'unit-not-found') return response.status(404).json({ error: { code: 'RENTAL_UNIT_NOT_FOUND', message: 'The rental shop could not be found.' } })
+    if (result.kind === 'unit-unavailable') return response.status(409).json({ error: { code: 'RENTAL_UNIT_UNAVAILABLE', message: 'Only available shops can be assigned.' } })
+    if (result.kind === 'applicant-ineligible') return response.status(409).json({ error: { code: 'RENTAL_APPLICANT_INELIGIBLE', message: 'The rental application must be approved and linked to an account first.' } })
+    if (result.kind === 'seller-mismatch') return response.status(409).json({ error: { code: 'RENTAL_SELLER_MISMATCH', message: 'The selected account does not belong to this approved application.' } })
+    if (result.kind === 'seller-ineligible') return response.status(409).json({ error: { code: 'RENTAL_SELLER_INELIGIBLE', message: 'The seller must have an active verified account or an approved application awaiting activation.' } })
+    if (result.kind === 'seller-already-assigned') return response.status(409).json({ error: { code: 'RENTAL_SELLER_ALREADY_ASSIGNED', message: 'This seller already has an active rental assignment.' } })
+    if (result.kind === 'shop-profile-required') return response.status(409).json({ error: { code: 'RENTAL_PUBLIC_SHOP_REQUIRED', message: 'Link an existing public MATRIX shop profile before assigning a physical shop.' } })
+    response.status(201).json({ data: result })
+  } catch (error) { next(error) }
+})
+
 rentalAdminRouter.get('/shop-rental/shops', requireRentalAdmin(), async (request, response, next) => {
   if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Shop accounts are temporarily unavailable.' } })
   const parsed = z.object({ q: z.string().trim().max(160).optional(), page: z.coerce.number().int().min(1).default(1) }).safeParse(request.query)
@@ -558,8 +738,16 @@ rentalApplicationRouter.post('/shop-rental/activate', async (request, response, 
       const [consumed] = await transaction.update(marketplaceShopActivationTokens).set({ consumedAt: new Date() }).where(and(eq(marketplaceShopActivationTokens.id, activation.id), isNull(marketplaceShopActivationTokens.consumedAt))).returning({ id: marketplaceShopActivationTokens.id })
       if (!consumed) return false
       const passwordHash = await bcrypt.hash(parsed.data.password, 12)
-      await transaction.update(marketplaceSellerAccounts).set({ passwordHash, status: 'active', emailVerifiedAt: new Date(), updatedAt: new Date() }).where(eq(marketplaceSellerAccounts.id, activation.sellerAccountId))
+      const verifiedAt = new Date()
+      await transaction.update(marketplaceSellerAccounts).set({ passwordHash, status: 'active', emailVerifiedAt: verifiedAt, updatedAt: verifiedAt }).where(eq(marketplaceSellerAccounts.id, activation.sellerAccountId))
       await transaction.update(marketplaceShopRentalApplications).set({ updatedAt: new Date() }).where(eq(marketplaceShopRentalApplications.id, activation.applicationId))
+      const draftTenancies = await transaction.select({ id: marketplaceRentalTenancies.id, unitId: marketplaceRentalTenancies.unitId })
+        .from(marketplaceRentalTenancies).innerJoin(marketplaceRentalAssignments, eq(marketplaceRentalAssignments.id, marketplaceRentalTenancies.assignmentId))
+        .where(and(eq(marketplaceRentalAssignments.sellerAccountId, activation.sellerAccountId), eq(marketplaceRentalAssignments.status, 'active'), eq(marketplaceRentalTenancies.status, 'draft'))).for('update')
+      for (const tenancy of draftTenancies) {
+        await transaction.update(marketplaceRentalTenancies).set({ status: 'active', updatedAt: verifiedAt }).where(eq(marketplaceRentalTenancies.id, tenancy.id))
+        await transaction.update(marketplaceRentalUnits).set({ status: 'occupied', updatedAt: verifiedAt }).where(and(eq(marketplaceRentalUnits.id, tenancy.unitId), eq(marketplaceRentalUnits.status, 'reserved')))
+      }
       return true
     })
     if (!activated) return response.status(400).json({ error: { code: 'SHOP_ACTIVATION_INVALID', message: 'The activation link is invalid, expired, or already used.' } })

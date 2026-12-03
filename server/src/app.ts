@@ -4,6 +4,7 @@ import express, { type ErrorRequestHandler, type RequestHandler } from 'express'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import helmet from 'helmet'
+import type { Pool } from 'pg'
 import { pinoHttp } from 'pino-http'
 import { env, isAllowedClientOrigin, isAllowedSiteImageOrigin } from './config/env.js'
 import { adminPool, pool } from './config/database.js'
@@ -119,16 +120,26 @@ app.get('/health/live', (_request, response) => {
   response.json({ status: 'ok' })
 })
 
-app.get('/health/ready', async (request, response) => {
-  const databaseQuery = pool ? pool.query('SELECT 1') : Promise.reject(new Error('Store database is not configured'))
-  const adminQuery = adminPool
-    ? adminPool.query('SELECT 1')
-    : Promise.reject(new Error('Admin database is not configured'))
+export async function checkDatabaseReadiness(databasePool: Pick<Pool, 'query'> | null, unavailableMessage: string): Promise<PromiseSettledResult<unknown>> {
+  if (!databasePool) return { status: 'rejected', reason: new Error(unavailableMessage) }
+  try {
+    return { status: 'fulfilled', value: await databasePool.query('SELECT 1') }
+  } catch (reason) {
+    return { status: 'rejected', reason }
+  }
+}
 
-  const [storeResult, adminResult] = await Promise.allSettled([databaseQuery, adminQuery])
-  logDatabaseCheckFailure(request, storeResult, 'health.store-database')
-  logDatabaseCheckFailure(request, adminResult, 'health.admin-database')
-  const ready = storeResult.status === 'fulfilled' && adminResult.status === 'fulfilled'
+app.get('/health/ready', async (request, response) => {
+  const result = await checkDatabaseReadiness(pool, 'Customer database is not configured')
+  logDatabaseCheckFailure(request, result, 'health.customer-database')
+  const ready = result.status === 'fulfilled'
+  response.status(ready ? 200 : 503).json({ status: ready ? 'ready' : 'not_ready' })
+})
+
+app.get('/health/admin/ready', async (request, response) => {
+  const result = await checkDatabaseReadiness(adminPool, 'Admin database is not configured')
+  logDatabaseCheckFailure(request, result, 'health.admin-database')
+  const ready = result.status === 'fulfilled'
   response.status(ready ? 200 : 503).json({ status: ready ? 'ready' : 'not_ready' })
 })
 

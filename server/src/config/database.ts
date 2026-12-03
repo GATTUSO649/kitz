@@ -40,6 +40,21 @@ function normalizedConnectionUrl(value: string | undefined, variableName: string
 const connectionUrl = normalizedConnectionUrl(databaseUrl, 'DATABASE_URL')
 const adminConnectionUrl = normalizedConnectionUrl(env.ADMIN_DATABASE_URL, 'ADMIN_DATABASE_URL')
 
+export function postgresRoleFromUrl(connectionUrl: URL) {
+  const login = decodeURIComponent(connectionUrl.username)
+  return connectionUrl.hostname.toLowerCase().endsWith('.pooler.supabase.com') ? login.split('.')[0] : login
+}
+
+export function assertNonElevatedRuntimeUrl(connectionUrl: URL, connectionName: 'DATABASE_URL' | 'ADMIN_DATABASE_URL', nodeEnvironment = process.env.NODE_ENV) {
+  const isSupabaseHost = connectionUrl.hostname.toLowerCase().endsWith('.supabase.co') || connectionUrl.hostname.toLowerCase().endsWith('.pooler.supabase.com')
+  if ((nodeEnvironment === 'production' || isSupabaseHost) && postgresRoleFromUrl(connectionUrl) === 'postgres') {
+    throw new Error(`${connectionName} must use a restricted runtime role; postgres is not allowed.`)
+  }
+}
+
+if (connectionUrl) assertNonElevatedRuntimeUrl(connectionUrl, 'DATABASE_URL')
+if (adminConnectionUrl) assertNonElevatedRuntimeUrl(adminConnectionUrl, 'ADMIN_DATABASE_URL')
+
 export function kitzPostgresSslOptions(configuration = env) {
   return createPostgresSslOptions({
     caFile: configuration.SUPABASE_CA_CERT_FILE,

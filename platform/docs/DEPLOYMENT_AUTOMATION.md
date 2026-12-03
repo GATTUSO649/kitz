@@ -35,14 +35,14 @@ Set these in the corresponding environments, never in source control:
 - Secret `MARKETHUB_PREFLIGHT_DATABASE_URL`: dedicated read-only PostgreSQL URL for the shared Supabase project. It needs catalog/read access and `SELECT` on `supabase_migrations.schema_migrations`, but no DDL or DML grants.
 - Variables `MARKETPLACE_DATABASE_NAME=postgres`, `MARKETPLACE_DATABASE_HOST`, `MARKETPLACE_DATABASE_USER`, and `MARKETPLACE_DATABASE_SCHEMA=marketplace`.
 - Variable `MARKETHUB_SUPABASE_PROJECT_REF`: exact project reference used to validate the protected database target. Store it in the staging and production GitHub environments; it is not required by the application runtime.
-- Secret `MARKETPLACE_DATABASE_CA`: verified Supabase CA PEM.
+- Secret `MARKETPLACE_DATABASE_CA` (or the existing customer `SUPABASE_CA_CERT`): verified Supabase CA PEM for the same customer project.
 
 **Staging and production release environments**
 
-- Secret `MARKETPLACE_DATABASE_URL`: MarketHub runtime URL, least-privilege role.
+- Secret `DATABASE_URL`: existing customer Supabase URL used by Kitz; configure the same target and owner-approved least-privilege customer role for the MarketHub service. MarketHub prefers `DATABASE_URL` and accepts `MARKETPLACE_DATABASE_URL` only as a transition fallback; if both exist, they must target the same database.
 - Secret `MARKETPLACE_MIGRATION_DATABASE_URL`: distinct Marketplace migration role URL. It must not be the runtime role or Supabase `postgres` owner role. Grant required Marketplace DDL and read-only access to the Supabase migration ledger; do not grant writes to `supabase_migrations.schema_migrations` or ownership/access to Kitz `public` objects.
 - Secret `MARKETPLACE_DATABASE_CA`: verified Supabase CA PEM.
-- Variables `MARKETPLACE_DATABASE_NAME=postgres`, `MARKETPLACE_DATABASE_HOST`, `MARKETPLACE_DATABASE_USER`, `MARKETPLACE_MIGRATION_DATABASE_USER`, and `MARKETPLACE_DATABASE_SCHEMA=marketplace`.
+- Variables `MARKETPLACE_DATABASE_NAME=postgres`, `MARKETPLACE_DATABASE_HOST`, `MARKETPLACE_DATABASE_USER`, `MARKETPLACE_DATABASE_ROLE`, `MARKETPLACE_MIGRATION_DATABASE_USER`, and `MARKETPLACE_DATABASE_SCHEMA=marketplace`.
 - Variable `MARKETHUB_SUPABASE_PROJECT_REF`: same protected target reference used by the matching preflight environment.
 - Secret `RENDER_API_KEY` and variable `RENDER_MARKETHUB_SERVICE_ID` for the MarketHub service only.
 - Variable `MARKETHUB_BASE_URL` for the matching staging/production MarketHub origin.
@@ -52,7 +52,7 @@ Do not configure the Kitz Render service ID or Kitz database credentials in thes
 
 ## Render runtime variables
 
-The Render MarketHub service must already be configured with the server-side variables documented in [`.env.example`](../.env.example). At minimum, production requires `NODE_ENV=production`, `PLATFORM_ORIGIN`, `MARKETPLACE_DATABASE_URL`, `MARKETPLACE_DATABASE_NAME`, `MARKETPLACE_DATABASE_HOST`, `MARKETPLACE_DATABASE_USER`, `MARKETPLACE_DATABASE_SCHEMA=marketplace`, and `MARKETPLACE_DATABASE_CA`. Configure the relevant Kitz administrator service URLs/token, Brevo SMTP, Cloudinary, and Daraja variables only when those features are enabled. `PORT` is supplied by Render. Never put secrets in `VITE_` variables.
+The Render MarketHub service must use the existing customer database target, not a second customer database. It may read `DATABASE_URL` (canonical) or the legacy `MARKETPLACE_DATABASE_URL` alias; if both are set, startup verifies the targets agree. Production requires a restricted non-`postgres` role and the expected `MARKETPLACE_DATABASE_ROLE`. The Admin Supabase URL remains confined to Kitz's Admin process. `PORT` is supplied by Render. Never put secrets in `VITE_` variables.
 
 The Render API key used by GitHub Actions must be limited to the required service-management scope. The workflow waits for deployment completion and verifies liveness, readiness, and public catalogue health without publishing service or deployment identifiers.
 

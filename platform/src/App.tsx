@@ -7,7 +7,7 @@ import { SiteContentParagraphs, SiteContentValue, SiteImage, usePlatformSiteCont
 import { SellListingPage, SubmissionStatusPage } from './SellListingPage'
 import { MarketplaceAdminPage } from './MarketplaceAdmin'
 import { SellerForgotPasswordPage, SellerLoginPage, SellerPortalPage, SellerResetPasswordPage, SellerSignupPage, SellerVerifyPage } from './SellerPortal'
-import { ShopOwnerPortalPage } from './ShopOwnerPortal'
+import { RentalSellerPortalPage } from './RentalSellerPortal'
 
 const kitzOrigin = import.meta.env.VITE_KITZ_ORIGIN || 'https://kitz.onrender.com'
 const matrixIntroStorageKey = 'matrix-intro-seen'
@@ -1457,7 +1457,7 @@ function ShopProductsDirectoryPage() {
         <a href="#categories">Categories</a>
         <a href="#products">Browse Products</a>
       </nav>
-      <div className="market-actions"><Link className="rental-login-link" to="/marketplace/shop-owner/login">Rental Login</Link><button className="rent-shop-link" type="button" onClick={openRentalApplication}>Rent a Shop</button></div>
+      <div className="market-actions"><Link className="rental-login-link" to="/marketplace/shop-owner/login">Rental Seller Login</Link><button className="rent-shop-link" type="button" onClick={openRentalApplication}>Rent a Shop</button></div>
     </header>
 
     <main>
@@ -1705,7 +1705,7 @@ export function App() {
     <Route path="/marketplace/shops/activate" element={<ShopActivationPage />} />
     <Route path="/marketplace/shops/rent" element={<RentShopPage />} />
     <Route path="/marketplace/seller" element={<SellerPortalPage />} />
-    <Route path="/marketplace/shop-owner" element={<ShopOwnerPortalPage />} />
+    <Route path="/marketplace/shop-owner" element={<RentalSellerPortalPage />} />
     <Route path="/marketplace/status" element={<SubmissionStatusPage />} />
     <Route path="/marketplace/products/:slug" element={<MarketplaceProductPage />} />
     <Route path="/marketplace/shops/:slug" element={<PublicShopPage />} />

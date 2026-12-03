@@ -12,12 +12,28 @@ export function normalizeMarketplaceCa(value: string | undefined) {
   return pem || undefined
 }
 
+function marketplaceUrlTarget(value: string): string {
+  const url = new URL(value)
+  const database = decodeURIComponent(url.pathname.replace(/^\/+/, ''))
+  const directProject = /^db\.([a-z0-9-]+)\.supabase\.co$/i.exec(url.hostname)?.[1]
+  const login = decodeURIComponent(url.username)
+  const pooledProject = /^[a-z_][a-z0-9_]*\.([a-z0-9-]+)$/i.exec(login)?.[1]
+  const project = directProject ?? pooledProject
+  return `${project ? `supabase:${project.toLowerCase()}` : `${url.hostname.toLowerCase()}:${url.port || '5432'}`}/${database}`
+}
+
+function marketplaceRoleFromUrl(url: URL) {
+  const login = decodeURIComponent(url.username)
+  return url.hostname.toLowerCase().endsWith('.pooler.supabase.com') ? login.split('.')[0] : login
+}
+
 export function marketplacePostgresSslOptions(env: NodeJS.ProcessEnv = process.env) {
-  const caContents = normalizeMarketplaceCa(env.MARKETPLACE_DATABASE_CA)
+  const caContents = normalizeMarketplaceCa(env.MARKETPLACE_DATABASE_CA ?? env.SUPABASE_CA_CERT)
   let ca = caContents
-  if (!ca && env.MARKETPLACE_DATABASE_CA_FILE) {
+  const caFile = env.MARKETPLACE_DATABASE_CA_FILE ?? env.SUPABASE_CA_CERT_FILE
+  if (!ca && caFile) {
     try {
-      ca = normalizeMarketplaceCa(readFileSync(resolve(env.MARKETPLACE_DATABASE_CA_FILE), 'utf8'))
+      ca = normalizeMarketplaceCa(readFileSync(resolve(caFile), 'utf8'))
     } catch {
       throw new Error('MarketHub MARKETPLACE_DATABASE_URL: MARKETPLACE_DATABASE_CA_FILE could not be read.')
     }
@@ -44,7 +60,12 @@ export function marketplacePostgresSslOptions(env: NodeJS.ProcessEnv = process.e
 }
 
 export function getMarketplaceDatabaseConfig(env: NodeJS.ProcessEnv = process.env) {
-  const connectionString = env.MARKETPLACE_DATABASE_URL
+  const sharedCustomerUrl = env.DATABASE_URL?.trim()
+  const legacyMarketplaceUrl = env.MARKETPLACE_DATABASE_URL?.trim()
+  if (sharedCustomerUrl && legacyMarketplaceUrl && marketplaceUrlTarget(sharedCustomerUrl) !== marketplaceUrlTarget(legacyMarketplaceUrl)) {
+    throw new Error('DATABASE_URL and MARKETPLACE_DATABASE_URL must target the same customer database during connection consolidation.')
+  }
+  const connectionString = sharedCustomerUrl ?? legacyMarketplaceUrl
   if (!connectionString) {
     if (env.NODE_ENV === 'production') throw new Error('MARKETPLACE_DATABASE_URL is required in production.')
     return null
@@ -57,9 +78,11 @@ export function getMarketplaceDatabaseConfig(env: NodeJS.ProcessEnv = process.en
     throw new Error('MARKETPLACE_DATABASE_URL must be a valid PostgreSQL connection URL.')
   }
   const actualDatabaseName = decodeURIComponent(connectionUrl.pathname.replace(/^\/+/, ''))
-  const expectedDatabaseName = env.MARKETPLACE_DATABASE_NAME
-  const expectedHost = env.MARKETPLACE_DATABASE_HOST?.toLowerCase()
-  const expectedUser = env.MARKETPLACE_DATABASE_USER
+  const expectedDatabaseName = env.MARKETPLACE_DATABASE_NAME || actualDatabaseName
+  const expectedHost = (env.MARKETPLACE_DATABASE_HOST || connectionUrl.hostname).toLowerCase()
+  const expectedUser = env.MARKETPLACE_DATABASE_USER || decodeURIComponent(connectionUrl.username)
+  const expectedRole = env.MARKETPLACE_DATABASE_ROLE
+  const actualRole = marketplaceRoleFromUrl(connectionUrl)
   const isSupabaseHost = connectionUrl.hostname.toLowerCase().endsWith('.supabase.co') || connectionUrl.hostname.toLowerCase().endsWith('.pooler.supabase.com')
   if (!['postgres:', 'postgresql:'].includes(connectionUrl.protocol)) {
     throw new Error('MARKETPLACE_DATABASE_URL must use the PostgreSQL protocol.')
@@ -79,11 +102,17 @@ export function getMarketplaceDatabaseConfig(env: NodeJS.ProcessEnv = process.en
   if (env.MARKETPLACE_DATABASE_SCHEMA !== 'marketplace') {
     throw new Error('MARKETPLACE_DATABASE_SCHEMA must be marketplace.')
   }
+  if (isSupabaseHost && actualRole === 'postgres') {
+    throw new Error('Customer Supabase connections must not use the elevated postgres role.')
+  }
+  if (env.NODE_ENV === 'production' && (!expectedRole || actualRole !== expectedRole)) {
+    throw new Error('Production customer database must use the configured least-privilege MARKETPLACE_DATABASE_ROLE; postgres is not allowed.')
+  }
 
   const ssl = marketplacePostgresSslOptions(env)
   return {
     connectionString,
-    ssl: env.NODE_ENV === 'production' || isSupabaseHost || env.MARKETPLACE_DATABASE_CA || env.MARKETPLACE_DATABASE_CA_FILE ? ssl : undefined,
+    ssl: env.NODE_ENV === 'production' || isSupabaseHost || env.MARKETPLACE_DATABASE_CA || env.MARKETPLACE_DATABASE_CA_FILE || env.SUPABASE_CA_CERT || env.SUPABASE_CA_CERT_FILE ? ssl : undefined,
   }
 }
 

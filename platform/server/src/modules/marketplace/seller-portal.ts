@@ -5,7 +5,7 @@ import type { NextFunction, Request, Response } from 'express'
 import { Router } from 'express'
 import { z } from 'zod'
 import { database } from '../../database/connection.js'
-import { marketplaceAuditLogs, marketplaceCategories, marketplaceCounties, marketplacePayments, marketplaceProductImages, marketplaceProductViews, marketplaceProducts, marketplaceRentalPlans, marketplaceSellerAccounts, marketplaceSellerSessions, marketplaceSellers, marketplaceSellerVerificationTokens, marketplaceShops, marketplaceShopSubscriptions, marketplaceSubcategories } from '../../database/schema.js'
+import { marketplaceAuditLogs, marketplaceCategories, marketplaceCounties, marketplacePayments, marketplaceProductImages, marketplaceProductViews, marketplaceProducts, marketplaceRentalAssignments, marketplaceRentalPlans, marketplaceRentalTenancies, marketplaceSellerAccounts, marketplaceSellerSessions, marketplaceSellers, marketplaceSellerVerificationTokens, marketplaceShops, marketplaceShopSubscriptions, marketplaceSubcategories } from '../../database/schema.js'
 import { enqueueMarketplaceEmail } from '../email/outbox.js'
 import { hashSecret, normalizeKenyanPhone } from './security.js'
 import { marketplaceImageDeliveryUrl } from './images.js'
@@ -99,22 +99,31 @@ export async function optionalMarketplaceSeller(request: Request, response: Resp
   }
 }
 
-function requireMarketplaceSeller(request: Request, response: Response, next: NextFunction) {
+export function requireMarketplaceSeller(request: Request, response: Response, next: NextFunction) {
   if (!database) {
     response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Marketplace seller services are temporarily unavailable.' } })
     return
   }
+  const db = database
   loadSellerSession(request).then((seller) => {
     if (!seller) {
       response.status(401).json({ error: { code: 'SELLER_UNAUTHENTICATED', message: 'Sign in to manage your listings.' } })
       return
     }
-    response.locals.marketplaceSeller = seller
-    next()
+    db.select({ id: marketplaceRentalAssignments.id }).from(marketplaceRentalAssignments)
+      .where(eq(marketplaceRentalAssignments.sellerAccountId, seller.id)).limit(1)
+      .then(([rentalAssignment]) => {
+        if (rentalAssignment) {
+          response.status(403).json({ error: { code: 'RENTAL_SELLER_PORTAL_REQUIRED', message: 'Rental sellers must use the separate Rental Seller portal.' } })
+          return
+        }
+        response.locals.marketplaceSeller = seller
+        next()
+      }).catch(next)
   }).catch(next)
 }
 
-function currentSeller(response: Response): MarketplaceSellerSession {
+export function currentSeller(response: Response): MarketplaceSellerSession {
   return response.locals.marketplaceSeller as MarketplaceSellerSession
 }
 
@@ -316,7 +325,14 @@ marketplaceSellerAuthRouter.post('/seller/login', loginLimiter, async (request, 
       return
     }
     const [rentalShop] = await database.select({ id: marketplaceShops.id }).from(marketplaceShops).where(eq(marketplaceShops.sellerAccountId, account.id)).limit(1)
-    if (rentalShop) {
+    const [physicalAssignment] = await database.select({ id: marketplaceRentalAssignments.id })
+      .from(marketplaceRentalAssignments).innerJoin(marketplaceRentalTenancies, eq(marketplaceRentalTenancies.assignmentId, marketplaceRentalAssignments.id))
+      .where(and(
+        eq(marketplaceRentalAssignments.sellerAccountId, account.id),
+        eq(marketplaceRentalAssignments.status, 'active'),
+        inArray(marketplaceRentalTenancies.status, ['active', 'expiring']),
+      )).limit(1)
+    if (rentalShop || physicalAssignment) {
       response.status(403).json({ error: { code: 'RENTAL_SELLER_LOGIN_REQUIRED', message: 'This is a rental shop account. Use the rental seller sign-in.' } })
       return
     }
@@ -341,9 +357,12 @@ marketplaceSellerAuthRouter.post('/shop-owner/login', loginLimiter, async (reque
     const validPassword = account ? await bcrypt.compare(parsed.data.password, account.passwordHash) : false
     if (!account || !validPassword) return response.status(401).json({ error: { code: 'SHOP_OWNER_INVALID_LOGIN', message: 'Rental seller email or password is incorrect.' } })
     if (account.status !== 'active') return response.status(403).json({ error: { code: 'SHOP_OWNER_ACCOUNT_NOT_ACTIVE', message: 'This rental seller account is not active or has not been accepted.' } })
-    const [shop] = await database.select({ id: marketplaceShops.id, status: marketplaceShops.status })
+    const [physicalAssignment] = await database.select({ id: marketplaceRentalAssignments.id }).from(marketplaceRentalAssignments)
+      .where(eq(marketplaceRentalAssignments.sellerAccountId, account.id)).limit(1)
+    if (physicalAssignment) return response.status(403).json({ error: { code: 'RENTAL_SELLER_PORTAL_REQUIRED', message: 'Physical rental sellers must use the separate Rental Seller portal.' } })
+    const [legacyShop] = await database.select({ id: marketplaceShops.id })
       .from(marketplaceShops).where(and(eq(marketplaceShops.sellerAccountId, account.id), eq(marketplaceShops.status, 'active'))).limit(1)
-    if (!shop) return response.status(403).json({ error: { code: 'RENTAL_SHOP_ACCOUNT_REQUIRED', message: 'Only approved rental shop sellers can use this sign-in.' } })
+    if (!legacyShop) return response.status(403).json({ error: { code: 'RENTAL_SHOP_ACCOUNT_REQUIRED', message: 'Only active rental shop owners can use this legacy sign-in.' } })
     const token = randomBytes(32).toString('base64url')
     const expiresAt = new Date(Date.now() + sessionLifetimeMs)
     await database.insert(marketplaceSellerSessions).values({ sellerAccountId: account.id, tokenHash: tokenHash(token), expiresAt })

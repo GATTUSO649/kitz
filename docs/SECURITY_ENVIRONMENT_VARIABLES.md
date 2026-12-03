@@ -6,7 +6,7 @@ This inventory covers security-sensitive configuration referenced by the impleme
 
 | Variable | Application | Purpose / requirement |
 |---|---|---|
-| `DATABASE_URL` | Kitz | Store/runtime PostgreSQL connection. Production role grants and elevated attributes must be independently verified. |
+| `DATABASE_URL` | Kitz + MarketHub | Canonical customer PostgreSQL URL for the existing shared Supabase project (`public` for Kitz, `marketplace` for MarketHub). Production must use an owner-approved least-privilege role; mapped `postgres` identities are rejected at startup. |
 | `ADMIN_DATABASE_URL` | Kitz | Required in production. Dedicated least-privilege runtime connection to the separate Admin Supabase project; never falls back to `DATABASE_URL`. |
 | `ADMIN_MIGRATION_DATABASE_URL` | Kitz migration workflow | Separate Admin-project DDL credential; not used by the runtime. Applying migrations requires verified target identity, explicit approval, verified backup, and successful staging verification. |
 | `ADMIN_MIGRATION_TARGET_IDENTITY` | Kitz migration workflow | Independently verified identity such as `supabase:<project-ref>`; must match the migration URL's parsed target. |
@@ -19,17 +19,22 @@ This inventory covers security-sensitive configuration referenced by the impleme
 | `WAF_MODE` | Kitz | `disabled`, `detect` (default), or `block`; block mode only rejects selected high-confidence API findings and must be staging-tested. |
 | `MARKETHUB_SECURITY_FEED_URL` | Kitz | Optional exact same-origin HTTPS server endpoint `/api/v1/admin/marketplace/security-payments`; validated against `MARKETHUB_PUBLIC_URL`. |
 | `MARKETHUB_SERVICE_TOKEN` | Kitz | Existing server-only token shared with MarketHub for service auth; never expose to Vite or logs. |
-| `MARKETPLACE_DATABASE_URL` | MarketHub | Marketplace runtime PostgreSQL connection, restricted by startup configuration to the approved Supabase host/database/user/schema. |
+| `MARKETPLACE_DATABASE_URL` | MarketHub compatibility alias | Transition fallback only when `DATABASE_URL` is unset. If both are present they must identify the same customer database; do not configure a second customer project here. |
 | `MARKETPLACE_DATABASE_USER` | MarketHub | Expected runtime role name used by preflight validation. |
+| `MARKETPLACE_DATABASE_ROLE` | MarketHub | Expected PostgreSQL runtime role; must match the role mapped from the customer URL and must not be `postgres` in production. |
 | `MARKETPLACE_DATABASE_NAME` | MarketHub | Must match the configured shared Supabase database (`postgres`). |
 | `MARKETPLACE_DATABASE_HOST` | MarketHub | Must exactly match the runtime URL host. |
 | `MARKETPLACE_DATABASE_SCHEMA` | MarketHub | Must be `marketplace`; this schema remains excluded from the Supabase Data API exposed schema list. |
-| `MARKETPLACE_DATABASE_CA` | MarketHub | Required in production for certificate-verified TLS. |
-| `MARKETPLACE_DATABASE_CA_FILE` | MarketHub | Alternative mounted-file source for the MarketHub CA; never falls back to Kitz/Admin certificates. |
+| `MARKETPLACE_DATABASE_CA` | MarketHub | Optional customer-DB CA override; otherwise reuses Kitz `SUPABASE_CA_CERT` for the same customer target. Production requires certificate-verified TLS. |
+| `MARKETPLACE_DATABASE_CA_FILE` | MarketHub | Optional mounted-file override; otherwise reuses Kitz `SUPABASE_CA_CERT_FILE`. Never falls back to Admin CA settings. |
 | `KITCULTURE_MARKETPLACE_SERVICE_TOKEN` | MarketHub | Existing server-only shared token used for Kitz service authentication and the read-only Operations payment feed. |
 | `MARKETHUB_PREFLIGHT_DATABASE_URL` | MarketHub release preflight | Separate read-only credential for preflight-only database inspection. |
 | `MARKETPLACE_MIGRATION_DATABASE_URL` | MarketHub release execution | Separate migration credential; production use remains behind the approved migration manifest and protected deployment workflow. |
-| `MARKETPLACE_MIGRATION_DATABASE_USER` | MarketHub release execution | Expected migration role identity. |
+| `MARKETPLACE_MIGRATION_DATABASE_USER` | MarketHub release execution | Expected migration role identity. This is a DDL-only release identity, not a customer runtime connection. |
+
+## Database readiness
+
+Kitz customer readiness is exposed at `/health/ready` and probes only `DATABASE_URL`. Admin readiness is exposed separately at `/health/admin/ready` and probes only `ADMIN_DATABASE_URL`; failure of one does not mark the other unavailable. MarketHub's independent process probes its own connection at its `/health/ready` endpoint.
 
 ## Not configured in this workspace
 

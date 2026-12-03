@@ -21,9 +21,9 @@ process.env.ADMIN_SUPABASE_CA_CERT = validRootCas[1]
 process.env.MARKETHUB_SERVICE_TOKEN = 'a'.repeat(48)
 process.env.LOG_LEVEL = 'silent'
 
-const { app } = await import('./app.js')
+const { app, checkDatabaseReadiness } = await import('./app.js')
 const { biometricLockoutStatus, isBiometricChallengeConsumable, webAuthnRelyingParty } = await import('./modules/admin/biometrics.js')
-const { pool, adminPool } = await import('./config/database.js')
+const { pool, adminPool, assertNonElevatedRuntimeUrl, postgresRoleFromUrl } = await import('./config/database.js')
 const { inspectDatabaseError } = await import('./config/database-diagnostics.js')
 const { resolveDatabaseUrl } = await import('./config/env.js')
 const { areSameDatabaseTarget } = await import('./config/database-target.js')
@@ -50,6 +50,17 @@ test('uses a distinct administrator database pool when a separate URL is configu
   assert.equal(adminSsl.ca, validRootCas[1])
   assert.equal(kitzSsl.rejectUnauthorized, true)
   assert.equal(adminSsl.rejectUnauthorized, true)
+})
+
+test('production runtime identities cannot map to the elevated postgres role', () => {
+  const elevatedUrl = new URL('postgresql://postgres.projectref@aws-0-region.pooler.supabase.com:5432/postgres')
+  const restrictedUrl = new URL('postgresql://kitculture_runtime.projectref@aws-0-region.pooler.supabase.com:5432/postgres')
+  assert.equal(postgresRoleFromUrl(elevatedUrl), 'postgres')
+  assert.equal(postgresRoleFromUrl(restrictedUrl), 'kitculture_runtime')
+  assert.throws(() => assertNonElevatedRuntimeUrl(elevatedUrl, 'DATABASE_URL', 'production'), /postgres is not allowed/)
+  assert.throws(() => assertNonElevatedRuntimeUrl(elevatedUrl, 'ADMIN_DATABASE_URL', 'production'), /postgres is not allowed/)
+  assert.doesNotThrow(() => assertNonElevatedRuntimeUrl(restrictedUrl, 'DATABASE_URL', 'production'))
+  assert.throws(() => assertNonElevatedRuntimeUrl(elevatedUrl, 'DATABASE_URL', 'development'), /postgres is not allowed/)
 })
 
 after(async () => {
@@ -429,6 +440,26 @@ test('readiness reflects unavailable MySQL while liveness remains healthy', asyn
   assert.equal(liveness.status, 200)
   assert.equal(readiness.status, 503)
   assert.deepEqual(await readiness.json(), { status: 'not_ready' })
+})
+
+test('customer and Admin readiness probes are independent', async () => {
+  const customerPool = { query: async () => ({ rows: [{ '?column?': 1 }] }) } as unknown as Parameters<typeof checkDatabaseReadiness>[0]
+  const unavailableAdminPool = { query: async () => { throw new Error('Admin database unavailable') } } as Parameters<typeof checkDatabaseReadiness>[0]
+  const [customerReady, adminReady] = await Promise.all([
+    checkDatabaseReadiness(customerPool, 'Customer database unavailable'),
+    checkDatabaseReadiness(unavailableAdminPool, 'Admin database unavailable'),
+  ])
+  assert.equal(customerReady.status, 'fulfilled')
+  assert.equal(adminReady.status, 'rejected')
+
+  const unavailableCustomerPool = { query: async () => { throw new Error('Customer database unavailable') } } as Parameters<typeof checkDatabaseReadiness>[0]
+  const healthyAdminPool = { query: async () => ({ rows: [{ '?column?': 1 }] }) } as unknown as Parameters<typeof checkDatabaseReadiness>[0]
+  const [customerUnavailable, adminHealthy] = await Promise.all([
+    checkDatabaseReadiness(unavailableCustomerPool, 'Customer database unavailable'),
+    checkDatabaseReadiness(healthyAdminPool, 'Admin database unavailable'),
+  ])
+  assert.equal(customerUnavailable.status, 'rejected')
+  assert.equal(adminHealthy.status, 'fulfilled')
 })
 
 test('diagnoses nested MySQL TLS errors without logging Drizzle SQL or credentials', () => {
