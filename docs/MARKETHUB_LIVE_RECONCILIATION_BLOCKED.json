@@ -1,0 +1,131 @@
+{
+  "reportDate": "2026-12-05",
+  "status": "BLOCKED - LIVE EVIDENCE UNAVAILABLE",
+  "liveDatabaseContacted": false,
+  "liveEvidenceAvailable": false,
+  "dataModified": false,
+  "migrationsExecuted": false,
+  "migrationsMarkedApproved": false,
+  "migrationsMarkedApplied": false,
+  "kitzSchemaModified": false,
+  "reason": "The protected read-only database connection and Supabase project credentials are unavailable in this workspace.",
+  "environmentChecks": {
+    "terminalVariablesPresent": [],
+    "vscodeDatabaseConnectionFound": false,
+    "githubCliAvailable": false
+  },
+  "requiredGitHubPreflightEnvironment": {
+    "environments": [
+      "markethub-staging-preflight",
+      "markethub-production-preflight"
+    ],
+    "secrets": [
+      "MARKETHUB_PREFLIGHT_DATABASE_URL",
+      "MARKETPLACE_DATABASE_CA"
+    ],
+    "variables": [
+      "MARKETHUB_OWNER_CONFIRMED_PROJECT_REF"
+    ],
+    "protection": "Read-only credentials only; no migration or deploy credentials."
+  },
+  "readOnlyIdentityRequirements": {
+    "role": "markethub_preflight",
+    "requiredAccess": [
+      "catalog metadata",
+      "USAGE on marketplace",
+      "SELECT on supabase_migrations.schema_migrations",
+      "possibly pg_catalog read access"
+    ],
+    "forbiddenPrivileges": [
+      "postgres superuser",
+      "CREATEDB",
+      "CREATERole",
+      "BYPASSRLS",
+      "REPLICATION",
+      "DDL or DML on application tables",
+      "write access to supabase_migrations.schema_migrations",
+      "ownership of public-schema relations",
+      "CREATE in public"
+    ]
+  },
+  "unresolvedLiveEvidence": [
+    "Supabase project reference",
+    "Supabase database identity",
+    "Marketplace schema identity and catalog",
+    "Supabase migration ledger",
+    "All 39 Drizzle-declared Marketplace table contracts",
+    "The 25 static Supabase-history table gaps",
+    "The seven rental tables absent from Drizzle migration history",
+    "Columns and data types",
+    "Primary keys",
+    "Foreign keys",
+    "Check and unique constraints",
+    "Indexes and partial-index predicates",
+    "Sequences",
+    "Runtime role privileges",
+    "Migration role privileges",
+    "Preflight role privileges",
+    "Schema-owner role privileges",
+    "RLS enabled and forced state",
+    "Marketplace policy names and expressions",
+    "anon grants",
+    "authenticated grants",
+    "service_role grants",
+    "Supabase Data API schema exposure",
+    "Kitz public-schema baseline and fingerprint",
+    "Unexpected pending public-schema migrations",
+    "Staging and production target separation"
+  ],
+  "staticOnlyDiscrepancies": {
+    "supabaseMigrationHistoryMissingTableCreates": [
+      "marketplace_subcategories",
+      "marketplace_seller_sessions",
+      "marketplace_seller_verification_tokens",
+      "marketplace_seller_password_reset_tokens",
+      "marketplace_product_images",
+      "marketplace_payments",
+      "marketplace_payment_callbacks",
+      "marketplace_contact_unlocks",
+      "marketplace_product_access",
+      "marketplace_admin_invitations",
+      "marketplace_admin_verification_tokens",
+      "marketplace_admin_sessions",
+      "marketplace_audit_logs",
+      "marketplace_settings",
+      "marketplace_product_reports",
+      "marketplace_product_views",
+      "marketplace_featured_products",
+      "marketplace_notifications",
+      "marketplace_email_events",
+      "marketplace_rental_units",
+      "marketplace_rental_assignments",
+      "marketplace_rental_tenancies",
+      "marketplace_rental_invoices",
+      "marketplace_rental_payments",
+      "marketplace_rental_maintenance"
+    ],
+    "drizzleHistoryMissingRentalTables": [
+      "marketplace_rental_units",
+      "marketplace_rental_assignments",
+      "marketplace_rental_tenancies",
+      "marketplace_rental_invoices",
+      "marketplace_rental_payments",
+      "marketplace_rental_maintenance",
+      "marketplace_rental_notifications"
+    ]
+  },
+  "minimumResolutionSteps": [
+    "Database owner independently confirms the Supabase project in the Dashboard.",
+    "Database owner provisions or identifies an existing dedicated markethub_preflight role.",
+    "Configure only the listed secrets and variables in both protected preflight environments.",
+    "Configure a verified CA certificate for the exact Supabase host.",
+    "Run MarketHub migration preflight manually for staging from main.",
+    "Review the safe preflight artifact and live internal evidence.",
+    "Establish the Kitz public-schema fingerprint before any reconciliation decision.",
+    "Run the preflight against production only after staging and owner review.",
+    "Reconcile live ledger and catalog against the 39-table Drizzle contract and reviewed migration SQL.",
+    "Add only reviewed, additive, exact- checksum migrations to the manifest; do not approve or apply anything automatically.",
+    "Regenerate the dashboard evidence from an immutable preflight run artifact."
+  ],
+  "databaseCreationRecommendation": "Do not create a new database. The approved architecture uses the existing shared Supabase postgres database with a marketplace schema because MarketHub shares data infrastructure with Kitz. A new database would require reconfiguration of existing services, migration/cutover planning, credentials, backup/restore, public-fingerprint isolation, and potentially a second Kitz integration boundary."
+}

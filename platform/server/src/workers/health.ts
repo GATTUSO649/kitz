@@ -1,7 +1,7 @@
 import { marketplaceDatabaseConnectionState } from '../database/connection.js'
 import { safeDatabaseError } from '../database/diagnostics.js'
 
-export type WorkerName = 'marketplace_email' | 'marketplace_listing_expiry'
+export type WorkerName = 'marketplace_email' | 'marketplace_listing_expiry' | 'marketplace_rental_billing'
 export type WorkerErrorCategory = 'database' | 'provider' | 'application'
 
 type WorkerState = {
@@ -17,6 +17,7 @@ type WorkerState = {
 const workerStates: Record<WorkerName, WorkerState> = {
   marketplace_email: { enabled: false, lastStartedAt: null, lastSuccessAt: null, lastFailureAt: null, lastRunCount: 0, consecutiveFailures: 0, nextRunAt: null },
   marketplace_listing_expiry: { enabled: false, lastStartedAt: null, lastSuccessAt: null, lastFailureAt: null, lastRunCount: 0, consecutiveFailures: 0, nextRunAt: null },
+  marketplace_rental_billing: { enabled: false, lastStartedAt: null, lastSuccessAt: null, lastFailureAt: null, lastRunCount: 0, consecutiveFailures: 0, nextRunAt: null },
 }
 
 export function setWorkerEnabled(worker: WorkerName, enabled: boolean): void {
@@ -49,6 +50,7 @@ export function workerHealthSnapshot(): Record<WorkerName, WorkerState> {
   return {
     marketplace_email: { ...workerStates.marketplace_email },
     marketplace_listing_expiry: { ...workerStates.marketplace_listing_expiry },
+    marketplace_rental_billing: { ...workerStates.marketplace_rental_billing },
   }
 }
 

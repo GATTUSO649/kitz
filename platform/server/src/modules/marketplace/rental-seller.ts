@@ -7,8 +7,17 @@ import { database } from '../../database/connection.js'
 import { marketplaceAuditLogs, marketplaceCategories, marketplaceCounties, marketplaceProductImages, marketplaceProductViews, marketplaceProducts, marketplaceRentalAssignments, marketplaceRentalInvoices, marketplaceRentalMaintenance, marketplaceRentalNotifications, marketplaceRentalPayments, marketplaceRentalTenancies, marketplaceRentalUnits, marketplaceSellerAccounts, marketplaceSellerSessions, marketplaceSellers, marketplaceShops, marketplaceSubcategories } from '../../database/schema.js'
 import { isShareableMarketplaceImageUrl, marketplaceImageDeliveryUrl } from './images.js'
 import { currentSeller, type MarketplaceSellerSession } from './seller-portal.js'
-import { hashSecret } from './security.js'
+import { createListingReference, hashSecret, normalizeKenyanPhone } from './security.js'
 import { createAccountRateLimiter } from '../../security/distributed-rate-limit.js'
+import { initiateStkPush, DarajaRequestError, DarajaUnavailableError } from '../payments/daraja.js'
+
+export function rentalPaymentReference(): string {
+  return `MR-${randomBytes(8).toString('hex').toUpperCase()}`
+}
+
+export function rentalPaymentPhone(phone: string): string {
+  return normalizeKenyanPhone(phone)
+}
 
 type RentalContext = {
   assignmentId: string
@@ -305,6 +314,61 @@ rentalSellerRouter.get('/invoices', requireRentalSeller, async (_request, respon
   } catch (error) { next(error) }
 })
 
+rentalSellerRouter.post('/invoices/:id/pay', requireRentalSeller, async (request, response, next) => {
+  const id = z.string().uuid().safeParse(request.params.id)
+  const input = z.object({ phone: z.string().trim().min(9).max(24) }).strict().safeParse(request.body)
+  if (!id.success || !input.success) return response.status(400).json({ error: { code: 'INVALID_RENTAL_PAYMENT', message: 'Choose a valid invoice and phone number.' } })
+  if (!database) return unavailable(response)
+  try {
+    const context = rentalContext(response)
+    const seller = currentSeller(response)
+    const phone = rentalPaymentPhone(input.data.phone)
+    const result = await database.transaction(async (transaction) => {
+      const [invoice] = await transaction.select().from(marketplaceRentalInvoices)
+        .where(and(eq(marketplaceRentalInvoices.id, id.data), eq(marketplaceRentalInvoices.sellerAccountId, seller.id), eq(marketplaceRentalInvoices.tenancyId, context.tenancyId)))
+        .for('update').limit(1)
+      if (!invoice) return { kind: 'not-found' as const }
+      if (!['pending', 'partially_paid', 'overdue'].includes(invoice.status)) return { kind: 'not-payable' as const }
+      const amountKes = Number(invoice.balanceKes)
+      const [active] = await transaction.select({ paymentReference: marketplaceRentalPayments.paymentReference, status: marketplaceRentalPayments.status })
+        .from(marketplaceRentalPayments)
+        .where(and(eq(marketplaceRentalPayments.invoiceId, invoice.id), inArray(marketplaceRentalPayments.status, ['pending'])))
+        .orderBy(desc(marketplaceRentalPayments.createdAt)).limit(1)
+      if (active) return { kind: 'existing' as const, paymentReference: active.paymentReference, status: active.status, amountKes }
+      const paymentReference = rentalPaymentReference()
+      const merchantRequestId = createListingReference()
+      const [payment] = await transaction.insert(marketplaceRentalPayments).values({
+        paymentReference,
+        invoiceId: invoice.id,
+        tenancyId: invoice.tenancyId,
+        sellerAccountId: seller.id,
+        amountKes,
+        paymentMethod: 'mpesa',
+        merchantRequestId,
+        phone,
+        status: 'pending',
+      }).returning({ id: marketplaceRentalPayments.id, paymentReference: marketplaceRentalPayments.paymentReference })
+      if (!payment) throw new Error('Rental payment record could not be created.')
+      return { kind: 'created' as const, id: payment.id, paymentReference: payment.paymentReference, merchantRequestId, amountKes }
+    })
+    if (result.kind === 'not-found') return response.status(404).json({ error: { code: 'RENTAL_INVOICE_NOT_FOUND', message: 'The invoice is not available to this rental seller.' } })
+    if (result.kind === 'not-payable') return response.status(409).json({ error: { code: 'RENTAL_INVOICE_NOT_PAYABLE', message: 'This invoice is already paid or cancelled.' } })
+    if (result.kind === 'existing') return response.json({ data: { paymentReference: result.paymentReference, status: result.status, amountKes: result.amountKes, existing: true } })
+    try {
+      const stk = await initiateStkPush({ phone, amountKes: result.amountKes, paymentReference: result.paymentReference, description: 'Rental shop payment' })
+      await database.update(marketplaceRentalPayments).set({ checkoutRequestId: stk.CheckoutRequestID, merchantRequestId: stk.MerchantRequestID, updatedAt: new Date() }).where(eq(marketplaceRentalPayments.id, result.id))
+      response.status(201).json({ data: { paymentReference: result.paymentReference, status: 'pending', amountKes: result.amountKes, existing: false } })
+    } catch (error) {
+      await database.update(marketplaceRentalPayments).set({ status: 'failed', failureReason: error instanceof DarajaRequestError || error instanceof DarajaUnavailableError ? error.message : 'M-Pesa initiation failed.', updatedAt: new Date() }).where(eq(marketplaceRentalPayments.id, result.id))
+      if (error instanceof DarajaUnavailableError) return response.status(503).json({ error: { code: 'PAYMENTS_UNAVAILABLE', message: error.message } })
+      return response.status(502).json({ error: { code: 'RENTAL_PAYMENT_PROVIDER_FAILED', message: 'M-Pesa could not initiate this rental payment.' } })
+    }
+  } catch (error) {
+    if (error instanceof Error && /valid Kenyan mobile number/.test(error.message)) return response.status(400).json({ error: { code: 'INVALID_PHONE', message: error.message } })
+    next(error)
+  }
+})
+
 rentalSellerRouter.get('/payments', requireRentalSeller, async (_request, response, next) => {
   if (!database) return unavailable(response)
   try {
@@ -313,6 +377,30 @@ rentalSellerRouter.get('/payments', requireRentalSeller, async (_request, respon
       .from(marketplaceRentalPayments).innerJoin(marketplaceRentalInvoices, eq(marketplaceRentalInvoices.id, marketplaceRentalPayments.invoiceId))
       .where(and(eq(marketplaceRentalPayments.tenancyId, context.tenancyId), eq(marketplaceRentalPayments.sellerAccountId, context.sellerAccountId)))
       .orderBy(desc(marketplaceRentalPayments.createdAt)).limit(100)
+    response.setHeader('Cache-Control', 'no-store')
+    response.json({ data: rows })
+  } catch (error) { next(error) }
+})
+
+rentalSellerRouter.get('/tenancy-history', requireRentalSeller, async (_request, response, next) => {
+  if (!database) return unavailable(response)
+  try {
+    const seller = currentSeller(response)
+    const rows = await database.select({
+      assignmentReference: marketplaceRentalAssignments.assignmentReference,
+      assignmentStatus: marketplaceRentalAssignments.status,
+      tenancyReference: marketplaceRentalTenancies.tenancyReference,
+      tenancyStatus: marketplaceRentalTenancies.status,
+      startsAt: marketplaceRentalTenancies.startsAt,
+      endsAt: marketplaceRentalTenancies.endsAt,
+      monthlyRentKes: marketplaceRentalTenancies.monthlyRentKes,
+      unitNumber: marketplaceRentalUnits.unitNumber,
+      unitName: marketplaceRentalUnits.name,
+    }).from(marketplaceRentalAssignments)
+      .innerJoin(marketplaceRentalTenancies, eq(marketplaceRentalTenancies.assignmentId, marketplaceRentalAssignments.id))
+      .innerJoin(marketplaceRentalUnits, eq(marketplaceRentalTenancies.unitId, marketplaceRentalUnits.id))
+      .where(eq(marketplaceRentalAssignments.sellerAccountId, seller.id))
+      .orderBy(desc(marketplaceRentalTenancies.createdAt)).limit(100)
     response.setHeader('Cache-Control', 'no-store')
     response.json({ data: rows })
   } catch (error) { next(error) }

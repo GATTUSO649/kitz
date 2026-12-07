@@ -25,6 +25,7 @@ async function createFixture(t, sql = safeSql) {
     targetSchema: 'marketplace',
     reviewStatus: 'reviewed',
     approvalStatus: 'approved',
+    approvalReference: 'CHANGE-APPROVAL-TEST',
     executionStatus: 'pending',
     dependencies: [],
   }
@@ -67,16 +68,24 @@ test('rejects duplicate migration identifiers', async (t) => {
   assert.ok(result.errors.some((error) => /Duplicate migration identifier/.test(error)))
 })
 
-test('requires a database credential and protected-environment approval reference', () => {
-  assert.deepEqual(validateExecutionGate({}), [
-    'MARKETPLACE_MIGRATION_DATABASE_URL is required.',
-    'Production environment approval reference is required.',
-    'Verified backup and recovery reference is required.',
-  ])
-  assert.deepEqual(validateExecutionGate({ databaseUrl: 'postgresql://configured', backupVerified: 'true', backupReference: 'backup-123' }), [
-    'Production environment approval reference is required.',
-  ])
-  assert.ok(validateExecutionGate({ databaseUrl: ' ', approvalReference: ' ', backupVerified: 'true', backupReference: ' ' }).length > 0)
+test('requires a database credential and complete protected-environment evidence', () => {
+  const missing = validateExecutionGate({})
+  assert.ok(missing.includes('MARKETPLACE_MIGRATION_DATABASE_URL is required.'))
+  assert.ok(missing.includes('Production environment approval reference is required.'))
+  assert.ok(missing.includes('Backup and recovery verification must be confirmed.'))
+
+  const complete = validateExecutionGate({
+    databaseUrl: 'postgresql://configured',
+    approvalReference: 'CHANGE-123',
+    backupVerified: 'true',
+    backupIdentity: 'backup-123',
+    backupCompletedAt: '2026-12-05T10:00:00Z',
+    backupStorageReference: 'protected-storage://backup-123',
+    restoreRehearsalReference: 'restore-123',
+    restoreCompletedAt: '2026-12-05T11:00:00Z',
+    recoveryVerificationReference: 'recovery-123',
+  })
+  assert.deepEqual(complete, [])
 })
 
 test('rejects an entry that is not explicitly approved', async (t) => {

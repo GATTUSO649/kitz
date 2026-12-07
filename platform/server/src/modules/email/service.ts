@@ -28,6 +28,7 @@ export type MarketplaceEmailKind =
   | 'shop_rental_application_declined'
   | 'shop_rental_application_information_required'
   | 'shop_account_activation'
+  | 'rental_invoice_created'
 
 export type MarketplaceEmailInput = {
   to: string
@@ -78,6 +79,7 @@ const eventCopy: Record<MarketplaceEmailKind, { subject: string; intro: string }
   shop_rental_application_declined: { subject: 'An update on your MarketHub shop rental application', intro: 'Your application was not approved at this time.' },
   shop_rental_application_information_required: { subject: 'More information needed for your MarketHub shop application', intro: 'The review team needs additional information before continuing.' },
   shop_account_activation: { subject: 'Verify and set up your rental seller account', intro: 'Open this secure verification link to confirm the rental seller email and set a new password. The rental shop will become available after activation.' },
+  rental_invoice_created: { subject: 'New MarketHub rental invoice', intro: 'A new monthly rental invoice has been generated for your assigned shop.' },
 }
 
 function safeValue(value: unknown, maximum = 240): string {
@@ -135,6 +137,14 @@ function renderContactUnlockConfirmation(input: MarketplaceEmailInput): { subjec
 
 export function renderMarketplaceEmail(input: MarketplaceEmailInput): { subject: string; text: string; html: string } {
   const copy = eventCopy[input.kind]
+  if (input.kind === 'rental_invoice_created') {
+    const reference = safeValue(input.data.reference, 32)
+    const period = safeValue(input.data.period, 7)
+    const amountKes = typeof input.data.amountKes === 'number' ? input.data.amountKes : Number(input.data.amountKes ?? 0)
+    const text = `${copy.intro}\n\nInvoice: ${reference}\nBilling period: ${period}\nAmount: KSh ${amountKes.toLocaleString('en-KE')}\n\nMarketHub Kenya`
+    const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escapeMarketplaceHtml(copy.subject)}</title></head><body style="margin:0;background:#f2f5f0;color:#25332d;font-family:Arial,Helvetica,sans-serif"><main style="max-width:600px;margin:32px auto;padding:32px;background:#fff;border:1px solid #dce5dc"><p style="color:#1c6b45;font-weight:700">MarketHub Kenya</p><p>${escapeMarketplaceHtml(copy.intro)}</p><p><strong>Invoice:</strong> ${escapeMarketplaceHtml(reference)}</p><p><strong>Billing period:</strong> ${escapeMarketplaceHtml(period)}</p><p><strong>Amount:</strong> KSh ${escapeMarketplaceHtml(amountKes.toLocaleString('en-KE'))}</p></main></body></html>`
+    return { subject: copy.subject, text, html }
+  }
   if (input.kind === 'contact_unlock_payment_success') return renderContactUnlockConfirmation(input)
   if (input.kind === 'shop_rental_application_received' || input.kind === 'shop_rental_application_approved' || input.kind === 'shop_rental_application_declined' || input.kind === 'shop_rental_application_information_required' || input.kind === 'shop_account_activation') {
     const name = safeValue(input.data.name, 160)

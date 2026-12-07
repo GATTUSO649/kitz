@@ -12,8 +12,28 @@ on:
         description: Successful MarketHub migration-preflight workflow run ID for this exact commit and target
         required: true
         type: string
-      backup_restore_reference:
-        description: Backup ID and verified restore/recovery rehearsal reference
+      backup_identity:
+        description: Owner-approved immutable backup identity
+        required: true
+        type: string
+      backup_completed_at:
+        description: Backup completion timestamp in UTC (ISO 8601)
+        required: true
+        type: string
+      backup_storage_reference:
+        description: Protected backup storage or PITR reference
+        required: true
+        type: string
+      restore_rehearsal_reference:
+        description: Verified isolated restore/recovery rehearsal reference
+        required: true
+        type: string
+      restore_completed_at:
+        description: Restore completion timestamp in UTC (ISO 8601)
+        required: true
+        type: string
+      recovery_verification_reference:
+        description: Reviewed recovery verification record reference
         required: true
         type: string
       backup_restore_verified:
@@ -100,19 +120,25 @@ jobs:
       NODE_ENV: production
       MARKETPLACE_DATABASE_URL: ${{ secrets.DATABASE_URL || secrets.MARKETPLACE_DATABASE_URL }}
       MARKETPLACE_MIGRATION_DATABASE_URL: ${{ secrets.MARKETPLACE_MIGRATION_DATABASE_URL }}
-      MARKETPLACE_DATABASE_NAME: ${{ vars.MARKETPLACE_DATABASE_NAME }}
-      MARKETPLACE_DATABASE_HOST: ${{ vars.MARKETPLACE_DATABASE_HOST }}
-      MARKETPLACE_DATABASE_USER: ${{ vars.MARKETPLACE_DATABASE_USER }}
-      MARKETPLACE_DATABASE_ROLE: ${{ vars.MARKETPLACE_DATABASE_ROLE }}
-      MARKETPLACE_MIGRATION_DATABASE_USER: ${{ vars.MARKETPLACE_MIGRATION_DATABASE_USER }}
-      MARKETPLACE_DATABASE_SCHEMA: ${{ vars.MARKETPLACE_DATABASE_SCHEMA }}
-      MARKETHUB_SUPABASE_PROJECT_REF: ${{ vars.MARKETHUB_SUPABASE_PROJECT_REF }}
+      MARKETHUB_PREFLIGHT_DATABASE_URL: ${{ secrets.MARKETHUB_PREFLIGHT_DATABASE_URL }}
+      MARKETPLACE_DATABASE_NAME: postgres
+      MARKETPLACE_DATABASE_ROLE: markethub_runtime
+      MARKETPLACE_MIGRATION_DATABASE_ROLE: markethub_migrator
+      MARKETPLACE_SCHEMA_OWNER_ROLE: markethub_schema_owner
+      MARKETPLACE_DATABASE_SCHEMA: marketplace
+      MARKETHUB_SUPABASE_PROJECT_REF: ${{ vars.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF }}
       MARKETHUB_OWNER_CONFIRMED_PROJECT_REF: ${{ vars.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF }}
       MARKETPLACE_DATABASE_CA: ${{ secrets.MARKETPLACE_DATABASE_CA || secrets.SUPABASE_CA_CERT }}
       MARKETHUB_TARGET: ${{ inputs.target }}
       MARKETHUB_PREFLIGHT_RUN_ID: ${{ inputs.preflight_run_id }}
-      MARKETHUB_BACKUP_REFERENCE: ${{ inputs.backup_restore_reference }}
-      BACKUP_RESTORE_REFERENCE: ${{ inputs.backup_restore_reference }}
+      MARKETHUB_BACKUP_IDENTITY: ${{ inputs.backup_identity }}
+      MARKETHUB_BACKUP_COMPLETED_AT: ${{ inputs.backup_completed_at }}
+      MARKETHUB_BACKUP_STORAGE_REFERENCE: ${{ inputs.backup_storage_reference }}
+      MARKETHUB_RESTORE_REHEARSAL_REFERENCE: ${{ inputs.restore_rehearsal_reference }}
+      MARKETHUB_RESTORE_COMPLETED_AT: ${{ inputs.restore_completed_at }}
+      MARKETHUB_RECOVERY_VERIFICATION_REFERENCE: ${{ inputs.recovery_verification_reference }}
+      MARKETHUB_BACKUP_REFERENCE: ${{ inputs.backup_storage_reference }}
+      BACKUP_RESTORE_REFERENCE: ${{ inputs.restore_rehearsal_reference }}
       BACKUP_RESTORE_VERIFIED: ${{ inputs.backup_restore_verified }}
       MARKETHUB_APPROVAL_REFERENCE: ${{ inputs.approval_reference }}
     steps:
@@ -151,12 +177,12 @@ jobs:
       - name: Require backup and recovery confirmation
         env:
           BACKUP_RESTORE_VERIFIED: ${{ inputs.backup_restore_verified }}
-          BACKUP_RESTORE_REFERENCE: ${{ inputs.backup_restore_reference }}
         run: |
-          if [ "$BACKUP_RESTORE_VERIFIED" != "true" ] || [ -z "$BACKUP_RESTORE_REFERENCE" ]; then
-            echo "Release blocked: verified backup/restore reference is required."
+          if [ "$BACKUP_RESTORE_VERIFIED" != "true" ] || [ -z "$MARKETHUB_BACKUP_IDENTITY" ] || [ -z "$MARKETHUB_BACKUP_COMPLETED_AT" ] || [ -z "$MARKETHUB_BACKUP_STORAGE_REFERENCE" ] || [ -z "$MARKETHUB_RESTORE_REHEARSAL_REFERENCE" ] || [ -z "$MARKETHUB_RESTORE_COMPLETED_AT" ] || [ -z "$MARKETHUB_RECOVERY_VERIFICATION_REFERENCE" ]; then
+            echo "Release blocked: complete immutable backup and recovery evidence is required."
             exit 1
           fi
+          node -e "const iso=v=>typeof v==='string'&&/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3})?Z$/.test(v); if(!iso(process.env.MARKETHUB_BACKUP_COMPLETED_AT)||!iso(process.env.MARKETHUB_RESTORE_COMPLETED_AT))process.exit(1)"
 
       - name: Mask database URLs
         run: |

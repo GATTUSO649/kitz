@@ -2,7 +2,7 @@ import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm'
 import { Router } from 'express'
 import { z } from 'zod'
 import { database } from '../../database/connection.js'
-import { marketplaceAdminUsers, marketplaceContactUnlocks, marketplaceCounties, marketplacePaymentCallbacks, marketplacePayments, marketplaceProductAccess, marketplaceProducts, marketplaceSellers, marketplaceSettings } from '../../database/schema.js'
+import { marketplaceAdminUsers, marketplaceContactUnlocks, marketplaceCounties, marketplacePaymentCallbacks, marketplacePayments, marketplaceProductAccess, marketplaceProducts, marketplaceRentalInvoices, marketplaceRentalPayments, marketplaceSellers, marketplaceSettings } from '../../database/schema.js'
 import { optionalMarketplaceSeller, type MarketplaceSellerSession } from '../marketplace/seller-portal.js'
 import { createListingReference, createSecret, hashSecret, normalizeKenyanPhone, parseMarketplaceFeeRanges, resolveFeeForPrice } from '../marketplace/security.js'
 import { enqueueMarketplaceEmail } from '../email/outbox.js'
@@ -372,7 +372,79 @@ paymentRouter.post('/callback/:token', async (request, response) => {
     .leftJoin(marketplaceCounties, eq(marketplaceSellers.countyId, marketplaceCounties.id))
     .where(eq(marketplacePayments.checkoutRequestId, callback.CheckoutRequestID)).limit(1)
   if (!payment) {
-    response.status(503).json({ ResultCode: 1, ResultDesc: 'Payment request is not ready for verification; retry callback.' })
+    const [rentalPayment] = await database.select({
+      id: marketplaceRentalPayments.id,
+      reference: marketplaceRentalPayments.paymentReference,
+      invoiceId: marketplaceRentalPayments.invoiceId,
+      amountKes: marketplaceRentalPayments.amountKes,
+      phone: marketplaceRentalPayments.phone,
+      merchantRequestId: marketplaceRentalPayments.merchantRequestId,
+      checkoutRequestId: marketplaceRentalPayments.checkoutRequestId,
+      status: marketplaceRentalPayments.status,
+      createdAt: marketplaceRentalPayments.createdAt,
+    }).from(marketplaceRentalPayments).where(eq(marketplaceRentalPayments.checkoutRequestId, callback.CheckoutRequestID)).limit(1)
+    if (!rentalPayment) {
+      response.status(503).json({ ResultCode: 1, ResultDesc: 'Payment request is not ready for verification; retry callback.' })
+      return
+    }
+    if (callback.MerchantRequestID !== rentalPayment.merchantRequestId) {
+      response.status(200).json({ ResultCode: 0, ResultDesc: 'Accepted' })
+      return
+    }
+    if (resultCode === '0') {
+      const values = new Map((callback.CallbackMetadata?.Item ?? []).map(({ Name, Value }) => [Name, Value]))
+      const amount = Number(values.get('Amount'))
+      const callbackPhone = normalizeKenyanPhone(String(values.get('PhoneNumber') ?? ''))
+      const receiptValue = values.get('MpesaReceiptNumber')
+      const receipt = typeof receiptValue === 'string' ? receiptValue : ''
+      const transactionAt = parseDarajaTimestamp(values.get('TransactionDate'))
+      try {
+        const verified = await queryStkPayment(callback.CheckoutRequestID)
+        const matches = verifyMarketplaceStkCallback({
+          callbackResultCode: resultCode,
+          callbackCheckoutRequestId: callback.CheckoutRequestID,
+          callbackMerchantRequestId: callback.MerchantRequestID,
+          queryCheckoutRequestId: verified.checkoutRequestId,
+          queryMerchantRequestId: verified.merchantRequestId,
+          queryResultCode: verified.resultCode,
+          callbackAmount: amount,
+          expectedAmount: rentalPayment.amountKes,
+          callbackPhone,
+          expectedPhone: rentalPayment.phone ?? '',
+          receipt,
+          transactionAt,
+          paymentCreatedAt: rentalPayment.createdAt,
+        })
+        if (matches) {
+          const now = new Date()
+          await database.transaction(async (transaction) => {
+            const updated = await transaction.update(marketplaceRentalPayments).set({
+              status: 'succeeded', transactionCode: receipt || null, verifiedAt: now, callbackReceivedAt: now, updatedAt: now,
+            }).where(and(eq(marketplaceRentalPayments.id, rentalPayment.id), inArray(marketplaceRentalPayments.status, ['pending']))).returning({ id: marketplaceRentalPayments.id })
+            if (!updated.length) return
+            await transaction.update(marketplaceRentalInvoices).set({
+              paidKes: rentalPayment.amountKes,
+              balanceKes: 0,
+              status: 'paid',
+              updatedAt: now,
+            }).where(eq(marketplaceRentalInvoices.id, rentalPayment.invoiceId))
+          })
+          response.status(200).json({ ResultCode: 0, ResultDesc: 'Accepted' })
+          return
+        }
+      } catch {
+        response.status(503).json({ ResultCode: 1, ResultDesc: 'Payment verification is temporarily unavailable' })
+        return
+      }
+    }
+    const failedStatus = callbackFailureStatus(resultCode)
+    await database.update(marketplaceRentalPayments).set({
+      status: 'failed',
+      callbackReceivedAt: new Date(),
+      failureReason: safeCallbackDescription(callback.ResultDesc),
+      updatedAt: new Date(),
+    }).where(and(eq(marketplaceRentalPayments.id, rentalPayment.id), eq(marketplaceRentalPayments.status, 'pending')))
+    response.status(200).json({ ResultCode: 0, ResultDesc: 'Accepted' })
     return
   }
   if (payment.applicationId !== 'MARKETHUB') {

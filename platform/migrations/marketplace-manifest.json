@@ -4,19 +4,38 @@
     {
       "id": "20261121000001",
       "file": "supabase/migrations/20261121000001_marketplace_shop_rental.sql",
-      "sha256": "A976236E35A0D9BE968F46B455D44047F7C6D6FAE1059401FA90930A5973C1B0",
+      "sha256": "E89D7BC431099CBF27793C69216310C43B43D39983B0C8A4BB1DC92C997A8071",
       "targetSchema": "marketplace",
-      "reviewStatus": "reviewed",
-      "approvalStatus": "approved",
+      "reviewStatus": "pending",
+      "approvalStatus": "pending",
       "executionStatus": "pending",
       "executionEvidence": null,
-      "approvalReference": "USER-APPROVED-20261121",
+      "approvalReference": null,
       "destructiveApproval": {
-        "status": "approved",
-        "reference": "USER-APPROVED-20261121"
+        "status": "pending",
+        "reference": null
       },
       "dependencies": [],
       "description": "Add shop rental applications, categories, plans, shops, subscriptions, activation tokens, and product shop relationships."
+    },
+    {
+      "id": "20261203120000",
+      "file": "supabase/migrations/20261203120000_rental_schema_completion.sql",
+      "sha256": "1F01D9571448490E0E93C46AE4D294FAC16108119B400419A1043BB012697760",
+      "targetSchema": "marketplace",
+      "reviewStatus": "reviewed",
+      "approvalStatus": "pending",
+      "executionStatus": "pending",
+      "executionEvidence": null,
+      "approvalReference": null,
+      "destructiveApproval": {
+        "status": "pending",
+        "reference": null
+      },
+      "dependencies": [
+        "20261121000001"
+      ],
+      "description": "Add the complete Marketplace rental unit, assignment, tenancy, invoice, payment, maintenance, and notification schema."
     }
   ]
 }

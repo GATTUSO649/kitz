@@ -4,13 +4,17 @@ import { and, count, desc, eq, gt, ilike, inArray, isNull, or } from 'drizzle-or
 import { Router, type Response } from 'express'
 import { z } from 'zod'
 import { database } from '../../database/connection.js'
-import { marketplaceAdminUsers, marketplaceAuditLogs, marketplaceCounties, marketplaceProducts, marketplaceRentalAssignments, marketplaceRentalNotifications, marketplaceRentalPlans, marketplaceRentalTenancies, marketplaceRentalUnits, marketplaceSellerAccounts, marketplaceSellers, marketplaceShopActivationTokens, marketplaceShopCategories, marketplaceShopRentalApplicationHistory, marketplaceShopRentalApplications, marketplaceShops, marketplaceShopSubscriptions } from '../../database/schema.js'
+import { marketplaceAdminUsers, marketplaceAuditLogs, marketplaceCounties, marketplaceProducts, marketplaceRentalAssignments, marketplaceRentalInvoices, marketplaceRentalMaintenance, marketplaceRentalNotifications, marketplaceRentalPayments, marketplaceRentalPlans, marketplaceRentalTenancies, marketplaceRentalUnits, marketplaceSellerAccounts, marketplaceSellers, marketplaceShopActivationTokens, marketplaceShopCategories, marketplaceShopRentalApplicationHistory, marketplaceShopRentalApplications, marketplaceShops, marketplaceShopSubscriptions } from '../../database/schema.js'
 import { normalizeKenyanPhone } from './security.js'
 import { enqueueMarketplaceEmail } from '../email/outbox.js'
 import { requireMarketplacePermission, type MarketplaceAdminSession } from '../admin/marketplace-auth.js'
 
 export const rentalApplicationRouter = Router()
 export const rentalAdminRouter = Router()
+
+export function rentalMaintenanceStatusAllowed(status: string): boolean {
+  return ['open', 'assigned', 'in_progress', 'completed', 'rejected'].includes(status)
+}
 
 const requireRentalAdmin = () => requireMarketplacePermission(['support:manage', 'settings:manage'], 'rental_admin')
 
@@ -282,9 +286,13 @@ rentalApplicationRouter.post('/shop-rental/applications/intake', async (request,
 rentalAdminRouter.get('/shop-rental/dashboard', requireRentalAdmin(), async (_request, response, next) => {
   if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Rental administration is temporarily unavailable.' } })
   try {
-    const [shopStates, applicationStates] = await Promise.all([
+    const [shopStates, applicationStates, tenancyStates, invoiceStates, maintenanceStates, paymentStates] = await Promise.all([
       database.select({ status: marketplaceShops.status, total: count() }).from(marketplaceShops).groupBy(marketplaceShops.status),
       database.select({ status: marketplaceShopRentalApplications.status, total: count() }).from(marketplaceShopRentalApplications).groupBy(marketplaceShopRentalApplications.status),
+      database.select({ status: marketplaceRentalTenancies.status, total: count() }).from(marketplaceRentalTenancies).groupBy(marketplaceRentalTenancies.status),
+      database.select({ status: marketplaceRentalInvoices.status, total: count() }).from(marketplaceRentalInvoices).groupBy(marketplaceRentalInvoices.status),
+      database.select({ status: marketplaceRentalMaintenance.status, total: count() }).from(marketplaceRentalMaintenance).groupBy(marketplaceRentalMaintenance.status),
+      database.select({ status: marketplaceRentalPayments.status, total: count() }).from(marketplaceRentalPayments).groupBy(marketplaceRentalPayments.status),
     ])
     const shopCount = (status: string) => Number(shopStates.find((item) => item.status === status)?.total ?? 0)
     const applicationCount = (status: string) => Number(applicationStates.find((item) => item.status === status)?.total ?? 0)
@@ -298,6 +306,25 @@ rentalAdminRouter.get('/shop-rental/dashboard', requireRentalAdmin(), async (_re
       applications: {
         total: applicationStates.reduce((total, item) => total + Number(item.total), 0),
         pending: ['submitted', 'under_review', 'additional_info_required'].reduce((total, status) => total + applicationCount(status), 0),
+      },
+      tenancies: {
+        total: tenancyStates.reduce((total, item) => total + Number(item.total), 0),
+        active: Number(tenancyStates.find((item) => item.status === 'active')?.total ?? 0),
+        expiring: Number(tenancyStates.find((item) => item.status === 'expiring')?.total ?? 0),
+      },
+      invoices: {
+        total: invoiceStates.reduce((total, item) => total + Number(item.total), 0),
+        unpaid: ['pending', 'partially_paid', 'overdue'].reduce((total, status) => total + Number(invoiceStates.find((item) => item.status === status)?.total ?? 0), 0),
+        overdue: Number(invoiceStates.find((item) => item.status === 'overdue')?.total ?? 0),
+      },
+      maintenance: {
+        total: maintenanceStates.reduce((total, item) => total + Number(item.total), 0),
+        open: ['open', 'assigned', 'in_progress'].reduce((total, status) => total + Number(maintenanceStates.find((item) => item.status === status)?.total ?? 0), 0),
+      },
+      payments: {
+        total: paymentStates.reduce((total, item) => total + Number(item.total), 0),
+        pending: ['initiated', 'pending', 'processing', 'ambiguous'].reduce((total, status) => total + Number(paymentStates.find((item) => item.status === status)?.total ?? 0), 0),
+        succeeded: Number(paymentStates.find((item) => item.status === 'succeeded')?.total ?? 0),
       },
     } })
   } catch (error) { next(error) }
@@ -330,6 +357,249 @@ const physicalUnitSchema = z.object({
   facilities: z.array(z.string().trim().min(1).max(120)).max(30).default([]),
   photographs: z.array(z.string().url().max(2048)).max(10).default([]),
 }).strict()
+
+rentalAdminRouter.get('/shop-rental/tenancies', requireRentalAdmin(), async (request, response, next) => {
+  if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Rental tenancies are temporarily unavailable.' } })
+  const parsed = z.object({ status: z.enum(['draft', 'active', 'expiring', 'expired', 'terminated']).optional(), page: z.coerce.number().int().min(1).default(1) }).safeParse(request.query)
+  if (!parsed.success) return response.status(400).json({ error: { code: 'INVALID_TENANCY_QUERY', message: 'Tenancy filters are invalid.' } })
+  try {
+    const conditions = parsed.data.status ? [eq(marketplaceRentalTenancies.status, parsed.data.status)] : []
+    const rows = await database.select({
+      id: marketplaceRentalTenancies.id,
+      tenancyReference: marketplaceRentalTenancies.tenancyReference,
+      status: marketplaceRentalTenancies.status,
+      startsAt: marketplaceRentalTenancies.startsAt,
+      endsAt: marketplaceRentalTenancies.endsAt,
+      monthlyRentKes: marketplaceRentalTenancies.monthlyRentKes,
+      securityDepositKes: marketplaceRentalTenancies.securityDepositKes,
+      unitNumber: marketplaceRentalUnits.unitNumber,
+      unitName: marketplaceRentalUnits.name,
+      sellerEmail: marketplaceSellerAccounts.email,
+      sellerStatus: marketplaceSellerAccounts.status,
+    }).from(marketplaceRentalTenancies)
+      .innerJoin(marketplaceRentalUnits, eq(marketplaceRentalTenancies.unitId, marketplaceRentalUnits.id))
+      .innerJoin(marketplaceSellerAccounts, eq(marketplaceRentalTenancies.sellerAccountId, marketplaceSellerAccounts.id))
+      .where(conditions.length ? and(...conditions) : undefined)
+      .orderBy(desc(marketplaceRentalTenancies.createdAt)).limit(50).offset((parsed.data.page - 1) * 50)
+    response.setHeader('Cache-Control', 'no-store')
+    response.json({ data: rows, pagination: { page: parsed.data.page, limit: 50 } })
+  } catch (error) { next(error) }
+})
+
+rentalAdminRouter.get('/shop-rental/invoices', requireRentalAdmin(), async (request, response, next) => {
+  if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Rental invoices are temporarily unavailable.' } })
+  const parsed = z.object({ status: z.enum(['pending', 'paid', 'partially_paid', 'overdue', 'reversed', 'cancelled']).optional(), page: z.coerce.number().int().min(1).default(1) }).safeParse(request.query)
+  if (!parsed.success) return response.status(400).json({ error: { code: 'INVALID_INVOICE_QUERY', message: 'Invoice filters are invalid.' } })
+  try {
+    const conditions = parsed.data.status ? [eq(marketplaceRentalInvoices.status, parsed.data.status)] : []
+    const rows = await database.select({
+      id: marketplaceRentalInvoices.id,
+      invoiceReference: marketplaceRentalInvoices.invoiceReference,
+      billingPeriod: marketplaceRentalInvoices.billingPeriod,
+      dueAt: marketplaceRentalInvoices.dueAt,
+      amountKes: marketplaceRentalInvoices.amountKes,
+      paidKes: marketplaceRentalInvoices.paidKes,
+      balanceKes: marketplaceRentalInvoices.balanceKes,
+      status: marketplaceRentalInvoices.status,
+      tenancyReference: marketplaceRentalTenancies.tenancyReference,
+      sellerEmail: marketplaceSellerAccounts.email,
+    }).from(marketplaceRentalInvoices)
+      .innerJoin(marketplaceRentalTenancies, eq(marketplaceRentalInvoices.tenancyId, marketplaceRentalTenancies.id))
+      .innerJoin(marketplaceSellerAccounts, eq(marketplaceRentalInvoices.sellerAccountId, marketplaceSellerAccounts.id))
+      .where(conditions.length ? and(...conditions) : undefined)
+      .orderBy(desc(marketplaceRentalInvoices.dueAt)).limit(50).offset((parsed.data.page - 1) * 50)
+    response.setHeader('Cache-Control', 'no-store')
+    response.json({ data: rows, pagination: { page: parsed.data.page, limit: 50 } })
+  } catch (error) { next(error) }
+})
+
+rentalAdminRouter.post('/shop-rental/payments/:id/reconcile', requireRentalAdmin(), async (request, response, next) => {
+  const id = z.string().uuid().safeParse(request.params.id)
+  const input = z.object({ status: z.enum(['pending', 'succeeded', 'failed', 'reversed', 'refunded']), transactionCode: z.string().trim().min(3).max(64).nullable().optional(), receiptUrl: z.string().url().max(2048).nullable().optional(), paidAmountKes: z.number().int().min(0).max(100_000_000).optional(), note: z.string().trim().min(5).max(1000).optional() }).strict().safeParse(request.body)
+  if (!id.success || !input.success) return response.status(400).json({ error: { code: 'INVALID_RENTAL_RECONCILIATION', message: 'Provide a valid payment state and reconciliation details.' } })
+  if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Rental payment reconciliation is temporarily unavailable.' } })
+  try {
+    const actor = adminSession(response)
+    const reconciled = await database.transaction(async (transaction) => {
+      const [payment] = await transaction.select({ id: marketplaceRentalPayments.id, invoiceId: marketplaceRentalPayments.invoiceId, amountKes: marketplaceRentalPayments.amountKes, status: marketplaceRentalPayments.status }).from(marketplaceRentalPayments).where(eq(marketplaceRentalPayments.id, id.data)).for('update').limit(1)
+      if (!payment) return null
+      const verifiedAt = input.data.status === 'succeeded' ? new Date() : null
+      await transaction.update(marketplaceRentalPayments).set({ status: input.data.status, transactionCode: input.data.transactionCode ?? null, receiptUrl: input.data.receiptUrl ?? null, verifiedAt, updatedAt: new Date() }).where(eq(marketplaceRentalPayments.id, payment.id))
+      if (input.data.status === 'succeeded') {
+        const paidAmount = input.data.paidAmountKes ?? Number(payment.amountKes)
+        const [invoice] = await transaction.select({ amountKes: marketplaceRentalInvoices.amountKes, paidKes: marketplaceRentalInvoices.paidKes }).from(marketplaceRentalInvoices).where(eq(marketplaceRentalInvoices.id, payment.invoiceId)).for('update').limit(1)
+        if (invoice) {
+          const paidKes = Math.min(Number(invoice.amountKes), Number(invoice.paidKes) + paidAmount)
+          const balanceKes = Math.max(0, Number(invoice.amountKes) - paidKes)
+          await transaction.update(marketplaceRentalInvoices).set({ paidKes, balanceKes, status: balanceKes === 0 ? 'paid' : 'partially_paid', updatedAt: new Date() }).where(eq(marketplaceRentalInvoices.id, payment.invoiceId))
+        }
+      }
+      await transaction.insert(marketplaceAuditLogs).values({ adminUserId: actor.id, action: 'rental.payment_reconciled', resourceType: 'marketplace_rental_payment', resourceId: payment.id, metadata: { status: input.data.status, previousStatus: payment.status, transactionCode: input.data.transactionCode ?? null, paidAmountKes: input.data.paidAmountKes ?? null, note: input.data.note ?? null } })
+      return payment
+    })
+    if (!reconciled) return response.status(404).json({ error: { code: 'RENTAL_PAYMENT_NOT_FOUND', message: 'The rental payment could not be found.' } })
+    response.json({ data: { id: id.data, reconciled: true, status: input.data.status } })
+  } catch (error) { next(error) }
+})
+
+rentalAdminRouter.get('/shop-rental/payments', requireRentalAdmin(), async (request, response, next) => {
+  if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Rental payments are temporarily unavailable.' } })
+  const parsed = z.object({ status: z.enum(['pending', 'succeeded', 'failed', 'reversed', 'refunded']).optional(), page: z.coerce.number().int().min(1).default(1) }).safeParse(request.query)
+  if (!parsed.success) return response.status(400).json({ error: { code: 'INVALID_PAYMENT_QUERY', message: 'Payment filters are invalid.' } })
+  try {
+    const conditions = parsed.data.status ? [eq(marketplaceRentalPayments.status, parsed.data.status)] : []
+    const rows = await database.select({
+      id: marketplaceRentalPayments.id,
+      paymentReference: marketplaceRentalPayments.paymentReference,
+      amountKes: marketplaceRentalPayments.amountKes,
+      paymentMethod: marketplaceRentalPayments.paymentMethod,
+      transactionCode: marketplaceRentalPayments.transactionCode,
+      status: marketplaceRentalPayments.status,
+      verifiedAt: marketplaceRentalPayments.verifiedAt,
+      receiptUrl: marketplaceRentalPayments.receiptUrl,
+      createdAt: marketplaceRentalPayments.createdAt,
+      invoiceReference: marketplaceRentalInvoices.invoiceReference,
+      sellerEmail: marketplaceSellerAccounts.email,
+    }).from(marketplaceRentalPayments)
+      .innerJoin(marketplaceRentalInvoices, eq(marketplaceRentalPayments.invoiceId, marketplaceRentalInvoices.id))
+      .innerJoin(marketplaceSellerAccounts, eq(marketplaceRentalPayments.sellerAccountId, marketplaceSellerAccounts.id))
+      .where(conditions.length ? and(...conditions) : undefined)
+      .orderBy(desc(marketplaceRentalPayments.createdAt)).limit(50).offset((parsed.data.page - 1) * 50)
+    response.setHeader('Cache-Control', 'no-store')
+    response.json({ data: rows, pagination: { page: parsed.data.page, limit: 50 } })
+  } catch (error) { next(error) }
+})
+
+rentalAdminRouter.get('/shop-rental/maintenance', requireRentalAdmin(), async (request, response, next) => {
+  if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Rental maintenance requests are temporarily unavailable.' } })
+  const parsed = z.object({ status: z.enum(['open', 'assigned', 'in_progress', 'completed', 'rejected']).optional(), page: z.coerce.number().int().min(1).default(1) }).safeParse(request.query)
+  if (!parsed.success) return response.status(400).json({ error: { code: 'INVALID_MAINTENANCE_QUERY', message: 'Maintenance filters are invalid.' } })
+  try {
+    const conditions = parsed.data.status ? [eq(marketplaceRentalMaintenance.status, parsed.data.status)] : []
+    const rows = await database.select({
+      id: marketplaceRentalMaintenance.id,
+      requestReference: marketplaceRentalMaintenance.requestReference,
+      description: marketplaceRentalMaintenance.description,
+      priority: marketplaceRentalMaintenance.priority,
+      status: marketplaceRentalMaintenance.status,
+      assignedPersonnel: marketplaceRentalMaintenance.assignedPersonnel,
+      repairCostKes: marketplaceRentalMaintenance.repairCostKes,
+      resolutionNotes: marketplaceRentalMaintenance.resolutionNotes,
+      createdAt: marketplaceRentalMaintenance.createdAt,
+      unitNumber: marketplaceRentalUnits.unitNumber,
+      unitName: marketplaceRentalUnits.name,
+      sellerEmail: marketplaceSellerAccounts.email,
+    }).from(marketplaceRentalMaintenance)
+      .innerJoin(marketplaceRentalUnits, eq(marketplaceRentalMaintenance.unitId, marketplaceRentalUnits.id))
+      .innerJoin(marketplaceSellerAccounts, eq(marketplaceRentalMaintenance.sellerAccountId, marketplaceSellerAccounts.id))
+      .where(conditions.length ? and(...conditions) : undefined)
+      .orderBy(desc(marketplaceRentalMaintenance.createdAt)).limit(50).offset((parsed.data.page - 1) * 50)
+    response.setHeader('Cache-Control', 'no-store')
+    response.json({ data: rows, pagination: { page: parsed.data.page, limit: 50 } })
+  } catch (error) { next(error) }
+})
+
+rentalAdminRouter.patch('/shop-rental/maintenance/:id', requireRentalAdmin(), async (request, response, next) => {
+  const id = z.string().uuid().safeParse(request.params.id)
+  const input = z.object({ status: z.enum(['open', 'assigned', 'in_progress', 'completed', 'rejected']), assignedPersonnel: z.string().trim().min(1).max(160).nullable().optional(), repairCostKes: z.number().int().min(0).max(100_000_000).optional(), resolutionNotes: z.string().trim().max(4000).nullable().optional() }).strict().safeParse(request.body)
+  if (!id.success || !input.success) return response.status(400).json({ error: { code: 'INVALID_MAINTENANCE_UPDATE', message: 'Check the maintenance status and details.' } })
+  if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Rental maintenance is temporarily unavailable.' } })
+  try {
+    const actor = adminSession(response)
+    const [updated] = await database.transaction(async (transaction) => {
+      const result = await transaction.update(marketplaceRentalMaintenance).set({
+        status: input.data.status,
+        assignedPersonnel: input.data.assignedPersonnel ?? null,
+        repairCostKes: input.data.repairCostKes ?? 0,
+        resolutionNotes: input.data.resolutionNotes ?? null,
+        resolvedAt: ['completed', 'rejected'].includes(input.data.status) ? new Date() : null,
+        updatedAt: new Date(),
+      }).where(eq(marketplaceRentalMaintenance.id, id.data)).returning({ id: marketplaceRentalMaintenance.id })
+      if (result[0]) await transaction.insert(marketplaceAuditLogs).values({ adminUserId: actor.id, action: 'rental.maintenance_updated', resourceType: 'marketplace_rental_maintenance', resourceId: id.data, metadata: { status: input.data.status } })
+      return result
+    })
+    if (!updated) return response.status(404).json({ error: { code: 'MAINTENANCE_REQUEST_NOT_FOUND', message: 'The maintenance request could not be found.' } })
+    response.json({ data: { id: id.data, status: input.data.status, updated: true } })
+  } catch (error) { next(error) }
+})
+
+rentalAdminRouter.post('/shop-rental/tenancies/:id/renew', requireRentalAdmin(), async (request, response, next) => {
+  const id = z.string().uuid().safeParse(request.params.id)
+  const input = z.object({ months: z.number().int().min(1).max(120).default(12) }).strict().safeParse(request.body)
+  if (!id.success || !input.success) return response.status(400).json({ error: { code: 'INVALID_TENANCY_RENEWAL', message: 'Provide a valid tenancy and renewal period.' } })
+  if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Tenancy renewal is temporarily unavailable.' } })
+  try {
+    const actor = adminSession(response)
+    const renewed = await database.transaction(async (transaction) => {
+      const [tenancy] = await transaction.select({ id: marketplaceRentalTenancies.id, endsAt: marketplaceRentalTenancies.endsAt, status: marketplaceRentalTenancies.status, sellerAccountId: marketplaceRentalTenancies.sellerAccountId }).from(marketplaceRentalTenancies).where(eq(marketplaceRentalTenancies.id, id.data)).for('update').limit(1)
+      if (!tenancy || !['active', 'expiring'].includes(tenancy.status)) return null
+      const base = tenancy.endsAt > new Date() ? tenancy.endsAt : new Date()
+      const endsAt = new Date(base)
+      endsAt.setUTCMonth(endsAt.getUTCMonth() + input.data.months)
+      await transaction.update(marketplaceRentalTenancies).set({ endsAt, status: 'active', updatedAt: new Date() }).where(eq(marketplaceRentalTenancies.id, tenancy.id))
+      await transaction.insert(marketplaceRentalNotifications).values({ recipientRole: 'rental_seller', recipientAccountId: tenancy.sellerAccountId, type: 'tenancy_renewed', title: 'Tenancy renewed', body: `Your tenancy has been renewed until ${endsAt.toISOString().slice(0, 10)}.` })
+      await transaction.insert(marketplaceAuditLogs).values({ adminUserId: actor.id, action: 'rental.tenancy_renewed', resourceType: 'marketplace_rental_tenancy', resourceId: tenancy.id, metadata: { months: input.data.months, endsAt: endsAt.toISOString() } })
+      return endsAt
+    })
+    if (!renewed) return response.status(409).json({ error: { code: 'TENANCY_NOT_RENEWABLE', message: 'Only active or expiring tenancies can be renewed.' } })
+    response.json({ data: { id: id.data, endsAt: renewed.toISOString(), renewed: true } })
+  } catch (error) { next(error) }
+})
+
+rentalAdminRouter.post('/shop-rental/tenancies/:id/terminate', requireRentalAdmin(), async (request, response, next) => {
+  const id = z.string().uuid().safeParse(request.params.id)
+  const input = z.object({ reason: z.string().trim().min(5).max(1000) }).strict().safeParse(request.body)
+  if (!id.success || !input.success) return response.status(400).json({ error: { code: 'INVALID_TENANCY_TERMINATION', message: 'Provide a valid tenancy and termination reason.' } })
+  if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Tenancy termination is temporarily unavailable.' } })
+  try {
+    const actor = adminSession(response)
+    const terminated = await database.transaction(async (transaction) => {
+      const [tenancy] = await transaction.select({ id: marketplaceRentalTenancies.id, assignmentId: marketplaceRentalTenancies.assignmentId, unitId: marketplaceRentalTenancies.unitId, sellerAccountId: marketplaceRentalTenancies.sellerAccountId, status: marketplaceRentalTenancies.status }).from(marketplaceRentalTenancies).where(eq(marketplaceRentalTenancies.id, id.data)).for('update').limit(1)
+      if (!tenancy || ['expired', 'terminated'].includes(tenancy.status)) return null
+      const now = new Date()
+      await transaction.update(marketplaceRentalTenancies).set({ status: 'terminated', updatedAt: now }).where(eq(marketplaceRentalTenancies.id, tenancy.id))
+      await transaction.update(marketplaceRentalAssignments).set({ status: 'terminated', terminatedAt: now, terminationReason: input.data.reason, updatedAt: now }).where(eq(marketplaceRentalAssignments.id, tenancy.assignmentId))
+      await transaction.update(marketplaceRentalUnits).set({ status: 'available', updatedAt: now }).where(eq(marketplaceRentalUnits.id, tenancy.unitId))
+      await transaction.insert(marketplaceRentalNotifications).values({ recipientRole: 'rental_seller', recipientAccountId: tenancy.sellerAccountId, type: 'tenancy_terminated', title: 'Tenancy terminated', body: `Your tenancy was terminated: ${input.data.reason}` })
+      await transaction.insert(marketplaceAuditLogs).values({ adminUserId: actor.id, action: 'rental.tenancy_terminated', resourceType: 'marketplace_rental_tenancy', resourceId: tenancy.id, metadata: { reason: input.data.reason, unitId: tenancy.unitId } })
+      return tenancy
+    })
+    if (!terminated) return response.status(409).json({ error: { code: 'TENANCY_NOT_TERMINABLE', message: 'This tenancy is already closed.' } })
+    response.json({ data: { id: id.data, terminated: true } })
+  } catch (error) { next(error) }
+})
+
+rentalAdminRouter.post('/shop-rental/tenancies/:id/reassign', requireRentalAdmin(), async (request, response, next) => {
+  const id = z.string().uuid().safeParse(request.params.id)
+  const input = z.object({ unitId: z.string().uuid(), reason: z.string().trim().min(5).max(1000) }).strict().safeParse(request.body)
+  if (!id.success || !input.success) return response.status(400).json({ error: { code: 'INVALID_TENANCY_REASSIGNMENT', message: 'Select an available shop and provide a reassignment reason.' } })
+  if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Tenancy reassignment is temporarily unavailable.' } })
+  try {
+    const actor = adminSession(response)
+    const reassigned = await database.transaction(async (transaction) => {
+      const [tenancy] = await transaction.select({ id: marketplaceRentalTenancies.id, assignmentId: marketplaceRentalTenancies.assignmentId, unitId: marketplaceRentalTenancies.unitId, sellerAccountId: marketplaceRentalTenancies.sellerAccountId, startsAt: marketplaceRentalTenancies.startsAt, endsAt: marketplaceRentalTenancies.endsAt, monthlyRentKes: marketplaceRentalTenancies.monthlyRentKes, status: marketplaceRentalTenancies.status }).from(marketplaceRentalTenancies).where(eq(marketplaceRentalTenancies.id, id.data)).for('update').limit(1)
+      if (!tenancy || !['active', 'expiring'].includes(tenancy.status)) return { kind: 'not-active' as const }
+      const [newUnit] = await transaction.select({ id: marketplaceRentalUnits.id, status: marketplaceRentalUnits.status, monthlyRentKes: marketplaceRentalUnits.monthlyRentKes, securityDepositKes: marketplaceRentalUnits.securityDepositKes }).from(marketplaceRentalUnits).where(eq(marketplaceRentalUnits.id, input.data.unitId)).for('update').limit(1)
+      if (!newUnit || newUnit.status !== 'available') return { kind: 'unit-unavailable' as const }
+      const now = new Date()
+      await transaction.update(marketplaceRentalAssignments).set({ status: 'reassigned', terminatedAt: now, terminationReason: input.data.reason, updatedAt: now }).where(eq(marketplaceRentalAssignments.id, tenancy.assignmentId))
+      await transaction.update(marketplaceRentalTenancies).set({ status: 'terminated', updatedAt: now }).where(eq(marketplaceRentalTenancies.id, tenancy.id))
+      await transaction.update(marketplaceRentalUnits).set({ status: 'available', updatedAt: now }).where(eq(marketplaceRentalUnits.id, tenancy.unitId))
+      const assignmentReference = `RA-${randomBytes(8).toString('hex').toUpperCase()}`
+      const [assignment] = await transaction.insert(marketplaceRentalAssignments).values({ assignmentReference, unitId: newUnit.id, sellerAccountId: tenancy.sellerAccountId, tenancyStartAt: tenancy.startsAt, billingStartAt: now, rentDueDay: 1, agreementDurationMonths: 12, monthlyRentKes: newUnit.monthlyRentKes, securityDepositKes: newUnit.securityDepositKes, status: 'active', assignedByAdminId: actor.id, specialConditions: input.data.reason }).returning({ id: marketplaceRentalAssignments.id })
+      if (!assignment) throw new Error('Reassignment could not create a new assignment.')
+      const tenancyReference = `RT-${randomBytes(8).toString('hex').toUpperCase()}`
+      await transaction.insert(marketplaceRentalTenancies).values({ tenancyReference, assignmentId: assignment.id, unitId: newUnit.id, sellerAccountId: tenancy.sellerAccountId, startsAt: now, endsAt: tenancy.endsAt, monthlyRentKes: newUnit.monthlyRentKes, securityDepositKes: newUnit.securityDepositKes, status: 'active' })
+      await transaction.update(marketplaceRentalUnits).set({ status: 'occupied', updatedAt: now }).where(eq(marketplaceRentalUnits.id, newUnit.id))
+      await transaction.insert(marketplaceRentalNotifications).values({ recipientRole: 'rental_seller', recipientAccountId: tenancy.sellerAccountId, type: 'tenancy_reassigned', title: 'Shop reassigned', body: `Your tenancy was reassigned to a different shop: ${input.data.reason}` })
+      await transaction.insert(marketplaceAuditLogs).values({ adminUserId: actor.id, action: 'rental.tenancy_reassigned', resourceType: 'marketplace_rental_tenancy', resourceId: tenancy.id, metadata: { reason: input.data.reason, oldUnitId: tenancy.unitId, newUnitId: newUnit.id } })
+      return { kind: 'reassigned' as const, assignmentReference, tenancyReference }
+    })
+    if (reassigned.kind === 'not-active') return response.status(409).json({ error: { code: 'TENANCY_NOT_REASSIGNABLE', message: 'Only active or expiring tenancies can be reassigned.' } })
+    if (reassigned.kind === 'unit-unavailable') return response.status(409).json({ error: { code: 'RENTAL_UNIT_UNAVAILABLE', message: 'The selected shop is not available.' } })
+    response.status(201).json({ data: reassigned })
+  } catch (error) { next(error) }
+})
 
 rentalAdminRouter.get('/shop-rental/units', requireRentalAdmin(), async (_request, response, next) => {
   if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Physical rental units are temporarily unavailable.' } })

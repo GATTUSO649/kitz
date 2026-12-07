@@ -52,6 +52,9 @@ export async function validateManifest(manifest, { root = repositoryDir, pending
     if (targetSchema !== 'marketplace') addError(errors, `${label} must declare targetSchema "marketplace".`)
     if (reviewStatus !== 'reviewed') addError(errors, `${label} has not passed review.`)
     if (approvalStatus !== 'approved') addError(errors, `${label} has not been explicitly approved.`)
+    if (approvalStatus === 'approved' && (typeof entry.approvalReference !== 'string' || !entry.approvalReference.trim())) {
+      addError(errors, `${label} approved status requires a non-empty approvalReference.`)
+    }
     if (!['pending', 'applied'].includes(entry.executionStatus)) addError(errors, `${label} executionStatus must be pending or applied.`)
     if (entry.executionStatus === 'applied' && (typeof entry.executionEvidence !== 'string' || !entry.executionEvidence.trim())) {
       addError(errors, `${label} marked applied requires executionEvidence.`)
@@ -161,11 +164,32 @@ export async function validateManifest(manifest, { root = repositoryDir, pending
   }
 }
 
-export function validateExecutionGate({ databaseUrl, approvalReference, backupVerified, backupReference }) {
+export function validateExecutionGate({
+  databaseUrl,
+  approvalReference,
+  backupVerified,
+  backupIdentity,
+  backupCompletedAt,
+  backupStorageReference,
+  restoreRehearsalReference,
+  restoreCompletedAt,
+  recoveryVerificationReference,
+}) {
   const errors = []
   if (typeof databaseUrl !== 'string' || !databaseUrl.trim()) errors.push('MARKETPLACE_MIGRATION_DATABASE_URL is required.')
   if (typeof approvalReference !== 'string' || !approvalReference.trim()) errors.push('Production environment approval reference is required.')
-  if (backupVerified !== 'true' || typeof backupReference !== 'string' || !backupReference.trim()) errors.push('Verified backup and recovery reference is required.')
+  if (backupVerified !== 'true') errors.push('Backup and recovery verification must be confirmed.')
+  for (const [value, name] of [
+    [backupIdentity, 'MARKETHUB_BACKUP_IDENTITY'],
+    [backupStorageReference, 'MARKETHUB_BACKUP_STORAGE_REFERENCE'],
+    [restoreRehearsalReference, 'MARKETHUB_RESTORE_REHEARSAL_REFERENCE'],
+    [recoveryVerificationReference, 'MARKETHUB_RECOVERY_VERIFICATION_REFERENCE'],
+  ]) if (typeof value !== 'string' || !value.trim()) errors.push(`${name} is required.`)
+  for (const [value, name] of [[backupCompletedAt, 'MARKETHUB_BACKUP_COMPLETED_AT'], [restoreCompletedAt, 'MARKETHUB_RESTORE_COMPLETED_AT']]) {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(value)) {
+      errors.push(`${name} must be an ISO 8601 UTC timestamp.`)
+    }
+  }
   return errors
 }
 

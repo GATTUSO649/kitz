@@ -29,10 +29,17 @@ type FeePriceBand = { minPriceKes: number; maxPriceKes: number | null; feeKes: n
 type FeeSettings = { publication: FeePriceBand[]; contactUnlock: FeePriceBand[]; listingExpiryDays: number }
 type FooterSocialSettings = { facebookUrl: string; xUrl: string; youtubeUrl: string; whatsappPhone: string; contactEmail: string; contactPhone: string }
 type Dashboard = { listings: { total: number; published: number; pendingPayment: number; sold: number; expired: number; suspended: number }; payments: { successful: number; failed: number; pending: number; ambiguous: number }; reports: { open: number }; revenueKes?: { publication: number; contactUnlock: number }; recentListings: Listing[] }
-type RentalDashboard = { shops: { total: number; active: number; suspended: number }; applications: { total: number; pending: number } }
+type RentalDashboard = { shops: { total: number; active: number; suspended: number }; applications: { total: number; pending: number }; tenancies?: { total: number; active: number; expiring: number }; invoices?: { total: number; unpaid: number; overdue: number }; maintenance?: { total: number; open: number }; payments?: { total: number; pending: number; succeeded: number } }
+type RentalTenancy = { id: string; tenancyReference: string; status: string; startsAt: string; endsAt: string; monthlyRentKes: number; securityDepositKes: number; unitNumber: string; unitName: string; sellerEmail: string; sellerStatus: string }
+type RentalInvoice = { id: string; invoiceReference: string; billingPeriod: string; dueAt: string; amountKes: number; paidKes: number; balanceKes: number; status: string; tenancyReference: string; sellerEmail: string }
+type RentalPayment = { id: string; paymentReference: string; amountKes: number; paymentMethod: string; transactionCode: string | null; status: string; verifiedAt: string | null; receiptUrl: string | null; createdAt: string; invoiceReference: string; sellerEmail: string }
+type RentalMaintenance = { id: string; requestReference: string; description: string; priority: string; status: string; assignedPersonnel: string | null; repairCostKes: number; resolutionNotes: string | null; createdAt: string; unitNumber: string; unitName: string; sellerEmail: string }
+type MigrationGate = { name: string; status: 'passed' | 'awaiting' | 'blocked'; detail: string }
+type MigrationControl = { migrationId: string; filename: string; description: string; targetDatabase: string; targetSchema: string; projectIdentity: string; checksum: string; manifestChecksum: string; manifestStatus: 'passed' | 'awaiting' | 'blocked'; destructive: boolean; affectedTables: string[]; executionStatus: string; approvalStatus: string; reviewStatus: string; sql: string; gates: MigrationGate[] }
+type MigrationOverview = { projectIdentity: string; liveReconciliation?: { status: string; liveEvidenceAvailable: boolean; reason: string; unresolvedLiveEvidence: string[] }; migrations: MigrationControl[]; approval?: { migrationId: string; checksum: string; approverEmail: string; approvedAt: string; expiresAt: string }; executionAuthorization?: { migrationId: string; checksum: string; authorizerEmail: string; authorizedAt: string; expiresAt: string }; challenge: { nonce: string; expiresAt: string }; executionLock: { migrationId: string; acquiredAt: string; expiresAt: string } | null }
 
 const adminApi = '/api/v1/admin/marketplace'
-const sectionTitles: Record<string, string> = { dashboard: 'Dashboard', listings: 'Listings', payments: 'All Transactions', buyers: 'Buyers', reports: 'Reports', sellers: 'Sellers', shops: 'Shop Accounts', 'rental-applications': 'Rental Applications', 'physical-shops': 'Physical Shops', categories: 'Categories', admins: 'Admin Users', settings: 'Settings', revenue: 'Revenue Overview', 'publication-fees': 'Publication Fees', 'contact-unlock-fees': 'Contact Unlock Fees', analytics: 'Marketplace Analytics', 'listing-performance': 'Listing Performance', 'payment-reports': 'Payment Reports', reconciliation: 'M-Pesa Reconciliation', activity: 'Activity Logs', notifications: 'Notifications', 'email-dashboard': 'Email Dashboard', 'email-compose': 'Compose Email', 'email-sent': 'Sent Emails', 'email-failed': 'Failed Emails', 'email-queue': 'Email Queue' }
+const sectionTitles: Record<string, string> = { dashboard: 'Dashboard', listings: 'Listings', payments: 'All Transactions', buyers: 'Buyers', reports: 'Reports', sellers: 'Sellers', shops: 'Shop Accounts', 'rental-applications': 'Rental Applications', 'physical-shops': 'Physical Shops', tenancies: 'Tenancies', 'rental-invoices': 'Rental Invoices', 'rental-payments': 'Rental Payments', 'rental-maintenance': 'Rental Maintenance', categories: 'Categories', admins: 'Admin Users', settings: 'Settings', revenue: 'Revenue Overview', 'publication-fees': 'Publication Fees', 'contact-unlock-fees': 'Contact Unlock Fees', analytics: 'Marketplace Analytics', 'listing-performance': 'Listing Performance', 'payment-reports': 'Payment Reports', reconciliation: 'M-Pesa Reconciliation', activity: 'Activity Logs', notifications: 'Notifications', 'email-dashboard': 'Email Dashboard', 'email-compose': 'Compose Email', 'email-sent': 'Sent Emails', 'email-failed': 'Failed Emails', 'email-queue': 'Email Queue' }
 const kitzAdminOrigin = import.meta.env.VITE_KITZ_ORIGIN || 'https://kitz.onrender.com'
 const kes = (value: number) => `KSh ${new Intl.NumberFormat('en-KE').format(value)}`
 const formatEAT = (value: string | null | undefined) => value ? new Intl.DateTimeFormat('en-KE', { timeZone: 'Africa/Nairobi', day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZoneName: 'short' }).format(new Date(value)) : 'Not recorded'
@@ -78,7 +85,7 @@ function MarketplaceAdminSidebar({ section, permissions, role, onLogout }: { sec
     <Link to={portalBase} className="admin-logo" aria-label={`MATRIX ${isRentalAdmin ? 'rental' : 'marketplace'} administration`}><Tags /><SiteImage slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" /><span><small>{isRentalAdmin ? 'Rental Admin' : 'Marketplace Admin'}</small></span></Link>
     <nav aria-label={`${isRentalAdmin ? 'Rental' : 'Marketplace'} administration`}>
       {group('OVERVIEW', [link('dashboard', 'Dashboard', LayoutDashboard)])}
-      {isRentalAdmin && group('RENTAL OPERATIONS', [link('physical-shops', 'Physical Shops', Store), link('rental-applications', 'Rental Applications', Store), link('shops', 'Online Shop Accounts', Store)])}
+      {isRentalAdmin && group('RENTAL OPERATIONS', [link('physical-shops', 'Physical Shops', Store), link('rental-applications', 'Rental Applications', Store), link('tenancies', 'Tenancies', Activity), link('rental-invoices', 'Rental Invoices', CreditCard), link('rental-payments', 'Rental Payments', BadgeDollarSign), link('rental-maintenance', 'Maintenance', CircleAlert), link('shops', 'Online Shop Accounts', Store)])}
       {!isRentalAdmin && <>
       {group('MARKETPLACE', [
         ...(permissions.includes('listings:read') || permissions.includes('listings:manage') ? [link('listings', 'Listings', Box)] : []),
@@ -103,6 +110,7 @@ function MarketplaceAdminSidebar({ section, permissions, role, onLogout }: { sec
         ...(permissions.includes('dashboard:read') ? [link('analytics', 'Marketplace Analytics', Activity), link('listing-performance', 'Listing Performance', Eye)] : []),
         ...(permissions.includes('finance:read') ? [link('payment-reports', 'Payment Reports', CreditCard)] : []),
       ])}
+      {role === 'super_admin' && group('SYSTEM CONTROL', [link('migrations', 'Migration Management', ShieldCheck)])}
       {group('ADMINISTRATION', [
         ...(permissions.includes('admins:manage') ? [link('admins', 'Admin Users', ShieldCheck), link('activity', 'Activity Logs', Activity), link('notifications', 'Notifications', CircleAlert)] : []),
         ...(permissions.includes('settings:manage') ? [link('settings', 'Settings', Settings)] : []),
@@ -163,6 +171,12 @@ export function MarketplaceAdminPage() {
   const [shopAccounts, setShopAccounts] = useState<ShopAccount[]>([])
   const [rentalApplications, setRentalApplications] = useState<RentalApplication[]>([])
   const [physicalUnits, setPhysicalUnits] = useState<PhysicalRentalUnit[]>([])
+  const [rentalTenancies, setRentalTenancies] = useState<RentalTenancy[]>([])
+  const [rentalInvoices, setRentalInvoices] = useState<RentalInvoice[]>([])
+  const [rentalPayments, setRentalPayments] = useState<RentalPayment[]>([])
+  const [rentalMaintenance, setRentalMaintenance] = useState<RentalMaintenance[]>([])
+  const [migrationOverview, setMigrationOverview] = useState<MigrationOverview | null>(null)
+  const [selectedMigrationId, setSelectedMigrationId] = useState<string>('')
   const [unitFormOpen, setUnitFormOpen] = useState(false)
   const [assignmentApplicationId, setAssignmentApplicationId] = useState('')
   const [assignmentUnitId, setAssignmentUnitId] = useState('')
@@ -205,7 +219,7 @@ export function MarketplaceAdminPage() {
       if (!sessionResponse.ok || !session.data) throw new Error(session.error?.message ?? 'Sign in to continue.')
       setAdmin(session.data)
       const isRentalAdmin = session.data.role === 'rental_admin'
-      const rentalSections = ['dashboard', 'shops', 'rental-applications', 'physical-shops']
+      const rentalSections = ['dashboard', 'shops', 'rental-applications', 'physical-shops', 'tenancies', 'rental-invoices', 'rental-payments', 'rental-maintenance']
       const onRentalRoute = window.location.pathname.startsWith('/admin/marketplace/rental/')
       if ((isRentalAdmin && (!onRentalRoute || !rentalSections.includes(section))) || (!isRentalAdmin && (onRentalRoute || ['shops', 'rental-applications'].includes(section)))) {
         navigate(isRentalAdmin ? '/admin/marketplace/rental/dashboard?section=dashboard' : '/admin/marketplace/dashboard?section=dashboard', { replace: true })
@@ -243,6 +257,11 @@ export function MarketplaceAdminPage() {
               : section === 'shops' ? `${adminApi}/shop-rental/shops`
               : section === 'rental-applications' ? `${adminApi}/shop-rental/applications${rentalStatusFilter ? `?status=${encodeURIComponent(rentalStatusFilter)}` : ''}`
               : section === 'physical-shops' ? `${adminApi}/shop-rental/units`
+              : section === 'tenancies' ? `${adminApi}/shop-rental/tenancies`
+              : section === 'rental-invoices' ? `${adminApi}/shop-rental/invoices`
+              : section === 'rental-payments' ? `${adminApi}/shop-rental/payments`
+              : section === 'rental-maintenance' ? `${adminApi}/shop-rental/maintenance`
+              : section === 'migrations' ? `${adminApi}/migrations/overview`
               : section.startsWith('email-') ? `${adminApi}/emails?${emailQuery}`
                 : section === 'settings' ? `${adminApi}/settings/fees`
                 : section === 'categories' ? `${adminApi}/categories`
@@ -270,6 +289,15 @@ export function MarketplaceAdminPage() {
         const applicationsResult = await applicationsResponse.json() as { data?: RentalApplication[]; error?: { message?: string } }
         if (!applicationsResponse.ok || !applicationsResult.data) throw new Error(applicationsResult.error?.message ?? 'Approved rental applicants could not be loaded.')
         setRentalApplications(applicationsResult.data)
+      }
+      else if (section === 'tenancies') setRentalTenancies(result.data as unknown as RentalTenancy[])
+      else if (section === 'rental-invoices') setRentalInvoices(result.data as unknown as RentalInvoice[])
+      else if (section === 'rental-payments') setRentalPayments(result.data as unknown as RentalPayment[])
+      else if (section === 'rental-maintenance') setRentalMaintenance(result.data as unknown as RentalMaintenance[])
+      else if (section === 'migrations') {
+        const overview = result.data as unknown as MigrationOverview
+        setMigrationOverview(overview)
+        setSelectedMigrationId((current) => current || overview.migrations[0]?.migrationId || '')
       }
       else if (section === 'settings') {
         setFeeSettings(result.data as FeeSettings)
@@ -301,6 +329,91 @@ export function MarketplaceAdminPage() {
     event.preventDefault()
     setListingSearch(listingSearchInput.trim())
     if (section !== 'listings') navigate('/admin/marketplace/dashboard?section=listings')
+  }
+
+  async function renewRentalTenancy(item: RentalTenancy) {
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      const response = await marketplaceFetch(`${adminApi}/shop-rental/tenancies/${item.id}/renew`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ months: 12 }) })
+      const result = await response.json() as { data?: { endsAt?: string }; error?: { message?: string } }
+      if (!response.ok) throw new Error(result.error?.message ?? 'Tenancy could not be renewed.')
+      setRentalTenancies((current) => current.map((row) => row.id === item.id ? { ...row, endsAt: result.data?.endsAt ?? row.endsAt, status: 'active' } : row))
+      setNotice('Tenancy renewed for 12 months.')
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Tenancy could not be renewed.')
+    } finally { setBusy(false) }
+  }
+
+  async function terminateRentalTenancy(item: RentalTenancy) {
+    const reason = window.prompt('Enter a termination reason')?.trim()
+    if (!reason) return
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      const response = await marketplaceFetch(`${adminApi}/shop-rental/tenancies/${item.id}/terminate`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason }) })
+      const result = await response.json() as { error?: { message?: string } }
+      if (!response.ok) throw new Error(result.error?.message ?? 'Tenancy could not be terminated.')
+      setRentalTenancies((current) => current.map((row) => row.id === item.id ? { ...row, status: 'terminated' } : row))
+      setNotice('Tenancy terminated and the physical shop returned to available.')
+    } catch (reasonError) {
+      setError(reasonError instanceof Error ? reasonError.message : 'Tenancy could not be terminated.')
+    } finally { setBusy(false) }
+  }
+
+  async function approveMigration(migration: MigrationControl) {
+    if (!migrationOverview?.challenge) return
+    const allPassed = migration.gates.every((gate) => gate.status === 'passed')
+    if (!allPassed) return
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      const response = await marketplaceFetch(`${adminApi}/migrations/${migration.migrationId}/approve`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ checksum: migration.checksum, nonce: migrationOverview.challenge.nonce, projectIdentity: migration.projectIdentity }) })
+      const result = await response.json() as { data?: { expiresAt: string }; error?: { message?: string } }
+      if (!response.ok) throw new Error(result.error?.message ?? 'Migration approval failed.')
+      setNotice(`Migration approved until ${formatEAT(result.data?.expiresAt)}.`)
+      const refresh = await marketplaceFetch(`${adminApi}/migrations/overview`, { cache: 'no-store' })
+      if (refresh.ok) setMigrationOverview(await refresh.json().then((payload: { data?: MigrationOverview }) => payload.data ?? null))
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Migration approval failed.')
+    } finally { setBusy(false) }
+  }
+
+  async function authorizeMigrationExecution(migration: MigrationControl) {
+    if (!migrationOverview?.challenge || !migrationOverview.approval) return
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      const response = await marketplaceFetch(`${adminApi}/migrations/${migration.migrationId}/execution-authorize`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ checksum: migration.checksum, nonce: migrationOverview.challenge.nonce }) })
+      const result = await response.json() as { data?: { executionBlocked?: boolean; reason?: string; expiresAt?: string }; error?: { message?: string } }
+      if (!response.ok) throw new Error(result.error?.message ?? 'Production execution authorization failed.')
+      setNotice(result.data?.reason ?? 'Production execution authorization recorded.')
+      const refresh = await marketplaceFetch(`${adminApi}/migrations/overview`, { cache: 'no-store' })
+      if (refresh.ok) setMigrationOverview(await refresh.json().then((payload: { data?: MigrationOverview }) => payload.data ?? null))
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Production execution authorization failed.')
+    } finally { setBusy(false) }
+  }
+
+  async function updateRentalMaintenance(item: RentalMaintenance, status: 'open' | 'assigned' | 'in_progress' | 'completed' | 'rejected') {
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      const response = await marketplaceFetch(`${adminApi}/shop-rental/maintenance/${item.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) })
+      const result = await response.json() as { error?: { message?: string } }
+      if (!response.ok) throw new Error(result.error?.message ?? 'Maintenance status could not be updated.')
+      setRentalMaintenance((current) => current.map((row) => row.id === item.id ? { ...row, status } : row))
+      setNotice('Maintenance request updated.')
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Maintenance status could not be updated.')
+    } finally {
+      setBusy(false)
+    }
   }
 
   async function updateSellerStatus(account: MarketplaceSellerAccount) {
@@ -801,6 +914,21 @@ export function MarketplaceAdminPage() {
     <main className="admin-main"><header className="admin-topbar"><Link to={portalBase}>Rental dashboard</Link><span className="admin-user"><b>{admin?.role.replaceAll('_', ' ')}</b><small>{admin?.email}</small></span></header><section className="admin-workspace"><div className="admin-page-title"><div><span>RENTED SHOP MANAGEMENT</span><h1>Shop accounts</h1></div><span>{shopAccounts.length} shops</span></div>{error && <div className="admin-alert" role="alert"><CircleAlert size={16} />{error}</div>}{notice && <p className="admin-success-message" role="status">{notice}</p>}<div className="admin-panel"><header><div><h2>Rented shops</h2><span>Seller access and rental plan</span></div><Store /></header><div className="admin-table-wrap"><table><thead><tr><th>Shop</th><th>Owner</th><th>Location</th><th>Rental plan</th><th>Subscription</th><th>Access</th><th>Action</th></tr></thead><tbody>{shopAccounts.map((shop) => <tr key={shop.id}><td><strong>{shop.name}</strong><small><a href={`/marketplace/shops/${encodeURIComponent(shop.slug)}`} target="_blank" rel="noreferrer">/{shop.slug}</a></small><small>{formatEAT(shop.createdAt)}</small></td><td>{shop.sellerName ?? 'Shop owner'}<small>{shop.accountEmail}</small><small>{shop.emailVerifiedAt ? 'Email verified' : 'Email pending'}</small></td><td>{shop.town && shop.county ? `${shop.town}, ${shop.county}` : shop.county ?? '—'}{shop.phone && <small>{shop.phone}</small>}</td><td>{shop.subscription?.planName ?? 'Not assigned'}<small>{shop.subscription ? `${shop.subscription.listingAllowance} products · ${kes(shop.subscription.monthlyPriceKes)}/month` : 'Plan unavailable'}</small></td><td><span className={`status-pill status-${shop.subscription?.status ?? 'pending'}`}>{shop.subscription?.status ?? 'not assigned'}</span>{shop.subscription?.expiresAt && <small>Until {formatEAT(shop.subscription.expiresAt)}</small>}</td><td><span className={`status-pill status-${shop.status}`}>Shop {shop.status}</span><small>Account {shop.accountStatus}</small></td><td>{['active', 'suspended'].includes(shop.status) && <button className="admin-reconcile" type="button" disabled={busy} onClick={() => void updateShopStatus(shop)}>{shop.status === 'active' ? 'Suspend' : 'Reactivate'}</button>}</td></tr>)}{!shopAccounts.length && !loading && <tr><td colSpan={7}>No rented shop accounts found.</td></tr>}</tbody></table></div></div></section></main>
   </div>
 
+  if (section === 'tenancies') return <div className="admin-app"><MarketplaceAdminSidebar section={section} permissions={admin?.permissions ?? []} role={admin?.role} onLogout={() => void logout()} /><main className="admin-main"><header className="admin-topbar"><Link to={portalBase}>Rental dashboard</Link><span className="admin-user"><b>{admin?.role.replaceAll('_', ' ')}</b><small>{admin?.email}</small></span></header><section className="admin-workspace"><div className="admin-page-title"><div><span>RENTAL MANAGEMENT</span><h1>Tenancies</h1></div><span>{rentalTenancies.length} records</span></div>{error && <div className="admin-alert"><CircleAlert size={16} />{error}</div>}<div className="admin-panel"><header><h2>Active and historical tenancies</h2></header><div className="admin-table-wrap"><table><thead><tr><th>Tenancy</th><th>Shop</th><th>Seller</th><th>Term</th><th>Monthly rent</th><th>Status</th><th>Actions</th></tr></thead><tbody>{rentalTenancies.map((item) => <tr key={item.id}><td><strong>{item.tenancyReference}</strong></td><td>{item.unitNumber}<small>{item.unitName}</small></td><td>{item.sellerEmail}<small>{item.sellerStatus}</small></td><td>{formatEAT(item.startsAt)}<small>to {formatEAT(item.endsAt)}</small></td><td>{kes(item.monthlyRentKes)}</td><td><span className={`status-pill status-${item.status}`}>{item.status}</span></td><td>{['active', 'expiring'].includes(item.status) ? <div className="admin-actions"><button type="button" disabled={busy} onClick={() => void renewRentalTenancy(item)}>Renew</button><button type="button" disabled={busy} onClick={() => void terminateRentalTenancy(item)}>Terminate</button></div> : 'Closed'}</td></tr>)}{!rentalTenancies.length && !loading && <tr><td colSpan={7}>No tenancy records found.</td></tr>}</tbody></table></div></div></section></main></div>
+
+  if (section === 'rental-invoices') return <div className="admin-app"><MarketplaceAdminSidebar section={section} permissions={admin?.permissions ?? []} role={admin?.role} onLogout={() => void logout()} /><main className="admin-main"><header className="admin-topbar"><Link to={portalBase}>Rental dashboard</Link><span className="admin-user"><b>{admin?.role.replaceAll('_', ' ')}</b><small>{admin?.email}</small></span></header><section className="admin-workspace"><div className="admin-page-title"><div><span>BILLING MANAGEMENT</span><h1>Rental invoices</h1></div><span>{rentalInvoices.length} invoices</span></div>{error && <div className="admin-alert"><CircleAlert size={16} />{error}</div>}<div className="admin-panel"><header><h2>Monthly rental billing</h2></header><div className="admin-table-wrap"><table><thead><tr><th>Invoice</th><th>Seller</th><th>Tenancy</th><th>Period</th><th>Due</th><th>Amount</th><th>Balance</th><th>Status</th></tr></thead><tbody>{rentalInvoices.map((item) => <tr key={item.id}><td><strong>{item.invoiceReference}</strong></td><td>{item.sellerEmail}</td><td>{item.tenancyReference}</td><td>{item.billingPeriod}</td><td>{formatEAT(item.dueAt)}</td><td>{kes(item.amountKes)}</td><td>{kes(item.balanceKes)}</td><td><span className={`status-pill status-${item.status}`}>{item.status}</span></td></tr>)}{!rentalInvoices.length && !loading && <tr><td colSpan={8}>No rental invoices found.</td></tr>}</tbody></table></div></div></section></main></div>
+
+  if (section === 'rental-payments') return <div className="admin-app"><MarketplaceAdminSidebar section={section} permissions={admin?.permissions ?? []} role={admin?.role} onLogout={() => void logout()} /><main className="admin-main"><header className="admin-topbar"><Link to={portalBase}>Rental dashboard</Link><span className="admin-user"><b>{admin?.role.replaceAll('_', ' ')}</b><small>{admin?.email}</small></span></header><section className="admin-workspace"><div className="admin-page-title"><div><span>M-PESA TRACKING</span><h1>Rental payments</h1></div><span>{rentalPayments.length} payments</span></div>{error && <div className="admin-alert"><CircleAlert size={16} />{error}</div>}<div className="admin-panel"><header><h2>Rental payment history</h2></header><div className="admin-table-wrap"><table><thead><tr><th>Reference</th><th>Invoice</th><th>Seller</th><th>Amount</th><th>Method</th><th>M-Pesa receipt</th><th>Status</th><th>Recorded</th></tr></thead><tbody>{rentalPayments.map((item) => <tr key={item.id}><td><strong>{item.paymentReference}</strong></td><td>{item.invoiceReference}</td><td>{item.sellerEmail}</td><td>{kes(item.amountKes)}</td><td>{item.paymentMethod}</td><td>{item.transactionCode ?? 'Not verified'}</td><td><span className={`status-pill status-${item.status}`}>{item.status}</span></td><td>{formatEAT(item.createdAt)}</td></tr>)}{!rentalPayments.length && !loading && <tr><td colSpan={8}>No rental payments found.</td></tr>}</tbody></table></div></div></section></main></div>
+
+  if (section === 'rental-maintenance') return <div className="admin-app"><MarketplaceAdminSidebar section={section} permissions={admin?.permissions ?? []} role={admin?.role} onLogout={() => void logout()} /><main className="admin-main"><header className="admin-topbar"><Link to={portalBase}>Rental dashboard</Link><span className="admin-user"><b>{admin?.role.replaceAll('_', ' ')}</b><small>{admin?.email}</small></span></header><section className="admin-workspace"><div className="admin-page-title"><div><span>SHOP CARE</span><h1>Rental maintenance</h1></div><span>{rentalMaintenance.length} requests</span></div>{error && <div className="admin-alert"><CircleAlert size={16} />{error}</div>}<div className="admin-panel"><header><h2>Maintenance requests</h2></header><div className="admin-table-wrap"><table><thead><tr><th>Request</th><th>Shop</th><th>Seller</th><th>Issue</th><th>Priority</th><th>Assigned</th><th>Status</th><th>Cost</th></tr></thead><tbody>{rentalMaintenance.map((item) => <tr key={item.id}><td><strong>{item.requestReference}</strong><small>{formatEAT(item.createdAt)}</small></td><td>{item.unitNumber}<small>{item.unitName}</small></td><td>{item.sellerEmail}</td><td>{item.description}</td><td>{item.priority}</td><td>{item.assignedPersonnel ?? 'Unassigned'}</td><td><select value={item.status} disabled={busy} onChange={(event) => void updateRentalMaintenance(item, event.target.value as 'open' | 'assigned' | 'in_progress' | 'completed' | 'rejected')}><option value="open">Open</option><option value="assigned">Assigned</option><option value="in_progress">In progress</option><option value="completed">Completed</option><option value="rejected">Rejected</option></select></td><td>{kes(item.repairCostKes)}</td></tr>)}{!rentalMaintenance.length && !loading && <tr><td colSpan={8}>No maintenance requests found.</td></tr>}</tbody></table></div></div></section></main></div>
+
+  if (section === 'migrations') {
+    const migration = migrationOverview?.migrations.find((item) => item.migrationId === selectedMigrationId) ?? migrationOverview?.migrations[0] ?? null
+    const approved = Boolean(migration && migrationOverview?.approval?.migrationId === migration.migrationId && migrationOverview.approval.checksum === migration.checksum)
+    const gatesPassed = Boolean(migration?.gates.every((gate) => gate.status === 'passed'))
+    return <div className="admin-app"><MarketplaceAdminSidebar section={section} permissions={admin?.permissions ?? []} role={admin?.role} onLogout={() => void logout()} /><main className="admin-main"><header className="admin-topbar"><Link to={portalBase}>Marketplace dashboard</Link><span className="admin-user"><b>{admin?.role.replaceAll('_', ' ')}</b><small>{admin?.email}</small></span></header><section className="admin-workspace"><div className="admin-page-title"><div><span>OWNER-CONTROLLED DATABASE RELEASE</span><h1>Migration Management</h1></div><span>{migrationOverview?.projectIdentity ?? 'Target unavailable'}</span></div>{error && <div className="admin-alert" role="alert"><CircleAlert size={16} />{error}</div>}{notice && <p className="admin-success-message" role="status">{notice}</p>}<div className="admin-panel"><header><h2>Pending migrations</h2><span>{migrationOverview?.migrations.length ?? 0} registered</span></header>{migrationOverview?.migrations.map((item) => <button type="button" key={item.migrationId} className={`admin-reconcile ${item.migrationId === migration?.migrationId ? 'active' : ''}`} onClick={() => setSelectedMigrationId(item.migrationId)}><strong>{item.migrationId}</strong><small>{item.filename}</small></button>)}</div>{migration && <div className="admin-dashboard-columns"><div className="admin-panel"><header><div><h2>{migration.filename}</h2><span>{migration.description}</span></div><span className={`status-pill ${migration.destructive ? 'status-overdue' : 'status-active'}`}>{migration.destructive ? 'Risk: destructive review' : 'Risk: additive'}</span></header><dl className="rental-shop-facts"><div><dt>Database project</dt><dd>{migration.projectIdentity}</dd></div><div><dt>Target schema</dt><dd>{migration.targetSchema}</dd></div><div><dt>Checksum</dt><dd>{migration.checksum}</dd></div><div><dt>Affected tables</dt><dd>{migration.affectedTables.join(', ') || 'No CREATE/ALTER table match detected'}</dd></div></dl><h3>Approval gates</h3><div className="admin-table-wrap"><table><thead><tr><th>Gate</th><th>Status</th><th>Evidence</th></tr></thead><tbody>{migration.gates.map((gate) => <tr key={gate.name}><td>{gate.name}</td><td><span className={`status-pill ${gate.status === 'passed' ? 'status-active' : gate.status === 'blocked' ? 'status-overdue' : 'status-pending'}`}>{gate.status}</span></td><td>{gate.detail}</td></tr>)}<tr><td>Owner approval</td><td><span className={`status-pill ${approved ? 'status-active' : 'status-pending'}`}>{approved ? 'passed' : 'awaiting'}</span></td><td>{approved ? `Approved by ${migrationOverview?.approval?.approverEmail} until ${formatEAT(migrationOverview?.approval?.expiresAt)}` : 'Exact checksum approval is required.'}</td></tr></tbody></table></div><div className="admin-actions"><button type="button" disabled={busy || !gatesPassed || approved} onClick={() => void approveMigration(migration)}>Approve exact migration</button><button type="button" disabled={busy || !approved || !gatesPassed} onClick={() => void authorizeMigrationExecution(migration)}>Authorize production execution</button></div></div><div className="admin-panel"><header><h2>Complete migration SQL</h2><span>Read-only preview · checksum-bound</span></header><pre className="admin-migration-sql">{migration.sql}</pre><p className="rental-note">Production execution is intentionally disabled in the browser. The protected executor must revalidate every gate, use the migration role, and stop before the database write if any evidence changed.</p></div></div>}</section></main></div>
+  }
+
   if (section === 'categories') return <div className="admin-app">
     <MarketplaceAdminSidebar section={section} permissions={admin?.permissions ?? []} onLogout={() => void logout()} />
     <main className="admin-main"><header className="admin-topbar"><Link to="/admin/marketplace/dashboard">Marketplace dashboard</Link><span className="admin-user"><b>{admin?.role.replaceAll('_', ' ')}</b><small>{admin?.email}</small></span></header><section className="admin-workspace"><div className="admin-page-title"><div><span>MARKETPLACE OPERATIONS</span><h1>Categories</h1></div></div>{error && <div className="admin-alert" role="alert">{error}</div>}<div className="admin-panel"><header><h2>Marketplace categories</h2><span>Manage listing taxonomy</span></header><form className="admin-category-form" onSubmit={createCategory}><label>New category<input required value={categoryName} onChange={(event) => setCategoryName(event.target.value)} placeholder="Category name" /></label><button><Plus size={15} />Add category</button></form>{categoryError && <p className="admin-alert">{categoryError}</p>}<div className="admin-table-wrap"><table><thead><tr><th>Category</th><th>Slug</th><th>State</th><th>Action</th></tr></thead><tbody>{categories.map((category) => <tr key={category.id}><td>{category.name}</td><td>{category.slug}</td><td>{category.active ? 'Active' : 'Disabled'}</td><td><button className="admin-reconcile" onClick={() => void toggleCategory(category)}>{category.active ? 'Disable' : 'Enable'}</button></td></tr>)}</tbody></table></div></div></section></main>
@@ -820,8 +948,8 @@ export function MarketplaceAdminPage() {
         {error && <div className="admin-alert" role="alert"><CircleAlert size={16} />{error}</div>}
         {loading ? <div className="admin-loading">Loading marketplace data…</div> : section === 'dashboard' ? <>
           {isRentalAdmin ? rentalDashboard && <>
-            <div className="admin-kpis"><article><span><Store /></span><div><small>Total shop accounts</small><strong>{rentalDashboard.shops.total.toLocaleString('en-KE')}</strong></div></article><article><span><Check /></span><div><small>Active shop accounts</small><strong>{rentalDashboard.shops.active.toLocaleString('en-KE')}</strong></div></article><article><span><CircleAlert /></span><div><small>Suspended shop accounts</small><strong>{rentalDashboard.shops.suspended.toLocaleString('en-KE')}</strong></div></article><article><span><Activity /></span><div><small>Pending applications</small><strong>{rentalDashboard.applications.pending.toLocaleString('en-KE')}</strong><em>{rentalDashboard.applications.total.toLocaleString('en-KE')} total applications</em></div></article></div>
-            <div className="admin-panel"><header><h2>Rental operations</h2></header><div className="admin-quick-actions"><Link className="admin-reconcile" to={`${portalBase}?section=shops`}><Store size={16} /> View shop accounts</Link><Link className="admin-reconcile" to={`${portalBase}?section=rental-applications`}><Activity size={16} /> Review applications</Link></div></div>
+            <div className="admin-kpis"><article><span><Store /></span><div><small>Total shop accounts</small><strong>{rentalDashboard.shops.total.toLocaleString('en-KE')}</strong></div></article><article><span><Check /></span><div><small>Active tenancies</small><strong>{(rentalDashboard.tenancies?.active ?? 0).toLocaleString('en-KE')}</strong></div></article><article><span><CircleAlert /></span><div><small>Overdue invoices</small><strong>{(rentalDashboard.invoices?.overdue ?? 0).toLocaleString('en-KE')}</strong></div></article><article><span><Activity /></span><div><small>Pending applications</small><strong>{rentalDashboard.applications.pending.toLocaleString('en-KE')}</strong><em>{rentalDashboard.applications.total.toLocaleString('en-KE')} total applications</em></div></article></div>
+            <div className="admin-panel"><header><h2>Rental operations</h2></header><div className="admin-quick-actions"><Link className="admin-reconcile" to={`${portalBase}?section=shops`}><Store size={16} /> Shop accounts</Link><Link className="admin-reconcile" to={`${portalBase}?section=tenancies`}><Activity size={16} /> Tenancies</Link><Link className="admin-reconcile" to={`${portalBase}?section=rental-invoices`}><CreditCard size={16} /> Invoices</Link><Link className="admin-reconcile" to={`${portalBase}?section=rental-maintenance`}><CircleAlert size={16} /> Maintenance</Link></div></div>
           </> : dashboard && <>
             <div className="admin-kpis"><article><span><Box /></span><div><small>Total listings</small><strong>{dashboard.listings.total.toLocaleString('en-KE')}</strong><em>{dashboard.listings.published.toLocaleString('en-KE')} published</em></div></article><article><span><CreditCard /></span><div><small>Successful payments</small><strong>{dashboard.payments.successful.toLocaleString('en-KE')}</strong><em>{dashboard.payments.pending} pending</em></div></article><article><span><CircleAlert /></span><div><small>Open reports</small><strong>{dashboard.reports.open.toLocaleString('en-KE')}</strong><em>Requires attention</em></div></article>{dashboard.revenueKes && <article><span><BadgeDollarSign /></span><div><small>Marketplace revenue</small><strong>{kes(dashboard.revenueKes.publication + dashboard.revenueKes.contactUnlock)}</strong><em>Verified fees only</em></div></article>}</div>
             <div className="admin-panel"><header><h2>Recent listings</h2><Link to="/admin/marketplace/dashboard?section=listings">View listings <ArrowRight size={14} /></Link></header><div className="admin-table-wrap"><table><thead><tr><th>Listing</th><th>Category</th><th>Location</th><th>Price</th><th>Status</th></tr></thead><tbody>{dashboard.recentListings.length ? dashboard.recentListings.map((item) => <tr key={item.reference}><td><b>{item.title}</b><small>{item.reference}</small></td><td>{item.category}</td><td>{item.county}</td><td>{kes(item.priceKes)}</td><td><span className={`status-pill status-${item.status}`}>{item.status.replaceAll('_', ' ')}</span></td></tr>) : <tr><td colSpan={5}>No listings have been submitted.</td></tr>}</tbody></table></div></div>

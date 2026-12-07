@@ -55,17 +55,24 @@ async function execute() {
     databaseUrl: process.env.MARKETPLACE_MIGRATION_DATABASE_URL,
     approvalReference: process.env.MARKETHUB_APPROVAL_REFERENCE,
     backupVerified: process.env.BACKUP_RESTORE_VERIFIED,
-    backupReference: process.env.BACKUP_RESTORE_REFERENCE,
+    backupIdentity: process.env.MARKETHUB_BACKUP_IDENTITY,
+    backupCompletedAt: process.env.MARKETHUB_BACKUP_COMPLETED_AT,
+    backupStorageReference: process.env.MARKETHUB_BACKUP_STORAGE_REFERENCE,
+    restoreRehearsalReference: process.env.MARKETHUB_RESTORE_REHEARSAL_REFERENCE,
+    restoreCompletedAt: process.env.MARKETHUB_RESTORE_COMPLETED_AT,
+    recoveryVerificationReference: process.env.MARKETHUB_RECOVERY_VERIFICATION_REFERENCE,
   })
+  const migrationConnection = process.env.MARKETPLACE_MIGRATION_DATABASE_URL ? new URL(process.env.MARKETPLACE_MIGRATION_DATABASE_URL) : null
+  const runtimeConnection = process.env.MARKETPLACE_DATABASE_URL ? new URL(process.env.MARKETPLACE_DATABASE_URL) : null
   const expected = {
-    databaseName: process.env.MARKETPLACE_DATABASE_NAME,
-    host: process.env.MARKETPLACE_DATABASE_HOST,
-    schema: process.env.MARKETPLACE_DATABASE_SCHEMA,
-    role: process.env.MARKETPLACE_MIGRATION_DATABASE_ROLE,
-    login: process.env.MARKETPLACE_MIGRATION_DATABASE_USER,
-    runtimeRole: process.env.MARKETPLACE_DATABASE_ROLE,
-    runtimeLogin: process.env.MARKETPLACE_DATABASE_USER,
-    schemaOwnerRole: process.env.MARKETPLACE_SCHEMA_OWNER_ROLE,
+    databaseName: process.env.MARKETPLACE_DATABASE_NAME || 'postgres',
+    host: process.env.MARKETPLACE_DATABASE_HOST || migrationConnection?.hostname.toLowerCase() || runtimeConnection?.hostname.toLowerCase(),
+    schema: process.env.MARKETPLACE_DATABASE_SCHEMA || 'marketplace',
+    role: process.env.MARKETPLACE_MIGRATION_DATABASE_ROLE || 'markethub_migrator',
+    login: process.env.MARKETPLACE_MIGRATION_DATABASE_USER || (migrationConnection ? decodeURIComponent(migrationConnection.username) : null),
+    runtimeRole: process.env.MARKETPLACE_DATABASE_ROLE || 'markethub_runtime',
+    runtimeLogin: process.env.MARKETPLACE_DATABASE_USER || (runtimeConnection ? decodeURIComponent(runtimeConnection.username) : null),
+    schemaOwnerRole: process.env.MARKETPLACE_SCHEMA_OWNER_ROLE || 'markethub_schema_owner',
   }
   const configuredProjectRef = process.env.MARKETHUB_SUPABASE_PROJECT_REF?.trim().toLowerCase()
   const ownerConfirmedProjectRef = process.env.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF?.trim().toLowerCase()

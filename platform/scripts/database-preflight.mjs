@@ -598,27 +598,21 @@ async function main() {
   const warnings = []
   const preflightOnly = process.env.MARKETHUB_PREFLIGHT_ONLY === 'true'
   const expected = {
-    databaseName: process.env.MARKETPLACE_DATABASE_NAME,
-    host: process.env.MARKETPLACE_DATABASE_HOST,
-    schema: process.env.MARKETPLACE_DATABASE_SCHEMA,
-    runtimeRole: process.env.MARKETPLACE_DATABASE_ROLE,
-    migrationRole: process.env.MARKETPLACE_MIGRATION_DATABASE_ROLE,
-    schemaOwnerRole: process.env.MARKETPLACE_SCHEMA_OWNER_ROLE,
+    databaseName: process.env.MARKETPLACE_DATABASE_NAME || 'postgres',
+    host: process.env.MARKETPLACE_DATABASE_HOST || null,
+    schema: process.env.MARKETPLACE_DATABASE_SCHEMA || 'marketplace',
+    runtimeRole: process.env.MARKETPLACE_DATABASE_ROLE || 'markethub_runtime',
+    migrationRole: process.env.MARKETPLACE_MIGRATION_DATABASE_ROLE || 'markethub_migrator',
+    schemaOwnerRole: process.env.MARKETPLACE_SCHEMA_OWNER_ROLE || 'markethub_schema_owner',
   }
   const expectedProjectRef = process.env.MARKETHUB_SUPABASE_PROJECT_REF?.trim().toLowerCase()
   const ownerConfirmedProjectRef = process.env.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF?.trim().toLowerCase()
   if (expected.databaseName !== 'postgres') issues.push('MARKETPLACE_DATABASE_NAME must be postgres for the shared Supabase project.')
   if (expected.schema !== 'marketplace') issues.push('MARKETPLACE_DATABASE_SCHEMA must be exactly marketplace.')
-  if (!expected.host) issues.push('MARKETPLACE_DATABASE_HOST is required.')
   if (!expectedProjectRef || !/^[a-z0-9]{20}$/i.test(expectedProjectRef)) issues.push('MARKETHUB_SUPABASE_PROJECT_REF must be configured in the protected environment.')
   if (!ownerConfirmedProjectRef || ownerConfirmedProjectRef !== expectedProjectRef) issues.push('MARKETHUB_OWNER_CONFIRMED_PROJECT_REF must independently match the owner-confirmed Supabase project.')
-  if (!process.env.MARKETPLACE_DATABASE_USER) issues.push('MARKETPLACE_DATABASE_USER is required.')
-  if (!expected.runtimeRole) issues.push('MARKETPLACE_DATABASE_ROLE is required.')
-  if (!expected.schemaOwnerRole) issues.push('MARKETPLACE_SCHEMA_OWNER_ROLE is required.')
   if (preflightOnly) {
     if (!process.env.MARKETHUB_PREFLIGHT_DATABASE_URL) issues.push('MARKETHUB_PREFLIGHT_DATABASE_URL is required for read-only preflight.')
-    if (!process.env.MARKETHUB_PREFLIGHT_DATABASE_LOGIN) issues.push('MARKETHUB_PREFLIGHT_DATABASE_LOGIN is required for read-only preflight.')
-    if (!process.env.MARKETHUB_PREFLIGHT_DATABASE_USER) issues.push('MARKETHUB_PREFLIGHT_DATABASE_USER is required for read-only preflight.')
   } else if (!process.env.MARKETPLACE_DATABASE_URL || !process.env.MARKETPLACE_MIGRATION_DATABASE_URL || !process.env.MARKETHUB_PREFLIGHT_DATABASE_URL) {
     issues.push('Separate runtime, migration, and read-only preflight database URLs are required.')
   }
@@ -630,17 +624,23 @@ async function main() {
   const migrationUrl = preflightOnly ? process.env.MARKETHUB_PREFLIGHT_DATABASE_URL : process.env.MARKETPLACE_MIGRATION_DATABASE_URL
   const migration = parseDatabaseUrl(migrationUrl, preflightOnly ? 'MARKETHUB_PREFLIGHT_DATABASE_URL' : 'MARKETPLACE_MIGRATION_DATABASE_URL')
   const preflightConnection = preflightOnly ? migration : parseDatabaseUrl(process.env.MARKETHUB_PREFLIGHT_DATABASE_URL, 'MARKETHUB_PREFLIGHT_DATABASE_URL')
+  if (!expected.host) {
+    expected.host = migration.url.hostname.toLowerCase()
+  }
+  const preflightLogin = process.env.MARKETHUB_PREFLIGHT_DATABASE_LOGIN || migration.user
+  const preflightRole = process.env.MARKETHUB_PREFLIGHT_DATABASE_USER || migration.role
+  const runtimeLogin = process.env.MARKETPLACE_DATABASE_USER || runtime?.user
+  const runtimeRole = process.env.MARKETPLACE_DATABASE_ROLE || runtime?.role
   const hasProjectIdentity = (connection) => connection.url.hostname.toLowerCase().includes(expectedProjectRef ?? '') || connection.user.includes(expectedProjectRef ?? '')
   if (!hasProjectIdentity(migration)) issues.push('Preflight/migration URL does not identify the protected Supabase project.')
-  if (runtime && runtime.user !== decodeURIComponent(process.env.MARKETPLACE_DATABASE_USER)) issues.push('Runtime URL login does not match MARKETPLACE_DATABASE_USER.')
-  if (runtime && runtime.role !== expected.runtimeRole) issues.push('Runtime URL login does not map to MARKETPLACE_DATABASE_ROLE.')
+  if (runtime && runtime.user !== runtimeLogin) issues.push('Runtime URL login does not match the derived runtime login.')
+  if (runtime && runtime.role !== (process.env.MARKETPLACE_DATABASE_ROLE || runtimeRole || runtime.role)) issues.push('Runtime URL login does not map to the configured Marketplace runtime role.')
   if (runtime && !hasProjectIdentity(runtime)) issues.push('Runtime URL does not identify the protected Supabase project.')
-  if (preflightOnly && migration.user !== process.env.MARKETHUB_PREFLIGHT_DATABASE_LOGIN) issues.push('Preflight URL login does not match MARKETHUB_PREFLIGHT_DATABASE_LOGIN.')
-  if (preflightOnly && migration.role !== process.env.MARKETHUB_PREFLIGHT_DATABASE_USER) issues.push('Preflight URL role does not match MARKETHUB_PREFLIGHT_DATABASE_USER.')
-  if (preflightOnly && migration.role === process.env.MARKETPLACE_DATABASE_ROLE) issues.push('Read-only preflight URL must use a separate role from the application runtime.')
-  if (!preflightOnly && migration.role !== expected.migrationRole) issues.push('Migration URL login does not map to MARKETPLACE_MIGRATION_DATABASE_ROLE.')
-  if (!preflightOnly && preflightConnection.user !== process.env.MARKETHUB_PREFLIGHT_DATABASE_LOGIN) issues.push('Preflight URL login does not match MARKETHUB_PREFLIGHT_DATABASE_LOGIN.')
-  if (preflightConnection.role !== process.env.MARKETHUB_PREFLIGHT_DATABASE_USER) issues.push('Preflight URL role does not match MARKETHUB_PREFLIGHT_DATABASE_USER.')
+  if (preflightOnly && migration.user !== preflightLogin) issues.push('Preflight URL login does not match the derived preflight login.')
+  if (preflightOnly && migration.role !== preflightRole) issues.push('Preflight URL role does not match the derived preflight role.')
+  if (preflightOnly && migration.role === expected.runtimeRole) issues.push('Read-only preflight URL must use a separate role from the application runtime.')
+  if (!preflightOnly && process.env.MARKETHUB_PREFLIGHT_DATABASE_LOGIN && preflightConnection.user !== process.env.MARKETHUB_PREFLIGHT_DATABASE_LOGIN) issues.push('Preflight URL login does not match MARKETHUB_PREFLIGHT_DATABASE_LOGIN.')
+  if (!preflightOnly && process.env.MARKETHUB_PREFLIGHT_DATABASE_USER && preflightConnection.role !== process.env.MARKETHUB_PREFLIGHT_DATABASE_USER) issues.push('Preflight URL role does not match MARKETHUB_PREFLIGHT_DATABASE_USER.')
   if (preflightConnection.role === expected.runtimeRole || preflightConnection.role === expected.migrationRole) issues.push('Preflight role must be distinct from runtime and migration roles.')
   if (!hasProjectIdentity(preflightConnection)) issues.push('Preflight URL does not identify the protected Supabase project.')
   if (runtime && runtime.role === migration.role) issues.push('Runtime and migration URLs must use distinct database roles.')

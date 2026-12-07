@@ -4,6 +4,7 @@ import { marketplaceDatabaseStartupDiagnostic, pool } from './database/connectio
 import { startMarketplaceEmailWorker } from './modules/email/outbox.js'
 import { getMarketplaceEmailProviderStatus } from './modules/email/service.js'
 import { startMarketplaceExpiryWorker } from './modules/marketplace/expiry.js'
+import { startMarketplaceRentalBillingWorker } from './modules/marketplace/billing.js'
 import { closeRateLimitStore, connectRateLimitStore } from './security/distributed-rate-limit.js'
 
 await connectRateLimitStore()
@@ -11,10 +12,11 @@ const port = Number(process.env.PORT || 4001)
 const host = process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1'
 const stopEmailWorker = startMarketplaceEmailWorker()
 const stopExpiryWorker = startMarketplaceExpiryWorker()
+const stopRentalBillingWorker = startMarketplaceRentalBillingWorker()
 console.info('MarketHub background workers initialized', {
   databaseConfigured: Boolean(pool),
   emailProvider: getMarketplaceEmailProviderStatus(),
-  workersEnabled: { marketplaceEmail: Boolean(pool), listingExpiry: Boolean(pool) },
+  workersEnabled: { marketplaceEmail: Boolean(pool), listingExpiry: Boolean(pool), rentalBilling: Boolean(pool) },
 })
 const server = app.listen(port, host, () => {
   console.log(`MarketHub platform API listening on ${port}`)
@@ -28,6 +30,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {
     stopEmailWorker()
     stopExpiryWorker()
+    stopRentalBillingWorker()
     server.close(() => {
       void Promise.all([pool?.end(), closeRateLimitStore()]).finally(() => process.exit(0))
     })

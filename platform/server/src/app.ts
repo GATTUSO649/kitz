@@ -14,6 +14,7 @@ import { marketplaceSecurityFeedRouter } from './modules/admin/marketplace-secur
 import { marketplaceSellerPasswordRecoveryRouter } from './modules/marketplace/seller-password-recovery.js'
 import { marketplaceSellerAuthRouter, marketplaceSellerDataRouter } from './modules/marketplace/seller-portal.js'
 import { rentalSellerRouter } from './modules/marketplace/rental-seller.js'
+import { migrationControlRouter } from './modules/admin/migration-control.js'
 import { submissionRouter } from './modules/marketplace/submission.js'
 import { marketplaceRouter } from './modules/marketplace/routes.js'
 import { paymentRouter } from './modules/payments/routes.js'
@@ -200,6 +201,7 @@ app.use('/api/v1/marketplace', submissionRouter)
 app.use('/api/v1/marketplace/payments', paymentRouter)
 app.use('/api/v1/admin/marketplace', marketplaceAdminRouter)
 app.use('/api/v1/admin/marketplace', marketplaceAdminDataRouter)
+app.use('/api/v1/admin/marketplace/migrations', migrationControlRouter)
 app.use('/api/v1/marketplace', rentalApplicationRouter)
 app.use('/api/v1/admin/marketplace', rentalAdminRouter)
 app.use('/api', (_request, response) => response.status(404).json({ error: { code: 'NOT_FOUND', message: 'The requested API resource was not found.' } }))
