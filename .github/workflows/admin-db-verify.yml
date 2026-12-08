@@ -1,0 +1,41 @@
+name: Admin Database Target Verification
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify database separation
+    runs-on: ubuntu-latest
+    environment: admin-migration
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify database targets
+        run: npm run admin:db:verify-targets
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          ADMIN_DATABASE_URL: ${{ secrets.ADMIN_DATABASE_URL }}
+          ADMIN_MIGRATION_DATABASE_URL: ${{ secrets.ADMIN_MIGRATION_DATABASE_URL }}
+          MARKETPLACE_DATABASE_URL: ${{ secrets.MARKETPLACE_DATABASE_URL }}
+          SUPABASE_CA_CERT: ${{ secrets.SUPABASE_CA_CERT }}
+          ADMIN_SUPABASE_CA_CERT: ${{ secrets.ADMIN_SUPABASE_CA_CERT }}
+          ADMIN_MIGRATION_SUPABASE_CA_CERT: ${{ secrets.ADMIN_MIGRATION_SUPABASE_CA_CERT }}
+          MARKETPLACE_DATABASE_CA: ${{ secrets.MARKETPLACE_DATABASE_CA }}
+          MARKETPLACE_DATABASE_HOST: ${{ vars.MARKETPLACE_DATABASE_HOST }}
+          MARKETPLACE_DATABASE_NAME: ${{ vars.MARKETPLACE_DATABASE_NAME }}
+          MARKETPLACE_DATABASE_USER: ${{ vars.MARKETPLACE_DATABASE_USER }}
+          MARKETPLACE_DATABASE_SCHEMA: ${{ vars.MARKETPLACE_DATABASE_SCHEMA }}
