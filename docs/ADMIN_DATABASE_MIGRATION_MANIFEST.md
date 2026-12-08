@@ -76,3 +76,15 @@ The repository does not currently define persistent tables for MFA enrollment/re
 ## Live migration gates
 
 No live source/target project IDs, backup, role grants, PostgreSQL version, extension inventory, RLS/grant state, or row counts are verified here. Do not run Admin migrations or data transfer until the source and target project identities are explicitly matched to approved IDs, the target is proven separate, a verified backup and staging restore exist, and the complete dry-run is reviewed. Do not drop any source administrator tables as part of this cutover.
+
+## Admin login ACL migration workflow
+
+`.github/workflows/admin-db-migrate.yml` is a manually dispatched, `main`-only workflow for Admin migration `0009_admin_runtime_login_access.sql`. It is separate from the read-only `admin-db-verify.yml` workflow and never runs on push or deployment.
+
+Before enabling it, configure the GitHub `admin-migration` environment with required reviewers and environment-scoped secrets for `DATABASE_URL`, `ADMIN_DATABASE_URL`, `ADMIN_MIGRATION_DATABASE_URL`, `MARKETPLACE_DATABASE_URL`, and their corresponding CA certificates. Configure the non-secret `ADMIN_MIGRATION_TARGET_IDENTITY` variable as `supabase:<independently-confirmed-project-ref>`. Do not store one-time approval flags as permanent secrets.
+
+Rotate the Admin database password in the Supabase/hosting secret store before enabling the workflow because the former local Admin URL was exposed during diagnostics. Update both Admin URLs to use the rotated credential; never commit or paste either URL into chat or logs.
+
+At dispatch, the operator must provide the exact Admin project ref, select `APPLY ADMIN MIGRATION 0009`, and enter change approval, backup, isolated restore-test, and staging-verification references. The environment reviewer approval is an additional independent gate; references and typed confirmation do not replace it.
+
+The read-only preflight verifies target separation, the non-elevated migration/runtime roles, required existing tables, and SHA-256/timestamp agreement for Admin migrations `0000` through `0008`. It refuses to apply unless `0009` is the sole pending migration and its target policies do not already exist. Only then does the workflow run `npm run db:migrate:admin`, followed by checks for the exact ledger entry, RLS policies, and runtime privileges. Any unexpected pending migration or history discrepancy blocks the workflow for manual reconciliation. The workflow does not migrate or modify Kitz or MarketHub databases.

@@ -1,0 +1,110 @@
+name: Apply Admin Database Migration 0009
+
+on:
+  workflow_dispatch:
+    inputs:
+      admin_project_ref:
+        description: Independently verified Admin Supabase project reference
+        required: true
+        type: string
+      confirmation:
+        description: Select the exact migration confirmation to proceed
+        required: true
+        type: choice
+        options:
+          - DO NOT APPLY
+          - APPLY ADMIN MIGRATION 0009
+        default: DO NOT APPLY
+      approval_reference:
+        description: Change or owner approval reference
+        required: true
+        type: string
+      backup_reference:
+        description: Verified pre-migration backup reference
+        required: true
+        type: string
+      restore_test_reference:
+        description: Successful isolated backup restore test reference
+        required: true
+        type: string
+      staging_verification_reference:
+        description: Successful staging migration and verification reference
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: admin-db-migration-${{ inputs.admin_project_ref }}
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    name: Apply only Admin migration 0009
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      inputs.confirmation == 'APPLY ADMIN MIGRATION 0009' &&
+      inputs.approval_reference != '' &&
+      inputs.backup_reference != '' &&
+      inputs.restore_test_reference != '' &&
+      inputs.staging_verification_reference != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: admin-migration
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      ADMIN_DATABASE_URL: ${{ secrets.ADMIN_DATABASE_URL }}
+      ADMIN_MIGRATION_DATABASE_URL: ${{ secrets.ADMIN_MIGRATION_DATABASE_URL }}
+      MARKETPLACE_DATABASE_URL: ${{ secrets.MARKETPLACE_DATABASE_URL }}
+      SUPABASE_CA_CERT: ${{ secrets.SUPABASE_CA_CERT }}
+      ADMIN_SUPABASE_CA_CERT: ${{ secrets.ADMIN_SUPABASE_CA_CERT }}
+      ADMIN_MIGRATION_SUPABASE_CA_CERT: ${{ secrets.ADMIN_MIGRATION_SUPABASE_CA_CERT }}
+      MARKETPLACE_DATABASE_CA: ${{ secrets.MARKETPLACE_DATABASE_CA }}
+      MARKETPLACE_DATABASE_HOST: ${{ vars.MARKETPLACE_DATABASE_HOST }}
+      MARKETPLACE_DATABASE_NAME: ${{ vars.MARKETPLACE_DATABASE_NAME }}
+      MARKETPLACE_DATABASE_USER: ${{ vars.MARKETPLACE_DATABASE_USER }}
+      MARKETPLACE_DATABASE_SCHEMA: ${{ vars.MARKETPLACE_DATABASE_SCHEMA }}
+      ADMIN_MIGRATION_TARGET_IDENTITY: ${{ vars.ADMIN_MIGRATION_TARGET_IDENTITY }}
+      ADMIN_MIGRATION_REQUESTED_PROJECT_REF: ${{ inputs.admin_project_ref }}
+      ADMIN_MIGRATION_CONFIRMATION: ${{ inputs.confirmation }}
+      ADMIN_MIGRATION_APPROVAL_REFERENCE: ${{ inputs.approval_reference }}
+      ADMIN_BACKUP_REFERENCE: ${{ inputs.backup_reference }}
+      ADMIN_RESTORE_TEST_REFERENCE: ${{ inputs.restore_test_reference }}
+      ADMIN_STAGING_VERIFICATION_REFERENCE: ${{ inputs.staging_verification_reference }}
+      ADMIN_MIGRATION_APPROVED: ${{ inputs.confirmation == 'APPLY ADMIN MIGRATION 0009' && inputs.approval_reference != '' && 'YES' || 'NO' }}
+      ADMIN_BACKUP_VERIFIED: ${{ inputs.backup_reference != '' && inputs.restore_test_reference != '' && 'YES' || 'NO' }}
+      ADMIN_STAGING_VERIFIED: ${{ inputs.staging_verification_reference != '' && 'YES' || 'NO' }}
+    steps:
+      - name: Checkout approved main revision
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm test
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Verify database target separation
+        run: npm run admin:db:verify-targets
+
+      - name: Read-only migration and evidence preflight
+        run: npm run admin:db:preflight-migration
+
+      - name: Apply guarded Admin migrations
+        run: npm run db:migrate:admin
+
+      - name: Verify applied migration and runtime access
+        run: npm run admin:db:verify-migration
