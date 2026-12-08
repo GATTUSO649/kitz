@@ -60,6 +60,25 @@ test('administrator login failure message describes the credentials that are act
   assert.equal(invalidAdminCredentialsMessage, 'The email address or password is incorrect. Please try again.')
 })
 
+test('Admin runtime login migration grants only required login privileges without elevated role attributes', () => {
+  const migration = readFileSync(new URL('../../database/admin-postgres-migrations/0009_admin_runtime_login_access.sql', import.meta.url), 'utf8')
+  const journal = JSON.parse(readFileSync(new URL('../../database/admin-postgres-migrations/meta/_journal.json', import.meta.url), 'utf8')) as { entries: { tag: string }[] }
+
+  assert.ok(journal.entries.some(({ tag }) => tag === '0009_admin_runtime_login_access'))
+  assert.match(migration, /GRANT SELECT ON TABLE public\.admin_users TO admin_runtime/)
+  assert.match(migration, /GRANT UPDATE \(last_login_at\) ON TABLE public\.admin_users TO admin_runtime/)
+  assert.match(migration, /GRANT INSERT \(identity, admin_user_id, success, failure_code, request_id, ip_hash, created_at\)\s+ON TABLE public\.admin_login_attempts TO admin_runtime/)
+  assert.match(migration, /GRANT INSERT \(admin_user_id, token_hash, expires_at, created_at\)\s+ON TABLE public\.admin_sessions TO admin_runtime/)
+  assert.match(migration, /GRANT SELECT ON TABLE public\.admin_sessions TO admin_runtime/)
+  assert.match(migration, /GRANT SELECT, DELETE ON TABLE public\.admin_biometric_challenges TO admin_runtime/)
+  assert.match(migration, /GRANT SELECT ON TABLE public\.admin_biometric_events TO admin_runtime/)
+  assert.match(migration, /CREATE POLICY admin_runtime_biometric_credentials_insert ON public\.admin_biometric_credentials/)
+  assert.match(migration, /GRANT USAGE ON SEQUENCE[\s\S]+TO admin_runtime/)
+  assert.match(migration, /CREATE POLICY admin_runtime_login_read ON public\.admin_users/)
+  assert.match(migration, /rolbypassrls/)
+  assert.doesNotMatch(migration, /GRANT\s+ALL\s+PRIVILEGES|ALTER ROLE[\s\S]+BYPASSRLS|SUPERUSER/i)
+})
+
 test('password reset delivery failures are logged without changing the generic acknowledgement flow', async () => {
   const warnings: { fields: Record<string, unknown>; message: string }[] = []
   await attemptPasswordResetDelivery(

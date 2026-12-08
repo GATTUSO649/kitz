@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
 import { test } from 'node:test'
+import { sha256 } from './marketplace-migration-manifest.mjs'
 import { inspectMigration, parseSupabaseMigrationLedger } from './migration-audit.mjs'
 
 test('migration audit identifies marketplace tables, indexes, constraints, foreign keys, policies and RLS', () => {
@@ -44,7 +44,7 @@ test('migration audit scopes runtime rental grants to the Marketplace schema and
     'marketplace_rental_units',
   ])
   assert.ok(entry)
-  assert.equal(entry.sha256.toLowerCase(), createHash('sha256').update(migration).digest('hex'))
+  assert.equal(entry.sha256.toLowerCase(), sha256(migration))
   assert.match(migration, /GRANT USAGE ON SCHEMA marketplace TO markethub_runtime;/)
   assert.equal((migration.match(/GRANT SELECT, INSERT, UPDATE ON TABLE marketplace\.marketplace_rental_/g) ?? []).length, 7)
 })

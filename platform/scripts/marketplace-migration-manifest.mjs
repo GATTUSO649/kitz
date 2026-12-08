@@ -16,7 +16,7 @@ function stripComments(sql) {
 }
 
 export function sha256(source) {
-  return createHash('sha256').update(source).digest('hex')
+  return createHash('sha256').update(source.replace(/\r\n/g, '\n')).digest('hex')
 }
 
 function addError(errors, message) {

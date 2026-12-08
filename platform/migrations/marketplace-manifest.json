@@ -21,7 +21,7 @@
     {
       "id": "20261203120000",
       "file": "supabase/migrations/20261203120000_rental_schema_completion.sql",
-      "sha256": "1F01D9571448490E0E93C46AE4D294FAC16108119B400419A1043BB012697760",
+      "sha256": "42B118B28614B74A206311DF9C9026F0CC536C5BEB0ABB585783435A0042D55B",
       "targetSchema": "marketplace",
       "reviewStatus": "reviewed",
       "approvalStatus": "pending",
@@ -40,7 +40,7 @@
     {
       "id": "20261208120000",
       "file": "supabase/migrations/20261208120000_marketplace_rental_runtime_grants.sql",
-      "sha256": "DC90671E3C46733800F61DB256BB81DD9B010916E39D68CF320A27DC01983409",
+      "sha256": "B91D1F24BD24D548A669609F59D428D07D839E79A9CA506AB61F03331051FBEE",
       "targetSchema": "marketplace",
       "reviewStatus": "pending",
       "approvalStatus": "pending",

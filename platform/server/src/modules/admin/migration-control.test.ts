@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { access } from 'node:fs/promises'
-import { isMigrationApprovalExpired, migrationAffectedTables, migrationApprovalMatches, migrationControlPaths, migrationExecutionLockBlocks, migrationOwnerGatesPassed, migrationRisk } from './migration-control.js'
+import { isMigrationApprovalExpired, migrationAffectedTables, migrationApprovalMatches, migrationChecksum, migrationControlPaths, migrationExecutionLockBlocks, migrationOwnerGatesPassed, migrationRisk } from './migration-control.js'
 
 test('migration dashboard resolves the repository artifacts from source and compiled module layouts', async () => {
   const sourcePaths = migrationControlPaths(import.meta.url)
@@ -20,6 +20,11 @@ test('migration approvals expire at their exact deadline', () => {
   assert.equal(isMigrationApprovalExpired(deadline, Date.parse('2026-12-03T12:29:59.999Z')), false)
   assert.equal(isMigrationApprovalExpired(deadline, Date.parse(deadline)), true)
   assert.equal(isMigrationApprovalExpired(undefined), true)
+})
+
+test('migration dashboard checksum is stable across Windows and Linux line endings', () => {
+  const sql = 'GRANT USAGE ON SCHEMA marketplace TO markethub_runtime;\n'
+  assert.equal(migrationChecksum(sql.replace(/\n/g, '\r\n')), migrationChecksum(sql))
 })
 
 test('migration dashboard lists Marketplace tables referenced by grant-only migrations', () => {

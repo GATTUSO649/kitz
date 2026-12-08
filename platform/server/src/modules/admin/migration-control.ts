@@ -64,8 +64,8 @@ async function writeState(state: ApprovalState): Promise<void> {
   await database.insert(marketplaceSettings).values({ key: stateKey, value: state }).onConflictDoUpdate({ target: marketplaceSettings.key, set: { value: state, updatedAt: new Date() } })
 }
 
-function sha256(value: string): string {
-  return createHash('sha256').update(value).digest('hex').toUpperCase()
+export function migrationChecksum(value: string): string {
+  return createHash('sha256').update(value.replace(/\r\n/g, '\n')).digest('hex').toUpperCase()
 }
 
 function projectIdentity(): string {
@@ -108,7 +108,7 @@ async function readMigrationFile(filename: string) {
   const { migrationsDir } = migrationControlPaths()
   const file = path.join(migrationsDir, filename)
   const sql = await readFile(file, 'utf8')
-  return { file, sql, checksum: sha256(sql) }
+  return { file, sql, checksum: migrationChecksum(sql) }
 }
 
 function safeFileName(filename: string) {
