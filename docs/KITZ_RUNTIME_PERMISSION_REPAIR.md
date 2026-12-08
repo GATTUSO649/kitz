@@ -109,16 +109,18 @@ WHERE n.nspname = 'public'
 The idempotent repair is at:
 
 - `supabase/migrations/20261208000000_kitz_runtime_permissions.sql`
+- SHA-256: `389007EBAE43FC563FA44CD3E590B9768460378C8377DD09F548EF4E41E9A1F2`
 
 It:
 
-1. Refuses to run if `kitz_runtime` is superuser, `BYPASSRLS`, `CREATEROLE`, `CREATEDB`, or replication.
+1. Refuses to run if `kitz_runtime` is superuser, `BYPASSRLS`, `CREATEROLE`, `CREATEDB`, or replication, including inherited elevated membership.
 2. Grants `USAGE` on `public`.
-3. Grants `SELECT`, `INSERT`, `UPDATE`, `DELETE` on each existing Kitz public runtime table.
-4. Grants `USAGE, SELECT` on public sequences.
-5. Adds default table and sequence privileges for future objects created in `public`.
-6. Preserves RLS policies and table ownership.
-7. Does not grant elevated attributes or ownership.
+3. Grants `SELECT` on every existing Kitz public runtime table.
+4. Grants `INSERT, UPDATE` on the application write table set and targeted `DELETE` only on tables used by deletion workflows.
+5. Grants `USAGE, SELECT` only on sequences owned/dependent on those Kitz runtime tables.
+6. Adds future default `SELECT` table privileges and `USAGE, SELECT` sequence privileges for `public` objects.
+7. Preserves RLS policies and table ownership.
+8. Does not grant elevated attributes or ownership.
 
 ## RLS ownership issue
 
