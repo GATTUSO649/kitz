@@ -62,6 +62,26 @@ test('rejects a migration whose SQL checksum changed', async (t) => {
   assert.ok(result.errors.some((error) => /checksum does not match/.test(error)))
 })
 
+test('does not require approval metadata when no migration is pending', async (t) => {
+  const { root, entry } = await createFixture(t)
+  entry.reviewStatus = 'pending'
+  entry.approvalStatus = 'pending'
+  const result = await validateManifest({ version: 1, migrations: [entry] }, { root, pendingIds: [] })
+  assert.deepEqual(result.errors, [])
+})
+
+test('blocks a remote-applied migration still marked pending in the manifest', async (t) => {
+  const { root, entry } = await createFixture(t)
+  const result = await validateManifest({ version: 1, migrations: [entry] }, { root, pendingIds: [], remoteIds: [migrationId] })
+  assert.ok(result.errors.some((error) => /already exists in the remote migration ledger/.test(error)))
+})
+
+test('blocks remote-applied Marketplace migrations missing from the manifest', async (t) => {
+  const { root } = await createFixture(t)
+  const result = await validateManifest({ version: 1, migrations: [] }, { root, remoteIds: [migrationId] })
+  assert.ok(result.errors.some((error) => /Remote-applied Marketplace migration .* is missing from the manifest/.test(error)))
+})
+
 test('rejects duplicate migration identifiers', async (t) => {
   const { root, entry } = await createFixture(t)
   const result = await validateManifest({ version: 1, migrations: [entry, { ...entry }] }, { root, pendingIds: [migrationId] })

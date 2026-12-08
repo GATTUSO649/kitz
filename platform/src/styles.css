@@ -1933,8 +1933,11 @@ details.faq-card {
 .seller-auth-brand strong { display: block; font: 700 36px/.95 'Space Grotesk', sans-serif; }
 .seller-auth-brand strong em { color: #0d4da2; font-style: normal; }
 .seller-auth-brand small { display: block; margin-top: 5px; font-size: 12px; font-weight: 700; }
+.seller-auth-brand::before, .admin-login-brand::before { content: ''; display: block; width: 168px; height: 50px; flex: 0 0 auto; border-radius: 4px; background: #071f3d url('/images/matrix-logo-optimized.png') center / contain no-repeat; }
+.seller-auth-brand > svg, .seller-auth-brand strong, .admin-login-brand > svg, .admin-login-brand strong { display: none; }
 .seller-auth-main { width: min(480px, 100%); max-height: calc(100vh - 48px); overflow-y: auto; margin: 0; padding: 32px; border: 1px solid #dfe6e9; border-radius: 16px; background: #ffffffed; box-shadow: 0 12px 32px #102d351c; backdrop-filter: blur(8px); }
 @media (max-width: 850px) { .seller-auth-page { min-height: 100svh; align-items: flex-start; justify-content: center; padding: 96px 16px 24px; } .seller-auth-main { width: min(480px, 100%); max-height: none; } }
+@media (max-width: 560px) { .seller-auth-brand::before, .admin-login-brand::before { width: 126px; height: 38px; } }
 .seller-auth-main > .back-link { margin: 0 0 18px; }
 .seller-auth-card { max-width: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 .rental-activation-card { width: min(460px, calc(100% - 32px)); margin: 0 clamp(16px, 4vw, 58px) 0 auto; padding: 32px; border: 1px solid #dfe6e9; border-radius: 12px; background: #fff; box-shadow: 0 16px 40px #102d3524; }
@@ -1966,8 +1969,8 @@ details.faq-card {
   left: 32px;
   color: #fff;
 }
+.rent-shop-page .seller-auth-brand span small { color: #fff; }
 .rent-shop-page .seller-auth-brand span strong,
-.rent-shop-page .seller-auth-brand span small,
 .rent-shop-card h1,
 .rent-shop-card > p,
 .rent-shop-card .seller-eyebrow {

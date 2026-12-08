@@ -84,7 +84,8 @@ export function SiteImagesProvider({ children }: PropsWithChildren) {
 
 export function SiteImage({ slot, fallback, ...props }: Omit<ImgHTMLAttributes<HTMLImageElement>, 'src'> & { slot: PlatformImageSlot; fallback: string }) {
   const { images } = useContext(SiteImagesContext)
-  return <img {...props} src={images[slot] ?? fallback} />
+  const image = slot === 'platform-brand-logo' ? '/images/matrix-logo-optimized.png' : images[slot] ?? fallback
+  return <img {...props} src={image} />
 }
 
 export function RouteTransitionLoader() {

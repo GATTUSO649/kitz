@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile, readdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { inspectMigration, parseSupabaseMigrationLedger } from './migration-audit.mjs'
@@ -23,7 +23,7 @@ function addError(errors, message) {
   errors.push(message)
 }
 
-export async function validateManifest(manifest, { root = repositoryDir, pendingIds = [] } = {}) {
+export async function validateManifest(manifest, { root = repositoryDir, pendingIds = [], remoteIds } = {}) {
   const errors = []
   const entries = manifest?.migrations
   if (manifest?.version !== 1 || !Array.isArray(entries)) {
@@ -32,6 +32,8 @@ export async function validateManifest(manifest, { root = repositoryDir, pending
 
   const byId = new Map()
   const validatedEntries = []
+  const pendingIdSet = new Set(pendingIds)
+  const remoteIdSet = remoteIds === undefined ? null : new Set(remoteIds)
   for (const [index, entry] of entries.entries()) {
     const label = `Manifest entry ${index + 1}`
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
@@ -50,14 +52,21 @@ export async function validateManifest(manifest, { root = repositoryDir, pending
     const filenameMatch = migrationFilenamePattern.exec(filename)
     if (!filenameMatch || filenameMatch[1] !== id) addError(errors, `${label} file name must use its migration identifier.`)
     if (targetSchema !== 'marketplace') addError(errors, `${label} must declare targetSchema "marketplace".`)
-    if (reviewStatus !== 'reviewed') addError(errors, `${label} has not passed review.`)
-    if (approvalStatus !== 'approved') addError(errors, `${label} has not been explicitly approved.`)
+    const pending = pendingIdSet.has(id)
+    if (pending && reviewStatus !== 'reviewed') addError(errors, `${label} has not passed review.`)
+    if (pending && approvalStatus !== 'approved') addError(errors, `${label} has not been explicitly approved.`)
     if (approvalStatus === 'approved' && (typeof entry.approvalReference !== 'string' || !entry.approvalReference.trim())) {
       addError(errors, `${label} approved status requires a non-empty approvalReference.`)
     }
     if (!['pending', 'applied'].includes(entry.executionStatus)) addError(errors, `${label} executionStatus must be pending or applied.`)
     if (entry.executionStatus === 'applied' && (typeof entry.executionEvidence !== 'string' || !entry.executionEvidence.trim())) {
       addError(errors, `${label} marked applied requires executionEvidence.`)
+    }
+    if (remoteIdSet?.has(id) && entry.executionStatus === 'pending') {
+      addError(errors, `${label} is recorded as pending in the manifest but already exists in the remote migration ledger; reconcile execution evidence before release.`)
+    }
+    if (remoteIdSet && entry.executionStatus === 'applied' && !remoteIdSet.has(id)) {
+      addError(errors, `${label} is marked applied in the manifest but is absent from the remote migration ledger.`)
     }
     if (!Array.isArray(dependencies) || dependencies.some((dependency) => typeof dependency !== 'string' || !migrationIdPattern.test(dependency))) {
       addError(errors, `${label} dependencies must be an array of 14-digit migration identifiers.`)
@@ -104,7 +113,7 @@ export async function validateManifest(manifest, { root = repositoryDir, pending
         addError(errors, `${label} data-changing statements must explicitly target marketplace objects.`)
       }
     }
-    if (audit.riskyOperations.length || dataStatements.length || statements.some((statement) => /^(?:GRANT|REVOKE)\b/i.test(statement))) {
+    if (pending && (audit.riskyOperations.length || dataStatements.length || statements.some((statement) => /^(?:GRANT|REVOKE)\b/i.test(statement)))) {
       const approval = entry.destructiveApproval
       if (approval?.status !== 'approved' || typeof approval?.reference !== 'string' || !approval.reference.trim()) {
         addError(errors, `${label} contains risky or data-changing operations without explicit approval reference: ${audit.riskyOperations.join(', ') || 'data/permission change'}.`)
@@ -125,8 +134,24 @@ export async function validateManifest(manifest, { root = repositoryDir, pending
       const dependencyEntry = byId.get(dependency)
       if (!dependencyEntry) addError(errors, `Migration ${entry.id} has unknown dependency ${dependency}.`)
       else if (dependency >= entry.id) addError(errors, `Migration ${entry.id} dependency ${dependency} must precede it.`)
-      else if (dependencyEntry.reviewStatus !== 'reviewed' || dependencyEntry.approvalStatus !== 'approved') {
+      else if (pendingIdSet.has(entry.id) && pendingIdSet.has(dependency) && (dependencyEntry.reviewStatus !== 'reviewed' || dependencyEntry.approvalStatus !== 'approved')) {
         addError(errors, `Migration ${entry.id} depends on migration ${dependency} that is not reviewed and approved.`)
+      }
+    }
+  }
+
+  if (remoteIdSet) {
+    const migrationsDirectory = path.join(root, 'supabase', 'migrations')
+    let filenames = []
+    try { filenames = await readdir(migrationsDirectory) } catch { filenames = [] }
+    const registeredIds = new Set(byId.keys())
+    for (const remoteId of remoteIdSet) {
+      if (registeredIds.has(remoteId)) continue
+      const filename = filenames.find((candidate) => candidate.startsWith(`${remoteId}_`) && candidate.endsWith('.sql'))
+      if (!filename) continue
+      const sql = await readFile(path.join(migrationsDirectory, filename), 'utf8')
+      if (inspectMigration(filename, sql).schemas.includes('marketplace')) {
+        addError(errors, `Remote-applied Marketplace migration ${remoteId} is missing from the manifest; reconcile its reviewed SQL and execution evidence.`)
       }
     }
   }
@@ -208,7 +233,7 @@ async function main() {
   const localIds = [...new Set(ledgerRows.map(({ local }) => local).filter(Boolean))]
   const remoteIds = new Set(ledgerRows.map(({ remote }) => remote).filter(Boolean))
   const pendingIds = localIds.filter((id) => !remoteIds.has(id))
-  const result = await validateManifest(manifest, { pendingIds })
+  const result = await validateManifest(manifest, { pendingIds, remoteIds: ledgerPath ? [...remoteIds] : undefined })
   const report = {
     checkedAt: new Date().toISOString(),
     manifest: path.relative(repositoryDir, manifestPath).replaceAll(path.sep, '/'),
