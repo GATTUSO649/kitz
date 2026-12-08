@@ -109,7 +109,7 @@ async function execute() {
   const localIds = [...new Set(rows.map(({ local }) => local).filter(Boolean))]
   const remoteIds = new Set(rows.map(({ remote }) => remote).filter(Boolean))
   const pendingIds = localIds.filter((id) => !remoteIds.has(id))
-  const validation = await validateManifest(manifest, { root: repositoryDir, pendingIds })
+  const validation = await validateManifest(manifest, { root: repositoryDir, pendingIds, remoteIds: [...remoteIds] })
   if (validation.errors.length) throw Object.assign(new Error(validation.errors.join('\n')), { stage: 'manifest' })
   if (!validation.approvedPending.length) throw Object.assign(new Error('No approved, pending Marketplace migrations are available to execute.'), { stage: 'manifest' })
 

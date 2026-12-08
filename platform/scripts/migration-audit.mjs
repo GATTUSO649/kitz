@@ -36,7 +36,6 @@ function extractObjectTargets(sql) {
     new RegExp(`\\bCREATE\\s+POLICY\\s+${identifier}\\s+ON\\s+(${qualifiedIdentifier})`, 'gi'),
     new RegExp(`\\bALTER\\s+POLICY\\s+${identifier}\\s+ON\\s+(${qualifiedIdentifier})`, 'gi'),
     new RegExp(`\\bREFERENCES\\s+(${qualifiedIdentifier})`, 'gi'),
-    new RegExp(`\\bGRANT\\s+[\\s\\S]{1,120}?\\s+ON\\s+(?:TABLE\\s+)?(${qualifiedIdentifier})`, 'gi'),
   ]
 
   for (const pattern of patterns) {
@@ -45,6 +44,16 @@ function extractObjectTargets(sql) {
       if (!target) continue
       if (target.toLowerCase() === 'public' && /\bpublic\s*\.\s*%I/i.test(sql)) continue
       const parts = target.split(/\s*\.\s*/).map((part) => part.replace(/^"|"$/g, ''))
+      targets.push({ schema: parts.length > 1 ? parts[0] : 'public (unqualified)', name: parts.at(-1) })
+    }
+  }
+
+  for (const statement of sql.split(';')) {
+    const schemaGrant = statement.match(/\bGRANT\b[\s\S]*?\bON\s+SCHEMA\s+(?:"([^"]+)"|([a-zA-Z_][a-zA-Z0-9_$]*))/i)
+    const tableGrant = statement.match(/\bGRANT\b[\s\S]*?\bON\s+(?:TABLE\s+)?((?:"[^"\n]+"|[a-zA-Z_][a-zA-Z0-9_$]*)(?:\s*\.\s*(?:"[^"\n]+"|[a-zA-Z_][a-zA-Z0-9_$]*))?)/i)
+    if (schemaGrant) targets.push({ schema: schemaGrant[1] ?? schemaGrant[2], name: '(schema)' })
+    else if (tableGrant) {
+      const parts = tableGrant[1].trim().split(/\s*\.\s*/).map((part) => part.replace(/^"|"$/g, ''))
       targets.push({ schema: parts.length > 1 ? parts[0] : 'public (unqualified)', name: parts.at(-1) })
     }
   }

@@ -40,7 +40,7 @@
     {
       "id": "20261208120000",
       "file": "supabase/migrations/20261208120000_marketplace_rental_runtime_grants.sql",
-      "sha256": "B3C6EA7D49A62839813E1651CABDFF8CD7E594860F716D845BC1CC51A02E44D6",
+      "sha256": "DC90671E3C46733800F61DB256BB81DD9B010916E39D68CF320A27DC01983409",
       "targetSchema": "marketplace",
       "reviewStatus": "pending",
       "approvalStatus": "pending",

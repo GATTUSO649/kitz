@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { test } from 'node:test'
 import { inspectMigration, parseSupabaseMigrationLedger } from './migration-audit.mjs'
 
@@ -18,6 +19,34 @@ test('migration audit identifies marketplace tables, indexes, constraints, forei
   assert.equal(result.foreignKeys, 1)
   assert.equal(result.policies, 1)
   assert.equal(result.enablesRls, 1)
+})
+
+test('migration audit scopes runtime rental grants to the Marketplace schema and seven rental tables', async () => {
+  const migration = await import('node:fs/promises').then(({ readFile }) => readFile(
+    new URL('../../supabase/migrations/20261208120000_marketplace_rental_runtime_grants.sql', import.meta.url),
+    'utf8',
+  ))
+  const manifest = await import('node:fs/promises').then(({ readFile }) => readFile(
+    new URL('../migrations/marketplace-manifest.json', import.meta.url),
+    'utf8',
+  )).then(JSON.parse)
+  const result = inspectMigration('20261208120000_marketplace_rental_runtime_grants.sql', migration)
+  const entry = manifest.migrations.find(({ id }) => id === '20261208120000')
+
+  assert.deepEqual(result.schemas, ['marketplace'])
+  assert.deepEqual(result.targets.filter(({ name }) => name.startsWith('marketplace_rental_')).map(({ name }) => name).sort(), [
+    'marketplace_rental_assignments',
+    'marketplace_rental_invoices',
+    'marketplace_rental_maintenance',
+    'marketplace_rental_notifications',
+    'marketplace_rental_payments',
+    'marketplace_rental_tenancies',
+    'marketplace_rental_units',
+  ])
+  assert.ok(entry)
+  assert.equal(entry.sha256.toLowerCase(), createHash('sha256').update(migration).digest('hex'))
+  assert.match(migration, /GRANT USAGE ON SCHEMA marketplace TO markethub_runtime;/)
+  assert.equal((migration.match(/GRANT SELECT, INSERT, UPDATE ON TABLE marketplace\.marketplace_rental_/g) ?? []).length, 7)
 })
 
 test('migration audit treats unqualified objects as public and reports destructive statements', () => {

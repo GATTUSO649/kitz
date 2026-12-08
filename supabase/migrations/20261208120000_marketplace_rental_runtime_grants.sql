@@ -1,3 +1,4 @@
+GRANT USAGE ON SCHEMA marketplace TO markethub_runtime;
 GRANT SELECT, INSERT, UPDATE ON TABLE marketplace.marketplace_rental_assignments TO markethub_runtime;
 GRANT SELECT, INSERT, UPDATE ON TABLE marketplace.marketplace_rental_invoices TO markethub_runtime;
 GRANT SELECT, INSERT, UPDATE ON TABLE marketplace.marketplace_rental_maintenance TO markethub_runtime;
