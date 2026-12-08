@@ -1,6 +1,6 @@
 # MarketHub Database Permissions Matrix
 
-**Status:** Proposed owner-reviewed configuration. None of these grants has been applied. The last verified runtime `current_user` was the PostgreSQL `postgres` role; the migration URL failed authentication with `28P01`. See the accompanying provisioning script and connection verifier.
+**Status:** Proposed owner-reviewed configuration. None of these grants has been applied. The current schema code defines 39 Marketplace application tables; live role identity and ACLs still require the protected preflight.
 
 ## Identity model
 
@@ -9,7 +9,7 @@
 | Runtime | `MARKETPLACE_DATABASE_USER` | `MARKETPLACE_DATABASE_ROLE=markethub_runtime` | API DML on the exact table contract below; Marketplace schema `USAGE` only |
 | Migrator | `MARKETPLACE_MIGRATION_DATABASE_USER` | `MARKETPLACE_MIGRATION_DATABASE_ROLE=markethub_migrator` | Marketplace schema `USAGE`; read-only Supabase ledger; `SET ROLE` to the non-login schema owner only inside an approved migration transaction |
 | Preflight | `MARKETHUB_PREFLIGHT_DATABASE_LOGIN` | `MARKETHUB_PREFLIGHT_DATABASE_USER=markethub_preflight` | System-catalog inspection; Marketplace schema `USAGE`; read-only Supabase ledger; no application table or sequence privileges |
-| DDL owner capability | None; `NOLOGIN` | `MARKETPLACE_SCHEMA_OWNER_ROLE=markethub_schema_owner` | Owns only the 32 Marketplace application tables; `CREATE` on Marketplace; no cluster privileges, memberships, or login |
+| DDL owner capability | None; `NOLOGIN` | `MARKETPLACE_SCHEMA_OWNER_ROLE=markethub_schema_owner` | Owns only the 39 Marketplace application tables; `CREATE` on Marketplace; no cluster privileges, memberships, or login |
 
 Pooler URL logins can include a project suffix. `*_USER` values must match the URL login; `*_ROLE` values must match PostgreSQL `current_user`. Do not treat them as interchangeable.
 
@@ -43,6 +43,13 @@ The matrix below is derived from the application readiness contract in `server/s
 | `marketplace_seller_password_reset_tokens` | SELECT, INSERT, UPDATE | Password recovery lifecycle |
 | `marketplace_sellers` | SELECT, INSERT, UPDATE | Seller contact/location records |
 | `marketplace_rental_plans` | SELECT, INSERT, UPDATE | Shop-plan administration |
+| `marketplace_rental_assignments` | SELECT, INSERT, UPDATE | Assignment lifecycle and rental seller context |
+| `marketplace_rental_invoices` | SELECT, INSERT, UPDATE | Billing generation, overdue state, and payment reconciliation |
+| `marketplace_rental_maintenance` | SELECT, INSERT, UPDATE | Seller maintenance requests and admin resolution |
+| `marketplace_rental_notifications` | SELECT, INSERT, UPDATE | Rental lifecycle notifications |
+| `marketplace_rental_payments` | SELECT, INSERT, UPDATE | Payment initiation and verified state transitions |
+| `marketplace_rental_tenancies` | SELECT, INSERT, UPDATE | Tenancy lifecycle and seller context |
+| `marketplace_rental_units` | SELECT, INSERT, UPDATE | Rental unit availability and administration |
 | `marketplace_shop_rental_application` | SELECT, INSERT, UPDATE | Rental application lifecycle |
 | `marketplace_shop_rental_application_history` | SELECT, INSERT | Append-only application history |
 | `marketplace_shops` | SELECT, INSERT, UPDATE | Shop management |
@@ -60,9 +67,9 @@ The matrix below is derived from the application readiness contract in `server/s
 | Runtime | USAGE; no CREATE | Exact matrix above; no ownership | None required by current schema | No access |
 | Migrator login | USAGE; no direct CREATE | No DML; no ownership | No direct access | SELECT only |
 | Preflight | USAGE; no CREATE | No SELECT/DML | No privileges | SELECT only |
-| `markethub_schema_owner` | USAGE, CREATE | Owns 32 existing application tables; DDL through `SET ROLE` | No application sequence currently exists | No access |
+| `markethub_schema_owner` | USAGE, CREATE | Owns 39 application tables; DDL through `SET ROLE` | Verify sequence state during preflight | No access |
 
-The runtime contract currently maps to 86 table/privilege pairs across 31 tables. The current live schema has no serial/identity sequences for application tables; the only Marketplace sequence is for `__drizzle_migrations` and remains inaccessible to runtime and preflight.
+The runtime contract includes the seven physical-rental tables and their required API operations. The live schema must be preflighted for the exact generated table/privilege contract and any application sequences before rollout.
 
 ## Important shared-schema boundary
 

@@ -155,8 +155,8 @@ async function execute() {
       || identity.public_relation_privileges > 0 || identity.public_owned_relations > 0) {
       throw Object.assign(new Error('Connected database identity or migration-role privileges do not satisfy the Marketplace-only policy.'), { stage: 'identity' })
     }
-    if (!identity.can_set_schema_owner || !identity.schema_owner_marketplace_create || !identity.schema_owner_role_safe || Number(identity.schema_owner_table_count) !== 32) {
-      throw Object.assign(new Error('Migration identity cannot safely SET ROLE to the non-login Marketplace owner of all 32 existing application tables.'), { stage: 'identity' })
+    if (!identity.can_set_schema_owner || !identity.schema_owner_marketplace_create || !identity.schema_owner_role_safe || Number(identity.schema_owner_table_count) !== 39) {
+      throw Object.assign(new Error('Migration identity cannot safely SET ROLE to the non-login Marketplace owner of all 39 existing application tables.'), { stage: 'identity' })
     }
     const ledgerAccess = (await client.query(`
       SELECT to_regclass('supabase_migrations.schema_migrations') IS NOT NULL AS exists,

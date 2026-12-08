@@ -8,13 +8,13 @@
 -- restored successfully to a separate verification environment, and the
 -- read-only preflight has passed. Use an owner-controlled SQL session.
 -- Pre-execution expected results: database postgres; marketplace schema exists;
--- 32 application tables plus the separate Drizzle ledger; both shop-rental root
+-- 39 application tables plus the separate Drizzle ledger; both shop-rental root
 -- IDs are present in the Supabase ledger; existing application table owners are
 -- current_user or markethub_schema_owner; no PUBLIC application-table/sequence
 -- grants; no MarketHub login role owns or has DML access to public objects.
 -- If any check fails, stop and investigate; do not broaden these predicates.
 -- Passwords are placeholders managed later in approved secret storage.
--- This script deliberately transfers ownership of only the 32 Marketplace
+-- This script deliberately transfers ownership of only the 39 Marketplace
 -- application tables to a non-login DDL owner. Review that ownership change.
 
 BEGIN;
@@ -43,8 +43,8 @@ BEGIN
     AND relation.relkind IN ('r', 'p')
     AND relation.relname <> '__drizzle_migrations';
 
-  IF app_table_count <> 32 THEN
-    RAISE EXCEPTION 'Expected 32 existing Marketplace application tables; found %. Stop without rebuilding.', app_table_count;
+  IF app_table_count <> 39 THEN
+    RAISE EXCEPTION 'Expected 39 existing Marketplace application tables; found %. Stop without rebuilding.', app_table_count;
   END IF;
 
   IF to_regclass('supabase_migrations.schema_migrations') IS NULL THEN
@@ -206,7 +206,7 @@ $roles$;
 
 GRANT USAGE, CREATE ON SCHEMA marketplace TO markethub_schema_owner;
 
--- Transfer only the existing 32 Marketplace application tables. The Drizzle
+-- Transfer only the existing 39 Marketplace application tables. The Drizzle
 -- and Supabase migration ledgers remain owned and managed separately.
 DO $ownership$
 DECLARE
@@ -268,6 +268,13 @@ GRANT SELECT, INSERT, UPDATE ON TABLE marketplace.marketplace_shop_subscriptions
 GRANT SELECT, INSERT, UPDATE ON TABLE marketplace.marketplace_shop_activation_tokens TO markethub_runtime;
 GRANT SELECT, INSERT, UPDATE ON TABLE marketplace.marketplace_shop_categories TO markethub_runtime;
 GRANT SELECT, INSERT, UPDATE ON TABLE marketplace.marketplace_settings TO markethub_runtime;
+GRANT SELECT, INSERT, UPDATE ON TABLE marketplace.marketplace_rental_assignments TO markethub_runtime;
+GRANT SELECT, INSERT, UPDATE ON TABLE marketplace.marketplace_rental_invoices TO markethub_runtime;
+GRANT SELECT, INSERT, UPDATE ON TABLE marketplace.marketplace_rental_maintenance TO markethub_runtime;
+GRANT SELECT, INSERT, UPDATE ON TABLE marketplace.marketplace_rental_notifications TO markethub_runtime;
+GRANT SELECT, INSERT, UPDATE ON TABLE marketplace.marketplace_rental_payments TO markethub_runtime;
+GRANT SELECT, INSERT, UPDATE ON TABLE marketplace.marketplace_rental_tenancies TO markethub_runtime;
+GRANT SELECT, INSERT, UPDATE ON TABLE marketplace.marketplace_rental_units TO markethub_runtime;
 
 -- Migration login: USAGE only. It receives no table/sequence DML. The
 -- protected migration executor uses SET ROLE markethub_schema_owner locally
@@ -301,8 +308,8 @@ BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname IN ('markethub_runtime','markethub_migrator','markethub_preflight','markethub_schema_owner') AND (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls)) THEN
     RAISE EXCEPTION 'A MarketHub role has elevated PostgreSQL attributes.';
   END IF;
-  IF (SELECT count(*) FROM pg_class relation JOIN pg_namespace namespace ON namespace.oid=relation.relnamespace WHERE namespace.nspname='marketplace' AND relation.relkind IN ('r','p') AND relation.relname <> '__drizzle_migrations' AND relation.relowner='markethub_schema_owner'::regrole) <> 32 THEN
-    RAISE EXCEPTION 'Schema-owner role does not own exactly 32 Marketplace application tables.';
+  IF (SELECT count(*) FROM pg_class relation JOIN pg_namespace namespace ON namespace.oid=relation.relnamespace WHERE namespace.nspname='marketplace' AND relation.relkind IN ('r','p') AND relation.relname <> '__drizzle_migrations' AND relation.relowner='markethub_schema_owner'::regrole) <> 39 THEN
+    RAISE EXCEPTION 'Schema-owner role does not own exactly 39 Marketplace application tables.';
   END IF;
   IF has_schema_privilege('markethub_runtime','marketplace','CREATE') OR has_schema_privilege('markethub_migrator','marketplace','CREATE') OR has_schema_privilege('markethub_preflight','marketplace','CREATE') THEN
     RAISE EXCEPTION 'A login role has direct Marketplace schema CREATE.';
@@ -343,7 +350,7 @@ $postcheck$;
 -- ROLLBACK / recovery: before COMMIT, any error aborts the transaction and
 -- PostgreSQL rolls back all role grants and ownership changes. After COMMIT,
 -- stop the API and use a separately owner-approved recovery transaction. First
--- capture the 32 table owners and role ACLs from the pre-execution backup/audit;
+-- capture the 39 table owners and role ACLs from the pre-execution backup/audit;
 -- restore each table to its recorded owner (the last verified live owner was
 -- postgres), REVOKE the three login roles' Marketplace and ledger grants, and
 -- REVOKE markethub_schema_owner FROM markethub_migrator. Keep the role records

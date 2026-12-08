@@ -40,7 +40,7 @@ pg_restore --exit-on-error --single-transaction --no-owner --no-acl --dbname='se
 ```
 
 3. Record the restore target project reference, database, UTC time, operator, command/tool, and exit status.
-4. Compare the restored database against the same snapshot time: schema inventory, table/index/constraint/FK counts, all 32 Marketplace application tables, the two shop-rental root ledger versions, and row counts for Marketplace products, sellers, payments, shop applications, rental/subscription records, and audit records. Compare Kitz `public` schema fingerprint and representative row counts as well.
+4. Compare the restored database against the same snapshot time: schema inventory, table/index/constraint/FK counts, all 39 Marketplace application tables from the current source schema, the two shop-rental root ledger versions, and row counts for Marketplace products, sellers, payments, shop applications, rental/subscription records, and audit records. Compare Kitz `public` schema fingerprint and representative row counts as well.
 5. Run the read-only schema/ledger audit and health/readiness probes against the restored target. Confirm no data is missing and no errors were ignored. Record evidence and clean up the isolated restore only under the organization's retention policy.
 
 A successful `pg_dump`, `pg_restore --list`, or file hash alone does **not** prove recoverability. The backup gate passes only after the isolated restore completes and the evidence above is reviewed by the database owner. Do not modify the remote Supabase migration ledger during this procedure.

@@ -20,7 +20,7 @@
 ## Gate 2 — Owner provisioning
 
 - [ ] Review `markethub-owner-provisioning.sql` and `markethub-permissions-matrix.md`.
-- [ ] Confirm the role membership and ownership model: runtime login has no memberships; migrator login has SET-only membership to the non-login schema owner, which owns the 32 Marketplace application tables; preflight has no app-table privileges.
+- [ ] Confirm the role membership and ownership model: runtime login has no memberships; migrator login has SET-only membership to the non-login schema owner, which owns the 39 Marketplace application tables; preflight has no app-table privileges.
 - [ ] Resolve the shared database's inherited `PUBLIC` USAGE on `public`. Do not revoke it without separate Kitz impact analysis and owner approval; current design relies on no public table DML/CREATE grants.
 - [ ] Execute the SQL only after approval and verified backup/restore. Do not supply passwords in the SQL file or chat.
 - [ ] Set each URL login/password and CA through the approved secret store. Configure URL-login variables separately from actual PostgreSQL-role variables.

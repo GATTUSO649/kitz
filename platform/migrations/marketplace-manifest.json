@@ -36,6 +36,25 @@
         "20261121000001"
       ],
       "description": "Add the complete Marketplace rental unit, assignment, tenancy, invoice, payment, maintenance, and notification schema."
+    },
+    {
+      "id": "20261208120000",
+      "file": "supabase/migrations/20261208120000_marketplace_rental_runtime_grants.sql",
+      "sha256": "B3C6EA7D49A62839813E1651CABDFF8CD7E594860F716D845BC1CC51A02E44D6",
+      "targetSchema": "marketplace",
+      "reviewStatus": "pending",
+      "approvalStatus": "pending",
+      "executionStatus": "pending",
+      "executionEvidence": null,
+      "approvalReference": null,
+      "destructiveApproval": {
+        "status": "pending",
+        "reference": null
+      },
+      "dependencies": [
+        "20261203120000"
+      ],
+      "description": "Grant the MarketHub runtime only its required DML access to the rental tables."
     }
   ]
 }

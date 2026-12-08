@@ -480,8 +480,8 @@ async function inspectConnection(label, parsed, expected, ca, contracts, issues,
                CASE WHEN to_regrole($1) IS NULL THEN 0 ELSE (SELECT count(*)::integer FROM pg_class relation JOIN pg_namespace namespace ON namespace.oid = relation.relnamespace WHERE namespace.nspname = 'marketplace' AND relation.relowner = to_regrole($1) AND relation.relname <> '__drizzle_migrations' AND relation.relkind IN ('r','p')) END AS owned_application_tables
       `, [process.env.MARKETPLACE_SCHEMA_OWNER_ROLE, process.env.MARKETPLACE_MIGRATION_DATABASE_ROLE])
       const schemaOwnerState = schemaOwner.rows[0]
-      if (!schemaOwnerState?.exists || !schemaOwnerState?.can_set || !schemaOwnerState?.role_safe || Number(schemaOwnerState?.owned_application_tables) !== 32) {
-        issues.push('Migration role must have SET-only access to the safe non-login schema owner of all 32 Marketplace application tables.')
+      if (!schemaOwnerState?.exists || !schemaOwnerState?.can_set || !schemaOwnerState?.role_safe || Number(schemaOwnerState?.owned_application_tables) !== 39) {
+        issues.push('Migration role must have SET-only access to the safe non-login schema owner of all 39 Marketplace application tables.')
       }
 
       const roleAccess = await client.query(`
@@ -553,8 +553,8 @@ async function inspectConnection(label, parsed, expected, ca, contracts, issues,
              CASE WHEN to_regrole($1) IS NULL THEN 0 ELSE (SELECT count(*)::integer FROM pg_class relation JOIN pg_namespace namespace ON namespace.oid = relation.relnamespace WHERE namespace.nspname = 'marketplace' AND relation.relowner = to_regrole($1) AND relation.relname <> '__drizzle_migrations' AND relation.relkind IN ('r','p')) END AS owned_application_tables
     `, [process.env.MARKETPLACE_SCHEMA_OWNER_ROLE])
     const schemaOwnerState = schemaOwner.rows[0]
-    if (!schemaOwnerState?.exists || !schemaOwnerState?.can_set || !schemaOwnerState?.role_safe || Number(schemaOwnerState?.owned_application_tables) !== 32) {
-      issues.push('Migration role must SET ROLE to the safe non-login owner of all 32 Marketplace application tables before DDL.')
+    if (!schemaOwnerState?.exists || !schemaOwnerState?.can_set || !schemaOwnerState?.role_safe || Number(schemaOwnerState?.owned_application_tables) !== 39) {
+      issues.push('Migration role must SET ROLE to the safe non-login owner of all 39 Marketplace application tables before DDL.')
     }
     const ledgerPrivilege = await client.query(`
       SELECT to_regclass('supabase_migrations.schema_migrations') IS NOT NULL AS ledger_exists,

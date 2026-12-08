@@ -258,7 +258,7 @@ async function inspect(connection) {
         canSetSchemaOwner: identity.can_set_schema_owner === true,
         schemaOwnerHasMarketplaceCreate: identity.schema_owner_marketplace_create === true,
         schemaOwnerRoleSafe: identity.schema_owner_role_safe === true,
-        schemaOwnerOwnsAllApplicationTables: Number(identity.schema_owner_table_count) === 32,
+        schemaOwnerOwnsAllApplicationTables: Number(identity.schema_owner_table_count) === 39,
         migrationLedgerReadable: identity.supabase_ledger_exists === true && identity.supabase_ledger_select === true,
         migrationLedgerReadOnly: identity.supabase_ledger_write === false,
         noMarketplaceSequencePrivileges: sequences.every((sequence) => !sequence.usage && !sequence.can_select && !sequence.can_update && !sequence.owned),

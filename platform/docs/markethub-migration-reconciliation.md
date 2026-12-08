@@ -6,7 +6,7 @@
 
 - Root Supabase migration files: 24. Remote `supabase_migrations.schema_migrations` rows: 24. Local/remote migration IDs match exactly; no local-only or remote-only IDs were reported.
 - The remote ledger records `20261108000000` (`seller_terms_acceptance`, 1 statement), `20261121000001` (`marketplace_shop_rental`, 35 statements), and `20261122000001` (`marketplace_shop_application_lifecycle`, 4 statements).
-- Live `marketplace` schema contains all 32 application tables plus `__drizzle_migrations`. All 35 FK relationships match the current schema semantically. No table rebuild is indicated.
+- Historical read-only evidence reported 32 application tables plus `__drizzle_migrations` and 35 matching FK relationships at that inspection time. The current Drizzle source declares 39 application tables, including seven rental tables. The live catalog, ownership, and FK state have not been reverified against this current source; do not rely on the historical count for release.
 - The Drizzle ledger contains seven rows. Every row hash matches local Drizzle migration `0000` through `0006`.
 
 ## Discrepancies
