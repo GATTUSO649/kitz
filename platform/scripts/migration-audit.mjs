@@ -88,6 +88,10 @@ export function inspectMigration(name, sql) {
   }
 }
 
+export function isMarketplaceMigration(record, marketplaceMigrationIds = new Set()) {
+  return marketplaceMigrationIds.has(record.version) || record.schemas.includes('marketplace')
+}
+
 export function parseSupabaseMigrationLedger(output) {
   const rows = []
   for (const line of output.split(/\r?\n/)) {
@@ -156,14 +160,18 @@ async function buildReport({ strictMarketplace = false, changedList, base, head 
   }
 
   const changedPaths = await readChangedFiles(changedList, base, head)
-  const changedMigrations = records.filter(({ name }) => changedPaths.some((changedPath) => path.basename(changedPath) === name))
+  const manifest = JSON.parse(await readFile(path.join(platformDir, 'migrations', 'marketplace-manifest.json'), 'utf8'))
+  const marketplaceMigrationIds = new Set(manifest.migrations.map(({ id }) => id))
+  const changedMigrations = records.filter((record) => changedPaths.some((changedPath) => path.basename(changedPath) === record.name)
+    && isMarketplaceMigration(record, marketplaceMigrationIds))
   for (const changedPath of changedPaths) {
     if (!changedPath.endsWith('.sql')) continue
-    const record = changedMigrations.find(({ name }) => name === path.basename(changedPath))
+    const record = records.find(({ name }) => name === path.basename(changedPath))
     if (!record) {
       problems.push(`Changed SQL migration was not found in the repository: ${changedPath}`)
       continue
     }
+    if (!isMarketplaceMigration(record, marketplaceMigrationIds)) continue
     if (!record.schemas.length || record.schemas.some((schema) => schema !== 'marketplace')) {
       problems.push(`MarketHub migration ${record.name} is not provably confined to the marketplace schema (targets: ${record.schemas.join(', ') || 'unqualified SQL'}).`)
     }

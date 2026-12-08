@@ -1,6 +1,6 @@
-```js
 import 'dotenv/config'
 import { Pool } from 'pg'
+import { databaseTargetIdentity } from '../src/config/database-target.js'
 import {
   createAdminMigrationSslOptions,
   createPostgresSslOptions,
@@ -15,20 +15,15 @@ function projectIdentity(value, name) {
     throw new Error(`${name} must be a PostgreSQL URL.`)
   }
 
-  const direct = /^db\.([a-z0-9-]+)\.supabase\.co$/i.exec(url.hostname)?.[1]
-
-  // Accept restricted runtime and migration roles in Supabase pooler usernames.
-  const pooled = /^[^.]+\.([a-z0-9-]+)$/i.exec(
-    decodeURIComponent(url.username),
-  )?.[1]
-
-  if (!direct && !pooled) {
+  const identity = databaseTargetIdentity(value)
+  const projectRef = /^supabase:([a-z0-9-]+)$/i.exec(identity ?? '')?.[1]
+  if (!projectRef) {
     throw new Error(`${name} does not expose a recognizable Supabase project reference.`)
   }
 
   return {
     url,
-    projectRef: (direct ?? pooled).toLowerCase(),
+    projectRef: projectRef.toLowerCase(),
   }
 }
 
@@ -267,4 +262,3 @@ main().catch((error) => {
 
   process.exitCode = 1
 })
-```

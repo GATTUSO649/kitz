@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { sha256 } from './marketplace-migration-manifest.mjs'
-import { inspectMigration, parseSupabaseMigrationLedger } from './migration-audit.mjs'
+import { inspectMigration, isMarketplaceMigration, parseSupabaseMigrationLedger } from './migration-audit.mjs'
 
 test('migration audit identifies marketplace tables, indexes, constraints, foreign keys, policies and RLS', () => {
   const result = inspectMigration('20261108000000_marketplace_example.sql', `
@@ -59,6 +59,18 @@ test('migration audit treats unqualified objects as public and reports destructi
   assert.ok(result.schemas.includes('public (unqualified)'))
   assert.ok(result.schemas.includes('marketplace'))
   assert.deepEqual(result.riskyOperations, ['DROP'])
+})
+
+test('migration audit excludes Kitz-only public migrations but includes registered MarketHub migrations', () => {
+  const kitzMigration = { version: '20261208000000', ...inspectMigration('kitz_runtime_permissions.sql', 'GRANT SELECT ON TABLE public.users TO kitz_runtime;') }
+  const marketplaceMigration = { version: '20261203120000', ...inspectMigration('rental_schema_completion.sql', 'CREATE TABLE marketplace.marketplace_rental_units (id uuid);') }
+  const driftedRegisteredMigration = { version: '20261208120000', ...inspectMigration('marketplace_runtime_grants.sql', 'GRANT SELECT ON TABLE public.admin_users TO markethub_runtime;') }
+  const registeredIds = new Set(['20261203120000', '20261208120000'])
+
+  assert.equal(isMarketplaceMigration(kitzMigration, registeredIds), false)
+  assert.equal(isMarketplaceMigration(marketplaceMigration, registeredIds), true)
+  assert.equal(isMarketplaceMigration(driftedRegisteredMigration, registeredIds), true)
+  assert.ok(driftedRegisteredMigration.schemas.some((schema) => schema !== 'marketplace'))
 })
 
 test('migration audit detects dynamic public RLS changes and public-wide policies', () => {

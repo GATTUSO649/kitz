@@ -4,7 +4,9 @@ export function databaseTargetIdentity(value: string): string | null {
     if (!['postgres:', 'postgresql:'].includes(url.protocol)) return null
 
     const directSupabaseProject = /^db\.([a-z0-9-]+)\.supabase\.co$/i.exec(url.hostname)?.[1]
-    const pooledSupabaseProject = /^(?:postgres|supabase_admin)\.([a-z0-9-]+)$/i.exec(decodeURIComponent(url.username))?.[1]
+      const pooledSupabaseProject = url.hostname.toLowerCase().endsWith('.pooler.supabase.com')
+        ? /^[a-z0-9_-]+\.([a-z0-9-]+)$/i.exec(decodeURIComponent(url.username))?.[1]
+        : undefined
     const supabaseProject = directSupabaseProject ?? pooledSupabaseProject
     if (supabaseProject) return `supabase:${supabaseProject.toLowerCase()}`
 

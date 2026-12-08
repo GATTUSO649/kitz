@@ -26,7 +26,7 @@ const { biometricLockoutStatus, isBiometricChallengeConsumable, webAuthnRelyingP
 const { pool, adminPool, assertNonElevatedRuntimeUrl, postgresRoleFromUrl } = await import('./config/database.js')
 const { inspectDatabaseError } = await import('./config/database-diagnostics.js')
 const { resolveDatabaseUrl } = await import('./config/env.js')
-const { areSameDatabaseTarget } = await import('./config/database-target.js')
+const { areSameDatabaseTarget, databaseTargetIdentity } = await import('./config/database-target.js')
 const clientDist = fileURLToPath(new URL('../../dist', import.meta.url))
 const hasClientBuild = existsSync(`${clientDist}/index.html`)
 let server: ReturnType<typeof app.listen>
@@ -612,6 +612,10 @@ test('recognizes two Supabase pooler URLs for the same project as one database t
     'postgresql://postgres.kitzref:secret@aws-0-region.pooler.supabase.com:6543/postgres',
     'postgresql://postgres.adminref:secret@aws-0-region.pooler.supabase.com:6543/postgres',
   ), false)
+  const restrictedRuntimeUrl = 'postgresql://admin_runtime.adminref:secret@aws-0-region.pooler.supabase.com:5432/postgres'
+  const migrationUrl = 'postgresql://admin_migrator.adminref:secret@aws-0-region.pooler.supabase.com:5432/postgres'
+  assert.equal(databaseTargetIdentity(restrictedRuntimeUrl), 'supabase:adminref')
+  assert.equal(areSameDatabaseTarget(restrictedRuntimeUrl, migrationUrl), true)
 })
 
 test('accountless Super Admin passkey login is disabled', async () => {
