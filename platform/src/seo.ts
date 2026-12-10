@@ -1,4 +1,10 @@
 const siteOrigin = 'https://matrixx.co.ke'
+export type MarketHubRobotsDirective = 'index,follow' | 'noindex,follow' | 'noindex,nofollow'
+
+export function marketHubRobotsDirective(indexable: boolean, followWhenNoindex = false): MarketHubRobotsDirective {
+  if (indexable) return 'index,follow'
+  return followWhenNoindex ? 'noindex,follow' : 'noindex,nofollow'
+}
 
 function ensureMeta(attribute: 'name' | 'property', key: string, value: string) {
   let element = document.head.querySelector<HTMLMetaElement>(`meta[${attribute}="${key}"]`)
@@ -10,10 +16,10 @@ function ensureMeta(attribute: 'name' | 'property', key: string, value: string) 
   element.content = value
 }
 
-export function setMarketHubPageMetadata({ title, description, path, indexable = true }: { title: string; description: string; path: string; indexable?: boolean }) {
+export function setMarketHubPageMetadata({ title, description, path, indexable = true, robots }: { title: string; description: string; path: string; indexable?: boolean; robots?: MarketHubRobotsDirective }) {
   document.title = title
   ensureMeta('name', 'description', description)
-  ensureMeta('name', 'robots', indexable ? 'index,follow' : 'noindex,nofollow')
+  ensureMeta('name', 'robots', robots ?? marketHubRobotsDirective(indexable))
   ensureMeta('property', 'og:type', 'website')
   ensureMeta('property', 'og:title', title)
   ensureMeta('property', 'og:description', description)

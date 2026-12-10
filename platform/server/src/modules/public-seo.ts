@@ -47,6 +47,13 @@ const robotsText = [
 
 type SitemapEntry = { path: string; lastModified?: Date | string | null }
 type SitemapLoader = () => Promise<SitemapEntry[]>
+type RobotsDirective = 'index,follow' | 'noindex,follow' | 'noindex,nofollow'
+type RouteMetadata = { title: string; description: string; path: string; indexable: boolean; robots: RobotsDirective }
+
+export function marketHubRobotsDirective(indexable: boolean, followWhenNoindex = false): RobotsDirective {
+  if (indexable) return 'index,follow'
+  return followWhenNoindex ? 'noindex,follow' : 'noindex,nofollow'
+}
 
 function xmlEscape(value: string) {
   return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&apos;')
@@ -142,7 +149,8 @@ export function marketHubRouteMetadata(pathname: string, search = '') {
   const canonicalQuery = path === '/marketplace' && category && onlyCanonicalFilters
     ? `?category=${encodeURIComponent(category)}${subcategory ? `&subcategory=${encodeURIComponent(subcategory)}` : ''}`
     : ''
-  return { title, description, path: `${path}${canonicalQuery}`, indexable }
+  const robots = marketHubRobotsDirective(indexable, !privateRoute && path === '/marketplace' && Boolean(category))
+  return { title, description, path: `${path}${canonicalQuery}`, indexable, robots }
 }
 
 export async function resolveMarketHubRouteMetadata(pathname: string, search = '') {
@@ -152,7 +160,8 @@ export async function resolveMarketHubRouteMetadata(pathname: string, search = '
     const dataRoute = pathname === '/marketplace' && new URLSearchParams(search).has('category')
       || /^\/marketplace\/products\/[^/]+$/.test(pathname)
       || Boolean(shopPath && !['directory', 'activate', 'rent'].includes(shopPath))
-    return { ...metadata, indexable: metadata.indexable && !dataRoute }
+    const indexable = metadata.indexable && !dataRoute
+    return { ...metadata, indexable, robots: marketHubRobotsDirective(indexable, dataRoute && !/^\/marketplace\/products\//.test(pathname)) }
   }
   const params = new URLSearchParams(search)
   const now = new Date()
@@ -176,9 +185,10 @@ export async function resolveMarketHubRouteMetadata(pathname: string, search = '
         : await database.select({ total: count() }).from(marketplaceProducts)
           .innerJoin(marketplaceCategories, eq(marketplaceProducts.categoryId, marketplaceCategories.id))
           .where(and(...baseFilters))
-      return { ...metadata, indexable: metadata.indexable && Number(result?.total ?? 0) > 0 }
+      const indexable = metadata.indexable && Number(result?.total ?? 0) > 0
+      return { ...metadata, indexable, robots: marketHubRobotsDirective(indexable, true) }
     } catch {
-      return { ...metadata, indexable: false }
+      return { ...metadata, indexable: false, robots: marketHubRobotsDirective(false, true) }
     }
   }
 
@@ -202,15 +212,16 @@ export async function resolveMarketHubRouteMetadata(pathname: string, search = '
           eq(marketplaceCategories.active, true),
           isNull(marketplaceProducts.shopId),
         )).limit(1)
-      if (!product) return { ...metadata, indexable: false }
+      if (!product) return { ...metadata, indexable: false, robots: marketHubRobotsDirective(false, true) }
       return {
         ...metadata,
         title: `${product.title} in ${product.town}, ${product.county} | MATRIX`,
         description: `${product.title}, ${product.condition.replaceAll('_', ' ')} condition in ${product.category}, ${product.county}. View this public listing on MATRIX Market Hub.`,
         indexable: true,
+        robots: marketHubRobotsDirective(true),
       }
     } catch {
-      return { ...metadata, indexable: false }
+      return { ...metadata, indexable: false, robots: marketHubRobotsDirective(false, true) }
     }
   }
 
@@ -233,17 +244,19 @@ export async function resolveMarketHubRouteMetadata(pathname: string, search = '
         ))
         .where(and(eq(marketplaceShops.slug, shopSlug), eq(marketplaceShops.status, 'active')))
         .groupBy(marketplaceShops.id, marketplaceShops.name, marketplaceShops.category, marketplaceShopCategories.name)
-      if (!shop) return { ...metadata, indexable: false }
+      if (!shop) return { ...metadata, indexable: false, robots: marketHubRobotsDirective(false) }
+      const indexable = Number(shop.productCount) > 0
       return {
         ...metadata,
         title: `${shop.name} | MATRIX Market Hub`,
         description: shop.productCount
           ? `Explore active listings from ${shop.name}${shop.category ? `, a ${shop.category.toLowerCase()} shop` : ''} on MATRIX Market Hub.`
           : `This shop has no active listings at the moment. Browse other independent shops on MATRIX Market Hub.`,
-        indexable: Number(shop.productCount) > 0,
+        indexable,
+        robots: marketHubRobotsDirective(indexable, true),
       }
     } catch {
-      return { ...metadata, indexable: false }
+      return { ...metadata, indexable: false, robots: marketHubRobotsDirective(false, true) }
     }
   }
 
@@ -254,11 +267,11 @@ function escapeHtml(value: string) {
   return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;')
 }
 
-export function renderMarketHubDocument(html: string, metadata: ReturnType<typeof marketHubRouteMetadata>) {
+export function renderMarketHubDocument(html: string, metadata: RouteMetadata) {
   const title = escapeHtml(metadata.title)
   const description = escapeHtml(metadata.description)
   const canonical = escapeHtml(`${origin}${metadata.path}`)
-  const robots = metadata.indexable ? 'index,follow' : 'noindex,nofollow'
+  const robots = metadata.robots
   const meta = [
     `<meta name="description" content="${description}" />`,
     `<meta name="robots" content="${robots}" />`,

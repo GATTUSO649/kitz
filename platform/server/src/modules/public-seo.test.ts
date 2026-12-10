@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import express from 'express'
 import { test } from 'node:test'
-import { createMarketHubSeoRouter, marketHubCollectionIsIndexable, marketHubListingIsIndexable, marketHubPublicCollectionSitemapEntries, marketHubRouteMetadata, renderMarketHubDocument } from './public-seo.js'
+import { createMarketHubSeoRouter, marketHubCollectionIsIndexable, marketHubListingIsIndexable, marketHubPublicCollectionSitemapEntries, marketHubRobotsDirective, marketHubRouteMetadata, renderMarketHubDocument } from './public-seo.js'
 
 async function withRouter(router: express.Router, run: (origin: string) => Promise<void>) {
   const app = express()
@@ -112,12 +112,12 @@ test('MarketHub sitemap mapping drops empty categories and shops and timestamps 
   assert.ok(entries.every((entry) => entry.lastModified === updatedAt))
 })
 
-test('MarketHub initial HTML metadata has route canonicals and safe noindex defaults', () => {
+test('MarketHub initial HTML metadata has route canonicals and safe noindex defaults', async () => {
   const shell = '<!doctype html><html><head><title>Old title</title><link rel="canonical" href="https://matrixx.co.ke/" /></head><body><div id="root"></div></body></html>'
   const category = marketHubRouteMetadata('/marketplace', '?category=phones-and-accessories')
-  const categoryHtml = renderMarketHubDocument(shell, { ...category, indexable: false })
+  const categoryHtml = renderMarketHubDocument(shell, { ...category, indexable: false, robots: 'noindex,follow' })
   assert.match(categoryHtml, /<title>Phones and accessories \| MATRIX Marketplace<\/title>/)
-  assert.match(categoryHtml, /name="robots" content="noindex,nofollow"/)
+  assert.match(categoryHtml, /name="robots" content="noindex,follow"/)
   assert.match(categoryHtml, /rel="canonical" href="https:\/\/matrixx\.co\.ke\/marketplace\?category=phones-and-accessories"/)
   assert.match(categoryHtml, /property="og:url" content="https:\/\/matrixx\.co\.ke\/marketplace\?category=phones-and-accessories"/)
 
@@ -128,4 +128,9 @@ test('MarketHub initial HTML metadata has route canonicals and safe noindex defa
   const directory = marketHubRouteMetadata('/marketplace/shops/directory')
   assert.equal(directory.indexable, true)
   assert.equal(directory.path, '/marketplace/shops/directory')
+  const privateRoute = marketHubRouteMetadata('/marketplace/seller/login')
+  assert.equal(privateRoute.robots, 'noindex,nofollow')
+  assert.equal(marketHubRobotsDirective(true), 'index,follow')
+  assert.equal(marketHubRobotsDirective(false, true), 'noindex,follow')
+  assert.equal(marketHubRobotsDirective(false), 'noindex,nofollow')
 })

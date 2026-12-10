@@ -1294,7 +1294,14 @@ function MarketplaceHome() {
     const resultKey = `${category}|${subcategory}`
     const hasExtraFilters = [...searchParams.keys()].some((key) => !['category', 'subcategory'].includes(key))
     const hasResults = categoryResultCount?.key === resultKey && categoryResultCount.total > 0
-    setMarketHubPageMetadata({ title, description, path: `/marketplace${query}`, indexable: Boolean(selectedCategory && hasResults && !hasExtraFilters) })
+    const indexable = Boolean(selectedCategory && hasResults && !hasExtraFilters)
+    setMarketHubPageMetadata({
+      title,
+      description,
+      path: `/marketplace${query}`,
+      indexable,
+      robots: indexable ? 'index,follow' : 'noindex,follow',
+    })
   }, [category, subcategory, selectedCategory, categoryResultCount, searchParams])
   useEffect(() => {
     const controller = new AbortController()
@@ -1604,6 +1611,7 @@ function PublicShopPage() {
         : 'This shop has no active listings at the moment. Browse other independent shops on MATRIX Market Hub.',
       path: `/marketplace/shops/${encodeURIComponent(slug)}`,
       indexable: Boolean(shop && products.length),
+      robots: shop ? products.length ? 'index,follow' : 'noindex,follow' : 'noindex,nofollow',
     })
   }, [shop, products.length, slug])
   const visibleProducts = products.filter((product) => !search || `${product.title} ${product.category}`.toLowerCase().includes(search.toLowerCase()))
