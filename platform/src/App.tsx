@@ -1,13 +1,14 @@
 import { ArrowRight, BadgeCheck, CalendarDays, CheckCircle2, CircleHelp, Clock3, Compass, House, LayoutGrid, List as ListIcon, LoaderCircle, Mail, MapPin, PackageCheck, Phone, Search, ShieldCheck, ShoppingBag, Shirt, SlidersHorizontal, Sparkles, Store, Truck, X, Zap } from 'lucide-react'
 import { FaFacebookF, FaWhatsapp, FaXTwitter, FaYoutube } from 'react-icons/fa6'
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { marketplaceFetch, marketplaceUnavailableEvent } from './api'
 import { SiteContentParagraphs, SiteContentValue, SiteImage, usePlatformSiteContent, type SiteContentOverrides } from './SiteImages'
 import { SellListingPage, SubmissionStatusPage } from './SellListingPage'
 import { MarketplaceAdminPage } from './MarketplaceAdmin'
 import { SellerForgotPasswordPage, SellerLoginPage, SellerPortalPage, SellerResetPasswordPage, SellerSignupPage, SellerVerifyPage } from './SellerPortal'
 import { RentalSellerPortalPage } from './RentalSellerPortal'
+import { setMarketHubPageMetadata } from './seo'
 
 const kitzOrigin = import.meta.env.VITE_KITZ_ORIGIN || 'https://kitz.onrender.com'
 const matrixIntroStorageKey = 'matrix-intro-seen'
@@ -892,6 +893,17 @@ function MarketplaceProductPage() {
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
   }, [slug])
+  useEffect(() => {
+    if (!slug) return
+    setMarketHubPageMetadata({
+      title: listing ? `${listing.title} in ${listing.town}, ${listing.county} | MATRIX` : 'Second-Hand Listing | MATRIX',
+      description: listing
+        ? `${listing.title}, ${listing.condition.replaceAll('_', ' ')} condition, listed in ${listing.town}, ${listing.county}. Browse this public listing on MATRIX Market Hub.`
+        : 'Browse public second-hand listings from Kenya on MATRIX Market Hub.',
+      path: `/marketplace/products/${encodeURIComponent(slug)}`,
+      indexable: Boolean(listing),
+    })
+  }, [listing, slug])
 
   async function unlockSellerContact(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -1261,6 +1273,17 @@ function MarketplaceHome() {
     return () => controller.abort()
   }, [categoryRetry])
   useEffect(() => {
+    if (!category) return
+    const selected = categories.find((item) => item.slug === category)
+    const subcategoryName = selected?.subcategories?.find((item) => item.slug === searchParams.get('subcategory'))?.name
+    const title = selected ? `${subcategoryName ? `${subcategoryName} | ` : ''}${selected.name} | MATRIX Marketplace` : 'Category Not Found | MATRIX Marketplace'
+    const description = selected
+      ? `Browse ${subcategoryName ? `${subcategoryName.toLowerCase()} in ` : ''}${selected.name.toLowerCase()} listings on MATRIX Market Hub in Kenya.`
+      : 'Browse published second-hand listings on MATRIX Market Hub.'
+    const query = `?category=${encodeURIComponent(category)}${subcategoryName ? `&subcategory=${encodeURIComponent(searchParams.get('subcategory') ?? '')}` : ''}`
+    setMarketHubPageMetadata({ title, description, path: `/marketplace${query}`, indexable: Boolean(selected) })
+  }, [category, categories, searchParams])
+  useEffect(() => {
     const controller = new AbortController()
     marketplaceFetch('/api/v1/marketplace/locations/counties', { signal: controller.signal })
       .then(async (response) => {
@@ -1558,6 +1581,16 @@ function PublicShopPage() {
     }).catch((issue) => { if (!controller.signal.aborted) setError(issue instanceof Error ? issue.message : 'This shop is unavailable.') })
     return () => controller.abort()
   }, [slug])
+  useEffect(() => {
+    if (!slug) return
+    setMarketHubPageMetadata({
+      title: shop ? `${shop.name} | MATRIX Market Hub` : 'Local Shop | MATRIX Market Hub',
+      description: shop?.description?.replace(/\s+/g, ' ').trim().slice(0, 155)
+        || 'Explore products from this active independent shop on MATRIX Market Hub.',
+      path: `/marketplace/shops/${encodeURIComponent(slug)}`,
+      indexable: Boolean(shop),
+    })
+  }, [shop, slug])
   const visibleProducts = products.filter((product) => !search || `${product.title} ${product.category}`.toLowerCase().includes(search.toLowerCase()))
   const openRentalApplication = () => {
     void marketplaceFetch('/api/v1/marketplace/shop-rental/configuration').then(async (response) => {
@@ -1672,11 +1705,54 @@ function ShopActivationPage() {
 
 export function App() {
   const navigate = useNavigate()
+  const location = useLocation()
   useEffect(() => {
     const handleUnavailable = () => navigate('/error-503', { replace: true })
     window.addEventListener(marketplaceUnavailableEvent, handleUnavailable)
     return () => window.removeEventListener(marketplaceUnavailableEvent, handleUnavailable)
   }, [navigate])
+  useEffect(() => {
+    const path = location.pathname
+    const privateRoute = /^\/(?:admin|manage)(?:\/|$)/.test(path)
+      || /^\/marketplace\/(?:seller|shop-owner|sell|status)(?:\/|$)/.test(path)
+      || /^\/marketplace\/shops\/(?:activate|rent)(?:\/|$)/.test(path)
+      || /^\/laundry\/(?:book|track)(?:\/|$)/.test(path)
+    const productPath = /^\/marketplace\/products\/[^/]+\/?$/.test(path)
+    const shopPath = /^\/marketplace\/shops\/[^/]+\/?$/.test(path) && !/^\/marketplace\/shops\/(?:directory|activate|rent)\/?$/.test(path)
+    const title = path === '/' ? 'MATRIX | Shop. Discover. Trade.'
+      : path === '/marketplace' ? 'Second-Hand Marketplace in Kenya | MATRIX'
+        : path === '/marketplace/shops' || path === '/marketplace/shops/directory' ? 'Browse Local Shops | MATRIX Market Hub'
+          : path === '/laundry' ? 'Laundry Pickup and Delivery in Machakos | MATRIX'
+            : path === '/laundry/services' ? 'Laundry and Dry Cleaning Services | MATRIX'
+              : path === '/laundry/pricing' ? 'Laundry Service Pricing | MATRIX'
+                : path === '/laundry/how-it-works' ? 'How MATRIX Laundry Works'
+                  : path === '/laundry/gallery' ? 'Laundry Care Gallery | MATRIX'
+                    : path === '/laundry/about' ? 'About MATRIX Laundry'
+                      : path === '/laundry/contact' ? 'Contact MATRIX Laundry'
+                        : path === '/laundry/faqs' ? 'Laundry Service FAQs | MATRIX'
+                          : path === '/terms' ? 'Terms of Service | MATRIX'
+                            : path === '/privacy' ? 'Privacy Policy | MATRIX'
+                              : productPath ? 'Marketplace Listing | MATRIX'
+                                : shopPath ? 'Local Shop | MATRIX Market Hub' : 'MATRIX Market Hub'
+    const description = path === '/' ? 'Discover MATRIX: a Kenyan platform for second-hand marketplace finds, local shops, laundry services and football kits.'
+      : path === '/marketplace' ? 'Discover published second-hand listings from sellers across Kenya on MATRIX Market Hub.'
+        : path.startsWith('/marketplace/shops') ? 'Explore active independent businesses and their public shops on MATRIX Market Hub.'
+          : path.startsWith('/laundry') ? 'Explore local laundry pickup, garment care and delivery services from MATRIX in Machakos.'
+            : path === '/terms' ? 'Read the terms that apply to MATRIX products and services.'
+              : path === '/privacy' ? 'Learn how MATRIX handles personal information and privacy.'
+                : 'Discover local second-hand listings, independent shops and services on MATRIX.'
+    const params = new URLSearchParams(location.search)
+    const category = params.get('category')
+    const subcategory = params.get('subcategory')
+    const canonicalQuery = path === '/marketplace' && category
+      ? `?category=${encodeURIComponent(category)}${subcategory ? `&subcategory=${encodeURIComponent(subcategory)}` : ''}` : ''
+    setMarketHubPageMetadata({
+      title,
+      description,
+      path: `${path}${canonicalQuery}`,
+      indexable: !privateRoute && (path === '/' || path === '/marketplace' || path === '/marketplace/shops' || path === '/marketplace/shops/directory' || shopPath || productPath || path.startsWith('/laundry/') && !privateRoute || path === '/laundry' || path === '/terms' || path === '/privacy'),
+    })
+  }, [location.pathname, location.search])
   return <Routes>
     <Route path="/" element={<LandingPage />} />
     <Route path="/kits/*" element={<KitsRedirect />} />

@@ -22,6 +22,7 @@ process.env.MARKETHUB_SERVICE_TOKEN = 'a'.repeat(48)
 process.env.LOG_LEVEL = 'silent'
 
 const { app, checkDatabaseReadiness } = await import('./app.js')
+await import('./modules/public-seo.test.js')
 const { biometricLockoutStatus, isBiometricChallengeConsumable, webAuthnRelyingParty } = await import('./modules/admin/biometrics.js')
 const { pool, adminPool, assertNonElevatedRuntimeUrl, postgresRoleFromUrl } = await import('./config/database.js')
 const { inspectDatabaseError } = await import('./config/database-diagnostics.js')
@@ -148,6 +149,22 @@ test('serves the built homepage and Vite assets without production NODE_ENV', { 
   const image = await fetch(`${baseUrl}/culture-mark.webp`)
   assert.equal(image.status, 200)
   assert.match(image.headers.get('content-type') ?? '', /image\/webp/)
+})
+
+test('serves Kitz robots and sitemap before the SPA fallback', async () => {
+  const [robots, sitemap] = await Promise.all([
+    fetch(`${baseUrl}/robots.txt`),
+    fetch(`${baseUrl}/sitemap.xml`),
+  ])
+  const robotsBody = await robots.text()
+  const sitemapBody = await sitemap.text()
+  assert.equal(robots.status, 200)
+  assert.match(robots.headers.get('content-type') ?? '', /^text\/plain/)
+  assert.match(robotsBody, /Sitemap: https:\/\/kitz\.onrender\.com\/sitemap\.xml/)
+  assert.equal(sitemap.status, 200)
+  assert.match(sitemap.headers.get('content-type') ?? '', /^application\/xml/)
+  assert.match(sitemapBody, /https:\/\/kitz\.onrender\.com\//)
+  assert.doesNotMatch(sitemapBody, /matrixx\.co\.ke/)
 })
 
 test('keeps unknown API routes as JSON 404s', async () => {

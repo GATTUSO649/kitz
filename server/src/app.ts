@@ -20,6 +20,7 @@ import { adminRouter } from './modules/admin/routes.js'
 import { operationsRouter } from './modules/operations/routes.js'
 import { adminEcosystemRouter } from './modules/admin/ecosystem.js'
 import { publicLaundryRouter } from './modules/laundry/routes.js'
+import { publicSeoRouter } from './modules/public-seo.js'
 import { publicApiCache } from './middleware/public-cache.js'
 import { createOriginAuthentication } from './middleware/origin-auth.js'
 import { requestMetrics } from './middleware/request-metrics.js'
@@ -172,6 +173,7 @@ app.use('/api/v1/super-admin/biometrics', adminBiometricsRouter)
 app.use('/api/v1/admin', adminEcosystemRouter)
 app.use('/api/v1/operations', operationsRouter)
 app.use('/api/v1/admin', adminRouter)
+app.use(publicSeoRouter)
 app.use('/api/v1/laundry', publicLaundryRouter)
 app.use('/api/v1', catalogueRouter)
 app.use('/api/v1', ordersRouter)

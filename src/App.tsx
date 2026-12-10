@@ -28,6 +28,7 @@ import { leagueLogoUrl } from './footballLogos'
 import { SiteContentValue } from './components/SiteImages'
 import { useStoreWhatsAppNumber } from './components/whatsapp-product'
 import { PaymentWaitState } from './components/PaymentWaitState'
+import { setKitzPageMetadata } from './seo'
 
 const AdminRoute = lazy(() => import('./pages/AdminPages').then((module) => ({ default: module.AdminRoute })))
 const AdminAccessPage = lazy(() => import('./pages/AdminAccessPage').then((module) => ({ default: module.AdminAccessPage })))
@@ -216,6 +217,30 @@ function App() {
   })
   const cultureLogo = storeBrandingQuery.data?.logoUrl ?? fallbackCultureLogo
   const pagePath = location.pathname
+  useEffect(() => {
+    const privateRoute = /^\/(?:admin|sales-admin|super-admin|finance-admin|inventory-admin|marketing-admin|content-admin|laundry-admin|it-admin|operations|account|access)(?:\/|$)/.test(pagePath)
+      || /^\/(?:login|signup|forgot-password|reset-password|verify-email|cart|checkout)(?:\/|$)/.test(pagePath)
+    const categorySlug = /^\/categories\/([^/]+)\/?$/.exec(pagePath)?.[1]
+    const productSlug = /^\/products\/([^/]+)\/?$/.exec(pagePath)?.[1]
+    const categoryName = categorySlug?.split('-').map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(' ')
+    const title = pagePath === '/' ? 'Football Jerseys and Kits | Kitz Kenya'
+      : pagePath === '/shop' ? 'Shop Football Jerseys | Kitz Kenya'
+        : pagePath === '/marketplace' ? 'Browse Football Clubs and Kits | Kitz Kenya'
+          : pagePath === '/new-arrivals' ? 'New Football Kit Arrivals | Kitz Kenya'
+            : categoryName ? `${categoryName} Jerseys | Kitz Kenya`
+              : productSlug ? `${productSlug.split('-').map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(' ')} | Kitz Kenya`
+                : privateRoute ? 'Private Account | Kitz Kenya' : 'Page Not Found | Kitz Kenya'
+    const description = pagePath === '/' ? 'Shop football jerseys, club kits and national team shirts from Kitz in Kenya.'
+      : pagePath === '/shop' ? 'Browse available football jerseys and kits, with club collections, sizes and new arrivals.'
+        : pagePath === '/marketplace' ? 'Explore football clubs, leagues and available kits at Kitz Kenya.'
+          : pagePath === '/new-arrivals' ? 'See recently added football jerseys and kits available from Kitz Kenya.'
+            : categoryName ? `Browse ${categoryName.toLowerCase()} football jerseys and kits available from Kitz Kenya.`
+              : productSlug ? 'View product details, sizes and availability from Kitz Kenya.'
+                : 'Kitz Kenya football jerseys and marketplace.'
+    const categoryQuery = new URLSearchParams(location.search).get('category')
+    const canonicalPath = `${pagePath}${categoryQuery && pagePath === '/shop' ? `?category=${encodeURIComponent(categoryQuery)}` : ''}`
+    setKitzPageMetadata({ title, description, path: canonicalPath, indexable: !privateRoute && (pagePath === '/' || pagePath === '/shop' || pagePath === '/marketplace' || pagePath === '/new-arrivals' || Boolean(categorySlug)) })
+  }, [pagePath, location.search])
   const isOperationsPage = pagePath === '/operations'
   const isItAdminPage = /^\/it-admin(?:\/|$)/.test(pagePath)
   const isSuperAdminPage = pagePath.startsWith('/super-admin')

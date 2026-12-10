@@ -7,6 +7,7 @@ import { KenyanPhoneInput } from '../components/KenyanPhoneInput'
 import { KitProductCard } from '../components/KitProductCard'
 import { StoreImage } from '../components/StoreImage'
 import { useStoreWhatsAppNumber } from '../components/whatsapp-product'
+import { setKitzPageMetadata } from '../seo'
 import { userFacingErrorMessage } from '../components/notification-api'
 import { PaymentWaitState } from '../components/PaymentWaitState'
 import { matchesNationalTeam, NATIONAL_TEAM_NAMES } from '../nationalTeams'
@@ -172,6 +173,17 @@ export function MarketplacePage({ onSave, onAdd, portalMode = false }: { onSave:
   const selectedLeague = leagues.find((league) => league.slug === leagueSlug)
     ?? (teamSlug ? leagues.find((league) => league.teams.some((team) => team.slug === teamSlug)) : undefined)
   const selectedTeam = selectedLeague?.teams.find((team) => team.slug === teamSlug)
+  useEffect(() => {
+    if (!isTeamPage || !routeLeagueSlug || !routeTeamSlug) return
+    setKitzPageMetadata({
+      title: selectedTeam ? `${selectedTeam.name} Jerseys | Kitz Kenya` : 'Club Kits | Kitz Kenya',
+      description: selectedTeam
+        ? `Browse ${selectedTeam.name} football jerseys in ${selectedLeague?.name ?? 'the Kitz marketplace'} and find available kits.`
+        : 'Browse available football club kits from Kitz Kenya.',
+      path: `${teamRoutePrefix}${encodeURIComponent(routeLeagueSlug)}/${encodeURIComponent(routeTeamSlug)}`,
+      indexable: Boolean(selectedTeam && selectedTeam.productCount > 0),
+    })
+  }, [isTeamPage, routeLeagueSlug, routeTeamSlug, selectedTeam, selectedLeague?.name, teamRoutePrefix])
   const selectedCategory = jerseyCategories.find((category) => category.slug === jerseyCategorySlug)
 
   function updateFilters(updates: Partial<Record<'league' | 'team' | 'type' | 'category' | 'q', string>>) {
@@ -318,6 +330,18 @@ export function ShopPage({ onSave, onAdd }: { onSave: (productId: number) => voi
     ?? (isNewArrivalsPage ? newArrivalsProductsQuery.error : isNationalTeamsPage || nationalTeamName ? nationalTeamProductsQuery.error : productsQuery.error)
   const pageTitle = isNewArrivalsPage ? 'New arrivals' : isNationalTeamsPage ? 'National team kits' : selectedNationalTeam || selectedCategory?.name || selectedJerseyCategory?.name || 'Shop all jerseys'
 
+  useEffect(() => {
+    if (!routeCategory) return
+    setKitzPageMetadata({
+      title: selectedCategory ? `${selectedCategory.name} Jerseys | Kitz Kenya` : 'Category Not Found | Kitz Kenya',
+      description: selectedCategory
+        ? `Browse ${selectedCategory.name.toLowerCase()} football jerseys and kits available from Kitz Kenya.`
+        : 'Browse football jerseys and kits available from Kitz Kenya.',
+      path: `/categories/${encodeURIComponent(routeCategory)}`,
+      indexable: Boolean(selectedCategory),
+    })
+  }, [routeCategory, selectedCategory])
+
   return <section className="shop-section page-width shop-page">
     <section className="hero matrix-hero-kitz" aria-label="Football jersey store">
       <div className="hero-copy">
@@ -425,6 +449,16 @@ export function ProductPage({ onAdd, onBuyNow, onSave, accountUser, portalMode =
     enabled: Boolean(slug),
     queryFn: () => readData<ShopProduct>(`/api/v1/products/${encodeURIComponent(slug ?? '')}`),
   })
+  useEffect(() => {
+    const product = productQuery.data
+    if (!slug) return
+    setKitzPageMetadata({
+      title: product ? `${product.name} | Kitz Kenya` : 'Football Jersey | Kitz Kenya',
+      description: product?.description?.replace(/\s+/g, ' ').trim().slice(0, 155) || 'View product details, sizes and availability from Kitz Kenya.',
+      path: `/products/${encodeURIComponent(slug)}`,
+      indexable: Boolean(product && !portalMode),
+    })
+  }, [slug, productQuery.data, portalMode])
   useEffect(() => {
     if (!productQuery.data?.slug) return
     try {

@@ -10,6 +10,7 @@ import { after, before, test } from 'node:test'
 delete process.env.MARKETPLACE_DATABASE_URL
 process.env.KITCULTURE_MARKETPLACE_AUTH_URL = 'https://kitz.example.test/api/v1/admin/marketplace/authenticate'
 const { app } = await import('./app.js')
+await import('./modules/public-seo.test.js')
 const { marketplaceAdminDataRouter } = await import('./modules/admin/marketplace-routes.js')
 const { rentalAdminRouter } = await import('./modules/marketplace/rental-applications.js')
 const { getMarketplaceDatabaseConfig, marketplaceDatabaseStartupDiagnostic, marketplacePostgresSslOptions } = await import('./database/connection.js')
@@ -94,6 +95,25 @@ test('public catalogue fails closed when the marketplace database is not configu
   const response = await fetch(`${origin}/api/v1/marketplace/products`)
   assert.equal(response.status, 503)
   assert.equal((await response.json()).error.code, 'MARKETPLACE_UNAVAILABLE')
+})
+
+test('serves MarketHub robots and sitemap and redirects WWW to the apex without a loop', async () => {
+  const [robots, sitemap, www] = await Promise.all([
+    fetch(`${origin}/robots.txt`, { headers: { Host: 'matrixx.co.ke' } }),
+    fetch(`${origin}/sitemap.xml`, { headers: { Host: 'matrixx.co.ke' } }),
+    fetch(`${origin}/marketplace?category=home-goods`, { headers: { 'X-Forwarded-Host': 'www.matrixx.co.ke' }, redirect: 'manual' }),
+  ])
+  const robotsBody = await robots.text()
+  const sitemapBody = await sitemap.text()
+  assert.equal(robots.status, 200)
+  assert.match(robots.headers.get('content-type') ?? '', /^text\/plain/)
+  assert.match(robotsBody, /Sitemap: https:\/\/matrixx\.co\.ke\/sitemap\.xml/)
+  assert.equal(sitemap.status, 200)
+  assert.match(sitemap.headers.get('content-type') ?? '', /^application\/xml/)
+  assert.match(sitemapBody, /https:\/\/matrixx\.co\.ke\/marketplace/)
+  assert.doesNotMatch(sitemapBody, /kitz\.onrender\.com|\/admin\/|\/api\//)
+  assert.equal(www.status, 301)
+  assert.equal(www.headers.get('location'), 'https://matrixx.co.ke/marketplace?category=home-goods')
 })
 
 test('dedicated Rental Seller login route is mounted separately from shared seller routes', async () => {

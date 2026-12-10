@@ -21,10 +21,18 @@ import { paymentRouter } from './modules/payments/routes.js'
 import { rentalAdminRouter, rentalApplicationRouter } from './modules/marketplace/rental-applications.js'
 import { safeWorkerError, workerHealthSnapshot } from './workers/health.js'
 import { createSecurityRateLimiter, isRateLimitStorageUnavailable } from './security/distributed-rate-limit.js'
+import { publicSeoRouter } from './modules/public-seo.js'
 
 export const app = express()
 app.disable('x-powered-by')
 app.set('trust proxy', 1)
+app.use((request, response, next) => {
+  if (request.hostname.toLowerCase() === 'www.matrixx.co.ke' && ['GET', 'HEAD'].includes(request.method)) {
+    response.redirect(301, `https://matrixx.co.ke${request.originalUrl}`)
+    return
+  }
+  next()
+})
 const kitzApiOrigin = (() => {
   try { return new URL(process.env.KITCULTURE_MARKETPLACE_AUTH_URL || 'https://kitz.onrender.com').origin } catch { return 'https://kitz.onrender.com' }
 })()
@@ -204,6 +212,7 @@ app.use('/api/v1/admin/marketplace', marketplaceAdminDataRouter)
 app.use('/api/v1/admin/marketplace/migrations', migrationControlRouter)
 app.use('/api/v1/marketplace', rentalApplicationRouter)
 app.use('/api/v1/admin/marketplace', rentalAdminRouter)
+app.use(publicSeoRouter)
 app.use('/api', (_request, response) => response.status(404).json({ error: { code: 'NOT_FOUND', message: 'The requested API resource was not found.' } }))
 const clientDist = fileURLToPath(new URL('../../dist', import.meta.url))
 if (existsSync(clientDist)) {
