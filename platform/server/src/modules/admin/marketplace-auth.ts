@@ -135,6 +135,94 @@ const verificationLimiter = createAccountRateLimiter('admin.verification.account
 const loginSchema = z.object({ email: z.string().trim().email().max(254), password: z.string().min(1).max(128) })
 const tokenHash = (token: string) => hashSecret(token)
 
+export function createMarketplaceAdminLoginHandler(
+  databaseClient: typeof database = database,
+  authenticateAdmin: typeof authenticateKitzAdmin = authenticateKitzAdmin,
+) {
+  return async (request: Request, response: Response, next: NextFunction) => {
+    const parsed = loginSchema.safeParse(request.body)
+    if (!parsed.success) {
+      response.status(400).json({ error: { code: 'INVALID_CREDENTIALS', message: 'Enter a valid email address and password.' } })
+      return
+    }
+    if (!databaseClient) {
+      response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Marketplace administration is temporarily unavailable.' } })
+      return
+    }
+    try {
+      let authentication: KitzAuthenticationResult | null
+      try {
+        authentication = await authenticateAdmin(parsed.data.email.toLowerCase(), parsed.data.password)
+      } catch {
+        response.status(503).json({ error: { code: 'CENTRAL_ADMIN_AUTH_UNAVAILABLE', message: 'Administrator sign in is temporarily unavailable.' } })
+        return
+      }
+      if (!authentication) {
+        response.status(401).json({ error: { code: 'ADMIN_INVALID_LOGIN', message: 'Email or password is incorrect.' } })
+        return
+      }
+      if (authentication.kind === 'activation_required') {
+        response.setHeader('Cache-Control', 'no-store')
+        response.json({ data: {
+          activationRequired: true,
+          activationToken: authentication.activationToken,
+          roleNumber: authentication.roleNumber,
+          email: authentication.email,
+        } })
+        return
+      }
+      if (authentication.kind === 'approval_pending') {
+        response.status(403).json({ error: { code: 'MARKETPLACE_ADMIN_APPROVAL_PENDING', message: 'Email verified. Your MarketHub administrator access is waiting for Super Admin approval.' } })
+        return
+      }
+      const centralAdmin = authentication.admin
+      const marketplaceAdminId = await databaseClient.transaction(async (transaction) => {
+        const [linkedAdmin] = await transaction.select({ id: marketplaceAdminUsers.id, kitzAdminId: marketplaceAdminUsers.kitzAdminId })
+          .from(marketplaceAdminUsers).where(eq(marketplaceAdminUsers.kitzAdminId, centralAdmin.id)).limit(1)
+        const [emailAdmin] = linkedAdmin ? [] : await transaction.select({ id: marketplaceAdminUsers.id, kitzAdminId: marketplaceAdminUsers.kitzAdminId })
+          .from(marketplaceAdminUsers).where(eq(marketplaceAdminUsers.email, centralAdmin.email)).limit(1)
+        const existing = linkedAdmin ?? emailAdmin
+        if (existing?.kitzAdminId && existing.kitzAdminId !== centralAdmin.id) throw new Error('The marketplace administrator identity link conflicts.')
+        const now = new Date()
+        if (existing) {
+          await transaction.update(marketplaceAdminUsers).set({
+            kitzAdminId: centralAdmin.id,
+            email: centralAdmin.email,
+            fullName: centralAdmin.fullName,
+            role: centralAdmin.role,
+            active: true,
+            emailVerifiedAt: new Date(centralAdmin.emailVerifiedAt),
+            updatedAt: now,
+          }).where(eq(marketplaceAdminUsers.id, existing.id))
+          return existing.id
+        }
+        const [created] = await transaction.insert(marketplaceAdminUsers).values({
+          kitzAdminId: centralAdmin.id,
+          email: centralAdmin.email,
+          fullName: centralAdmin.fullName,
+          passwordHash: await bcrypt.hash(randomBytes(32).toString('base64url'), 12),
+          role: centralAdmin.role,
+          active: true,
+          emailVerifiedAt: new Date(centralAdmin.emailVerifiedAt),
+        }).returning({ id: marketplaceAdminUsers.id })
+        if (!created) throw new Error('Marketplace admin session identity could not be created.')
+        return created.id
+      })
+      const token = randomBytes(32).toString('base64url')
+      const expiresAt = new Date(Date.now() + 8 * 60 * 60 * 1000)
+      await databaseClient.transaction(async (transaction) => {
+        await transaction.insert(marketplaceAdminSessions).values({ adminUserId: marketplaceAdminId, tokenHash: hashSecret(token), expiresAt })
+        await transaction.insert(marketplaceAuditLogs).values({ adminUserId: marketplaceAdminId, action: 'admin.login', resourceType: 'admin_user', resourceId: String(centralAdmin.id), metadata: { kitzAdminId: centralAdmin.id } })
+      })
+      response.setHeader('Set-Cookie', sessionCookie(token, expiresAt))
+      response.setHeader('Cache-Control', 'no-store')
+      response.json({ data: { id: marketplaceAdminId, kitzAdminId: centralAdmin.id, email: centralAdmin.email, role: centralAdmin.role, permissions: marketplacePermissions(centralAdmin.permissions), expiresAt: expiresAt.toISOString() } })
+    } catch (error) {
+      next(error)
+    }
+  }
+}
+
 marketplaceAdminRouter.post('/admins/invitations', requireMarketplacePermission('admins:manage'), async (request, response, next) => {
   const parsed = z.object({ fullName: z.string().trim().min(2).max(120), email: z.string().trim().email().max(254).transform((value) => value.toLowerCase()) }).strict().safeParse(request.body)
   if (!parsed.success) {
@@ -330,88 +418,7 @@ export function requireMarketplacePermission(permission: MarketplacePermission |
   }
 }
 
-marketplaceAdminRouter.post('/login', loginLimiter, async (request, response, next) => {
-  const parsed = loginSchema.safeParse(request.body)
-  if (!parsed.success) {
-    response.status(400).json({ error: { code: 'INVALID_CREDENTIALS', message: 'Enter a valid email address and password.' } })
-    return
-  }
-  if (!database) {
-    response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Marketplace administration is temporarily unavailable.' } })
-    return
-  }
-  try {
-    let authentication: KitzAuthenticationResult | null
-    try {
-      authentication = await authenticateKitzAdmin(parsed.data.email.toLowerCase(), parsed.data.password)
-    } catch {
-      response.status(503).json({ error: { code: 'CENTRAL_ADMIN_AUTH_UNAVAILABLE', message: 'Administrator sign in is temporarily unavailable.' } })
-      return
-    }
-    if (!authentication) {
-      response.status(401).json({ error: { code: 'ADMIN_INVALID_LOGIN', message: 'Email or password is incorrect.' } })
-      return
-    }
-    if (authentication.kind === 'activation_required') {
-      response.setHeader('Cache-Control', 'no-store')
-      response.json({ data: {
-        activationRequired: true,
-        activationToken: authentication.activationToken,
-        roleNumber: authentication.roleNumber,
-        email: authentication.email,
-      } })
-      return
-    }
-    if (authentication.kind === 'approval_pending') {
-      response.status(403).json({ error: { code: 'MARKETPLACE_ADMIN_APPROVAL_PENDING', message: 'Email verified. Your MarketHub administrator access is waiting for Super Admin approval.' } })
-      return
-    }
-    const centralAdmin = authentication.admin
-    const marketplaceAdminId = await database.transaction(async (transaction) => {
-      const [linkedAdmin] = await transaction.select({ id: marketplaceAdminUsers.id, kitzAdminId: marketplaceAdminUsers.kitzAdminId })
-        .from(marketplaceAdminUsers).where(eq(marketplaceAdminUsers.kitzAdminId, centralAdmin.id)).limit(1)
-      const [emailAdmin] = linkedAdmin ? [] : await transaction.select({ id: marketplaceAdminUsers.id, kitzAdminId: marketplaceAdminUsers.kitzAdminId })
-        .from(marketplaceAdminUsers).where(eq(marketplaceAdminUsers.email, centralAdmin.email)).limit(1)
-      const existing = linkedAdmin ?? emailAdmin
-      if (existing?.kitzAdminId && existing.kitzAdminId !== centralAdmin.id) throw new Error('The marketplace administrator identity link conflicts.')
-      const now = new Date()
-      if (existing) {
-        await transaction.update(marketplaceAdminUsers).set({
-          kitzAdminId: centralAdmin.id,
-          email: centralAdmin.email,
-          fullName: centralAdmin.fullName,
-          role: centralAdmin.role,
-          active: true,
-          emailVerifiedAt: new Date(centralAdmin.emailVerifiedAt),
-          updatedAt: now,
-        }).where(eq(marketplaceAdminUsers.id, existing.id))
-        return existing.id
-      }
-      const [created] = await transaction.insert(marketplaceAdminUsers).values({
-        kitzAdminId: centralAdmin.id,
-        email: centralAdmin.email,
-        fullName: centralAdmin.fullName,
-        passwordHash: await bcrypt.hash(randomBytes(32).toString('base64url'), 12),
-        role: centralAdmin.role,
-        active: true,
-        emailVerifiedAt: new Date(centralAdmin.emailVerifiedAt),
-      }).returning({ id: marketplaceAdminUsers.id })
-      if (!created) throw new Error('Marketplace admin session identity could not be created.')
-      return created.id
-    })
-    const token = randomBytes(32).toString('base64url')
-    const expiresAt = new Date(Date.now() + 8 * 60 * 60 * 1000)
-    await database.transaction(async (transaction) => {
-      await transaction.insert(marketplaceAdminSessions).values({ adminUserId: marketplaceAdminId, tokenHash: hashSecret(token), expiresAt })
-      await transaction.insert(marketplaceAuditLogs).values({ adminUserId: marketplaceAdminId, action: 'admin.login', resourceType: 'admin_user', resourceId: String(centralAdmin.id), metadata: { kitzAdminId: centralAdmin.id } })
-    })
-    response.setHeader('Set-Cookie', sessionCookie(token, expiresAt))
-    response.setHeader('Cache-Control', 'no-store')
-    response.json({ data: { id: marketplaceAdminId, kitzAdminId: centralAdmin.id, email: centralAdmin.email, role: centralAdmin.role, permissions: marketplacePermissions(centralAdmin.permissions), expiresAt: expiresAt.toISOString() } })
-  } catch (error) {
-    next(error)
-  }
-})
+marketplaceAdminRouter.post('/login', loginLimiter, createMarketplaceAdminLoginHandler())
 
 marketplaceAdminRouter.get('/session', requireMarketplacePermission('dashboard:read'), (_request, response) => {
   response.setHeader('Cache-Control', 'no-store')

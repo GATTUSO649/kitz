@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { access } from 'node:fs/promises'
+import { access, readFile } from 'node:fs/promises'
+import path from 'node:path'
 import { isMigrationApprovalExpired, migrationAffectedTables, migrationApprovalMatches, migrationChecksum, migrationControlPaths, migrationExecutionLockBlocks, migrationOwnerGatesPassed, migrationRisk } from './migration-control.js'
 
 test('migration dashboard resolves the repository artifacts from source and compiled module layouts', async () => {
@@ -32,6 +33,32 @@ test('migration dashboard lists Marketplace tables referenced by grant-only migr
     GRANT SELECT, UPDATE ON TABLE marketplace.marketplace_rental_invoices TO markethub_runtime;
     GRANT SELECT ON TABLE "marketplace"."marketplace_rental_assignments" TO markethub_runtime;
   `), ['marketplace_rental_assignments', 'marketplace_rental_invoices'])
+})
+
+test('runtime access repair targets only the seven reported Marketplace grants and stays pending', async () => {
+  const paths = migrationControlPaths(import.meta.url)
+  const file = '20261210180000_marketplace_runtime_access_repair.sql'
+  const sql = await readFile(path.join(paths.repositoryDir, 'supabase', 'migrations', file), 'utf8')
+  const manifest = JSON.parse(await readFile(path.join(paths.platformDir, 'migrations', 'marketplace-manifest.json'), 'utf8')) as {
+    migrations: Array<{ id: string; file: string; reviewStatus: string; approvalStatus: string; executionStatus: string; approvalReference: string | null; executionEvidence: string | null; destructiveApproval?: { status: string; reference: string | null } }>
+  }
+  const entry = manifest.migrations.find((migration) => migration.id === '20261210180000')
+  assert.ok(entry)
+  assert.equal(entry.file, `supabase/migrations/${file}`)
+  assert.equal(entry.reviewStatus, 'pending')
+  assert.equal(entry.approvalStatus, 'pending')
+  assert.equal(entry.executionStatus, 'pending')
+  assert.equal(entry.approvalReference, null)
+  assert.equal(entry.executionEvidence, null)
+  assert.deepEqual(entry.destructiveApproval, { status: 'pending', reference: null })
+  assert.deepEqual(migrationAffectedTables(sql), [
+    'marketplace_admin_sessions',
+    'marketplace_payments',
+    'marketplace_product_access',
+    'marketplace_product_images',
+    'marketplace_seller_sessions',
+  ])
+  assert.deepEqual(migrationRisk(sql), { destructive: false, permissionChanging: true })
 })
 
 test('migration dashboard classifies permission changes separately from destructive SQL', () => {

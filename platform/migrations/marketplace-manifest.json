@@ -55,6 +55,23 @@
         "20261203120000"
       ],
       "description": "Grant the MarketHub runtime only its required DML access to the rental tables."
+    },
+    {
+      "id": "20261210180000",
+      "file": "supabase/migrations/20261210180000_marketplace_runtime_access_repair.sql",
+      "sha256": "FFF0342B3B942B92644ECAA35F4A6279568681BDA265FBB723650A802BBA33F7",
+      "targetSchema": "marketplace",
+      "reviewStatus": "pending",
+      "approvalStatus": "pending",
+      "executionStatus": "pending",
+      "executionEvidence": null,
+      "approvalReference": null,
+      "destructiveApproval": {
+        "status": "pending",
+        "reference": null
+      },
+      "dependencies": [],
+      "description": "Restore the seven verified MarketHub runtime grants needed for payments, administrator logout, product access and images, and seller session cleanup."
     }
   ]
 }

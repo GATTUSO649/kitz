@@ -9,8 +9,10 @@ import { after, before, test } from 'node:test'
 
 delete process.env.MARKETPLACE_DATABASE_URL
 process.env.KITCULTURE_MARKETPLACE_AUTH_URL = 'https://kitz.example.test/api/v1/admin/marketplace/authenticate'
-const { app } = await import('./app.js')
+const { app, checkControlPlaneReadiness, marketplaceApplicationReadinessStatus } = await import('./app.js')
 await import('./modules/public-seo.test.js')
+const { createMarketplaceAdminLoginHandler } = await import('./modules/admin/marketplace-auth.js')
+const { database } = await import('./database/connection.js')
 const { marketplaceAdminDataRouter } = await import('./modules/admin/marketplace-routes.js')
 const { rentalAdminRouter } = await import('./modules/marketplace/rental-applications.js')
 const { getMarketplaceDatabaseConfig, marketplaceDatabaseStartupDiagnostic, marketplacePostgresSslOptions } = await import('./database/connection.js')
@@ -205,9 +207,80 @@ test('marketplace public GET endpoints fail closed without a database', async ()
 })
 
 test('public readiness reports failure without exposing database configuration', async () => {
-  const response = await fetch(`${origin}/health/ready`)
-  assert.equal(response.status, 503)
-  assert.deepEqual(await response.json(), { status: 'not_ready' })
+  const [controlPlane, application] = await Promise.all([
+    fetch(`${origin}/health/control-plane-ready`),
+    fetch(`${origin}/health/ready`),
+  ])
+  assert.equal(controlPlane.status, 503)
+  assert.deepEqual(await controlPlane.json(), { status: 'not_ready' })
+  assert.equal(application.status, 503)
+  assert.deepEqual(await application.json(), { status: 'not_ready' })
+})
+
+test('authenticated Super Admin login works while full application readiness is blocked by runtime grants', async () => {
+  const fullReadiness = marketplaceApplicationReadinessStatus({
+    schemaAccess: true,
+    missingRelations: [],
+    missingPrivileges: ['marketplace_payments:SELECT'],
+    emailProviderConfigured: true,
+    centralAdminAuthConfigured: true,
+    workerFailure: false,
+  })
+  assert.equal(fullReadiness, 'not_ready')
+  assert.equal(await checkControlPlaneReadiness({ query: async () => ({ rows: [{ '?column?': 1 }] }) } as never, true), true)
+
+  let transactionCount = 0
+  let insertCount = 0
+  let updateCount = 0
+  const fakeTransaction = {
+    select: () => ({ from: () => ({ where: () => ({ limit: async () => [{ id: 'marketplace-admin-id', kitzAdminId: 73 }] }) }) }),
+    update: () => ({ set: () => ({ where: async () => { updateCount += 1 } }) }),
+    insert: () => ({ values: async () => { insertCount += 1 } }),
+  }
+  const fakeDatabase = {
+    transaction: async (callback: (transaction: never) => Promise<unknown>) => {
+      transactionCount += 1
+      return callback(fakeTransaction as never)
+    },
+  } as unknown as NonNullable<typeof database>
+  const loginApp = express()
+  loginApp.use(express.json())
+  loginApp.post('/api/v1/admin/marketplace/login', createMarketplaceAdminLoginHandler(fakeDatabase, async (email, password) => {
+    assert.equal(email, 'owner@example.test')
+    assert.equal(password, 'correct-password')
+    return {
+      kind: 'authenticated',
+      admin: {
+        id: 73,
+        email: 'owner@example.test',
+        fullName: 'Marketplace Owner',
+        role: 'super_admin',
+        emailVerifiedAt: new Date().toISOString(),
+        permissions: ['administrators.manage', 'marketplace.dashboard.read'],
+      },
+    }
+  }))
+  const loginServer = loginApp.listen(0, '127.0.0.1')
+  await new Promise<void>((resolve) => loginServer.once('listening', resolve))
+  const address = loginServer.address()
+  assert.ok(address && typeof address !== 'string')
+  try {
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/v1/admin/marketplace/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'owner@example.test', password: 'correct-password' }),
+    })
+    const result = await response.json() as { data?: { role: string; permissions: string[] }; error?: unknown }
+    assert.equal(response.status, 200)
+    assert.equal(result.data?.role, 'super_admin')
+    assert.ok(result.data?.permissions.includes('admins:manage'))
+    assert.match(response.headers.get('set-cookie') ?? '', /HttpOnly; SameSite=Strict/)
+    assert.equal(transactionCount, 2)
+    assert.equal(updateCount, 1)
+    assert.equal(insertCount, 2)
+  } finally {
+    await new Promise<void>((resolve, reject) => loginServer.close((error) => error ? reject(error) : resolve()))
+  }
 })
 
 test('public worker health endpoint does not expose operational diagnostics', async () => {

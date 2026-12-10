@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import helmet from 'helmet'
+import type { Pool } from 'pg'
 import { marketplaceDatabaseConnectionState, pool } from './database/connection.js'
 import { databaseErrorResponseCode } from './database/diagnostics.js'
 import { getMarketplaceEmailProviderStatus } from './modules/email/service.js'
@@ -103,6 +104,41 @@ app.get('/health/workers', (_request, response) => {
   response.setHeader('Cache-Control', 'no-store')
   response.json({ status: 'ok' })
 })
+export async function checkControlPlaneReadiness(databaseClient: Pick<Pool, 'query'> | null, centralAdminAuthConfigured: boolean) {
+  if (!databaseClient || !centralAdminAuthConfigured) return false
+  try {
+    await databaseClient.query('SELECT 1')
+    return true
+  } catch {
+    return false
+  }
+}
+
+export function marketplaceApplicationReadinessStatus({
+  schemaAccess,
+  missingRelations,
+  missingPrivileges,
+  emailProviderConfigured,
+  centralAdminAuthConfigured,
+  workerFailure,
+}: {
+  schemaAccess: boolean
+  missingRelations: readonly string[]
+  missingPrivileges: readonly string[]
+  emailProviderConfigured: boolean
+  centralAdminAuthConfigured: boolean
+  workerFailure: boolean
+}): 'ready' | 'degraded' | 'not_ready' {
+  if (!schemaAccess || missingRelations.length || missingPrivileges.length) return 'not_ready'
+  return emailProviderConfigured && centralAdminAuthConfigured && !workerFailure ? 'ready' : 'degraded'
+}
+
+app.get('/health/control-plane-ready', async (_request, response) => {
+  const ready = await checkControlPlaneReadiness(pool, getKitzAdminServiceStatus().configured)
+  response.setHeader('Cache-Control', 'no-store')
+  response.status(ready ? 200 : 503).json(ready ? { status: 'ready', database: 'ok' } : { status: 'not_ready' })
+})
+
 app.get('/health/ready', async (request, response) => {
   const workers = workerHealthSnapshot()
   const emailProvider = getMarketplaceEmailProviderStatus()
@@ -186,16 +222,23 @@ app.get('/health/ready', async (request, response) => {
       ) AS missing_privileges
     `)
     const schemaState = result.rows[0]
-    if (schemaState?.schema_access !== true) throw Object.assign(new Error('Required marketplace schema is missing or not accessible.'), { code: '3F000', schema: 'marketplace' })
     const missingRelations = schemaState?.missing_relations as string[] | undefined
-    if (missingRelations?.length) throw Object.assign(new Error(`Required marketplace relations are missing: ${missingRelations.join(', ')}.`), { code: '42P01', table: missingRelations.join(',') })
     const missingPrivileges = schemaState?.missing_privileges as string[] | undefined
-    if (missingPrivileges?.length) throw Object.assign(new Error(`Required marketplace privileges are unavailable: ${missingPrivileges.join(', ')}.`), { code: '42501', table: missingPrivileges.join(',') })
     const workerFailure = Object.values(workers).some((worker) => worker.enabled && worker.consecutiveFailures > 0)
-    const status = emailProvider.configured && centralAdminAuth.configured && !workerFailure ? 'ready' : 'degraded'
+    const status = marketplaceApplicationReadinessStatus({
+      schemaAccess: schemaState?.schema_access === true,
+      missingRelations: missingRelations ?? [],
+      missingPrivileges: missingPrivileges ?? [],
+      emailProviderConfigured: emailProvider.configured,
+      centralAdminAuthConfigured: centralAdminAuth.configured,
+      workerFailure,
+    })
+    if (schemaState?.schema_access !== true) throw Object.assign(new Error('Required marketplace schema is missing or not accessible.'), { code: '3F000', schema: 'marketplace' })
+    if (missingRelations?.length) throw Object.assign(new Error(`Required marketplace relations are missing: ${missingRelations.join(', ')}.`), { code: '42P01', table: missingRelations.join(',') })
+    if (missingPrivileges?.length) throw Object.assign(new Error(`Required marketplace privileges are unavailable: ${missingPrivileges.join(', ')}.`), { code: '42501', table: missingPrivileges.join(',') })
     response.json({ status })
   } catch (error) {
-    console.error('MarketHub readiness check failed', { requestId: response.locals.requestId, operation: 'health.ready.database_check', ...safeWorkerError(error) })
+    console.error('MarketHub readiness check failed', { requestId: response.locals.requestId, operation: 'health.application_ready.database_check', ...safeWorkerError(error) })
     response.status(503).json({ status: 'not_ready' })
   }
 })
@@ -252,9 +295,7 @@ const errorHandler: ErrorRequestHandler = (error, request, response, _next) => {
   console.error('Unhandled MarketHub request error', {
     requestId: response.locals.requestId,
     method: request.method,
-    route: request.route?.path ?? 'unknown',
     ...diagnostics,
-    databaseConnection: marketplaceDatabaseConnectionState(),
   })
   if (databaseFailure) {
     response.status(503).json({ error: { code: databaseErrorResponseCode(diagnostics.databaseError), message: 'Marketplace database is temporarily unavailable.' } })

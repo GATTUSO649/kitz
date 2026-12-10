@@ -18,7 +18,7 @@
 ## Render deployment or health failure
 
 1. The release workflow deploys only the MarketHub Render service ID and will not touch Kitz. Capture the Render deployment ID and failed health endpoint from the report.
-2. If `/health/live` fails, inspect Render startup logs and service configuration. If `/health/ready` or Marketplace endpoints fail, inspect the sanitized database-preflight report and runtime grants.
+2. If `/health/live` fails, inspect Render startup logs and service configuration. Render should use `/health/control-plane-ready` as its service health-check path; it verifies database connectivity and central Kitz auth needed for owner access. `/health/ready` remains the strict full-runtime check; if it fails, inspect the sanitized database-preflight report and runtime grants. Public Marketplace workflows may remain degraded while owner recovery access is available.
 3. A Render code rollback is permitted only after confirming the prior code is compatible with the already-applied additive database schema. Database migrations are never automatically rolled back.
 4. If the schema may be partially applied or the compatibility of the previous release is unknown, keep traffic paused and involve the database owner before changing service versions.
 5. Restore database data only through the approved backup/restore procedure and after confirming the restore target. Never restore over production as an automated pipeline response.

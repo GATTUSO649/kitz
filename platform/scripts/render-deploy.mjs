@@ -43,6 +43,14 @@ async function checkEndpoint(baseUrl, route, expected) {
   return 'passed'
 }
 
+  async function checkApplicationReadiness(baseUrl) {
+    const response = await fetch(new URL('/health/ready', baseUrl), { signal: AbortSignal.timeout(15_000) })
+    const body = await response.json().catch(() => ({}))
+    if (response.status === 503 && body.status === 'not_ready') return 'not_ready'
+    if (response.ok && ['ready', 'degraded'].includes(body.status)) return body.status
+    throw new Error('/health/ready returned an unexpected health response.')
+  }
+
 async function main() {
   const apiKey = process.env.RENDER_API_KEY
   const serviceId = process.env.RENDER_MARKETHUB_SERVICE_ID
@@ -66,7 +74,8 @@ async function main() {
 
   const health = {
     live: await checkEndpoint(baseUrl, '/health/live', (body) => body.status === 'ok'),
-    ready: await checkEndpoint(baseUrl, '/health/ready', (body) => body.database === 'ok' && ['ready', 'degraded'].includes(body.status)),
+    ready: await checkEndpoint(baseUrl, '/health/control-plane-ready', (body) => body.database === 'ok' && body.status === 'ready'),
+    applicationReady: await checkApplicationReadiness(baseUrl),
     categories: await checkEndpoint(baseUrl, '/api/v1/marketplace/categories', (body) => Array.isArray(body.data)),
     products: await checkEndpoint(baseUrl, '/api/v1/marketplace/products?limit=1', (body) => Array.isArray(body.data)),
   }
@@ -82,6 +91,7 @@ async function main() {
     `- Commit SHA: ${commit}`,
     `- Render status: ${deployStatus}`,
     `- Health: liveness ${health.live}; readiness ${health.ready}; categories ${health.categories}; products ${health.products}`,
+    `- Health: liveness ${health.live}; control-plane readiness ${health.ready}; application readiness ${health.applicationReady}; categories ${health.categories}; products ${health.products}`,
     `- Completed: ${report.completedAt}`,
     '',
     'No database credentials or API tokens are included in this report.',
