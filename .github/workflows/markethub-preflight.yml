@@ -70,8 +70,33 @@ jobs:
 
       - name: Validate migration inventory and explicit Marketplace allowlist
         run: |
-          node scripts/migration-audit.mjs --ledger "$RUNNER_TEMP/markethub-preflight/migration-ledger.log" --report "$RUNNER_TEMP/markethub-preflight/migration-audit.md" --json-report "$RUNNER_TEMP/markethub-preflight/migration-plan.json" > "$RUNNER_TEMP/markethub-preflight/migration-plan.stdout"
-          node scripts/marketplace-migration-manifest.mjs --ledger "$RUNNER_TEMP/markethub-preflight/migration-ledger.log" --report "$RUNNER_TEMP/markethub-preflight/manifest-validation.json" > "$RUNNER_TEMP/markethub-preflight/manifest-validation.stdout"
+          audit_stdout="$RUNNER_TEMP/markethub-preflight/migration-plan.stdout"
+          audit_stderr="$RUNNER_TEMP/markethub-preflight/migration-plan.stderr"
+          if node scripts/migration-audit.mjs --ledger "$RUNNER_TEMP/markethub-preflight/migration-ledger.log" --report "$RUNNER_TEMP/markethub-preflight/migration-audit.md" --json-report "$RUNNER_TEMP/markethub-preflight/migration-plan.json" > "$audit_stdout" 2> "$audit_stderr"; then
+            :
+          else
+            status=$?
+            echo "::error::MIGRATION AUDIT FAILED (exit code $status)"
+            echo '--- migration audit stdout ---'
+            cat "$audit_stdout"
+            echo '--- migration audit stderr ---' >&2
+            cat "$audit_stderr" >&2
+            exit "$status"
+          fi
+
+          manifest_stdout="$RUNNER_TEMP/markethub-preflight/manifest-validation.stdout"
+          manifest_stderr="$RUNNER_TEMP/markethub-preflight/manifest-validation.stderr"
+          if node scripts/marketplace-migration-manifest.mjs --ledger "$RUNNER_TEMP/markethub-preflight/migration-ledger.log" --report "$RUNNER_TEMP/markethub-preflight/manifest-validation.json" > "$manifest_stdout" 2> "$manifest_stderr"; then
+            :
+          else
+            status=$?
+            echo "::error::MARKETPLACE MANIFEST VALIDATION FAILED (exit code $status)"
+            echo '--- marketplace manifest validation stdout ---'
+            cat "$manifest_stdout"
+            echo '--- marketplace manifest validation stderr ---' >&2
+            cat "$manifest_stderr" >&2
+            exit "$status"
+          fi
         working-directory: platform
 
       - name: Verify read-only database identity, roles, tables, grants and public fingerprint
