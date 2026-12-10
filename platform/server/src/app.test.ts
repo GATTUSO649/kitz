@@ -117,13 +117,26 @@ test('serves MarketHub robots and sitemap and redirects WWW to the apex without 
 })
 
 test('server-renders route-specific canonical and robots metadata before SPA hydration', async () => {
-  const [category, shop, directory, privateSeller] = await Promise.all([
+  const [landing, category, shop, directory, privateSeller] = await Promise.all([
+    fetch(`${origin}/marketplace`, { headers: { accept: 'text/html' } }),
     fetch(`${origin}/marketplace?category=phones-and-accessories`, { headers: { accept: 'text/html' } }),
     fetch(`${origin}/marketplace/shops/genesis`, { headers: { accept: 'text/html' } }),
     fetch(`${origin}/marketplace/shops/directory`, { headers: { accept: 'text/html' } }),
     fetch(`${origin}/marketplace/seller/login`, { headers: { accept: 'text/html' } }),
   ])
-  const [categoryHtml, shopHtml, directoryHtml, privateHtml] = await Promise.all([category.text(), shop.text(), directory.text(), privateSeller.text()])
+  const [landingHtml, categoryHtml, shopHtml, directoryHtml, privateHtml] = await Promise.all([landing.text(), category.text(), shop.text(), directory.text(), privateSeller.text()])
+  assert.equal(landing.status, 200)
+  assert.match(landing.headers.get('content-type') ?? '', /text\/html/)
+  assert.match(landingHtml, /<title>Second-Hand Marketplace in Kenya \| MATRIX Market Hub<\/title>/)
+  assert.match(landingHtml, /name="description" content="Browse second-hand products across 16 categories/)
+  assert.match(landingHtml, /name="robots" content="index,follow"/)
+  assert.match(landingHtml, /rel="canonical" href="https:\/\/matrixx\.co\.ke\/marketplace"/)
+  assert.match(landingHtml, /property="og:title" content="Second-Hand Marketplace in Kenya \| MATRIX Market Hub"/)
+  assert.match(landingHtml, /property="og:description" content="Browse second-hand products across 16 categories/)
+  assert.match(landingHtml, /property="og:url" content="https:\/\/matrixx\.co\.ke\/marketplace"/)
+  assert.match(landingHtml, /name="twitter:card" content="summary_large_image"/)
+  assert.match(landingHtml, /name="twitter:title" content="Second-Hand Marketplace in Kenya \| MATRIX Market Hub"/)
+  assert.match(landingHtml, /name="twitter:description" content="Browse second-hand products across 16 categories/)
   assert.equal(category.status, 200)
   assert.match(category.headers.get('content-type') ?? '', /text\/html/)
   assert.match(categoryHtml, /<title>Phones and accessories \| MATRIX Marketplace<\/title>/)

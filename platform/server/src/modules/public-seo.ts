@@ -112,7 +112,7 @@ export function marketHubRouteMetadata(pathname: string, search = '') {
   }).join(' ')
   const title = path === '/' ? 'MATRIX | Shop. Discover. Trade.'
     : path === '/marketplace' && category ? `${subcategory ? `${categoryTitle(subcategory)} | ` : ''}${categoryTitle(category)} | MATRIX Marketplace`
-      : path === '/marketplace' ? 'Second-Hand Marketplace in Kenya | MATRIX'
+      : path === '/marketplace' ? 'Second-Hand Marketplace in Kenya | MATRIX Market Hub'
         : path === '/marketplace/shops/directory' ? 'Browse Independent Shops | MATRIX Market Hub'
           : path === '/marketplace/shops' ? 'Shop Products | MATRIX Market Hub'
             : path === '/laundry' ? 'Laundry Pickup and Delivery in Machakos | MATRIX'
@@ -130,7 +130,7 @@ export function marketHubRouteMetadata(pathname: string, search = '') {
                                     : 'MATRIX Market Hub'
   const description = path === '/' ? 'Discover MATRIX: a Kenyan platform for second-hand marketplace finds, local shops, laundry services and football kits.'
     : path === '/marketplace' && category ? `Browse ${subcategory ? `${categoryTitle(subcategory)} in ` : ''}${categoryTitle(category)} listings on MATRIX Market Hub in Kenya.`
-      : path === '/marketplace' ? 'Discover published second-hand listings from sellers across Kenya on MATRIX Market Hub.'
+      : path === '/marketplace' ? 'Browse second-hand products across 16 categories on MATRIX Market Hub in Kenya. Unlock seller contacts with a 5% buyer fee, or publish an item for a 10% seller listing fee.'
         : path === '/marketplace/shops/directory' ? 'Browse active independent shops and their public storefronts on MATRIX Market Hub.'
           : path === '/marketplace/shops' ? 'Browse published products from independent shops on MATRIX Market Hub.'
             : path.startsWith('/laundry') ? 'Explore local laundry pickup, garment care and delivery services from MATRIX in Machakos.'

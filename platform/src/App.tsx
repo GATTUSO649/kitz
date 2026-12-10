@@ -9,6 +9,7 @@ import { MarketplaceAdminPage } from './MarketplaceAdmin'
 import { SellerForgotPasswordPage, SellerLoginPage, SellerPortalPage, SellerResetPasswordPage, SellerSignupPage, SellerVerifyPage } from './SellerPortal'
 import { RentalSellerPortalPage } from './RentalSellerPortal'
 import { setMarketHubPageMetadata } from './seo'
+import { marketplaceCategoryDescriptions, marketplaceEmptyState } from './marketplace-landing-content'
 
 const kitzOrigin = import.meta.env.VITE_KITZ_ORIGIN || 'https://kitz.onrender.com'
 const matrixIntroStorageKey = 'matrix-intro-seen'
@@ -188,7 +189,7 @@ function ProductResults({ search, category, filterQuery, page, view, onPageChang
 
   if (loading) return <div className={`listing-grid ${view === 'list' ? 'list-view' : ''}`} aria-label="Loading listings">{Array.from({ length: 4 }, (_, index) => <div className="listing-skeleton" key={index} />)}</div>
   if (error) return <div className="catalogue-message" role="alert"><strong>Listings are unavailable.</strong><span>{error}</span><button type="button" onClick={() => setRetry((value) => value + 1)}>Retry</button></div>
-  if (!listings.length) return <div className="catalogue-message"><strong>No listings found.</strong><span>Try a different search or category.</span></div>
+  if (!listings.length) return <div className="catalogue-message catalogue-empty-state"><strong>{marketplaceEmptyState.title}</strong><span>{marketplaceEmptyState.description}</span><div><Link to="/marketplace#category-guide">Browse categories</Link><Link to="/marketplace#products">View all listings</Link></div></div>
   return <>
     <div className={`listing-grid ${view === 'list' ? 'list-view' : ''}`}>{listings.map((listing, index) => <article className="listing-card" key={listing.reference}>
       <Link to={`/marketplace/products/${encodeURIComponent(listing.slug)}`} className="listing-image">
@@ -1366,6 +1367,10 @@ function MarketplaceHome() {
         </div>
         <div className="hero-burst">Great<br />Deals!</div>
       </section>
+      <section className="market-introduction" aria-label="About MATRIX Market Hub">
+        <div><h2>Kenya's second-hand marketplace</h2><p>MATRIX Market Hub brings together published second-hand products advertised by sellers across Kenya. Search listings, browse the available categories, and use location, condition and price filters to narrow your options. Availability depends on what sellers have published, so the catalogue can change over time.</p></div>
+        <nav aria-label="Explore Market Hub"><a href="#products">Browse products</a><a href="#category-guide">Explore categories</a><Link to="/marketplace/shops/directory">Browse public shops</Link><Link to="/marketplace/sell">Advertise an item</Link></nav>
+      </section>
       <section id="categories" className="category-select-section" aria-label="Browse categories">
         <label htmlFor="market-category">Category</label>
         <select id="market-category" value={category || (filters.subcategory ? `subcategory:${filters.subcategory}` : '')} onChange={(event) => {
@@ -1380,6 +1385,10 @@ function MarketplaceHome() {
           </optgroup>)}
         </select>
         {categoryError && <button type="button" onClick={() => setCategoryRetry((value) => value + 1)}>Reload categories</button>}
+      </section>
+      <section className="market-category-guide" id="category-guide" aria-labelledby="market-category-heading">
+        <header><h2 id="market-category-heading">Browse second-hand categories</h2><p>Choose a category to view its currently published listings.</p></header>
+        <div className="market-category-grid">{categories.map((item) => <Link key={item.id} to={`/marketplace?category=${encodeURIComponent(item.slug)}#products`}><strong>{item.name}</strong><span>{marketplaceCategoryDescriptions[item.slug] ?? `Browse published second-hand listings in ${item.name.toLowerCase()}.`}</span></Link>)}</div>
       </section>
 
       <section className="market-content">
@@ -1404,7 +1413,14 @@ function MarketplaceHome() {
           </form>
           <ProductResults search={search} category={category} filterQuery={filterQuery} page={page} view={view} onPageChange={(nextPage) => setQuery({ page: String(nextPage) })} onResultCount={setCategoryResultCount} />
         </div>
-        <aside id="how-it-works" className="how-panel"><h2>How It Works?</h2><ol><li><b>1</b><span><strong>Browse Products</strong><small>Search and find what you need.</small></span></li><li><b>2</b><span><strong>Unlock Contact</strong><small>Pay a small fee to access seller details.</small></span></li><li><b>3</b><span><strong>Connect</strong><small>Get in touch with the seller and close the deal.</small></span></li></ol><Link to="/marketplace/sell">Start Selling <ArrowRight size={15} /></Link></aside>
+        <aside id="buyer-steps" className="how-panel"><h2>For Buyers</h2><ol><li><b>1</b><span><strong>Browse Products</strong><small>Search by product, category, location, condition or price.</small></span></li><li><b>2</b><span><strong>Unlock Seller Contact</strong><small>A 5% buyer fee is required to reveal the seller's contact options. The amount is shown before payment.</small></span></li><li><b>3</b><span><strong>Connect Directly</strong><small>After a successful unlock, use the displayed contact option to discuss the item with the seller.</small></span></li></ol><Link to="/marketplace/shops/directory">Browse Public Shops <ArrowRight size={15} /></Link></aside>
+      </section>
+      <section className="market-process" id="how-it-works" aria-labelledby="market-process-heading">
+        <header><h2 id="market-process-heading">How buying and selling works</h2><p>Market Hub helps buyers discover listings and connect with sellers; discuss the item directly after contact is unlocked.</p></header>
+        <div className="market-process-grid">
+          <article><h3>Buying on Market Hub</h3><p>Browse published products or search by name. Category, county, town, condition and price filters help narrow the catalogue. Open a listing to review its details, then pay the required 5% buyer contact-unlock fee to reveal the seller's contact options. The fee amount is displayed before you confirm payment. Once unlocked, contact the seller directly to ask questions and arrange any next steps.</p></article>
+          <article><h3>Advertising an item</h3><p>Sellers can start from the Advertise an item link, sign in or create a seller account, and submit the product's details, category, condition, price, location and photos. A 10% seller listing fee is required for publication. Published listings can then be discovered through search and category browsing.</p><Link to="/marketplace/sell">Start advertising an item <ArrowRight size={15} /></Link></article>
+        </div>
       </section>
       <section id="locations" className="market-trust"><span><ShieldCheck /><b>Secure &amp; Trusted</b><small>Your safety comes first</small></span><span><Zap /><b>Fast &amp; Easy</b><small>List or find items quickly</small></span><span><MapPin /><b>Across Kenya</b><small>From Machakos to all counties</small></span><span><BadgeCheck /><b>Direct Connections</b><small>Connect with confidence</small></span></section>
     </main>
@@ -1743,7 +1759,7 @@ export function App() {
     const productPath = /^\/marketplace\/products\/[^/]+\/?$/.test(path)
     const shopPath = /^\/marketplace\/shops\/[^/]+\/?$/.test(path) && !/^\/marketplace\/shops\/(?:directory|activate|rent)\/?$/.test(path)
     const title = path === '/' ? 'MATRIX | Shop. Discover. Trade.'
-      : path === '/marketplace' ? 'Second-Hand Marketplace in Kenya | MATRIX'
+      : path === '/marketplace' ? 'Second-Hand Marketplace in Kenya | MATRIX Market Hub'
         : path === '/marketplace/shops/directory' ? 'Browse Independent Shops | MATRIX Market Hub'
           : path === '/marketplace/shops' ? 'Shop Products | MATRIX Market Hub'
           : path === '/laundry' ? 'Laundry Pickup and Delivery in Machakos | MATRIX'
@@ -1759,7 +1775,7 @@ export function App() {
                               : productPath ? 'Marketplace Listing | MATRIX'
                                 : shopPath ? 'Local Shop | MATRIX Market Hub' : 'MATRIX Market Hub'
     const description = path === '/' ? 'Discover MATRIX: a Kenyan platform for second-hand marketplace finds, local shops, laundry services and football kits.'
-      : path === '/marketplace' ? 'Discover published second-hand listings from sellers across Kenya on MATRIX Market Hub.'
+      : path === '/marketplace' ? 'Browse second-hand products across 16 categories on MATRIX Market Hub in Kenya. Unlock seller contacts with a 5% buyer fee, or publish an item for a 10% seller listing fee.'
         : path === '/marketplace/shops/directory' ? 'Browse active independent shops and their public storefronts on MATRIX Market Hub.'
           : path === '/marketplace/shops' ? 'Browse published products from independent shops on MATRIX Market Hub.'
             : path.startsWith('/marketplace/shops/') ? 'Explore products from an independent shop on MATRIX Market Hub.'
