@@ -131,7 +131,7 @@ function parseTableSet(source, expression) {
   return [...source.matchAll(expression)].map((match) => match[1]).sort()
 }
 
-async function buildReport({ strictMarketplace = false, changedList, base, head } = {}) {
+export async function buildReport({ strictMarketplace = false, changedList, base, head } = {}) {
   const problems = []
   const warnings = []
   const records = []
@@ -188,6 +188,8 @@ async function buildReport({ strictMarketplace = false, changedList, base, head 
   const declaredTables = parseTableSet(schemaSource, /marketplaceSchema\.table\(\s*['"]([^'"]+)['"]/g)
   const requiredBlock = appSource.match(/WITH required_tables\(name\) AS \(VALUES([\s\S]*?)\), required_privileges\(name, privilege\)/)?.[1] ?? ''
   const healthTables = parseTableSet(requiredBlock, /\('([^']+)'\)/g)
+  const requiredPrivilegesBlock = appSource.match(/required_privileges\(name, privilege\) AS \(VALUES([\s\S]*?)\)\s*SELECT EXISTS/)?.[1] ?? ''
+  const runtimePrivileges = [...requiredPrivilegesBlock.matchAll(/\('([^']+)'\s*,\s*'([A-Z]+)'\)/g)].map(([, table, privilege]) => ({ table, privilege }))
   const missingHealthTables = declaredTables.filter((table) => !healthTables.includes(table))
   const unknownHealthTables = healthTables.filter((table) => !declaredTables.includes(table))
   if (missingHealthTables.length || unknownHealthTables.length) {
@@ -195,20 +197,85 @@ async function buildReport({ strictMarketplace = false, changedList, base, head 
   }
 
   const drizzleFiles = await listSqlFiles(path.join(marketplaceMigrationsDir))
-  const drizzleTables = new Set()
+  const drizzleTableOrigins = new Map()
   for (const file of drizzleFiles) {
     const source = stripComments(await readFile(file, 'utf8'))
-    for (const match of source.matchAll(/\bCREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+(?:"marketplace"\s*\.\s*)?"?(marketplace_[a-z0-9_]+)"?/gi)) drizzleTables.add(match[1])
+    for (const match of source.matchAll(/\bCREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+(?:"marketplace"\s*\.\s*)?"?(marketplace_[a-z0-9_]+)"?/gi)) {
+      const origins = drizzleTableOrigins.get(match[1]) ?? []
+      origins.push(path.relative(repositoryDir, file).replaceAll(path.sep, '/'))
+      drizzleTableOrigins.set(match[1], origins)
+    }
   }
-  const missingDrizzleTables = declaredTables.filter((table) => !drizzleTables.has(table))
+  const latestSnapshotIndex = JSON.parse(await readFile(path.join(marketplaceMigrationsDir, 'meta', '_journal.json'), 'utf8')).entries.at(-1)?.idx
+  if (!Number.isInteger(latestSnapshotIndex)) problems.push('Marketplace Drizzle migration journal has no latest snapshot index.')
+  const snapshotRelativePath = `platform/server/src/database/marketplace-migrations/meta/${String(latestSnapshotIndex).padStart(4, '0')}_snapshot.json`
+  const snapshot = JSON.parse(await readFile(path.join(repositoryDir, snapshotRelativePath), 'utf8'))
+  const snapshotTables = Object.values(snapshot.tables ?? {})
+  const snapshotTableNames = new Set(snapshotTables.map(({ name }) => name))
+  const missingSnapshotTables = declaredTables.filter((table) => !snapshotTableNames.has(table))
+  const unknownSnapshotTables = [...snapshotTableNames].filter((table) => !declaredTables.includes(table))
+  if (missingSnapshotTables.length || unknownSnapshotTables.length) {
+    problems.push(`Marketplace schema.ts and latest Drizzle snapshot differ; missing from snapshot: ${missingSnapshotTables.join(', ') || 'none'}; unknown to schema.ts: ${unknownSnapshotTables.join(', ') || 'none'}.`)
+  }
+  const missingDrizzleTables = declaredTables.filter((table) => !drizzleTableOrigins.has(table))
   if (missingDrizzleTables.length) problems.push(`MarketHub Drizzle migration history does not create expected tables: ${missingDrizzleTables.join(', ')}.`)
+  const duplicateDrizzleCreates = [...drizzleTableOrigins].filter(([, origins]) => origins.length > 1)
+  if (duplicateDrizzleCreates.length) {
+    problems.push(`Marketplace Drizzle history creates tables more than once: ${duplicateDrizzleCreates.map(([table]) => table).join(', ')}.`)
+  }
+
+  const marketplaceSchemaInventory = snapshotTables
+    .map((table) => {
+      const columns = Object.values(table.columns ?? {}).map((column) => ({
+        name: column.name,
+        type: column.type,
+        notNull: column.notNull === true,
+        primaryKey: column.primaryKey === true,
+        ...(column.default !== undefined ? { default: column.default } : {}),
+      }))
+      return {
+        schema: table.schema,
+        table: table.name,
+        schemaDefinition: 'platform/server/src/database/schema.ts',
+        snapshot: snapshotRelativePath,
+        creationMigrations: drizzleTableOrigins.get(table.name) ?? [],
+        columns,
+        primaryKey: columns.filter((column) => column.primaryKey).map(({ name }) => name),
+        foreignKeys: Object.values(table.foreignKeys ?? {}).map((foreignKey) => ({
+          name: foreignKey.name,
+          columns: foreignKey.columnsFrom,
+          targetSchema: foreignKey.schemaTo ?? 'marketplace',
+          targetTable: foreignKey.tableTo,
+          targetColumns: foreignKey.columnsTo,
+          onDelete: foreignKey.onDelete,
+          onUpdate: foreignKey.onUpdate ?? 'no action',
+        })),
+        indexes: Object.values(table.indexes ?? {}).map((indexDefinition) => ({
+          name: indexDefinition.name,
+          unique: indexDefinition.isUnique === true,
+          method: indexDefinition.method,
+          columns: indexDefinition.columns,
+        })),
+        uniqueConstraints: Object.values(table.uniqueConstraints ?? {}),
+        checkConstraints: Object.values(table.checkConstraints ?? {}),
+        rowLevelSecurity: {
+          enabled: table.isRLSEnabled === true,
+          policies: Object.values(table.policies ?? {}),
+        },
+        runtimePermissions: runtimePrivileges.filter(({ table: privilegeTable }) => privilegeTable === table.name),
+        liveOwnershipAndPermissions: 'Not represented by the Drizzle snapshot; must be verified by the protected read-only database preflight.',
+      }
+    })
+    .sort((left, right) => left.table.localeCompare(right.table))
 
   const supabaseMarketplaceCreates = new Set(records.flatMap(({ tableCreates }) => tableCreates))
   const missingSupabaseTables = declaredTables.filter((table) => !supabaseMarketplaceCreates.has(table))
   if (missingSupabaseTables.length) {
-    const message = `Supabase migration history does not define the Marketplace schema baseline for ${missingSupabaseTables.length} expected tables.`
-    if (strictMarketplace) problems.push(message)
-    else warnings.push(`${message} Production migration/deployment must remain blocked until the ledger and schema are reconciled.`)
+    const message = `Root Supabase history defines ${supabaseMarketplaceCreates.size} of ${declaredTables.length} expected Marketplace table creations; ${missingSupabaseTables.length} have historical CREATE TABLE provenance in the disabled Drizzle migration history. Drizzle is schema provenance only, not an execution path. This explains repository history coverage but does not prove production objects exist; the protected read-only schema preflight must verify every table before release.`
+    warnings.push(message)
+    if (strictMarketplace && (missingDrizzleTables.length || missingSnapshotTables.length)) {
+      problems.push('Strict Marketplace audit found schema tables without matching Drizzle creation history and snapshot provenance.')
+    }
   }
 
   let ledgerRows = []
@@ -271,6 +338,8 @@ async function buildReport({ strictMarketplace = false, changedList, base, head 
     `- Changed Supabase migrations audited for marketplace-only scope: ${changedMigrations.length}`,
     `- Expected Marketplace tables in Drizzle schema: ${declaredTables.length}`,
     `- Tables represented in Supabase migrations: ${supabaseMarketplaceCreates.size}`,
+    `- Tables represented in authoritative Drizzle snapshot: ${snapshotTables.length}`,
+    `- Tables with unique Drizzle creation origins: ${[...drizzleTableOrigins.values()].filter((origins) => origins.length === 1).length}`,
     `- Pending migrations: ${pendingVersions?.join(', ') || 'unknown (no ledger supplied)'}`,
     `- Remote-only migrations: ${remoteOnlyVersions?.join(', ') || 'none reported'}`,
     `- Supabase Data API exposes marketplace: ${marketplaceApiExposed ? 'yes (blocked)' : 'no'}`,
@@ -282,6 +351,14 @@ async function buildReport({ strictMarketplace = false, changedList, base, head 
     '|---|---|---|---|---:|---:|---:|---:|---:|---:|---|',
     ...migrationSummary.map((record) => `| ${record.version} | ${record.name} | ${record.schemas.join(', ') || 'unknown'} | ${record.targets.map(({ schema, name }) => `${schema}.${name}`).join('<br>') || 'unknown'} | ${record.tableCreates.length} | ${record.indexes} | ${record.constraints} | ${record.foreignKeys} | ${record.policies} | ${record.enablesRls} | ${record.riskyOperations.join(', ') || 'none'} |`),
     '',
+    '## Marketplace schema inventory',
+    '',
+    'The latest Drizzle snapshot is derived from `platform/server/src/database/schema.ts` and linked to its unique historical table-creation SQL. Drizzle history is disabled for execution; the Marketplace manifest and protected Supabase executor are the only migration execution registry. This local provenance is not proof of the production catalog. RLS/policies come from the snapshot; table ownership and grants require live preflight verification.',
+    '',
+    '| Table | Creation migration | Columns | PKs | FKs | Indexes | Unique constraints | Check constraints | RLS | Policies |',
+    '|---|---|---:|---|---:|---:|---:|---:|---|---|',
+    ...marketplaceSchemaInventory.map((table) => `| ${table.table} | ${table.creationMigrations.map((source) => path.basename(source)).join(', ') || 'unmapped'} | ${table.columns.length} | ${table.primaryKey.join(', ') || 'none'} | ${table.foreignKeys.length} | ${table.indexes.length} | ${table.uniqueConstraints.length} | ${table.checkConstraints.length} | ${table.rowLevelSecurity.enabled ? 'enabled' : 'disabled'} | ${table.rowLevelSecurity.policies.map(({ name }) => name).join(', ') || 'none'} |`),
+    '',
     '## Assessment',
     '',
     ...(warnings.length ? warnings.map((warning) => `- WARNING: ${warning}`) : ['- No migration parity warnings.']),
@@ -289,7 +366,25 @@ async function buildReport({ strictMarketplace = false, changedList, base, head 
     '',
     'This static audit does not apply or approve migrations. Remote identity, migration ledger, permissions, backup readiness, catalog checks, and human approval are separate release gates.',
   ]
-  return { problems, warnings, markdown: `${lines.join('\n')}\n`, migrationSummary, pendingVersions, remoteOnlyVersions }
+  return {
+    problems,
+    warnings,
+    markdown: `${lines.join('\n')}\n`,
+    migrationSummary,
+    marketplaceSchemaInventory,
+    rootSchemaCoverage: {
+      expectedTables: declaredTables.length,
+      rootSupabaseCreatedTables: supabaseMarketplaceCreates.size,
+      missingRootSupabaseCreates: missingSupabaseTables,
+      drizzleCreatedTables: drizzleTableOrigins.size,
+      missingDrizzleCreates: missingDrizzleTables,
+      duplicateDrizzleCreates,
+      latestSnapshot: snapshotRelativePath,
+      snapshotTables: snapshotTables.length,
+    },
+    pendingVersions,
+    remoteOnlyVersions,
+  }
 }
 
 async function main() {
@@ -316,6 +411,8 @@ async function main() {
     problems: result.problems,
     warnings: result.warnings,
     migrationSummary: result.migrationSummary,
+    rootSchemaCoverage: result.rootSchemaCoverage,
+    marketplaceSchemaInventory: result.marketplaceSchemaInventory,
   }, null, 2)}\n`, 'utf8')
   if (result.problems.length) process.exitCode = 1
 }

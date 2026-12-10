@@ -1,7 +1,31 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { sha256 } from './marketplace-migration-manifest.mjs'
-import { inspectMigration, isMarketplaceMigration, parseSupabaseMigrationLedger } from './migration-audit.mjs'
+import { buildReport, inspectMigration, isMarketplaceMigration, parseSupabaseMigrationLedger } from './migration-audit.mjs'
+
+test('migration audit inventories all Marketplace tables with unique Drizzle creation provenance', async () => {
+  const result = await buildReport()
+  const coverage = result.rootSchemaCoverage
+
+  assert.equal(coverage.expectedTables, 39)
+  assert.equal(coverage.snapshotTables, 39)
+  assert.equal(coverage.drizzleCreatedTables, 39)
+  assert.deepEqual(coverage.missingDrizzleCreates, [])
+  assert.deepEqual(coverage.duplicateDrizzleCreates, [])
+  assert.equal(coverage.missingRootSupabaseCreates.length, 25)
+  assert.equal(result.marketplaceSchemaInventory.length, 39)
+  assert.ok(result.marketplaceSchemaInventory.every((table) => table.columns.length > 0 && table.creationMigrations.length === 1))
+  assert.ok(result.marketplaceSchemaInventory.every((table) => Object.hasOwn(table.rowLevelSecurity, 'enabled') && Array.isArray(table.rowLevelSecurity.policies)))
+  assert.ok(result.warnings.some((warning) => warning.includes('disabled Drizzle migration history') && warning.includes('Drizzle is schema provenance only')))
+})
+
+test('strict migration audit does not mistake documented Drizzle provenance for a missing schema source', async () => {
+  const result = await buildReport({ strictMarketplace: true })
+
+  assert.ok(result.warnings.some((warning) => warning.includes('disabled Drizzle migration history')))
+  assert.ok(!result.problems.some((problem) => problem.includes('schema baseline for 25 expected tables')))
+  assert.ok(result.problems.includes('Strict release audit requires captured `supabase migration list` output from the target database.'))
+})
 
 test('migration audit identifies marketplace tables, indexes, constraints, foreign keys, policies and RLS', () => {
   const result = inspectMigration('20261108000000_marketplace_example.sql', `

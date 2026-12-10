@@ -35,21 +35,22 @@ test('migration dashboard lists Marketplace tables referenced by grant-only migr
   `), ['marketplace_rental_assignments', 'marketplace_rental_invoices'])
 })
 
-test('runtime access repair targets only the seven reported Marketplace grants and stays pending', async () => {
+test('runtime access repair targets only the reported Marketplace grants and keeps approval pending', async () => {
   const paths = migrationControlPaths(import.meta.url)
   const file = '20261210180000_marketplace_runtime_access_repair.sql'
   const sql = await readFile(path.join(paths.repositoryDir, 'supabase', 'migrations', file), 'utf8')
   const manifest = JSON.parse(await readFile(path.join(paths.platformDir, 'migrations', 'marketplace-manifest.json'), 'utf8')) as {
-    migrations: Array<{ id: string; file: string; reviewStatus: string; approvalStatus: string; executionStatus: string; approvalReference: string | null; executionEvidence: string | null; destructiveApproval?: { status: string; reference: string | null } }>
+    migrations: Array<{ id: string; file: string; owner: string; reviewStatus: string; approvalStatus: string; executionStatus: string; approvalReference: string | null; executionEvidence: string | null; destructiveApproval?: { status: string; reference: string | null } }>
   }
   const entry = manifest.migrations.find((migration) => migration.id === '20261210180000')
   assert.ok(entry)
   assert.equal(entry.file, `supabase/migrations/${file}`)
+  assert.equal(entry.owner, 'marketplace')
   assert.equal(entry.reviewStatus, 'pending')
   assert.equal(entry.approvalStatus, 'pending')
-  assert.equal(entry.executionStatus, 'pending')
+  assert.equal(entry.executionStatus, 'applied')
   assert.equal(entry.approvalReference, null)
-  assert.equal(entry.executionEvidence, null)
+  assert.match(entry.executionEvidence ?? '', /48643068320/)
   assert.deepEqual(entry.destructiveApproval, { status: 'pending', reference: null })
   assert.deepEqual(migrationAffectedTables(sql), [
     'marketplace_admin_sessions',

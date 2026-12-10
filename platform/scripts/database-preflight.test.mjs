@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { databaseRoleFromUrl, marketplaceTableName, missingForeignKeyRelationships, runtimeSequencePrivilegeIssues } from './database-preflight.mjs'
+import { databaseRoleFromUrl, marketplaceColumnDefinitionDrift, marketplaceTableName, missingForeignKeyRelationships, missingMarketplaceSchemaObjects, missingPrimaryKeyRelationships, runtimeSequencePrivilegeIssues } from './database-preflight.mjs'
 
 test('database preflight resolves Supabase pooler login to the actual PostgreSQL role', () => {
   assert.equal(databaseRoleFromUrl(new URL('postgresql://markethub_runtime.projectref@aws-0-region.pooler.supabase.com/postgres')), 'markethub_runtime')
@@ -57,6 +57,44 @@ test('database preflight detects foreign-key relationship and action drift', () 
   }]
 
   assert.deepEqual(missingForeignKeyRelationships(expected, actual), expected)
+})
+
+test('database preflight detects column type, nullability, and default drift', () => {
+  const expected = [{ table: 'marketplace_products', column: 'title', type: 'varchar(160)', notNull: true, hasDefault: false }]
+  const actual = [{ table_name: 'marketplace_products', column_name: 'title', data_type: 'character varying(160)', not_null: true, default_expression: null }]
+  assert.deepEqual(marketplaceColumnDefinitionDrift(expected, actual), [])
+  assert.deepEqual(marketplaceColumnDefinitionDrift(expected, [{ ...actual[0], data_type: 'text', not_null: false, default_expression: "'untitled'::text" }]), [
+    'marketplace_products.title: expected varchar(160), found text',
+    'marketplace_products.title: expected NOT NULL, found NULLABLE',
+    'marketplace_products.title: default differs from the approved Marketplace snapshot',
+  ])
+})
+
+test('database preflight detects missing and mismatched primary-key columns', () => {
+  const expected = [
+    { table: 'marketplace_products', columns: ['id'] },
+    { table: 'marketplace_settings', columns: ['key'] },
+  ]
+  const actual = [
+    { table_name: 'marketplace_products', primary_key_columns: ['product_id'] },
+  ]
+  assert.deepEqual(missingPrimaryKeyRelationships(expected, actual), expected)
+})
+
+test('database preflight detects missing indexes and constraints', () => {
+  const contracts = {
+    indexes: ['products_slug_uq', 'products_status_idx'],
+    checkConstraints: ['products_status_ck'],
+    uniqueConstraints: ['products_reference_uq'],
+  }
+  const actual = [
+    { kind: 'index', object_name: 'products_slug_uq' },
+    { kind: 'checkConstraint', object_name: 'products_status_ck' },
+  ]
+  assert.deepEqual(missingMarketplaceSchemaObjects(contracts, actual), [
+    'index:products_status_idx',
+    'uniqueConstraint:products_reference_uq',
+  ])
 })
 
 test('database preflight rejects missing sequence usage and runtime-owned sequences', () => {

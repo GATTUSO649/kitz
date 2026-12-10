@@ -54,6 +54,16 @@ The runtime URL must map to `MARKETPLACE_DATABASE_ROLE=markethub_runtime`, not `
 
 The SQL validator uses a conservative supported-statement allowlist and is not a general PostgreSQL parser. Unsupported or dynamic SQL fails closed. A checksum and manifest entry do not themselves authorize production: GitHub protected-environment review, target/permission checks, backup evidence, and a successful preflight are still required. Destructive and data-changing SQL needs a separate explicit approval reference and remains subject to human environment approval.
 
+## Historical shop-application lifecycle migration
+
+`20261122000001_marketplace_shop_application_lifecycle.sql` removes only the existing `marketplace_shop_rental_application_status_ck` check constraint, updates `pending` rows to `submitted` and `declined` rows to `rejected`, then installs a check constraint for the expanded lifecycle. It does not drop a table, delete application rows, or alter foreign keys. `updated_at` changes for rows whose status is migrated.
+
+The transformation preserves application records, but automatic rollback is not safe after the new lifecycle is in use: a later `submitted` or `rejected` value cannot reliably be distinguished from a row transformed by this migration, and restoring old statuses would misclassify legitimate new workflow states. Recovery requires a verified backup and an owner-reviewed, row-aware recovery plan; do not reverse-map statuses or drop the new constraint automatically. The manifest keeps this migration's separate `destructiveApproval` pending until a verifiable approval reference is provided. Since the recovered ledger snapshot records the migration as applied, it is not eligible for re-execution.
+
+## Zero-pending release
+
+When a fresh protected ledger and manifest validate with no approved pending migrations, the executor may return a no-op result only after the normal target identity, backup, approval, role, schema-owner, manifest checksum, and fresh-ledger checks pass. The no-op path must not begin a transaction or execute SQL. A ledger change after preflight remains a hard failure.
+
 ## RLS and access model
 
 The preflight records RLS enabled/forced state and policy names for every Marketplace table. It compares enabled state and policy names with the latest Drizzle snapshot, which currently declares no Marketplace policies; forced state is included in the report for review. The migration audit blocks `ALTER POLICY` because policy edits require separate owner review. It also checks direct `anon`/`authenticated` schema and table grants, service-role access, the Data API schema list, and the runtime role's exact required privileges. It never issues `ALTER ... DISABLE ROW LEVEL SECURITY`, changes grants, or expands Data API schemas. Missing or unexpected security state blocks release for owner review.
@@ -62,4 +72,8 @@ The application's public listing and seller-posting routes are Express endpoints
 
 ## Current migration blocker
 
-The audited application schema declares 25 Marketplace tables, while the checked-in root Supabase migration set currently contains no Marketplace table-creation baseline (only an additive seller-terms column migration is Marketplace-qualified). The set also contains historical `public` changes. The initial manifest is empty, so no migration is approved. A database owner must first reconcile the existing Marketplace catalog with the Drizzle schema and both migration records, then approve only exact Marketplace SQL. Do not mark anything applied or replay the Drizzle baseline to make CI green. Existing seller terms column state must be verified before approving or executing the duplicate semantic change in Drizzle and root migration history.
+Run `48643068320` reported 28 local and 28 remote Supabase migration versions, with zero pending, zero remote-only, and zero migration-plan problems. The Marketplace manifest now records the six Marketplace IDs represented by that snapshot as applied and links them to the run's evidence artifact. The artifact contents were not available in the local workspace, so per-row ledger metadata, SQL provenance, partial-execution state, and live production catalog state still require protected-owner verification before release.
+
+The audit reports 14 expected Marketplace table creations in root Supabase history and maps the remaining 25 to unique historical Drizzle creation migrations and the latest schema snapshot. Drizzle migrations are disabled for execution and are retained only as historical schema provenance; the Marketplace manifest and protected Supabase executor remain the execution authority. This local mapping does not prove that production has the objects. The protected read-only preflight must verify every table, column definition, key, relationship, index, RLS policy, owner, and privilege. Production deployment remains blocked until that preflight passes.
+
+Review and approval states are intentionally not inferred from ledger presence. In particular, the `20261122000001` lifecycle migration's separate destructive/data-change approval remains pending. Do not replay any of the six applied migrations, alter either ledger, or claim production schema verification from the aggregate migration snapshot alone.

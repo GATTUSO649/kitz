@@ -20,6 +20,7 @@ async function createFixture(t, sql = safeSql) {
   t.after(() => rm(root, { recursive: true, force: true }))
   const entry = {
     id: migrationId,
+    owner: 'marketplace',
     file: migrationFile,
     sha256: sha256(sql),
     targetSchema: 'marketplace',
@@ -88,6 +89,13 @@ test('rejects duplicate migration identifiers', async (t) => {
   assert.ok(result.errors.some((error) => /Duplicate migration identifier/.test(error)))
 })
 
+test('rejects a migration registered under a non-Marketplace owner', async (t) => {
+  const { root, entry } = await createFixture(t)
+  entry.owner = 'kitz'
+  const result = await validateManifest({ version: 1, migrations: [entry] }, { root, pendingIds: [] })
+  assert.ok(result.errors.some((error) => /must declare owner "marketplace"/.test(error)))
+})
+
 test('requires a database credential and complete protected-environment evidence', () => {
   const missing = validateExecutionGate({})
   assert.ok(missing.includes('MARKETPLACE_MIGRATION_DATABASE_URL is required.'))
@@ -120,6 +128,15 @@ test('blocks a destructive Marketplace migration without a separate approval ref
   const { root, entry } = await createFixture(t, destructiveSql)
   const result = await validateManifest({ version: 1, migrations: [entry] }, { root, pendingIds: [migrationId] })
   assert.ok(result.errors.some((error) => /without explicit approval reference/.test(error)))
+})
+
+test('requires separate approval evidence for an already-applied permission migration', async (t) => {
+  const permissionSql = 'GRANT SELECT ON TABLE marketplace.marketplace_example TO app_runtime;\n'
+  const { root, entry } = await createFixture(t, permissionSql)
+  entry.executionStatus = 'applied'
+  entry.executionEvidence = 'verified-ledger-and-execution-record'
+  const result = await validateManifest({ version: 1, migrations: [entry] }, { root, pendingIds: [], remoteIds: [migrationId] })
+  assert.ok(result.errors.some((error) => /without explicit approval reference: data\/permission change/.test(error)))
 })
 
 test('missing read-only preflight credentials produce a sanitized structured failure without connecting', async (t) => {

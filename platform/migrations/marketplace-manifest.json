@@ -2,14 +2,29 @@
   "version": 1,
   "migrations": [
     {
+      "id": "20261108000000",
+      "owner": "marketplace",
+      "file": "supabase/migrations/20261108000000_seller_terms_acceptance.sql",
+      "sha256": "0B543E8A91033D369813E0C6571F4B7F471B0F92F445CB032715973375ECA84A",
+      "targetSchema": "marketplace",
+      "reviewStatus": "pending",
+      "approvalStatus": "pending",
+      "executionStatus": "applied",
+      "executionEvidence": "GitHub Actions run 48643068320 artifact markethub-migration-preflight-evidence-48643068320 (sha256:bb1fae936801c64873eb41c9b843972c8f733e592ae95ccb47148c1994ab9570); recovered ledger snapshot: 28 local, 28 remote, zero pending, zero remote-only.",
+      "approvalReference": null,
+      "dependencies": [],
+      "description": "Add seller terms acceptance timestamp to Marketplace seller accounts."
+    },
+    {
       "id": "20261121000001",
+      "owner": "marketplace",
       "file": "supabase/migrations/20261121000001_marketplace_shop_rental.sql",
       "sha256": "E89D7BC431099CBF27793C69216310C43B43D39983B0C8A4BB1DC92C997A8071",
       "targetSchema": "marketplace",
       "reviewStatus": "pending",
       "approvalStatus": "pending",
-      "executionStatus": "pending",
-      "executionEvidence": null,
+      "executionStatus": "applied",
+      "executionEvidence": "GitHub Actions run 48643068320 artifact markethub-migration-preflight-evidence-48643068320 (sha256:bb1fae936801c64873eb41c9b843972c8f733e592ae95ccb47148c1994ab9570); recovered ledger snapshot: 28 local, 28 remote, zero pending, zero remote-only.",
       "approvalReference": null,
       "destructiveApproval": {
         "status": "pending",
@@ -19,14 +34,35 @@
       "description": "Add shop rental applications, categories, plans, shops, subscriptions, activation tokens, and product shop relationships."
     },
     {
+      "id": "20261122000001",
+      "owner": "marketplace",
+      "file": "supabase/migrations/20261122000001_marketplace_shop_application_lifecycle.sql",
+      "sha256": "426E35B26718B27E8C6033F42E90FCEC33AC4EE91CFCADDC110863DC6DEBE367",
+      "targetSchema": "marketplace",
+      "reviewStatus": "pending",
+      "approvalStatus": "pending",
+      "executionStatus": "applied",
+      "executionEvidence": "GitHub Actions run 48643068320 artifact markethub-migration-preflight-evidence-48643068320 (sha256:bb1fae936801c64873eb41c9b843972c8f733e592ae95ccb47148c1994ab9570); recovered ledger snapshot: 28 local, 28 remote, zero pending, zero remote-only.",
+      "approvalReference": null,
+      "destructiveApproval": {
+        "status": "pending",
+        "reference": null
+      },
+      "dependencies": [
+        "20261121000001"
+      ],
+      "description": "Expand the shop rental application lifecycle and migrate existing pending/declined statuses."
+    },
+    {
       "id": "20261203120000",
+      "owner": "marketplace",
       "file": "supabase/migrations/20261203120000_rental_schema_completion.sql",
       "sha256": "42B118B28614B74A206311DF9C9026F0CC536C5BEB0ABB585783435A0042D55B",
       "targetSchema": "marketplace",
       "reviewStatus": "reviewed",
       "approvalStatus": "pending",
-      "executionStatus": "pending",
-      "executionEvidence": null,
+      "executionStatus": "applied",
+      "executionEvidence": "GitHub Actions run 48643068320 artifact markethub-migration-preflight-evidence-48643068320 (sha256:bb1fae936801c64873eb41c9b843972c8f733e592ae95ccb47148c1994ab9570); recovered ledger snapshot: 28 local, 28 remote, zero pending, zero remote-only.",
       "approvalReference": null,
       "destructiveApproval": {
         "status": "pending",
@@ -39,13 +75,14 @@
     },
     {
       "id": "20261208120000",
+      "owner": "marketplace",
       "file": "supabase/migrations/20261208120000_marketplace_rental_runtime_grants.sql",
       "sha256": "B91D1F24BD24D548A669609F59D428D07D839E79A9CA506AB61F03331051FBEE",
       "targetSchema": "marketplace",
       "reviewStatus": "pending",
       "approvalStatus": "pending",
-      "executionStatus": "pending",
-      "executionEvidence": null,
+      "executionStatus": "applied",
+      "executionEvidence": "GitHub Actions run 48643068320 artifact markethub-migration-preflight-evidence-48643068320 (sha256:bb1fae936801c64873eb41c9b843972c8f733e592ae95ccb47148c1994ab9570); recovered ledger snapshot: 28 local, 28 remote, zero pending, zero remote-only.",
       "approvalReference": null,
       "destructiveApproval": {
         "status": "pending",
@@ -58,13 +95,14 @@
     },
     {
       "id": "20261210180000",
+      "owner": "marketplace",
       "file": "supabase/migrations/20261210180000_marketplace_runtime_access_repair.sql",
       "sha256": "FFF0342B3B942B92644ECAA35F4A6279568681BDA265FBB723650A802BBA33F7",
       "targetSchema": "marketplace",
       "reviewStatus": "pending",
       "approvalStatus": "pending",
-      "executionStatus": "pending",
-      "executionEvidence": null,
+      "executionStatus": "applied",
+      "executionEvidence": "GitHub Actions run 48643068320 artifact markethub-migration-preflight-evidence-48643068320 (sha256:bb1fae936801c64873eb41c9b843972c8f733e592ae95ccb47148c1994ab9570); recovered ledger snapshot: 28 local, 28 remote, zero pending, zero remote-only.",
       "approvalReference": null,
       "destructiveApproval": {
         "status": "pending",

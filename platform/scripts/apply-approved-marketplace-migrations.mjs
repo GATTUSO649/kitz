@@ -43,6 +43,19 @@ function migrationLedgerVersions(text) {
   return new Set(text.split(/\r?\n/).map((version) => version.trim()).filter(Boolean))
 }
 
+export function createNoOpExecutionReport({ projectRef, databaseName, host, schema, role, schemaOwnerRole, preflightCheckedAt, completedAt = new Date().toISOString() }) {
+  return {
+    status: 'passed',
+    stage: 'no-op',
+    target: { projectRef, databaseName, host, schema, role, schemaOwnerRole },
+    preflightCheckedAt,
+    migrationIds: [],
+    noMigrationsPending: true,
+    supabaseMigrationLedgerUpdated: false,
+    completedAt,
+  }
+}
+
 function actualDatabaseRole(url) {
   const username = decodeURIComponent(url.username)
   return url.hostname.toLowerCase().endsWith('.pooler.supabase.com') ? username.split('.')[0] : username
@@ -111,7 +124,6 @@ async function execute() {
   const pendingIds = localIds.filter((id) => !remoteIds.has(id))
   const validation = await validateManifest(manifest, { root: repositoryDir, pendingIds, remoteIds: [...remoteIds] })
   if (validation.errors.length) throw Object.assign(new Error(validation.errors.join('\n')), { stage: 'manifest' })
-  if (!validation.approvedPending.length) throw Object.assign(new Error('No approved, pending Marketplace migrations are available to execute.'), { stage: 'manifest' })
 
   const databaseUrl = new URL(process.env.MARKETPLACE_MIGRATION_DATABASE_URL)
   if (!['postgres:', 'postgresql:'].includes(databaseUrl.protocol)) throw Object.assign(new Error('Migration URL must use PostgreSQL.'), { stage: 'identity' })
@@ -176,6 +188,18 @@ async function execute() {
       const currentRemoteIds = migrationLedgerVersions((await client.query(`SELECT version::text AS version FROM supabase_migrations.schema_migrations ORDER BY version`)).rows.map(({ version }) => version).join('\n'))
       const alreadyRecorded = validation.approvedPending.filter(({ id }) => currentRemoteIds.has(id))
       if (alreadyRecorded.length) throw Object.assign(new Error(`Migration ledger changed after preflight: ${alreadyRecorded.map(({ id }) => id).join(', ')}.`), { stage: 'ledger' })
+    }
+
+    if (!validation.approvedPending.length) {
+      return createNoOpExecutionReport({
+        projectRef,
+        databaseName: expected.databaseName,
+        host: expected.host,
+        schema: expected.schema,
+        role: expected.role,
+        schemaOwnerRole: expected.schemaOwnerRole,
+        preflightCheckedAt: preflight.checkedAt,
+      })
     }
 
     await client.query('BEGIN')

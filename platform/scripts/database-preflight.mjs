@@ -18,7 +18,14 @@ function parseApplicationContracts(schemaSource, appSource, snapshot) {
   const healthTables = [...requiredBlock[1].matchAll(/\('([^']+)'\)/g)].map((match) => match[1])
   const privilegePairs = [...requiredBlock[2].matchAll(/\('([^']+)'\s*,\s*'([A-Z]+)'\)/g)].map((match) => ({ table: match[1], privilege: match[2] }))
   const snapshotTables = Object.values(snapshot.tables ?? {})
-  const columns = snapshotTables.flatMap((table) => Object.keys(table.columns ?? {}).map((column) => ({ table: marketplaceTableName(table.name), column })))
+  const columns = snapshotTables.flatMap((table) => Object.values(table.columns ?? {}).map((column) => ({
+    table: marketplaceTableName(table.name),
+    column: column.name,
+    type: column.type,
+    notNull: column.notNull === true,
+    hasDefault: Object.hasOwn(column, 'default'),
+    default: column.default,
+  })))
   const runtimeSequenceColumns = snapshotTables.flatMap((table) => Object.values(table.columns ?? {})
     .filter((column) => /nextval\(/i.test(column.default ?? '') || /^(smallserial|serial|bigserial)$/i.test(column.type ?? ''))
     .map((column) => ({ table: marketplaceTableName(table.name), column: column.name })))
@@ -34,6 +41,12 @@ function parseApplicationContracts(schemaSource, appSource, snapshot) {
   })))
   const checkConstraints = snapshotTables.flatMap((table) => Object.keys(table.checkConstraints ?? {}))
   const uniqueConstraints = snapshotTables.flatMap((table) => Object.keys(table.uniqueConstraints ?? {}))
+  const primaryKeys = snapshotTables.flatMap((table) => {
+    const simpleColumns = Object.values(table.columns ?? {}).filter((column) => column.primaryKey).map((column) => column.name)
+    const compositeKeys = Object.values(table.compositePrimaryKeys ?? {}).map((key) => key.columns ?? [])
+    const columns = compositeKeys[0] ?? simpleColumns
+    return columns.length ? [{ table: marketplaceTableName(table.name), columns }] : []
+  })
   const rlsContracts = snapshotTables.map((table) => ({
     table: marketplaceTableName(table.name),
     enabled: table.isRLSEnabled === true,
@@ -49,6 +62,7 @@ function parseApplicationContracts(schemaSource, appSource, snapshot) {
     foreignKeys,
     checkConstraints: [...new Set(checkConstraints)].sort(),
     uniqueConstraints: [...new Set(uniqueConstraints)].sort(),
+    primaryKeys,
     rlsContracts,
   }
 }
@@ -69,6 +83,64 @@ function foreignKeyRelationshipKey(foreignKey) {
 export function missingForeignKeyRelationships(expected, actual) {
   const actualRelationships = new Set(actual.map(foreignKeyRelationshipKey))
   return expected.filter((foreignKey) => !actualRelationships.has(foreignKeyRelationshipKey(foreignKey)))
+}
+
+export function missingPrimaryKeyRelationships(expected, actual) {
+  const actualKeys = new Set(actual.map((key) => JSON.stringify([key.table ?? key.table_name, key.columns ?? key.primary_key_columns])))
+  return expected.filter((key) => !actualKeys.has(JSON.stringify([key.table, key.columns])))
+}
+
+export function missingMarketplaceSchemaObjects(contracts, actualObjects) {
+  const actualByKind = new Map()
+  for (const object of actualObjects) actualByKind.set(object.kind, [...(actualByKind.get(object.kind) ?? []), object.object_name])
+  const expectedByKind = [
+    ['index', contracts.indexes],
+    ['checkConstraint', contracts.checkConstraints],
+    ['uniqueConstraint', contracts.uniqueConstraints],
+  ]
+  const missing = []
+  for (const [kind, expectedNames] of expectedByKind) {
+    const present = new Set(actualByKind.get(kind) ?? [])
+    for (const name of expectedNames) if (!present.has(name)) missing.push(`${kind}:${name}`)
+  }
+  return missing
+}
+
+function normalizeColumnType(type) {
+  return String(type ?? '').toLowerCase()
+    .replace(/^character varying/, 'varchar')
+    .replace(/^character\(/, 'char(')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function normalizeDefault(value) {
+  let normalized = String(value ?? '').replace(/\s+/g, ' ').trim()
+  normalized = normalized.replace(/::(?:character varying|varchar|text)\s*(?:\(\d+\))?$/i, '')
+  while (normalized.startsWith('(') && normalized.endsWith(')')) normalized = normalized.slice(1, -1).trim()
+  return normalized
+}
+
+export function marketplaceColumnDefinitionDrift(expected, actual) {
+  const actualByColumn = new Map(actual.map((column) => [`${column.table ?? column.table_name}.${column.column ?? column.column_name}`, column]))
+  const drift = []
+  for (const column of expected) {
+    const key = `${column.table}.${column.column}`
+    const live = actualByColumn.get(key)
+    if (!live) continue
+    if (normalizeColumnType(column.type) !== normalizeColumnType(live.data_type)) {
+      drift.push(`${key}: expected ${column.type}, found ${live.data_type}`)
+    }
+    if (column.notNull !== (live.not_null === true)) {
+      drift.push(`${key}: expected ${column.notNull ? 'NOT NULL' : 'NULLABLE'}, found ${live.not_null ? 'NOT NULL' : 'NULLABLE'}`)
+    }
+    const expectedDefault = column.hasDefault ? normalizeDefault(column.default) : ''
+    const actualDefault = normalizeDefault(live.default_expression)
+    if (expectedDefault !== actualDefault) {
+      drift.push(`${key}: default differs from the approved Marketplace snapshot`)
+    }
+  }
+  return drift
 }
 
 export function runtimeSequencePrivilegeIssues(sequences, runtimeRole) {
@@ -245,10 +317,15 @@ async function inspectConnection(label, parsed, expected, ca, contracts, issues,
       const unexpectedMissingTables = missingTables.rows.filter(({ table_name }) => !plannedTables.has(table_name))
       if (unexpectedMissingTables.length) issues.push(`Target is missing expected Marketplace tables: ${unexpectedMissingTables.map(({ table_name }) => table_name).join(', ')}.`)
       const liveColumns = await client.query(`
-        SELECT relation.relname AS table_name, attribute.attname AS column_name
+        SELECT relation.relname AS table_name,
+               attribute.attname AS column_name,
+               format_type(attribute.atttypid, attribute.atttypmod) AS data_type,
+               attribute.attnotnull AS not_null,
+               pg_get_expr(default_value.adbin, default_value.adrelid) AS default_expression
         FROM pg_attribute AS attribute
         JOIN pg_class AS relation ON relation.oid = attribute.attrelid
         JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+        LEFT JOIN pg_attrdef AS default_value ON default_value.adrelid = relation.oid AND default_value.adnum = attribute.attnum
         WHERE namespace.nspname = 'marketplace'
           AND relation.relkind IN ('r', 'p', 'v', 'm', 'f')
           AND attribute.attnum > 0 AND NOT attribute.attisdropped
@@ -257,6 +334,8 @@ async function inspectConnection(label, parsed, expected, ca, contracts, issues,
       const plannedColumns = new Set(plannedChanges.addedColumns ?? [])
       const missingColumns = contracts.columns.filter(({ table, column }) => !liveColumnKeys.has(`${table}.${column}`) && !plannedColumns.has(`${table}.${column}`))
       if (missingColumns.length) issues.push(`Target is missing expected Marketplace columns: ${missingColumns.map(({ table, column }) => `${table}.${column}`).join(', ')}.`)
+      const columnDrift = marketplaceColumnDefinitionDrift(contracts.columns, liveColumns.rows)
+      if (columnDrift.length) issues.push(`Target Marketplace column definitions differ from the approved snapshot: ${columnDrift.join('; ')}.`)
       const sellerTermsColumnExists = liveColumnKeys.has('marketplace_seller_accounts.terms_accepted_at')
       if (!sellerTermsColumnExists && !plannedColumns.has('marketplace_seller_accounts.terms_accepted_at')) {
         issues.push('Marketplace seller terms acceptance column is missing.')
@@ -269,6 +348,20 @@ async function inspectConnection(label, parsed, expected, ca, contracts, issues,
         ORDER BY required.table_name, required.privilege
       `, [contracts.privilegePairs.map((item) => item.table), contracts.privilegePairs.map((item) => item.privilege), applicationRole])
       if (missingPrivileges.rows.length) issues.push(`Configured runtime role lacks required application privileges: ${missingPrivileges.rows.map(({ table_name, privilege }) => `${table_name}:${privilege}`).join(', ')}.`)
+      const extraRuntimePrivileges = await client.query(`
+        SELECT relation.relname AS table_name, required.privilege
+        FROM pg_class AS relation
+        JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+        CROSS JOIN unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']::text[]) AS required(privilege)
+        WHERE namespace.nspname = 'marketplace' AND relation.relkind IN ('r', 'p', 'v', 'm', 'f')
+          AND has_table_privilege($1, relation.oid, required.privilege)
+          AND NOT EXISTS (
+            SELECT 1 FROM unnest($2::text[], $3::text[]) AS expected(table_name, privilege)
+            WHERE expected.table_name = relation.relname AND expected.privilege = required.privilege
+          )
+        ORDER BY relation.relname, required.privilege
+      `, [applicationRole, contracts.privilegePairs.map((item) => item.table), contracts.privilegePairs.map((item) => item.privilege)])
+      if (extraRuntimePrivileges.rows.length) issues.push(`Configured runtime role has unnecessary Marketplace table privileges: ${extraRuntimePrivileges.rows.map(({ table_name, privilege }) => `${table_name}:${privilege}`).join(', ')}.`)
       const roleAccess = await client.query(`
         SELECT roles.role_name,
                to_regrole(roles.role_name) IS NOT NULL AS role_exists,
@@ -298,6 +391,97 @@ async function inspectConnection(label, parsed, expected, ca, contracts, issues,
         return !actual || actual.enabled !== expected.enabled || JSON.stringify(actual.policies) !== JSON.stringify(expected.policies)
       })
       if (rlsDrift.length) issues.push(`Marketplace RLS/policy definitions differ from the approved snapshot: ${rlsDrift.map(({ table }) => table).join(', ')}.`)
+      const liveObjects = await client.query(`
+        SELECT 'index'::text AS kind, index_relation.relname AS object_name
+        FROM pg_index AS index_row
+        JOIN pg_class AS index_relation ON index_relation.oid = index_row.indexrelid
+        JOIN pg_class AS table_relation ON table_relation.oid = index_row.indrelid
+        JOIN pg_namespace AS namespace ON namespace.oid = table_relation.relnamespace
+        WHERE namespace.nspname = 'marketplace'
+        UNION ALL
+        SELECT CASE constraint_row.contype WHEN 'c' THEN 'checkConstraint' WHEN 'u' THEN 'uniqueConstraint' END,
+               constraint_row.conname
+        FROM pg_constraint AS constraint_row
+        JOIN pg_class AS table_relation ON table_relation.oid = constraint_row.conrelid
+        JOIN pg_namespace AS namespace ON namespace.oid = table_relation.relnamespace
+        WHERE namespace.nspname = 'marketplace' AND constraint_row.contype IN ('c', 'u')
+      `)
+      const missingSchemaObjects = missingMarketplaceSchemaObjects(contracts, liveObjects.rows)
+      if (missingSchemaObjects.length) issues.push(`Marketplace indexes, check constraints, or unique constraints missing from the live schema: ${missingSchemaObjects.join(', ')}.`)
+      const livePrimaryKeys = await client.query(`
+        SELECT relation.relname AS table_name,
+               array_agg(attribute.attname::text ORDER BY key_column.ordinality) AS primary_key_columns
+        FROM pg_constraint AS constraint_row
+        JOIN pg_class AS relation ON relation.oid = constraint_row.conrelid
+        JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+        CROSS JOIN LATERAL unnest(constraint_row.conkey) WITH ORDINALITY AS key_column(attnum, ordinality)
+        JOIN pg_attribute AS attribute ON attribute.attrelid = relation.oid AND attribute.attnum = key_column.attnum
+        WHERE namespace.nspname = 'marketplace' AND constraint_row.contype = 'p'
+        GROUP BY relation.relname
+      `)
+      const missingPrimaryKeys = missingPrimaryKeyRelationships(contracts.primaryKeys, livePrimaryKeys.rows)
+      if (missingPrimaryKeys.length) issues.push(`Marketplace primary keys differ from the approved snapshot: ${missingPrimaryKeys.map((key) => `${key.table}(${key.columns.join(',')})`).join(', ')}.`)
+      const liveForeignKeys = await client.query(`
+        SELECT source.relname AS table_name,
+               target_namespace.nspname AS target_schema,
+               target.relname AS target_table,
+               array_agg(source_attribute.attname::text ORDER BY source_key.ordinality) AS source_columns,
+               array_agg(target_attribute.attname::text ORDER BY source_key.ordinality) AS target_columns,
+               CASE constraint_row.confdeltype
+                 WHEN 'a' THEN 'no action' WHEN 'r' THEN 'restrict' WHEN 'c' THEN 'cascade'
+                 WHEN 'n' THEN 'set null' WHEN 'd' THEN 'set default'
+               END AS on_delete,
+               CASE constraint_row.confupdtype
+                 WHEN 'a' THEN 'no action' WHEN 'r' THEN 'restrict' WHEN 'c' THEN 'cascade'
+                 WHEN 'n' THEN 'set null' WHEN 'd' THEN 'set default'
+               END AS on_update
+        FROM pg_constraint AS constraint_row
+        JOIN pg_class AS source ON source.oid = constraint_row.conrelid
+        JOIN pg_namespace AS source_namespace ON source_namespace.oid = source.relnamespace
+        JOIN pg_class AS target ON target.oid = constraint_row.confrelid
+        JOIN pg_namespace AS target_namespace ON target_namespace.oid = target.relnamespace
+        CROSS JOIN LATERAL unnest(constraint_row.conkey) WITH ORDINALITY AS source_key(attnum, ordinality)
+        JOIN LATERAL unnest(constraint_row.confkey) WITH ORDINALITY AS target_key(attnum, ordinality)
+          ON target_key.ordinality = source_key.ordinality
+        JOIN pg_attribute AS source_attribute ON source_attribute.attrelid = source.oid AND source_attribute.attnum = source_key.attnum
+        JOIN pg_attribute AS target_attribute ON target_attribute.attrelid = target.oid AND target_attribute.attnum = target_key.attnum
+        WHERE source_namespace.nspname = 'marketplace' AND constraint_row.contype = 'f'
+        GROUP BY constraint_row.oid, source.relname, target_namespace.nspname, target.relname
+      `)
+      const missingForeignKeys = missingForeignKeyRelationships(contracts.foreignKeys, liveForeignKeys.rows)
+      if (missingForeignKeys.length) {
+        issues.push(`Marketplace foreign-key relationships missing from the live schema: ${missingForeignKeys.map((foreignKey) => `${foreignKey.table}(${foreignKey.columns.join(',')}) -> ${foreignKey.schema}.${foreignKey.targetTable}(${foreignKey.targetColumns.join(',')})`).join(', ')}.`)
+      }
+      const schemaOwner = await client.query(`
+        SELECT to_regrole($1) IS NOT NULL AS role_exists,
+               CASE WHEN to_regrole($1) IS NULL THEN false
+                    ELSE (SELECT NOT role.rolcanlogin AND NOT role.rolsuper AND NOT role.rolcreatedb AND NOT role.rolcreaterole AND NOT role.rolreplication AND NOT role.rolbypassrls FROM pg_roles role WHERE role.oid = to_regrole($1)) END AS role_safe,
+               count(relation.oid)::integer AS table_count,
+               count(relation.oid) FILTER (WHERE relation.relowner <> to_regrole($1))::integer AS ownership_mismatches
+        FROM pg_class AS relation
+        JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+        WHERE namespace.nspname = 'marketplace' AND relation.relkind IN ('r', 'p') AND relation.relname <> '__drizzle_migrations'
+      `, [process.env.MARKETPLACE_SCHEMA_OWNER_ROLE])
+      const schemaOwnerState = schemaOwner.rows[0]
+      if (!schemaOwnerState?.role_exists || !schemaOwnerState?.role_safe || Number(schemaOwnerState?.table_count) !== 39 || Number(schemaOwnerState?.ownership_mismatches) > 0) {
+        issues.push('Marketplace application tables must all be owned by the configured safe non-login schema-owner role.')
+      }
+      const marketplaceTableAccess = await client.query(`
+        SELECT relation.relname AS table_name,
+               pg_get_userbyid(relation.relowner) AS owner,
+               COALESCE(array_agg(DISTINCT
+                 (CASE WHEN access.grantee = 0 THEN 'PUBLIC' ELSE grantee_role.rolname END)
+                 || ':' || access.privilege_type
+                 || CASE WHEN access.is_grantable THEN ':grantable' ELSE '' END
+               ) FILTER (WHERE access.grantee IS NOT NULL), ARRAY[]::text[]) AS acl
+        FROM pg_class AS relation
+        JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+        CROSS JOIN LATERAL aclexplode(COALESCE(relation.relacl, acldefault('r', relation.relowner))) AS access
+        LEFT JOIN pg_roles AS grantee_role ON grantee_role.oid = access.grantee
+        WHERE namespace.nspname = 'marketplace' AND relation.relkind IN ('r', 'p') AND relation.relname <> '__drizzle_migrations'
+        GROUP BY relation.relname, relation.relowner
+        ORDER BY relation.relname
+      `)
       const publicSchemaFingerprint = (await client.query(publicFingerprintQuery)).rows[0]
       const ledgerAccess = await client.query(`
         SELECT to_regclass('supabase_migrations.schema_migrations') IS NOT NULL AS ledger_exists,
@@ -332,6 +516,7 @@ async function inspectConnection(label, parsed, expected, ca, contracts, issues,
           bypassRls: identity?.rolbypassrls,
         },
         runtimeRole: applicationRoleState,
+        marketplaceTableAccess: marketplaceTableAccess.rows,
         supabaseRoles: roleAccess.rows,
         rls: rlsResult.rows,
         marketplaceSellerTermsColumnExists: sellerTermsColumnExists,
@@ -395,10 +580,15 @@ async function inspectConnection(label, parsed, expected, ca, contracts, issues,
       `, [contracts.runtimeSequenceColumns.map(({ table }) => table.split('.').at(-1)), contracts.runtimeSequenceColumns.map(({ column }) => column)])
       issues.push(...runtimeSequencePrivilegeIssues(sequenceResult.rows, identity?.role_name))
       const liveColumns = await client.query(`
-        SELECT relation.relname AS table_name, attribute.attname AS column_name
+        SELECT relation.relname AS table_name,
+               attribute.attname AS column_name,
+               format_type(attribute.atttypid, attribute.atttypmod) AS data_type,
+               attribute.attnotnull AS not_null,
+               pg_get_expr(default_value.adbin, default_value.adrelid) AS default_expression
         FROM pg_attribute AS attribute
         JOIN pg_class AS relation ON relation.oid = attribute.attrelid
         JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+        LEFT JOIN pg_attrdef AS default_value ON default_value.adrelid = relation.oid AND default_value.adnum = attribute.attnum
         WHERE namespace.nspname = 'marketplace'
           AND relation.relkind IN ('r', 'p', 'v', 'm', 'f')
           AND attribute.attnum > 0 AND NOT attribute.attisdropped
@@ -407,6 +597,8 @@ async function inspectConnection(label, parsed, expected, ca, contracts, issues,
       const plannedColumns = new Set(plannedChanges.addedColumns ?? [])
       const missingColumns = contracts.columns.filter(({ table, column }) => !liveColumnKeys.has(`${table}.${column}`) && !plannedColumns.has(`${table}.${column}`))
       if (missingColumns.length) issues.push(`Marketplace columns missing from the live schema: ${missingColumns.map(({ table, column }) => `${table}.${column}`).join(', ')}.`)
+      const columnDrift = marketplaceColumnDefinitionDrift(contracts.columns, liveColumns.rows)
+      if (columnDrift.length) issues.push(`Marketplace column definitions differ from the approved snapshot: ${columnDrift.join('; ')}.`)
       const sellerTermsColumnExists = liveColumnKeys.has('marketplace_seller_accounts.terms_accepted_at')
       if (!sellerTermsColumnExists && !plannedColumns.has('marketplace_seller_accounts.terms_accepted_at')) {
         issues.push('Marketplace seller terms acceptance column is missing and is not covered by the approved plan.')
@@ -440,6 +632,20 @@ async function inspectConnection(label, parsed, expected, ca, contracts, issues,
         for (const name of expectedNames) if (!present.has(name)) missingSchemaObjects.push(`${kind}:${name}`)
       }
       if (missingSchemaObjects.length) issues.push(`Marketplace indexes, check constraints, or unique constraints missing from the live schema: ${missingSchemaObjects.join(', ')}.`)
+
+      const livePrimaryKeys = await client.query(`
+        SELECT relation.relname AS table_name,
+               array_agg(attribute.attname::text ORDER BY key_column.ordinality) AS primary_key_columns
+        FROM pg_constraint AS constraint_row
+        JOIN pg_class AS relation ON relation.oid = constraint_row.conrelid
+        JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+        CROSS JOIN LATERAL unnest(constraint_row.conkey) WITH ORDINALITY AS key_column(attnum, ordinality)
+        JOIN pg_attribute AS attribute ON attribute.attrelid = relation.oid AND attribute.attnum = key_column.attnum
+        WHERE namespace.nspname = 'marketplace' AND constraint_row.contype = 'p'
+        GROUP BY relation.relname
+      `)
+      const missingPrimaryKeys = missingPrimaryKeyRelationships(contracts.primaryKeys, livePrimaryKeys.rows)
+      if (missingPrimaryKeys.length) issues.push(`Marketplace primary keys differ from the approved snapshot: ${missingPrimaryKeys.map((key) => `${key.table}(${key.columns.join(',')})`).join(', ')}.`)
 
       const liveForeignKeys = await client.query(`
         SELECT source.relname AS table_name,

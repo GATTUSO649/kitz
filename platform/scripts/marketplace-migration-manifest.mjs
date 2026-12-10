@@ -40,10 +40,11 @@ export async function validateManifest(manifest, { root = repositoryDir, pending
       addError(errors, `${label} must be an object.`)
       continue
     }
-    const { id, file, sha256: expectedHash, targetSchema, reviewStatus, approvalStatus, dependencies } = entry
+    const { id, file, sha256: expectedHash, targetSchema, reviewStatus, approvalStatus, dependencies, owner } = entry
     if (typeof id !== 'string' || !migrationIdPattern.test(id)) addError(errors, `${label} has an invalid 14-digit migration identifier.`)
     else if (byId.has(id)) addError(errors, `Duplicate migration identifier ${id}.`)
     else byId.set(id, entry)
+    if (owner !== 'marketplace') addError(errors, `${label} must declare owner "marketplace".`)
     if (typeof file !== 'string' || !file.startsWith('supabase/migrations/') || file.includes('..') || path.isAbsolute(file)) {
       addError(errors, `${label} must reference a root Supabase migration file using a repository-relative path.`)
       continue
@@ -113,7 +114,7 @@ export async function validateManifest(manifest, { root = repositoryDir, pending
         addError(errors, `${label} data-changing statements must explicitly target marketplace objects.`)
       }
     }
-    if (pending && (audit.riskyOperations.length || dataStatements.length || statements.some((statement) => /^(?:GRANT|REVOKE)\b/i.test(statement)))) {
+    if (audit.riskyOperations.length || dataStatements.length || statements.some((statement) => /^(?:GRANT|REVOKE)\b/i.test(statement))) {
       const approval = entry.destructiveApproval
       if (approval?.status !== 'approved' || typeof approval?.reference !== 'string' || !approval.reference.trim()) {
         addError(errors, `${label} contains risky or data-changing operations without explicit approval reference: ${audit.riskyOperations.join(', ') || 'data/permission change'}.`)
