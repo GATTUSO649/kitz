@@ -1,0 +1,1253 @@
+{
+  "commit": "local",
+  "migrationCount": 28,
+  "ledgerStatus": "unavailable",
+  "workflowRun": {
+    "repository": "GATTUSO649/kitz",
+    "workflow": "MarketHub migration preflight",
+    "runId": "48625764051",
+    "jobId": "149435934880",
+    "runNumber": 6,
+    "commitPrefix": "432a0c4",
+    "failedStep": "Validate migration inventory and explicit Marketplace allowlist",
+    "stepExitCode": 1,
+    "ledgerReadStepCompleted": true,
+    "preflightOnly": true,
+    "ownerProjectRefConfiguredAndMatched": true,
+    "annotation": "Process completed with exit code 1.",
+    "failingCommand": "Unknown: step runs ledger-aware migration-audit.mjs then marketplace-migration-manifest.mjs under bash -e; supplied excerpt omits stderr and the per-command redirected stdout files."
+  },
+  "pendingVersions": null,
+  "remoteOnlyVersions": null,
+  "remoteAppliedVersions": null,
+  "remoteLedgerEvidence": "Not available: no MARKETHUB_PREFLIGHT_DATABASE_URL was configured locally and GitHub Actions run access returned HTTP 403.",
+  "problems": [],
+  "warnings": [
+    "Supabase migration history does not define the Marketplace schema baseline for 25 expected tables. Production migration/deployment must remain blocked until the ledger and schema are reconciled.",
+    "No remote migration ledger was supplied; remote applied, pending, and remote-only versions are unknown. Empty arrays from a ledger-free audit must not be interpreted as no pending migrations."
+  ],
+  "requestedMigrationAnalysis": [
+    {
+      "id": "20261121000001",
+      "file": "supabase/migrations/20261121000001_marketplace_shop_rental.sql",
+      "fileExists": true,
+      "actualSha256": "E89D7BC431099CBF27793C69216310C43B43D39983B0C8A4BB1DC92C997A8071",
+      "manifestSha256": "E89D7BC431099CBF27793C69216310C43B43D39983B0C8A4BB1DC92C997A8071",
+      "checksumMatches": true,
+      "schemas": ["marketplace"],
+      "createdTables": ["marketplace_rental_plans", "marketplace_shop_activation_tokens", "marketplace_shop_rental_application_history", "marketplace_shop_rental_application", "marketplace_shop_subscriptions", "marketplace_shop_categories", "marketplace_shops"],
+      "columnsAdded": ["marketplace_products.shop_id"],
+      "indexes": 16,
+      "constraints": 11,
+      "foreignKeys": 11,
+      "dependencies": [],
+      "manifestStatus": { "review": "pending", "approval": "pending", "execution": "pending" },
+      "remoteAppliedStatus": "unknown"
+    },
+    {
+      "id": "20261203120000",
+      "file": "supabase/migrations/20261203120000_rental_schema_completion.sql",
+      "fileExists": true,
+      "actualSha256": "42B118B28614B74A206311DF9C9026F0CC536C5BEB0ABB585783435A0042D55B",
+      "manifestSha256": "42B118B28614B74A206311DF9C9026F0CC536C5BEB0ABB585783435A0042D55B",
+      "checksumMatches": true,
+      "schemas": ["marketplace"],
+      "createdTables": ["marketplace_rental_units", "marketplace_rental_assignments", "marketplace_rental_tenancies", "marketplace_rental_invoices", "marketplace_rental_payments", "marketplace_rental_maintenance", "marketplace_rental_notifications"],
+      "columnsAdded": [],
+      "indexes": 15,
+      "constraints": 17,
+      "foreignKeys": 17,
+      "dependencies": ["20261121000001"],
+      "manifestStatus": { "review": "reviewed", "approval": "pending", "execution": "pending" },
+      "remoteAppliedStatus": "unknown"
+    },
+    {
+      "id": "20261208120000",
+      "file": "supabase/migrations/20261208120000_marketplace_rental_runtime_grants.sql",
+      "fileExists": true,
+      "actualSha256": "B91D1F24BD24D548A669609F59D428D07D839E79A9CA506AB61F03331051FBEE",
+      "manifestSha256": "B91D1F24BD24D548A669609F59D428D07D839E79A9CA506AB61F03331051FBEE",
+      "checksumMatches": true,
+      "schemas": ["marketplace"],
+      "permissionsGranted": ["USAGE on schema marketplace", "SELECT, INSERT, UPDATE on seven rental tables"],
+      "dependencies": ["20261203120000"],
+      "manifestStatus": { "review": "pending", "approval": "pending", "execution": "pending" },
+      "remoteAppliedStatus": "unknown"
+    },
+    {
+      "id": "20261210180000",
+      "file": "supabase/migrations/20261210180000_marketplace_runtime_access_repair.sql",
+      "fileExists": true,
+      "actualSha256": "FFF0342B3B942B92644ECAA35F4A6279568681BDA265FBB723650A802BBA33F7",
+      "manifestSha256": "FFF0342B3B942B92644ECAA35F4A6279568681BDA265FBB723650A802BBA33F7",
+      "checksumMatches": true,
+      "schemas": ["marketplace"],
+      "permissionsGranted": ["SELECT, INSERT, UPDATE on marketplace_payments", "DELETE on marketplace_admin_sessions", "DELETE on marketplace_product_access", "DELETE on marketplace_product_images", "DELETE on marketplace_seller_sessions"],
+      "dependencies": [],
+      "manifestStatus": { "review": "pending", "approval": "pending", "execution": "pending", "destructiveApproval": "pending" },
+      "remoteAppliedStatus": "unknown"
+    }
+  ],
+  "intendedLiveCatalogPresence": "Unknown for columns, indexes, constraints and permission state from the dedicated preflight identity; no current read-only preflight report or ledger was available.",
+  "migrationSummary": [
+    {
+      "version": "20261103000000",
+      "name": "20261103000000_initial_baseline.sql",
+      "schemas": [
+        "public",
+        "public (unqualified)"
+      ],
+      "targets": [
+        {
+          "schema": "public (unqualified)",
+          "name": "application_settings"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "audit_logs"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "cart_items"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "carts"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "categories"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "customer_addresses"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "delivery_zones"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "email_delivery_logs"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "email_verification_tokens"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "expense_categories"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "expenses"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "homepage_slides"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "inventory_movements"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "jersey_categories"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "leagues"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "notification_campaigns"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "notification_recipients"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "order_items"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "orders"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "password_reset_tokens"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "payments"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "product_images"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "product_ratings"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "product_reviews"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "product_variants"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "product_videos"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "products"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "roles"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "support_messages"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "support_requests"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "teams"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "user_roles"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "user_sessions"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "users"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "wishlists"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "admin_audit_logs"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "admin_sessions"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "admin_setup_locks"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "admin_users"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "admin_verification_tokens"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "operations_audit_events"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "operations_incident_events"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "operations_incidents"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "operations_operators"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "operations_sessions"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "operations_users"
+        },
+        {
+          "schema": "public",
+          "name": "users"
+        },
+        {
+          "schema": "public",
+          "name": "carts"
+        },
+        {
+          "schema": "public",
+          "name": "product_variants"
+        },
+        {
+          "schema": "public",
+          "name": "orders"
+        },
+        {
+          "schema": "public",
+          "name": "expense_categories"
+        },
+        {
+          "schema": "public",
+          "name": "notification_campaigns"
+        },
+        {
+          "schema": "public",
+          "name": "products"
+        },
+        {
+          "schema": "public",
+          "name": "categories"
+        },
+        {
+          "schema": "public",
+          "name": "teams"
+        },
+        {
+          "schema": "public",
+          "name": "jersey_categories"
+        },
+        {
+          "schema": "public",
+          "name": "support_requests"
+        },
+        {
+          "schema": "public",
+          "name": "leagues"
+        },
+        {
+          "schema": "public",
+          "name": "roles"
+        },
+        {
+          "schema": "public",
+          "name": "admin_users"
+        },
+        {
+          "schema": "public",
+          "name": "operations_users"
+        },
+        {
+          "schema": "public",
+          "name": "operations_incidents"
+        }
+      ],
+      "tableCreates": [],
+      "indexes": 35,
+      "constraints": 54,
+      "foreignKeys": 54,
+      "policies": 0,
+      "enablesRls": 0,
+      "forcesRls": 0,
+      "disablesRls": 0,
+      "riskyOperations": []
+    },
+    {
+      "version": "20261103000001",
+      "name": "20261103000001_migration_0001.sql",
+      "schemas": [
+        "public",
+        "public (unqualified)"
+      ],
+      "targets": [
+        {
+          "schema": "public (unqualified)",
+          "name": "operations_operators"
+        },
+        {
+          "schema": "public",
+          "name": "admin_users"
+        }
+      ],
+      "tableCreates": [],
+      "indexes": 1,
+      "constraints": 2,
+      "foreignKeys": 1,
+      "policies": 0,
+      "enablesRls": 0,
+      "forcesRls": 0,
+      "disablesRls": 0,
+      "riskyOperations": []
+    },
+    {
+      "version": "20261103000002",
+      "name": "20261103000002_migration_0002.sql",
+      "schemas": [
+        "public (unqualified)"
+      ],
+      "targets": [
+        {
+          "schema": "public (unqualified)",
+          "name": "monitoring_events"
+        }
+      ],
+      "tableCreates": [],
+      "indexes": 3,
+      "constraints": 0,
+      "foreignKeys": 0,
+      "policies": 0,
+      "enablesRls": 0,
+      "forcesRls": 0,
+      "disablesRls": 0,
+      "riskyOperations": []
+    },
+    {
+      "version": "20261103000003",
+      "name": "20261103000003_migration_0003.sql",
+      "schemas": [
+        "public (unqualified)"
+      ],
+      "targets": [
+        {
+          "schema": "public (unqualified)",
+          "name": "monitoring_events"
+        }
+      ],
+      "tableCreates": [],
+      "indexes": 0,
+      "constraints": 0,
+      "foreignKeys": 0,
+      "policies": 0,
+      "enablesRls": 0,
+      "forcesRls": 0,
+      "disablesRls": 0,
+      "riskyOperations": []
+    },
+    {
+      "version": "20261103000004",
+      "name": "20261103000004_migration_0004.sql",
+      "schemas": [
+        "public",
+        "public (unqualified)"
+      ],
+      "targets": [
+        {
+          "schema": "public (unqualified)",
+          "name": "monitoring_alerts"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "monitoring_detection_history"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "monitoring_detection_rules"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "monitoring_worker_state"
+        },
+        {
+          "schema": "public",
+          "name": "monitoring_detection_rules"
+        },
+        {
+          "schema": "public",
+          "name": "monitoring_events"
+        },
+        {
+          "schema": "public",
+          "name": "operations_users"
+        }
+      ],
+      "tableCreates": [],
+      "indexes": 5,
+      "constraints": 3,
+      "foreignKeys": 3,
+      "policies": 0,
+      "enablesRls": 0,
+      "forcesRls": 0,
+      "disablesRls": 0,
+      "riskyOperations": []
+    },
+    {
+      "version": "20261103000005",
+      "name": "20261103000005_migration_0005.sql",
+      "schemas": [
+        "public (unqualified)"
+      ],
+      "targets": [
+        {
+          "schema": "public (unqualified)",
+          "name": "monitoring_detection_rules"
+        }
+      ],
+      "tableCreates": [],
+      "indexes": 0,
+      "constraints": 1,
+      "foreignKeys": 0,
+      "policies": 0,
+      "enablesRls": 0,
+      "forcesRls": 0,
+      "disablesRls": 0,
+      "riskyOperations": [
+        "DROP"
+      ]
+    },
+    {
+      "version": "20261103000006",
+      "name": "20261103000006_migration_0006.sql",
+      "schemas": [
+        "public (unqualified)"
+      ],
+      "targets": [
+        {
+          "schema": "public (unqualified)",
+          "name": "monitoring_detection_history"
+        }
+      ],
+      "tableCreates": [],
+      "indexes": 0,
+      "constraints": 0,
+      "foreignKeys": 0,
+      "policies": 0,
+      "enablesRls": 0,
+      "forcesRls": 0,
+      "disablesRls": 0,
+      "riskyOperations": []
+    },
+    {
+      "version": "20261103000007",
+      "name": "20261103000007_migration_0007.sql",
+      "schemas": [
+        "public (unqualified)"
+      ],
+      "targets": [
+        {
+          "schema": "public (unqualified)",
+          "name": "monitoring_events"
+        }
+      ],
+      "tableCreates": [],
+      "indexes": 1,
+      "constraints": 0,
+      "foreignKeys": 0,
+      "policies": 0,
+      "enablesRls": 0,
+      "forcesRls": 0,
+      "disablesRls": 0,
+      "riskyOperations": []
+    },
+    {
+      "version": "20261103000008",
+      "name": "20261103000008_migration_0008.sql",
+      "schemas": [
+        "public (unqualified)"
+      ],
+      "targets": [
+        {
+          "schema": "public (unqualified)",
+          "name": "monitoring_detection_rules"
+        }
+      ],
+      "tableCreates": [],
+      "indexes": 0,
+      "constraints": 1,
+      "foreignKeys": 0,
+      "policies": 0,
+      "enablesRls": 0,
+      "forcesRls": 0,
+      "disablesRls": 0,
+      "riskyOperations": [
+        "DROP"
+      ]
+    },
+    {
+      "version": "20261103000009",
+      "name": "20261103000009_vulnerability_management.sql",
+      "schemas": [
+        "public (unqualified)"
+      ],
+      "targets": [
+        {
+          "schema": "public (unqualified)",
+          "name": "operations_users"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "security_scans"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "security_scan_modules"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "security_findings"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "security_finding_events"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "security_scanner_health"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "security_scan_schedules"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "admin_users"
+        }
+      ],
+      "tableCreates": [],
+      "indexes": 6,
+      "constraints": 1,
+      "foreignKeys": 0,
+      "policies": 0,
+      "enablesRls": 0,
+      "forcesRls": 0,
+      "disablesRls": 0,
+      "riskyOperations": []
+    },
+    {
+      "version": "20261103000010",
+      "name": "20261103000010_administrator_ecosystem.sql",
+      "schemas": [
+        "public (unqualified)"
+      ],
+      "targets": [
+        {
+          "schema": "public (unqualified)",
+          "name": "admin_users"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "admin_permissions"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "admin_role_permissions"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "admin_user_permissions"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "admin_invitations"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "admin_login_attempts"
+        }
+      ],
+      "tableCreates": [],
+      "indexes": 6,
+      "constraints": 2,
+      "foreignKeys": 0,
+      "policies": 0,
+      "enablesRls": 0,
+      "forcesRls": 0,
+      "disablesRls": 0,
+      "riskyOperations": []
+    },
+    {
+      "version": "20261105000000",
+      "name": "20261105000000_enable_public_rls.sql",
+      "schemas": [
+        "public (dynamic)"
+      ],
+      "targets": [
+        {
+          "schema": "public (dynamic)",
+          "name": "(dynamic SQL)"
+        }
+      ],
+      "tableCreates": [],
+      "indexes": 0,
+      "constraints": 0,
+      "foreignKeys": 0,
+      "policies": 0,
+      "enablesRls": 1,
+      "forcesRls": 0,
+      "disablesRls": 0,
+      "riskyOperations": []
+    },
+    {
+      "version": "20261106000000",
+      "name": "20261106000000_marketplace_administrator_roles.sql",
+      "schemas": [
+        "public (unqualified)"
+      ],
+      "targets": [
+        {
+          "schema": "public (unqualified)",
+          "name": "admin_users"
+        }
+      ],
+      "tableCreates": [],
+      "indexes": 0,
+      "constraints": 1,
+      "foreignKeys": 0,
+      "policies": 0,
+      "enablesRls": 0,
+      "forcesRls": 0,
+      "disablesRls": 0,
+      "riskyOperations": [
+        "DROP"
+      ]
+    },
+    {
+      "version": "20261106000001",
+      "name": "20261106000001_marketplace_admin_approval_state.sql",
+      "schemas": [
+        "public (unqualified)"
+      ],
+      "targets": [
+        {
+          "schema": "public (unqualified)",
+          "name": "admin_users"
+        }
+      ],
+      "tableCreates": [],
+      "indexes": 0,
+      "constraints": 1,
+      "foreignKeys": 0,
+      "policies": 0,
+      "enablesRls": 0,
+      "forcesRls": 0,
+      "disablesRls": 0,
+      "riskyOperations": [
+        "DROP"
+      ]
+    },
+    {
+      "version": "20261106000002",
+      "name": "20261106000002_payment_application_id.sql",
+      "schemas": [
+        "public (unqualified)"
+      ],
+      "targets": [
+        {
+          "schema": "public (unqualified)",
+          "name": "payments"
+        }
+      ],
+      "tableCreates": [],
+      "indexes": 0,
+      "constraints": 1,
+      "foreignKeys": 0,
+      "policies": 0,
+      "enablesRls": 0,
+      "forcesRls": 0,
+      "disablesRls": 0,
+      "riskyOperations": []
+    },
+    {
+      "version": "20261107000000",
+      "name": "20261107000000_admin_account_deletion_audit.sql",
+      "schemas": [
+        "public"
+      ],
+      "targets": [
+        {
+          "schema": "public",
+          "name": "admin_audit_logs"
+        },
+        {
+          "schema": "public",
+          "name": "admin_users"
+        }
+      ],
+      "tableCreates": [],
+      "indexes": 0,
+      "constraints": 1,
+      "foreignKeys": 1,
+      "policies": 0,
+      "enablesRls": 0,
+      "forcesRls": 0,
+      "disablesRls": 0,
+      "riskyOperations": [
+        "DROP"
+      ]
+    },
+    {
+      "version": "20261108000000",
+      "name": "20261108000000_seller_terms_acceptance.sql",
+      "schemas": [
+        "marketplace"
+      ],
+      "targets": [
+        {
+          "schema": "marketplace",
+          "name": "marketplace_seller_accounts"
+        }
+      ],
+      "tableCreates": [],
+      "indexes": 0,
+      "constraints": 0,
+      "foreignKeys": 0,
+      "policies": 0,
+      "enablesRls": 0,
+      "forcesRls": 0,
+      "disablesRls": 0,
+      "riskyOperations": []
+    },
+    {
+      "version": "20261112000000",
+      "name": "20261112000000_laundry_administrator_role.sql",
+      "schemas": [
+        "public (unqualified)"
+      ],
+      "targets": [
+        {
+          "schema": "public (unqualified)",
+          "name": "admin_users"
+        }
+      ],
+      "tableCreates": [],
+      "indexes": 0,
+      "constraints": 1,
+      "foreignKeys": 0,
+      "policies": 0,
+      "enablesRls": 0,
+      "forcesRls": 0,
+      "disablesRls": 0,
+      "riskyOperations": [
+        "DROP"
+      ]
+    },
+    {
+      "version": "20261113000000",
+      "name": "20261113000000_laundry_operations.sql",
+      "schemas": [
+        "public",
+        "public (unqualified)"
+      ],
+      "targets": [
+        {
+          "schema": "public (unqualified)",
+          "name": "laundry_bookings"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "laundry_service_areas"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "laundry_booking_events"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "laundry_payments"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "laundry_payment_events"
+        },
+        {
+          "schema": "public",
+          "name": "laundry_bookings"
+        },
+        {
+          "schema": "public",
+          "name": "admin_users"
+        },
+        {
+          "schema": "public",
+          "name": "laundry_payments"
+        }
+      ],
+      "tableCreates": [],
+      "indexes": 7,
+      "constraints": 8,
+      "foreignKeys": 8,
+      "policies": 0,
+      "enablesRls": 5,
+      "forcesRls": 0,
+      "disablesRls": 0,
+      "riskyOperations": []
+    },
+    {
+      "version": "20261113000001",
+      "name": "20261113000001_laundry_permission_grants.sql",
+      "schemas": [],
+      "targets": [],
+      "tableCreates": [],
+      "indexes": 0,
+      "constraints": 0,
+      "foreignKeys": 0,
+      "policies": 0,
+      "enablesRls": 0,
+      "forcesRls": 0,
+      "disablesRls": 0,
+      "riskyOperations": []
+    },
+    {
+      "version": "20261113000002",
+      "name": "20261113000002_laundry_delivery_fields.sql",
+      "schemas": [
+        "public (unqualified)"
+      ],
+      "targets": [
+        {
+          "schema": "public (unqualified)",
+          "name": "laundry_bookings"
+        }
+      ],
+      "tableCreates": [],
+      "indexes": 0,
+      "constraints": 0,
+      "foreignKeys": 0,
+      "policies": 0,
+      "enablesRls": 0,
+      "forcesRls": 0,
+      "disablesRls": 0,
+      "riskyOperations": []
+    },
+    {
+      "version": "20261117000000",
+      "name": "20261117000000_admin_database_boundary.sql",
+      "schemas": [
+        "public"
+      ],
+      "targets": [
+        {
+          "schema": "public",
+          "name": "laundry_booking_events"
+        },
+        {
+          "schema": "public",
+          "name": "laundry_payment_events"
+        },
+        {
+          "schema": "public",
+          "name": "laundry_payments"
+        },
+        {
+          "schema": "public",
+          "name": "laundry_service_areas"
+        }
+      ],
+      "tableCreates": [],
+      "indexes": 0,
+      "constraints": 0,
+      "foreignKeys": 0,
+      "policies": 0,
+      "enablesRls": 0,
+      "forcesRls": 0,
+      "disablesRls": 0,
+      "riskyOperations": [
+        "DROP"
+      ]
+    },
+    {
+      "version": "20261121000001",
+      "name": "20261121000001_marketplace_shop_rental.sql",
+      "schemas": [
+        "marketplace"
+      ],
+      "targets": [
+        {
+          "schema": "marketplace",
+          "name": "marketplace_rental_plans"
+        },
+        {
+          "schema": "marketplace",
+          "name": "marketplace_shop_activation_tokens"
+        },
+        {
+          "schema": "marketplace",
+          "name": "marketplace_shop_rental_application_history"
+        },
+        {
+          "schema": "marketplace",
+          "name": "marketplace_shop_rental_application"
+        },
+        {
+          "schema": "marketplace",
+          "name": "marketplace_shop_subscriptions"
+        },
+        {
+          "schema": "marketplace",
+          "name": "marketplace_shop_categories"
+        },
+        {
+          "schema": "marketplace",
+          "name": "marketplace_shops"
+        },
+        {
+          "schema": "marketplace",
+          "name": "marketplace_products"
+        },
+        {
+          "schema": "marketplace",
+          "name": "marketplace_seller_accounts"
+        },
+        {
+          "schema": "marketplace",
+          "name": "marketplace_admin_users"
+        },
+        {
+          "schema": "marketplace",
+          "name": "marketplace_sellers"
+        }
+      ],
+      "tableCreates": [
+        "marketplace_rental_plans",
+        "marketplace_shop_activation_tokens",
+        "marketplace_shop_rental_application_history",
+        "marketplace_shop_rental_application",
+        "marketplace_shop_subscriptions",
+        "marketplace_shop_categories",
+        "marketplace_shops"
+      ],
+      "indexes": 16,
+      "constraints": 11,
+      "foreignKeys": 11,
+      "policies": 0,
+      "enablesRls": 0,
+      "forcesRls": 0,
+      "disablesRls": 0,
+      "riskyOperations": []
+    },
+    {
+      "version": "20261122000001",
+      "name": "20261122000001_marketplace_shop_application_lifecycle.sql",
+      "schemas": [
+        "marketplace"
+      ],
+      "targets": [
+        {
+          "schema": "marketplace",
+          "name": "marketplace_shop_rental_application"
+        }
+      ],
+      "tableCreates": [],
+      "indexes": 0,
+      "constraints": 1,
+      "foreignKeys": 0,
+      "policies": 0,
+      "enablesRls": 0,
+      "forcesRls": 0,
+      "disablesRls": 0,
+      "riskyOperations": [
+        "DROP"
+      ]
+    },
+    {
+      "version": "20261203120000",
+      "name": "20261203120000_rental_schema_completion.sql",
+      "schemas": [
+        "marketplace"
+      ],
+      "targets": [
+        {
+          "schema": "marketplace",
+          "name": "marketplace_rental_units"
+        },
+        {
+          "schema": "marketplace",
+          "name": "marketplace_rental_assignments"
+        },
+        {
+          "schema": "marketplace",
+          "name": "marketplace_rental_tenancies"
+        },
+        {
+          "schema": "marketplace",
+          "name": "marketplace_rental_invoices"
+        },
+        {
+          "schema": "marketplace",
+          "name": "marketplace_rental_payments"
+        },
+        {
+          "schema": "marketplace",
+          "name": "marketplace_rental_maintenance"
+        },
+        {
+          "schema": "marketplace",
+          "name": "marketplace_rental_notifications"
+        },
+        {
+          "schema": "marketplace",
+          "name": "marketplace_counties"
+        },
+        {
+          "schema": "marketplace",
+          "name": "marketplace_shop_categories"
+        },
+        {
+          "schema": "marketplace",
+          "name": "marketplace_seller_accounts"
+        },
+        {
+          "schema": "marketplace",
+          "name": "marketplace_shop_rental_application"
+        },
+        {
+          "schema": "marketplace",
+          "name": "marketplace_admin_users"
+        }
+      ],
+      "tableCreates": [
+        "marketplace_rental_units",
+        "marketplace_rental_assignments",
+        "marketplace_rental_tenancies",
+        "marketplace_rental_invoices",
+        "marketplace_rental_payments",
+        "marketplace_rental_maintenance",
+        "marketplace_rental_notifications"
+      ],
+      "indexes": 15,
+      "constraints": 17,
+      "foreignKeys": 17,
+      "policies": 0,
+      "enablesRls": 0,
+      "forcesRls": 0,
+      "disablesRls": 0,
+      "riskyOperations": []
+    },
+    {
+      "version": "20261208000000",
+      "name": "20261208000000_kitz_runtime_permissions.sql",
+      "schemas": [
+        "public",
+        "public (dynamic)",
+        "public (unqualified)"
+      ],
+      "targets": [
+        {
+          "schema": "public",
+          "name": "(schema)"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "public"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "SEQUENCE"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "TABLES"
+        },
+        {
+          "schema": "public (unqualified)",
+          "name": "SEQUENCES"
+        },
+        {
+          "schema": "public (dynamic)",
+          "name": "(dynamic SQL)"
+        }
+      ],
+      "tableCreates": [],
+      "indexes": 0,
+      "constraints": 0,
+      "foreignKeys": 0,
+      "policies": 0,
+      "enablesRls": 0,
+      "forcesRls": 0,
+      "disablesRls": 0,
+      "riskyOperations": []
+    },
+    {
+      "version": "20261208120000",
+      "name": "20261208120000_marketplace_rental_runtime_grants.sql",
+      "schemas": [
+        "marketplace"
+      ],
+      "targets": [
+        {
+          "schema": "marketplace",
+          "name": "(schema)"
+        },
+        {
+          "schema": "marketplace",
+          "name": "marketplace_rental_assignments"
+        },
+        {
+          "schema": "marketplace",
+          "name": "marketplace_rental_invoices"
+        },
+        {
+          "schema": "marketplace",
+          "name": "marketplace_rental_maintenance"
+        },
+        {
+          "schema": "marketplace",
+          "name": "marketplace_rental_notifications"
+        },
+        {
+          "schema": "marketplace",
+          "name": "marketplace_rental_payments"
+        },
+        {
+          "schema": "marketplace",
+          "name": "marketplace_rental_tenancies"
+        },
+        {
+          "schema": "marketplace",
+          "name": "marketplace_rental_units"
+        }
+      ],
+      "tableCreates": [],
+      "indexes": 0,
+      "constraints": 0,
+      "foreignKeys": 0,
+      "policies": 0,
+      "enablesRls": 0,
+      "forcesRls": 0,
+      "disablesRls": 0,
+      "riskyOperations": []
+    },
+    {
+      "version": "20261210180000",
+      "name": "20261210180000_marketplace_runtime_access_repair.sql",
+      "schemas": [
+        "marketplace"
+      ],
+      "targets": [
+        {
+          "schema": "marketplace",
+          "name": "marketplace_payments"
+        },
+        {
+          "schema": "marketplace",
+          "name": "marketplace_admin_sessions"
+        },
+        {
+          "schema": "marketplace",
+          "name": "marketplace_product_access"
+        },
+        {
+          "schema": "marketplace",
+          "name": "marketplace_product_images"
+        },
+        {
+          "schema": "marketplace",
+          "name": "marketplace_seller_sessions"
+        }
+      ],
+      "tableCreates": [],
+      "indexes": 0,
+      "constraints": 0,
+      "foreignKeys": 0,
+      "policies": 0,
+      "enablesRls": 0,
+      "forcesRls": 0,
+      "disablesRls": 0,
+      "riskyOperations": []
+    }
+  ]
+}

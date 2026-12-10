@@ -1,0 +1,66 @@
+{
+  "checkedAt": "2026-12-10T19:29:53.521Z",
+  "manifest": "platform/migrations/marketplace-manifest.json",
+  "ledgerStatus": "unavailable",
+  "workflowRun": {
+    "runId": "48625764051",
+    "jobId": "149435934880",
+    "runNumber": 6,
+    "commitPrefix": "432a0c4",
+    "ledgerReadStepCompleted": true,
+    "preflightOnly": true,
+    "ownerProjectRefConfiguredAndMatched": true,
+    "validationStepExitCode": 1,
+    "whichCommandFailed": "unknown from supplied log"
+  },
+  "remoteAppliedStatus": "unknown",
+  "remotePendingStatus": "unknown",
+  "localManifestEntries": [
+    { "id": "20261121000001", "reviewStatus": "pending", "approvalStatus": "pending", "executionStatus": "pending", "dependencies": [] },
+    { "id": "20261203120000", "reviewStatus": "reviewed", "approvalStatus": "pending", "executionStatus": "pending", "dependencies": ["20261121000001"] },
+    { "id": "20261208120000", "reviewStatus": "pending", "approvalStatus": "pending", "executionStatus": "pending", "dependencies": ["20261203120000"] },
+    { "id": "20261210180000", "reviewStatus": "pending", "approvalStatus": "pending", "executionStatus": "pending", "destructiveApproval": { "status": "pending", "reference": null }, "dependencies": [] }
+  ],
+  "deterministicConditionalFailures": {
+    "if20261210180000IsRemotePending": [
+      "Manifest entry 4 has not passed review.",
+      "Manifest entry 4 has not been explicitly approved.",
+      "Manifest entry 4 contains risky or data-changing operations without explicit approval reference: data/permission change.",
+      "Pending migration 20261210180000 is not explicitly approved in the MarketHub manifest."
+    ],
+    "if20261210180000IsAlreadyRemoteApplied": [
+      "Manifest entry 4 is recorded as pending in the manifest but already exists in the remote migration ledger; reconcile execution evidence before release."
+    ],
+    "remoteBranchObserved": "unknown"
+  },
+  "localOnlyValidation": {
+    "pendingMigrationIds": [],
+    "approvedPendingMigrationIds": [],
+    "plannedChanges": { "createdTables": [], "addedColumns": [] },
+    "errors": [],
+    "valid": true,
+    "meaning": "Static validation only. The validator was run without --ledger; these empty arrays do not establish remote applied or pending state."
+  },
+  "conditionalLedgerScenarioIfAllFourLocalIdsArePending": {
+    "scenarioIsRemoteEvidence": false,
+    "pendingMigrationIds": ["20261121000001", "20261203120000", "20261208120000", "20261210180000"],
+    "approvedPendingMigrationIds": ["20261121000001", "20261203120000", "20261208120000", "20261210180000"],
+    "errors": [
+      "Manifest entry 1 has not passed review.",
+      "Manifest entry 1 has not been explicitly approved.",
+      "Manifest entry 2 has not been explicitly approved.",
+      "Manifest entry 3 has not passed review.",
+      "Manifest entry 3 has not been explicitly approved.",
+      "Manifest entry 3 contains risky or data-changing operations without explicit approval reference: data/permission change.",
+      "Manifest entry 4 has not passed review.",
+      "Manifest entry 4 has not been explicitly approved.",
+      "Manifest entry 4 contains risky or data-changing operations without explicit approval reference: data/permission change.",
+      "Migration 20261203120000 depends on migration 20261121000001 that is not reviewed and approved.",
+      "Migration 20261208120000 depends on migration 20261203120000 that is not reviewed and approved.",
+      "Pending migration 20261121000001 is not explicitly approved in the MarketHub manifest.",
+      "Pending migration 20261203120000 is not explicitly approved in the MarketHub manifest.",
+      "Pending migration 20261208120000 is not explicitly approved in the MarketHub manifest.",
+      "Pending migration 20261210180000 is not explicitly approved in the MarketHub manifest."
+    ]
+  }
+}
