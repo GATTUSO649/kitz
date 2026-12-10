@@ -99,6 +99,23 @@ jobs:
           fi
         working-directory: platform
 
+      - name: Upload migration preflight evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: markethub-migration-preflight-evidence-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/markethub-preflight/migration-ledger.log
+            ${{ runner.temp }}/markethub-preflight/migration-audit.md
+            ${{ runner.temp }}/markethub-preflight/migration-plan.json
+            ${{ runner.temp }}/markethub-preflight/manifest-validation.json
+            ${{ runner.temp }}/markethub-preflight/migration-plan.stdout
+            ${{ runner.temp }}/markethub-preflight/migration-plan.stderr
+            ${{ runner.temp }}/markethub-preflight/manifest-validation.stdout
+            ${{ runner.temp }}/markethub-preflight/manifest-validation.stderr
+          if-no-files-found: warn
+          retention-days: 30
+
       - name: Verify read-only database identity, roles, tables, grants and public fingerprint
         env:
           MARKETHUB_MANIFEST_VALIDATION_FILE: ${{ runner.temp }}/markethub-preflight/manifest-validation.json

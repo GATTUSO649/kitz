@@ -17,6 +17,14 @@
     "annotation": "Process completed with exit code 1.",
     "failingCommand": "Unknown: step runs ledger-aware migration-audit.mjs then marketplace-migration-manifest.mjs under bash -e; supplied excerpt omits stderr and the per-command redirected stdout files."
   },
+  "latestPreflightStatusSuppliedByUser": {
+    "source": "latest user-provided preflight output",
+    "reportedRemoteAppliedIds": ["20261108000000", "20261121000001", "20261122000001", "20261203120000", "20261208120000", "20261210180000"],
+    "rawLedgerRowsAvailable": false,
+    "remoteTimestampsAvailable": false,
+    "remoteChecksumsAvailable": false,
+    "executionActorOrArtifactAvailable": false
+  },
   "pendingVersions": null,
   "remoteOnlyVersions": null,
   "remoteAppliedVersions": null,
@@ -42,7 +50,35 @@
       "foreignKeys": 11,
       "dependencies": [],
       "manifestStatus": { "review": "pending", "approval": "pending", "execution": "pending" },
-      "remoteAppliedStatus": "unknown"
+      "remoteAppliedStatus": "reported_applied_by_latest_preflight"
+    },
+    {
+      "id": "20261108000000",
+      "file": "supabase/migrations/20261108000000_seller_terms_acceptance.sql",
+      "fileExists": true,
+      "actualSha256": "0B543E8A91033D369813E0C6571F4B7F471B0F92F445CB032715973375ECA84A",
+      "manifestSha256": null,
+      "checksumMatches": null,
+      "schemas": ["marketplace"],
+      "columnsAdded": ["marketplace_seller_accounts.terms_accepted_at"],
+      "dependencies": [],
+      "manifestStatus": "missing_entry",
+      "remoteAppliedStatus": "reported_applied_by_latest_preflight"
+    },
+    {
+      "id": "20261122000001",
+      "file": "supabase/migrations/20261122000001_marketplace_shop_application_lifecycle.sql",
+      "fileExists": true,
+      "actualSha256": "426E35B26718B27E8C6033F42E90FCEC33AC4EE91CFCADDC110863DC6DEBE367",
+      "manifestSha256": null,
+      "checksumMatches": null,
+      "schemas": ["marketplace"],
+      "updates": ["pending -> submitted", "declined -> rejected"],
+      "constraints": ["replace marketplace_shop_rental_application_status_ck"],
+      "riskyOperations": ["DROP CONSTRAINT IF EXISTS"],
+      "dependencies": ["20261121000001 (implicit object dependency: marketplace_shop_rental_application)"],
+      "manifestStatus": "missing_entry",
+      "remoteAppliedStatus": "reported_applied_by_latest_preflight"
     },
     {
       "id": "20261203120000",
@@ -59,7 +95,7 @@
       "foreignKeys": 17,
       "dependencies": ["20261121000001"],
       "manifestStatus": { "review": "reviewed", "approval": "pending", "execution": "pending" },
-      "remoteAppliedStatus": "unknown"
+      "remoteAppliedStatus": "reported_applied_by_latest_preflight"
     },
     {
       "id": "20261208120000",
@@ -72,7 +108,7 @@
       "permissionsGranted": ["USAGE on schema marketplace", "SELECT, INSERT, UPDATE on seven rental tables"],
       "dependencies": ["20261203120000"],
       "manifestStatus": { "review": "pending", "approval": "pending", "execution": "pending" },
-      "remoteAppliedStatus": "unknown"
+      "remoteAppliedStatus": "reported_applied_by_latest_preflight"
     },
     {
       "id": "20261210180000",
@@ -85,10 +121,10 @@
       "permissionsGranted": ["SELECT, INSERT, UPDATE on marketplace_payments", "DELETE on marketplace_admin_sessions", "DELETE on marketplace_product_access", "DELETE on marketplace_product_images", "DELETE on marketplace_seller_sessions"],
       "dependencies": [],
       "manifestStatus": { "review": "pending", "approval": "pending", "execution": "pending", "destructiveApproval": "pending" },
-      "remoteAppliedStatus": "unknown"
+      "remoteAppliedStatus": "reported_applied_by_latest_preflight"
     }
   ],
-  "intendedLiveCatalogPresence": "Unknown for columns, indexes, constraints and permission state from the dedicated preflight identity; no current read-only preflight report or ledger was available.",
+  "intendedLiveCatalogPresence": "The latest preflight reports the migration IDs applied, but no raw ledger timestamps/checksums or table/column/constraint/permission catalog evidence was supplied. Actual live object presence is unverified.",
   "migrationSummary": [
     {
       "version": "20261103000000",
