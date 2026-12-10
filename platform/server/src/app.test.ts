@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { X509Certificate } from 'node:crypto'
 import express from 'express'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { rootCertificates } from 'node:tls'
@@ -116,7 +116,7 @@ test('serves MarketHub robots and sitemap and redirects WWW to the apex without 
   assert.equal(www.headers.get('location'), 'https://matrixx.co.ke/marketplace?category=home-goods')
 })
 
-test('server-renders route-specific canonical and robots metadata before SPA hydration', async () => {
+test('server-renders route-specific canonical and robots metadata before SPA hydration', { skip: !existsSync(new URL('../../dist/index.html', import.meta.url)) }, async () => {
   const [landing, category, shop, directory, privateSeller] = await Promise.all([
     fetch(`${origin}/marketplace`, { headers: { accept: 'text/html' } }),
     fetch(`${origin}/marketplace?category=phones-and-accessories`, { headers: { accept: 'text/html' } }),
