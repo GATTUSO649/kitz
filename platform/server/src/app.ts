@@ -3,6 +3,7 @@ import compression from 'compression'
 import cors from 'cors'
 import express, { type ErrorRequestHandler } from 'express'
 import { existsSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import helmet from 'helmet'
 import { marketplaceDatabaseConnectionState, pool } from './database/connection.js'
@@ -21,7 +22,7 @@ import { paymentRouter } from './modules/payments/routes.js'
 import { rentalAdminRouter, rentalApplicationRouter } from './modules/marketplace/rental-applications.js'
 import { safeWorkerError, workerHealthSnapshot } from './workers/health.js'
 import { createSecurityRateLimiter, isRateLimitStorageUnavailable } from './security/distributed-rate-limit.js'
-import { publicSeoRouter } from './modules/public-seo.js'
+import { publicSeoRouter, renderMarketHubDocument, resolveMarketHubRouteMetadata } from './modules/public-seo.js'
 
 export const app = express()
 app.disable('x-powered-by')
@@ -216,6 +217,8 @@ app.use(publicSeoRouter)
 app.use('/api', (_request, response) => response.status(404).json({ error: { code: 'NOT_FOUND', message: 'The requested API resource was not found.' } }))
 const clientDist = fileURLToPath(new URL('../../dist', import.meta.url))
 if (existsSync(clientDist)) {
+  const clientIndexPath = fileURLToPath(new URL('../../dist/index.html', import.meta.url))
+  let clientShell: Promise<string> | null = null
   app.use(express.static(clientDist, {
     index: false,
     setHeaders: (response, filePath) => {
@@ -224,7 +227,12 @@ if (existsSync(clientDist)) {
     },
   }))
   app.get(/^(?!\/api(?:\/|$)|\/health(?:\/|$)).*/, (_request, response, next) => {
-    response.sendFile('index.html', { root: clientDist, headers: { 'Cache-Control': 'no-cache' } }, (error) => { if (error) next(error) })
+    const request = _request
+    clientShell ??= readFile(clientIndexPath, 'utf8')
+    void clientShell.then(async (html) => {
+      const metadata = await resolveMarketHubRouteMetadata(request.path, request.originalUrl.includes('?') ? request.originalUrl.slice(request.originalUrl.indexOf('?')) : '')
+      response.status(200).type('html').set('Cache-Control', 'no-cache').send(renderMarketHubDocument(html, metadata))
+    }).catch(next)
   })
 }
 app.use((_request, response) => response.status(404).json({ error: { code: 'NOT_FOUND', message: 'The requested resource was not found.' } }))

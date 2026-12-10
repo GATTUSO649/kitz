@@ -1,6 +1,6 @@
 import { ArrowRight, BadgeCheck, CalendarDays, CheckCircle2, CircleHelp, Clock3, Compass, House, LayoutGrid, List as ListIcon, LoaderCircle, Mail, MapPin, PackageCheck, Phone, Search, ShieldCheck, ShoppingBag, Shirt, SlidersHorizontal, Sparkles, Store, Truck, X, Zap } from 'lucide-react'
 import { FaFacebookF, FaWhatsapp, FaXTwitter, FaYoutube } from 'react-icons/fa6'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { marketplaceFetch, marketplaceUnavailableEvent } from './api'
 import { SiteContentParagraphs, SiteContentValue, SiteImage, usePlatformSiteContent, type SiteContentOverrides } from './SiteImages'
@@ -86,6 +86,7 @@ type MarketplaceCategory = { id: string; name: string; slug: string; subcategori
 type MarketplaceCounty = { code: string; name: string }
 type FooterSocialLinks = { facebookUrl: string | null; xUrl: string | null; youtubeUrl: string | null; whatsappUrl: string | null; whatsappPhone: string | null; contactEmail: string | null; contactPhone: string | null }
 type CatalogueFilters = { county: string; subcounty: string; town: string; condition: string; minPrice: string; maxPrice: string; publishedAfter: string; publishedBefore: string; negotiable: string; sort: string; featured: string; subcategory: string; shop: string }
+type CategoryResultCount = { key: string; total: number }
 
 const defaultLaundrySettings: LaundryPageSettings = {
   title: 'Laundry & Dry Cleaning',
@@ -149,7 +150,7 @@ function resolveFooterSocial(content: SiteContentOverrides, fallback: FooterSoci
   }
 }
 
-function ProductResults({ search, category, filterQuery, page, view, onPageChange }: { search: string; category: string; filterQuery: string; page: number; view: 'grid' | 'list'; onPageChange: (page: number) => void }) {
+function ProductResults({ search, category, filterQuery, page, view, onPageChange, onResultCount }: { search: string; category: string; filterQuery: string; page: number; view: 'grid' | 'list'; onPageChange: (page: number) => void; onResultCount?: Dispatch<SetStateAction<CategoryResultCount | null>> }) {
   const [listings, setListings] = useState<Listing[]>([])
   const [pagination, setPagination] = useState<{ page: number; limit: number; total: number; hasMore: boolean } | null>(null)
   const [loading, setLoading] = useState(true)
@@ -170,13 +171,20 @@ function ProductResults({ search, category, filterQuery, page, view, onPageChang
         if (!response.ok || !result.data) throw new Error(result.error?.message ?? 'Listings could not be loaded.')
         setListings(result.data)
         setPagination(result.pagination ?? null)
+        onResultCount?.({
+          key: `${category}|${new URLSearchParams(filterQuery).get('subcategory') ?? ''}`,
+          total: result.pagination?.total ?? result.data.length,
+        })
       })
       .catch(() => {
-        if (!controller.signal.aborted) setError('Listings could not be loaded.')
+        if (!controller.signal.aborted) {
+          setError('Listings could not be loaded.')
+          onResultCount?.({ key: `${category}|${new URLSearchParams(filterQuery).get('subcategory') ?? ''}`, total: 0 })
+        }
       })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
-  }, [search, category, filterQuery, page, retry])
+  }, [search, category, filterQuery, page, retry, onResultCount])
 
   if (loading) return <div className={`listing-grid ${view === 'list' ? 'list-view' : ''}`} aria-label="Loading listings">{Array.from({ length: 4 }, (_, index) => <div className="listing-skeleton" key={index} />)}</div>
   if (error) return <div className="catalogue-message" role="alert"><strong>Listings are unavailable.</strong><span>{error}</span><button type="button" onClick={() => setRetry((value) => value + 1)}>Retry</button></div>
@@ -1168,7 +1176,7 @@ function LandingPage() {
             <span className="destination-tag"><Store size={14} /> Shops</span>
             <h2><em>Shops</em></h2>
             <p>Discover active businesses and browse products from online shops.</p>
-            <Link className="destination-button blue-button" to="/marketplace/shops">
+            <Link className="destination-button blue-button" to="/marketplace/shops/directory">
               Explore Shops <ArrowRight size={17} />
             </Link>
           </div>
@@ -1222,9 +1230,11 @@ function MarketplaceHome() {
   const [searchParams, setSearchParams] = useSearchParams()
   const search = searchParams.get('q') ?? ''
   const category = searchParams.get('category') ?? ''
+  const subcategory = searchParams.get('subcategory') ?? ''
   const requestedPage = Number(searchParams.get('page') ?? '1')
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1
   const [categories, setCategories] = useState<MarketplaceCategory[]>([])
+  const [categoryResultCount, setCategoryResultCount] = useState<CategoryResultCount | null>(null)
   const [counties, setCounties] = useState<MarketplaceCounty[]>([])
   const [footerSocial, setFooterSocial] = useState<FooterSocialLinks>({ facebookUrl: null, xUrl: null, youtubeUrl: null, whatsappUrl: null, whatsappPhone: null, contactEmail: null, contactPhone: null })
   const publicFooterSocial = resolveFooterSocial(siteContent, footerSocial)
@@ -1261,6 +1271,7 @@ function MarketplaceHome() {
     shop: searchParams.get('shop') ?? '',
   }
   const filterQuery = new URLSearchParams(Object.entries(filters).filter(([key, value]) => value !== '' && (value !== 'false' || key === 'featured'))).toString()
+  const selectedCategory = categories.find((item) => item.slug === category)
   useEffect(() => {
     const controller = new AbortController()
     marketplaceFetch('/api/v1/marketplace/categories', { signal: controller.signal })
@@ -1274,15 +1285,17 @@ function MarketplaceHome() {
   }, [categoryRetry])
   useEffect(() => {
     if (!category) return
-    const selected = categories.find((item) => item.slug === category)
-    const subcategoryName = selected?.subcategories?.find((item) => item.slug === searchParams.get('subcategory'))?.name
-    const title = selected ? `${subcategoryName ? `${subcategoryName} | ` : ''}${selected.name} | MATRIX Marketplace` : 'Category Not Found | MATRIX Marketplace'
-    const description = selected
-      ? `Browse ${subcategoryName ? `${subcategoryName.toLowerCase()} in ` : ''}${selected.name.toLowerCase()} listings on MATRIX Market Hub in Kenya.`
+    const subcategoryName = selectedCategory?.subcategories?.find((item) => item.slug === subcategory)?.name
+    const title = selectedCategory ? `${subcategoryName ? `${subcategoryName} | ` : ''}${selectedCategory.name} | MATRIX Marketplace` : 'Category Not Found | MATRIX Marketplace'
+    const description = selectedCategory
+      ? `Browse ${subcategoryName ? `${subcategoryName.toLowerCase()} in ` : ''}${selectedCategory.name.toLowerCase()} listings on MATRIX Market Hub in Kenya.`
       : 'Browse published second-hand listings on MATRIX Market Hub.'
-    const query = `?category=${encodeURIComponent(category)}${subcategoryName ? `&subcategory=${encodeURIComponent(searchParams.get('subcategory') ?? '')}` : ''}`
-    setMarketHubPageMetadata({ title, description, path: `/marketplace${query}`, indexable: Boolean(selected) })
-  }, [category, categories, searchParams])
+    const query = `?category=${encodeURIComponent(category)}${subcategoryName ? `&subcategory=${encodeURIComponent(subcategory)}` : ''}`
+    const resultKey = `${category}|${subcategory}`
+    const hasExtraFilters = [...searchParams.keys()].some((key) => !['category', 'subcategory'].includes(key))
+    const hasResults = categoryResultCount?.key === resultKey && categoryResultCount.total > 0
+    setMarketHubPageMetadata({ title, description, path: `/marketplace${query}`, indexable: Boolean(selectedCategory && hasResults && !hasExtraFilters) })
+  }, [category, subcategory, selectedCategory, categoryResultCount, searchParams])
   useEffect(() => {
     const controller = new AbortController()
     marketplaceFetch('/api/v1/marketplace/locations/counties', { signal: controller.signal })
@@ -1332,7 +1345,7 @@ function MarketplaceHome() {
       <nav aria-label="Marketplace navigation"><Link className="market-home" to="/marketplace#top"><House size={15} />Home</Link><Link to="/marketplace?featured=all#products" aria-current={!search && filters.featured === 'all' ? 'page' : undefined}>All Products</Link><Link to="/marketplace?featured=false&sort=newest#products" aria-current={filters.featured === 'false' ? 'page' : undefined}>Recently Published</Link><Link to="/marketplace?featured=true#products" aria-current={filters.featured === 'true' ? 'page' : undefined}>Featured</Link></nav>
       <div className="market-actions">
         <Link className="sell-link" to="/marketplace/seller/login">+ <span>Sell item</span></Link>
-        <Link className="shops-link" to="/marketplace/shops">Browse Shops</Link>
+        <Link className="shops-link" to="/marketplace/shops/directory">Browse Shops</Link>
       </div>
     </header>
     <main>
@@ -1364,7 +1377,7 @@ function MarketplaceHome() {
 
       <section className="market-content">
         <div className="listing-area" id="products">
-          <div className="section-title"><span /> <h2>{search ? 'Search Results' : filters.featured === 'false' ? 'Recently Published' : filters.featured === 'true' ? 'Featured Listings' : 'All Listings'}</h2></div>
+          <div className="section-title"><span /> <h2>{search ? 'Search Results' : selectedCategory?.name ? `${selectedCategory.name} Listings` : filters.featured === 'false' ? 'Recently Published' : filters.featured === 'true' ? 'Featured Listings' : 'All Listings'}</h2></div>
           <div className="listing-tabs" role="group" aria-label="Listing collection"><button type="button" aria-pressed={filters.featured === 'all'} onClick={() => setQuery({ featured: 'all' })}>All</button><button type="button" aria-pressed={filters.featured === 'true'} onClick={() => setQuery({ featured: 'true' })}>Featured</button><button type="button" aria-pressed={filters.featured === 'false'} onClick={() => setQuery({ featured: 'false' })}>Recently Published</button></div>
           <div className="listing-tools"><button type="button" className={filtersOpen ? 'filter-button is-open' : 'filter-button'} aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}><SlidersHorizontal size={14} /> Filters</button><span>{counties.length ? `${counties.length} counties` : 'Kenya'}</span><div className="view-toggle" role="group" aria-label="Listing view"><button type="button" aria-label="Grid view" aria-pressed={view === 'grid'} onClick={() => setView('grid')}><LayoutGrid size={15} /></button><button type="button" aria-label="List view" aria-pressed={view === 'list'} onClick={() => setView('list')}><ListIcon size={15} /></button></div></div>
           {filtersOpen && <button type="button" className="filter-panel-backdrop" aria-label="Close filters" onClick={() => setFiltersOpen(false)} />}
@@ -1382,7 +1395,7 @@ function MarketplaceHome() {
             <label className="filter-check"><input name="featuredOnly" type="checkbox" value="true" defaultChecked={filters.featured === 'true'} /> Featured only</label>
             <button type="submit">Apply filters</button><button type="button" className="filter-reset" onClick={() => { setQuery({ county: '', subcounty: '', town: '', condition: '', minPrice: '', maxPrice: '', publishedAfter: '', publishedBefore: '', negotiable: '', sort: '', featured: '', shop: '' }); setFiltersOpen(false) }}>Reset</button>
           </form>
-          <ProductResults search={search} category={category} filterQuery={filterQuery} page={page} view={view} onPageChange={(nextPage) => setQuery({ page: String(nextPage) })} />
+          <ProductResults search={search} category={category} filterQuery={filterQuery} page={page} view={view} onPageChange={(nextPage) => setQuery({ page: String(nextPage) })} onResultCount={setCategoryResultCount} />
         </div>
         <aside id="how-it-works" className="how-panel"><h2>How It Works?</h2><ol><li><b>1</b><span><strong>Browse Products</strong><small>Search and find what you need.</small></span></li><li><b>2</b><span><strong>Unlock Contact</strong><small>Pay a small fee to access seller details.</small></span></li><li><b>3</b><span><strong>Connect</strong><small>Get in touch with the seller and close the deal.</small></span></li></ol><Link to="/marketplace/sell">Start Selling <ArrowRight size={15} /></Link></aside>
       </section>
@@ -1477,6 +1490,7 @@ function ShopProductsDirectoryPage() {
       <nav aria-label="Shop product navigation">
         <Link className="market-home" to="/marketplace">Marketplace Home</Link>
         <Link to="/marketplace/shops">Shop Products</Link>
+        <Link to="/marketplace/shops/directory">Browse Shops</Link>
         <a href="#categories">Categories</a>
         <a href="#products">Browse Products</a>
       </nav>
@@ -1556,7 +1570,7 @@ function ShopsDirectoryPage() {
   const categoryNames = [...new Set(shops.map((shop) => shop.categoryName).filter((name): name is string => Boolean(name)))]
   const [selectedCategory, setSelectedCategory] = useState('')
   const visibleShops = shops.filter((shop) => (!selectedCategory || shop.categoryName === selectedCategory) && (!search.trim() || `${shop.name} ${shop.description ?? ''} ${shop.categoryName ?? ''}`.toLowerCase().includes(search.trim().toLowerCase())))
-  return <main className="marketplace-shell matrix-marketplace matrix-marketplace-shops"><header className="marketplace-header"><Link to="/marketplace" className="market-brand"><SiteImage slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" /></Link><nav aria-label="Shops navigation"><Link className="market-home" to="/marketplace/shops">Home</Link><Link to="/marketplace/shops">All Shops</Link><Link to="/marketplace/shops">Featured Shops</Link><Link to="/marketplace">Browse Products</Link></nav><div className="market-actions"><Link className="rental-login-link" to="/marketplace/shop-owner/login">Rental Login</Link><button className="rent-shop-link" type="button" onClick={openRentalApplication}>Rent a Shop</button></div></header><section className="market-hero" id="top"><div className="market-hero-copy"><span className="hero-eyebrow">INDEPENDENT MATRIX STORES</span><h1>Discover <em>MATRIX Shops</em></h1><p>Browse independent stores, discover real products and connect with shopkeepers.</p><form className="market-search" onSubmit={(event) => event.preventDefault()}><Search size={18} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search for shops..." /><button type="submit">Search</button></form></div></section><section className="category-select-section" aria-label="Browse shop categories"><label htmlFor="shop-category">Category</label><select id="shop-category" value={selectedCategory} onChange={(event) => setSelectedCategory(event.target.value)}><option value="">All categories</option>{categoryNames.map((category) => <option key={category} value={category}>{category}</option>)}</select></section><section className="market-content"><div className="listing-area"><div className="section-title"><span /><h2>Explore Shops</h2></div><div className="listing-tabs" role="group"><button type="button" aria-pressed={!selectedCategory} onClick={() => setSelectedCategory('')}>All</button><button type="button" aria-pressed={Boolean(selectedCategory)} onClick={() => setSelectedCategory(categoryNames[0] ?? '')}>Featured</button></div>{error ? <div className="catalogue-message" role="alert"><strong>Shops unavailable.</strong><span>{error}</span></div> : !visibleShops.length ? <div className="catalogue-message"><strong>No shops found.</strong><span>Try another search or category.</span></div> : <div className="listing-grid">{visibleShops.map((shop) => <article className="listing-card" key={shop.id}><Link to={`/marketplace/shops/${encodeURIComponent(shop.slug)}`} className="listing-image">{shop.logoUrl ? <img src={shop.logoUrl} alt={shop.name} /> : <span>{shop.name}</span>}</Link><div className="listing-info"><small>{shop.categoryName ?? 'Independent shop'}</small><Link to={`/marketplace/shops/${encodeURIComponent(shop.slug)}`}><strong>{shop.name}</strong></Link><p>{shop.description || 'Visit this independent shop.'}</p></div></article>)}</div>}</div><aside className="how-panel"><h2>How It Works?</h2><ol><li><b>1</b><span><strong>Discover Shops</strong><small>Browse independent MATRIX stores.</small></span></li><li><b>2</b><span><strong>Browse Products</strong><small>Find products from shopkeepers.</small></span></li><li><b>3</b><span><strong>Contact Shopkeepers</strong><small>Connect and close the deal.</small></span></li></ol><button type="button" onClick={openRentalApplication}>Rent a Shop <ArrowRight size={15} /></button></aside></section></main>
+  return <main className="marketplace-shell matrix-marketplace matrix-marketplace-shops"><header className="marketplace-header"><Link to="/marketplace" className="market-brand"><SiteImage slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" /></Link><nav aria-label="Shops navigation"><Link className="market-home" to="/marketplace/shops/directory">Home</Link><Link to="/marketplace/shops/directory">All Shops</Link><Link to="/marketplace/shops/directory">Featured Shops</Link><Link to="/marketplace">Browse Products</Link></nav><div className="market-actions"><Link className="rental-login-link" to="/marketplace/shop-owner/login">Rental Login</Link><button className="rent-shop-link" type="button" onClick={openRentalApplication}>Rent a Shop</button></div></header><section className="market-hero" id="top"><div className="market-hero-copy"><span className="hero-eyebrow">INDEPENDENT MATRIX STORES</span><h1>Discover <em>MATRIX Shops</em></h1><p>Browse independent stores, discover real products and connect with shopkeepers.</p><form className="market-search" onSubmit={(event) => event.preventDefault()}><Search size={18} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search for shops..." /><button type="submit">Search</button></form></div></section><section className="category-select-section" aria-label="Browse shop categories"><label htmlFor="shop-category">Category</label><select id="shop-category" value={selectedCategory} onChange={(event) => setSelectedCategory(event.target.value)}><option value="">All categories</option>{categoryNames.map((category) => <option key={category} value={category}>{category}</option>)}</select></section><section className="market-content"><div className="listing-area"><div className="section-title"><span /><h2>Explore Shops</h2></div><div className="listing-tabs" role="group"><button type="button" aria-pressed={!selectedCategory} onClick={() => setSelectedCategory('')}>All</button><button type="button" aria-pressed={Boolean(selectedCategory)} onClick={() => setSelectedCategory(categoryNames[0] ?? '')}>Featured</button></div>{error ? <div className="catalogue-message" role="alert"><strong>Shops unavailable.</strong><span>{error}</span></div> : !visibleShops.length ? <div className="catalogue-message"><strong>No shops found.</strong><span>Try another search or category.</span></div> : <div className="listing-grid">{visibleShops.map((shop) => <article className="listing-card" key={shop.id}><Link to={`/marketplace/shops/${encodeURIComponent(shop.slug)}`} className="listing-image">{shop.logoUrl ? <img src={shop.logoUrl} alt={shop.name} /> : <span>{shop.name}</span>}</Link><div className="listing-info"><small>{shop.categoryName ?? 'Independent shop'}</small><Link to={`/marketplace/shops/${encodeURIComponent(shop.slug)}`}><strong>{shop.name}</strong></Link><p>{shop.description || 'Visit this independent shop.'}</p></div></article>)}</div>}</div><aside className="how-panel"><h2>How It Works?</h2><ol><li><b>1</b><span><strong>Discover Shops</strong><small>Browse independent MATRIX stores.</small></span></li><li><b>2</b><span><strong>Browse Products</strong><small>Find products from shopkeepers.</small></span></li><li><b>3</b><span><strong>Contact Shopkeepers</strong><small>Connect and close the deal.</small></span></li></ol><button type="button" onClick={openRentalApplication}>Rent a Shop <ArrowRight size={15} /></button></aside></section></main>
 }
 
 function PublicShopPage() {
@@ -1585,12 +1599,13 @@ function PublicShopPage() {
     if (!slug) return
     setMarketHubPageMetadata({
       title: shop ? `${shop.name} | MATRIX Market Hub` : 'Local Shop | MATRIX Market Hub',
-      description: shop?.description?.replace(/\s+/g, ' ').trim().slice(0, 155)
-        || 'Explore products from this active independent shop on MATRIX Market Hub.',
+      description: shop && products.length
+        ? `Explore active listings from ${shop.name}${shop.categoryName ? `, a ${shop.categoryName.toLowerCase()} shop` : ''} on MATRIX Market Hub.`
+        : 'This shop has no active listings at the moment. Browse other independent shops on MATRIX Market Hub.',
       path: `/marketplace/shops/${encodeURIComponent(slug)}`,
-      indexable: Boolean(shop),
+      indexable: Boolean(shop && products.length),
     })
-  }, [shop, slug])
+  }, [shop, products.length, slug])
   const visibleProducts = products.filter((product) => !search || `${product.title} ${product.category}`.toLowerCase().includes(search.toLowerCase()))
   const openRentalApplication = () => {
     void marketplaceFetch('/api/v1/marketplace/shop-rental/configuration').then(async (response) => {
@@ -1599,7 +1614,7 @@ function PublicShopPage() {
       else navigate('/marketplace/shops/rent')
     }).catch(() => navigate('/marketplace/shops/rent'))
   }
-  return <main className="marketplace-shell matrix-marketplace matrix-marketplace-shops"><header className="marketplace-header"><Link to="/marketplace" className="market-brand" aria-label="MATRIX marketplace"><SiteImage slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" /></Link><nav aria-label="Shop navigation"><Link className="market-home" to="/marketplace/shops">Home</Link><Link to="/marketplace/shops">All Shops</Link><Link to="/marketplace">Browse Products</Link></nav><div className="market-actions"><Link className="rental-login-link" to="/marketplace/shop-owner/login">Rental Login</Link><button className="rent-shop-link" type="button" onClick={openRentalApplication}>Rent a Shop</button></div></header><section className="market-hero shop-public-hero" id="top" style={{ backgroundImage: shop?.coverUrl ? `linear-gradient(90deg,#071f3df2,#071f3d55), url(${JSON.stringify(shop.coverUrl)})` : undefined }}><div className="market-hero-copy"><span className="hero-eyebrow">MATRIX SHOP</span><h1>{shop?.name ?? 'Loading shop'}</h1><p>{shop?.description || 'Browse products from this independent shop.'}</p><form className="market-search" onSubmit={(event) => event.preventDefault()}><Search size={18} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search this shop..." /></form></div></section><section className="market-content" style={{ maxWidth: 1180, margin: '0 auto' }}><div className="listing-area" id="products"><div className="section-title"><span /><h2>{shop?.name ? `${shop.name} Products` : 'Shop Products'}</h2></div>{error ? <div className="catalogue-message" role="alert"><strong>Shop unavailable.</strong><span>{error}</span></div> : !visibleProducts.length ? <div className="catalogue-message"><strong>No products found.</strong><span>This shop has no matching active products.</span></div> : <div className="listing-grid">{visibleProducts.map((product) => <article className="listing-card" key={product.reference}><Link to={`/marketplace/products/${encodeURIComponent(product.slug)}`} className="listing-image">{product.imageUrl ? <img src={product.imageUrl} alt={product.title} /> : <span>No image</span>}</Link><div className="listing-info"><small><MapPin size={11} /> {product.town}, {product.county}</small><Link to={`/marketplace/products/${encodeURIComponent(product.slug)}`}><strong>{product.title}</strong></Link><div><b>KSh {new Intl.NumberFormat('en-KE').format(product.priceKes)}</b><span>{product.negotiable ? 'Negotiable' : product.condition.replaceAll('_', ' ')}</span></div></div></article>)}</div>}</div></section></main>
+  return <main className="marketplace-shell matrix-marketplace matrix-marketplace-shops"><header className="marketplace-header"><Link to="/marketplace" className="market-brand" aria-label="MATRIX marketplace"><SiteImage slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" /></Link><nav aria-label="Shop navigation"><Link className="market-home" to="/marketplace/shops/directory">All Shops</Link><Link to="/marketplace/shops">Shop Products</Link><Link to="/marketplace">Browse Products</Link></nav><div className="market-actions"><Link className="rental-login-link" to="/marketplace/shop-owner/login">Rental Login</Link><button className="rent-shop-link" type="button" onClick={openRentalApplication}>Rent a Shop</button></div></header><section className="market-hero shop-public-hero" id="top" style={{ backgroundImage: shop?.coverUrl ? `linear-gradient(90deg,#071f3df2,#071f3d55), url(${JSON.stringify(shop.coverUrl)})` : undefined }}><div className="market-hero-copy"><span className="hero-eyebrow">MATRIX SHOP</span><h1>{shop?.name ?? 'Loading shop'}</h1><p>{shop?.description || 'Browse products from this independent shop.'}</p><form className="market-search" onSubmit={(event) => event.preventDefault()}><Search size={18} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search this shop..." /></form></div></section><section className="market-content" style={{ maxWidth: 1180, margin: '0 auto' }}><div className="listing-area" id="products"><div className="section-title"><span /><h2>{shop?.name ? `${shop.name} Products` : 'Shop Products'}</h2></div>{error ? <div className="catalogue-message" role="alert"><strong>Shop unavailable.</strong><span>{error}</span></div> : !visibleProducts.length ? <div className="catalogue-message"><strong>No products found.</strong><span>This shop has no matching active products.</span></div> : <div className="listing-grid">{visibleProducts.map((product) => <article className="listing-card" key={product.reference}><Link to={`/marketplace/products/${encodeURIComponent(product.slug)}`} className="listing-image">{product.imageUrl ? <img src={product.imageUrl} alt={product.title} /> : <span>No image</span>}</Link><div className="listing-info"><small><MapPin size={11} /> {product.town}, {product.county}</small><Link to={`/marketplace/products/${encodeURIComponent(product.slug)}`}><strong>{product.title}</strong></Link><div><b>KSh {new Intl.NumberFormat('en-KE').format(product.priceKes)}</b><span>{product.negotiable ? 'Negotiable' : product.condition.replaceAll('_', ' ')}</span></div></div></article>)}</div>}</div></section></main>
 }
 
 function ServiceUnavailablePage() {
@@ -1721,7 +1736,8 @@ export function App() {
     const shopPath = /^\/marketplace\/shops\/[^/]+\/?$/.test(path) && !/^\/marketplace\/shops\/(?:directory|activate|rent)\/?$/.test(path)
     const title = path === '/' ? 'MATRIX | Shop. Discover. Trade.'
       : path === '/marketplace' ? 'Second-Hand Marketplace in Kenya | MATRIX'
-        : path === '/marketplace/shops' || path === '/marketplace/shops/directory' ? 'Browse Local Shops | MATRIX Market Hub'
+        : path === '/marketplace/shops/directory' ? 'Browse Independent Shops | MATRIX Market Hub'
+          : path === '/marketplace/shops' ? 'Shop Products | MATRIX Market Hub'
           : path === '/laundry' ? 'Laundry Pickup and Delivery in Machakos | MATRIX'
             : path === '/laundry/services' ? 'Laundry and Dry Cleaning Services | MATRIX'
               : path === '/laundry/pricing' ? 'Laundry Service Pricing | MATRIX'
@@ -1736,7 +1752,9 @@ export function App() {
                                 : shopPath ? 'Local Shop | MATRIX Market Hub' : 'MATRIX Market Hub'
     const description = path === '/' ? 'Discover MATRIX: a Kenyan platform for second-hand marketplace finds, local shops, laundry services and football kits.'
       : path === '/marketplace' ? 'Discover published second-hand listings from sellers across Kenya on MATRIX Market Hub.'
-        : path.startsWith('/marketplace/shops') ? 'Explore active independent businesses and their public shops on MATRIX Market Hub.'
+        : path === '/marketplace/shops/directory' ? 'Browse active independent shops and their public storefronts on MATRIX Market Hub.'
+          : path === '/marketplace/shops' ? 'Browse published products from independent shops on MATRIX Market Hub.'
+            : path.startsWith('/marketplace/shops/') ? 'Explore products from an independent shop on MATRIX Market Hub.'
           : path.startsWith('/laundry') ? 'Explore local laundry pickup, garment care and delivery services from MATRIX in Machakos.'
             : path === '/terms' ? 'Read the terms that apply to MATRIX products and services.'
               : path === '/privacy' ? 'Learn how MATRIX handles personal information and privacy.'
@@ -1750,7 +1768,7 @@ export function App() {
       title,
       description,
       path: `${path}${canonicalQuery}`,
-      indexable: !privateRoute && (path === '/' || path === '/marketplace' || path === '/marketplace/shops' || path === '/marketplace/shops/directory' || shopPath || productPath || path.startsWith('/laundry/') && !privateRoute || path === '/laundry' || path === '/terms' || path === '/privacy'),
+      indexable: !privateRoute && (path === '/' || path === '/marketplace' && !location.search || path === '/marketplace/shops/directory' || productPath || path.startsWith('/laundry/') && !privateRoute || path === '/laundry' || path === '/terms' || path === '/privacy'),
     })
   }, [location.pathname, location.search])
   return <Routes>

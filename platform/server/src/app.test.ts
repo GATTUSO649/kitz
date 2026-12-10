@@ -116,6 +116,29 @@ test('serves MarketHub robots and sitemap and redirects WWW to the apex without 
   assert.equal(www.headers.get('location'), 'https://matrixx.co.ke/marketplace?category=home-goods')
 })
 
+test('server-renders route-specific canonical and robots metadata before SPA hydration', async () => {
+  const [category, shop, directory, privateSeller] = await Promise.all([
+    fetch(`${origin}/marketplace?category=phones-and-accessories`, { headers: { accept: 'text/html' } }),
+    fetch(`${origin}/marketplace/shops/genesis`, { headers: { accept: 'text/html' } }),
+    fetch(`${origin}/marketplace/shops/directory`, { headers: { accept: 'text/html' } }),
+    fetch(`${origin}/marketplace/seller/login`, { headers: { accept: 'text/html' } }),
+  ])
+  const [categoryHtml, shopHtml, directoryHtml, privateHtml] = await Promise.all([category.text(), shop.text(), directory.text(), privateSeller.text()])
+  assert.equal(category.status, 200)
+  assert.match(category.headers.get('content-type') ?? '', /text\/html/)
+  assert.match(categoryHtml, /<title>Phones and accessories \| MATRIX Marketplace<\/title>/)
+  assert.match(categoryHtml, /rel="canonical" href="https:\/\/matrixx\.co\.ke\/marketplace\?category=phones-and-accessories"/)
+  assert.match(categoryHtml, /name="robots" content="noindex,nofollow"/)
+  assert.equal(shop.status, 200)
+  assert.match(shopHtml, /rel="canonical" href="https:\/\/matrixx\.co\.ke\/marketplace\/shops\/genesis"/)
+  assert.match(shopHtml, /name="robots" content="noindex,nofollow"/)
+  assert.equal(directory.status, 200)
+  assert.match(directoryHtml, /rel="canonical" href="https:\/\/matrixx\.co\.ke\/marketplace\/shops\/directory"/)
+  assert.match(directoryHtml, /name="robots" content="index,follow"/)
+  assert.match(privateHtml, /name="robots" content="noindex,nofollow"/)
+  assert.doesNotMatch(categoryHtml, /kitz\.onrender\.com/)
+})
+
 test('dedicated Rental Seller login route is mounted separately from shared seller routes', async () => {
   const [dedicatedRoute, legacyRoute, incorrectRoute] = await Promise.all([
     fetch(`${origin}/api/v1/marketplace/rental-seller/login`, { method: 'POST', headers: { Origin: 'http://127.0.0.1:5174', 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'seller@example.test', password: 'correct-password' }) }),

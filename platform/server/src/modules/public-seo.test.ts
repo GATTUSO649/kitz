@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import express from 'express'
 import { test } from 'node:test'
-import { createMarketHubSeoRouter, marketHubListingIsIndexable } from './public-seo.js'
+import { createMarketHubSeoRouter, marketHubCollectionIsIndexable, marketHubListingIsIndexable, marketHubPublicCollectionSitemapEntries, marketHubRouteMetadata, renderMarketHubDocument } from './public-seo.js'
 
 async function withRouter(router: express.Router, run: (origin: string) => Promise<void>) {
   const app = express()
@@ -21,6 +21,7 @@ test('MarketHub robots and sitemap use the apex domain and contain public URLs o
   await withRouter(createMarketHubSeoRouter(async () => [
     { path: '/marketplace/products/used-bike', lastModified: '2026-12-02T12:30:00.000Z' },
     { path: '/marketplace?category=home-goods' },
+    { path: '/marketplace/shops/directory' },
     { path: '/marketplace/shops/local-store', lastModified: '2026-11-20T08:00:00.000Z' },
     { path: '/admin/dashboard' },
     { path: '/marketplace/seller/dashboard' },
@@ -44,6 +45,7 @@ test('MarketHub robots and sitemap use the apex domain and contain public URLs o
     assert.match(xml, /^<\?xml version="1\.0" encoding="UTF-8"\?><urlset[^>]+>/)
     assert.match(xml, /https:\/\/matrixx\.co\.ke\/marketplace\/products\/used-bike/)
     assert.match(xml, /https:\/\/matrixx\.co\.ke\/marketplace\?category=home-goods/)
+    assert.match(xml, /https:\/\/matrixx\.co\.ke\/marketplace\/shops\/directory/)
     assert.match(xml, /https:\/\/matrixx\.co\.ke\/marketplace\/shops\/local-store/)
     assert.match(xml, /<lastmod>2026-12-02T12:30:00\.000Z<\/lastmod>/)
     assert.doesNotMatch(xml, /kitz\.onrender\.com|\/admin\/|\/api\/|\/seller\/|unpublished|phone|email|payment/)
@@ -60,6 +62,8 @@ test('MarketHub sitemap is valid and useful with empty data or a database failur
       assert.equal(response.status, 200)
       assert.match(xml, /<urlset/)
       assert.match(xml, /https:\/\/matrixx\.co\.ke\/marketplace/)
+      assert.match(xml, /https:\/\/matrixx\.co\.ke\/marketplace\/shops\/directory/)
+      assert.doesNotMatch(xml, /\/marketplace\?category=|\/marketplace\/shops\/(?!directory)[^<]+/)
       assert.doesNotMatch(xml, /private database details/)
     })
   }
@@ -73,4 +77,55 @@ test('MarketHub indexing predicate excludes unpublished, expired, inactive-categ
   assert.equal(marketHubListingIsIndexable({ ...publicListing, expiresAt: new Date('2026-12-09T00:00:00.000Z') }, now), false)
   assert.equal(marketHubListingIsIndexable({ ...publicListing, categoryActive: false }, now), false)
   assert.equal(marketHubListingIsIndexable({ ...publicListing, shopId: 'private-shop-id' }, now), false)
+})
+
+test('MarketHub collection indexing requires at least one currently public product', () => {
+  assert.equal(marketHubCollectionIsIndexable(2), true)
+  assert.equal(marketHubCollectionIsIndexable(1), true)
+  assert.equal(marketHubCollectionIsIndexable(0), false)
+  assert.equal(marketHubCollectionIsIndexable(-1), false)
+  assert.equal(marketHubCollectionIsIndexable(Number.NaN), false)
+})
+
+test('MarketHub sitemap mapping drops empty categories and shops and timestamps eligible content', () => {
+  const updatedAt = new Date('2026-12-09T15:00:00.000Z')
+  const entries = marketHubPublicCollectionSitemapEntries({
+    categories: [
+      { slug: 'empty-category', updatedAt, publicProductCount: 0 },
+      { slug: 'used-books', updatedAt, publicProductCount: 2 },
+    ],
+    subcategories: [
+      { slug: 'empty-subcategory', categorySlug: 'used-books', updatedAt, publicProductCount: 0 },
+      { slug: 'fiction', categorySlug: 'used-books', updatedAt, publicProductCount: 1 },
+    ],
+    shops: [
+      { slug: 'empty-shop', updatedAt, publicProductCount: 0 },
+      { slug: 'bookshop', updatedAt, publicProductCount: 3 },
+    ],
+  })
+
+  assert.deepEqual(entries.map(({ path }) => path), [
+    '/marketplace?category=used-books',
+    '/marketplace?category=used-books&subcategory=fiction',
+    '/marketplace/shops/bookshop',
+  ])
+  assert.ok(entries.every((entry) => entry.lastModified === updatedAt))
+})
+
+test('MarketHub initial HTML metadata has route canonicals and safe noindex defaults', () => {
+  const shell = '<!doctype html><html><head><title>Old title</title><link rel="canonical" href="https://matrixx.co.ke/" /></head><body><div id="root"></div></body></html>'
+  const category = marketHubRouteMetadata('/marketplace', '?category=phones-and-accessories')
+  const categoryHtml = renderMarketHubDocument(shell, { ...category, indexable: false })
+  assert.match(categoryHtml, /<title>Phones and accessories \| MATRIX Marketplace<\/title>/)
+  assert.match(categoryHtml, /name="robots" content="noindex,nofollow"/)
+  assert.match(categoryHtml, /rel="canonical" href="https:\/\/matrixx\.co\.ke\/marketplace\?category=phones-and-accessories"/)
+  assert.match(categoryHtml, /property="og:url" content="https:\/\/matrixx\.co\.ke\/marketplace\?category=phones-and-accessories"/)
+
+  const malicious = marketHubRouteMetadata('/marketplace/products/<script>')
+  const safeHtml = renderMarketHubDocument(shell, malicious)
+  assert.doesNotMatch(safeHtml, /<script>/)
+  assert.match(safeHtml, /&lt;script&gt;/)
+  const directory = marketHubRouteMetadata('/marketplace/shops/directory')
+  assert.equal(directory.indexable, true)
+  assert.equal(directory.path, '/marketplace/shops/directory')
 })

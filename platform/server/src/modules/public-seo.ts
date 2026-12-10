@@ -1,11 +1,26 @@
-import { and, eq, gt, isNull } from 'drizzle-orm'
+import { and, count, eq, gt, isNull, sql } from 'drizzle-orm'
 import { Router } from 'express'
 import type { Response } from 'express'
 import { database } from '../database/connection.js'
-import { marketplaceCategories, marketplaceProducts, marketplaceShops, marketplaceSubcategories } from '../database/schema.js'
+import { marketplaceCategories, marketplaceCounties, marketplaceProducts, marketplaceSellers, marketplaceShopCategories, marketplaceShops, marketplaceSubcategories } from '../database/schema.js'
 
 const origin = 'https://matrixx.co.ke'
 const cacheDurationMs = 15 * 60_000
+const staticPublicPaths = [
+  '/',
+  '/marketplace',
+  '/marketplace/shops/directory',
+  '/laundry',
+  '/laundry/services',
+  '/laundry/pricing',
+  '/laundry/how-it-works',
+  '/laundry/gallery',
+  '/laundry/about',
+  '/laundry/contact',
+  '/laundry/faqs',
+  '/terms',
+  '/privacy',
+]
 const robotsText = [
   'User-agent: *',
   'Allow: /',
@@ -66,6 +81,228 @@ export function marketHubListingIsIndexable(
     && listing.shopId === null
 }
 
+export function marketHubCollectionIsIndexable(publicProductCount: number) {
+  return Number.isFinite(publicProductCount) && publicProductCount > 0
+}
+
+export function marketHubRouteMetadata(pathname: string, search = '') {
+  const path = pathname.replace(/\/+$/, '') || '/'
+  const params = new URLSearchParams(search)
+  const category = params.get('category')
+  const subcategory = params.get('subcategory')
+  const productSlug = /^\/marketplace\/products\/([^/]+)$/.exec(path)?.[1]
+  const shopSlug = /^\/marketplace\/shops\/([^/]+)$/.exec(path)?.[1]
+    && !['directory', 'activate', 'rent'].includes(path.split('/').at(-1) ?? '')
+    ? path.split('/').at(-1)
+    : undefined
+  const privateRoute = /^\/(?:admin|manage)(?:\/|$)/.test(path)
+    || /^\/marketplace\/(?:seller|shop-owner|sell|status)(?:\/|$)/.test(path)
+    || /^\/marketplace\/shops\/(?:activate|rent)(?:\/|$)/.test(path)
+    || /^\/laundry\/(?:book|track)(?:\/|$)/.test(path)
+  const categoryTitle = (value: string) => value.split('-').filter(Boolean).map((part, index) => {
+    const word = part.toLowerCase()
+    return index === 0 ? `${word[0]?.toUpperCase() ?? ''}${word.slice(1)}` : word
+  }).join(' ')
+  const title = path === '/' ? 'MATRIX | Shop. Discover. Trade.'
+    : path === '/marketplace' && category ? `${subcategory ? `${categoryTitle(subcategory)} | ` : ''}${categoryTitle(category)} | MATRIX Marketplace`
+      : path === '/marketplace' ? 'Second-Hand Marketplace in Kenya | MATRIX'
+        : path === '/marketplace/shops/directory' ? 'Browse Independent Shops | MATRIX Market Hub'
+          : path === '/marketplace/shops' ? 'Shop Products | MATRIX Market Hub'
+            : path === '/laundry' ? 'Laundry Pickup and Delivery in Machakos | MATRIX'
+              : path === '/laundry/services' ? 'Laundry and Dry Cleaning Services | MATRIX'
+                : path === '/laundry/pricing' ? 'Laundry Service Pricing | MATRIX'
+                  : path === '/laundry/how-it-works' ? 'How MATRIX Laundry Works'
+                    : path === '/laundry/gallery' ? 'Laundry Care Gallery | MATRIX'
+                      : path === '/laundry/about' ? 'About MATRIX Laundry'
+                        : path === '/laundry/contact' ? 'Contact MATRIX Laundry'
+                          : path === '/laundry/faqs' ? 'Laundry Service FAQs | MATRIX'
+                            : path === '/terms' ? 'Terms of Service | MATRIX'
+                              : path === '/privacy' ? 'Privacy Policy | MATRIX'
+                                : productSlug ? `${categoryTitle(productSlug)} | MATRIX Market Hub`
+                                  : shopSlug ? `${categoryTitle(shopSlug)} | MATRIX Market Hub`
+                                    : 'MATRIX Market Hub'
+  const description = path === '/' ? 'Discover MATRIX: a Kenyan platform for second-hand marketplace finds, local shops, laundry services and football kits.'
+    : path === '/marketplace' && category ? `Browse ${subcategory ? `${categoryTitle(subcategory)} in ` : ''}${categoryTitle(category)} listings on MATRIX Market Hub in Kenya.`
+      : path === '/marketplace' ? 'Discover published second-hand listings from sellers across Kenya on MATRIX Market Hub.'
+        : path === '/marketplace/shops/directory' ? 'Browse active independent shops and their public storefronts on MATRIX Market Hub.'
+          : path === '/marketplace/shops' ? 'Browse published products from independent shops on MATRIX Market Hub.'
+            : path.startsWith('/laundry') ? 'Explore local laundry pickup, garment care and delivery services from MATRIX in Machakos.'
+              : path === '/terms' ? 'Read the terms that apply to MATRIX products and services.'
+                : path === '/privacy' ? 'Learn how MATRIX handles personal information and privacy.'
+                  : productSlug ? 'View this published second-hand listing on MATRIX Market Hub.'
+                    : shopSlug ? `Browse public listings from ${categoryTitle(shopSlug)} on MATRIX Market Hub.`
+                      : 'Discover local second-hand listings, independent shops and services on MATRIX.'
+  const onlyCanonicalFilters = [...params.keys()].every((key) => key === 'category' || key === 'subcategory')
+  const indexable = !privateRoute && (
+    path === '/' || path === '/marketplace' && (!params.size || Boolean(category && onlyCanonicalFilters))
+    || path === '/marketplace/shops/directory'
+    || Boolean(productSlug)
+    || ['/laundry', '/laundry/services', '/laundry/pricing', '/laundry/how-it-works', '/laundry/gallery', '/laundry/about', '/laundry/contact', '/laundry/faqs', '/terms', '/privacy'].includes(path)
+  )
+  const canonicalQuery = path === '/marketplace' && category && onlyCanonicalFilters
+    ? `?category=${encodeURIComponent(category)}${subcategory ? `&subcategory=${encodeURIComponent(subcategory)}` : ''}`
+    : ''
+  return { title, description, path: `${path}${canonicalQuery}`, indexable }
+}
+
+export async function resolveMarketHubRouteMetadata(pathname: string, search = '') {
+  const metadata = marketHubRouteMetadata(pathname, search)
+  if (!database) {
+    const shopPath = /^\/marketplace\/shops\/([^/]+)$/.exec(pathname)?.[1]
+    const dataRoute = pathname === '/marketplace' && new URLSearchParams(search).has('category')
+      || /^\/marketplace\/products\/[^/]+$/.test(pathname)
+      || Boolean(shopPath && !['directory', 'activate', 'rent'].includes(shopPath))
+    return { ...metadata, indexable: metadata.indexable && !dataRoute }
+  }
+  const params = new URLSearchParams(search)
+  const now = new Date()
+
+  if (pathname === '/marketplace' && params.has('category')) {
+    const categorySlug = params.get('category') ?? ''
+    const subcategorySlug = params.get('subcategory')
+    try {
+      const baseFilters = [
+        eq(marketplaceProducts.status, 'published'),
+        gt(marketplaceProducts.expiresAt, now),
+        eq(marketplaceCategories.active, true),
+        isNull(marketplaceProducts.shopId),
+        eq(marketplaceCategories.slug, categorySlug),
+      ]
+      const [result] = subcategorySlug
+        ? await database.select({ total: count() }).from(marketplaceProducts)
+          .innerJoin(marketplaceCategories, eq(marketplaceProducts.categoryId, marketplaceCategories.id))
+          .innerJoin(marketplaceSubcategories, eq(marketplaceProducts.subcategoryId, marketplaceSubcategories.id))
+          .where(and(...baseFilters, eq(marketplaceSubcategories.active, true), eq(marketplaceSubcategories.slug, subcategorySlug)))
+        : await database.select({ total: count() }).from(marketplaceProducts)
+          .innerJoin(marketplaceCategories, eq(marketplaceProducts.categoryId, marketplaceCategories.id))
+          .where(and(...baseFilters))
+      return { ...metadata, indexable: metadata.indexable && Number(result?.total ?? 0) > 0 }
+    } catch {
+      return { ...metadata, indexable: false }
+    }
+  }
+
+  const productSlug = /^\/marketplace\/products\/([^/]+)$/.exec(pathname)?.[1]
+  if (productSlug) {
+    try {
+      const [product] = await database.select({
+        title: marketplaceProducts.title,
+        condition: marketplaceProducts.condition,
+        category: marketplaceCategories.name,
+        town: marketplaceSellers.town,
+        county: marketplaceCounties.name,
+      }).from(marketplaceProducts)
+        .innerJoin(marketplaceCategories, eq(marketplaceProducts.categoryId, marketplaceCategories.id))
+        .innerJoin(marketplaceSellers, eq(marketplaceProducts.sellerId, marketplaceSellers.id))
+        .innerJoin(marketplaceCounties, eq(marketplaceSellers.countyId, marketplaceCounties.id))
+        .where(and(
+          eq(marketplaceProducts.slug, productSlug),
+          eq(marketplaceProducts.status, 'published'),
+          gt(marketplaceProducts.expiresAt, now),
+          eq(marketplaceCategories.active, true),
+          isNull(marketplaceProducts.shopId),
+        )).limit(1)
+      if (!product) return { ...metadata, indexable: false }
+      return {
+        ...metadata,
+        title: `${product.title} in ${product.town}, ${product.county} | MATRIX`,
+        description: `${product.title}, ${product.condition.replaceAll('_', ' ')} condition in ${product.category}, ${product.county}. View this public listing on MATRIX Market Hub.`,
+        indexable: true,
+      }
+    } catch {
+      return { ...metadata, indexable: false }
+    }
+  }
+
+  const candidateShopSlug = /^\/marketplace\/shops\/([^/]+)$/.exec(pathname)?.[1]
+  const shopSlug = candidateShopSlug && !['directory', 'activate', 'rent'].includes(candidateShopSlug)
+    ? candidateShopSlug
+    : undefined
+  if (shopSlug) {
+    try {
+      const [shop] = await database.select({
+        name: marketplaceShops.name,
+        category: sql<string | null>`coalesce(${marketplaceShopCategories.name}, ${marketplaceShops.category})`,
+        productCount: count(marketplaceProducts.id),
+      }).from(marketplaceShops)
+        .leftJoin(marketplaceShopCategories, eq(marketplaceShops.categoryId, marketplaceShopCategories.id))
+        .leftJoin(marketplaceProducts, and(
+          eq(marketplaceProducts.shopId, marketplaceShops.id),
+          eq(marketplaceProducts.status, 'published'),
+          gt(marketplaceProducts.expiresAt, now),
+        ))
+        .where(and(eq(marketplaceShops.slug, shopSlug), eq(marketplaceShops.status, 'active')))
+        .groupBy(marketplaceShops.id, marketplaceShops.name, marketplaceShops.category, marketplaceShopCategories.name)
+      if (!shop) return { ...metadata, indexable: false }
+      return {
+        ...metadata,
+        title: `${shop.name} | MATRIX Market Hub`,
+        description: shop.productCount
+          ? `Explore active listings from ${shop.name}${shop.category ? `, a ${shop.category.toLowerCase()} shop` : ''} on MATRIX Market Hub.`
+          : `This shop has no active listings at the moment. Browse other independent shops on MATRIX Market Hub.`,
+        indexable: Number(shop.productCount) > 0,
+      }
+    } catch {
+      return { ...metadata, indexable: false }
+    }
+  }
+
+  return metadata
+}
+
+function escapeHtml(value: string) {
+  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;')
+}
+
+export function renderMarketHubDocument(html: string, metadata: ReturnType<typeof marketHubRouteMetadata>) {
+  const title = escapeHtml(metadata.title)
+  const description = escapeHtml(metadata.description)
+  const canonical = escapeHtml(`${origin}${metadata.path}`)
+  const robots = metadata.indexable ? 'index,follow' : 'noindex,nofollow'
+  const meta = [
+    `<meta name="description" content="${description}" />`,
+    `<meta name="robots" content="${robots}" />`,
+    '<meta property="og:type" content="website" />',
+    `<meta property="og:title" content="${title}" />`,
+    `<meta property="og:description" content="${description}" />`,
+    `<meta property="og:url" content="${canonical}" />`,
+    '<meta name="twitter:card" content="summary_large_image" />',
+    `<meta name="twitter:title" content="${title}" />`,
+    `<meta name="twitter:description" content="${description}" />`,
+    `<link rel="canonical" href="${canonical}" />`,
+  ].join('\n    ')
+  return html
+    .replace(/<title>[\s\S]*?<\/title>/i, `<title>${title}</title>`)
+    .replace(/<meta\s+name="description"[^>]*>/i, '')
+    .replace(/<meta\s+name="robots"[^>]*>/i, '')
+    .replace(/<meta\s+property="og:[^"]+"[^>]*>/gi, '')
+    .replace(/<meta\s+name="twitter:[^"]+"[^>]*>/gi, '')
+    .replace(/<link\s+rel="canonical"[^>]*>/i, '')
+    .replace(/<\/head>/i, `    ${meta}\n  </head>`)
+}
+
+type PublicCollection = { slug: string; updatedAt: Date; publicProductCount: number }
+type PublicSubcategory = PublicCollection & { categorySlug: string }
+
+export function marketHubPublicCollectionSitemapEntries({
+  categories,
+  subcategories,
+  shops,
+}: {
+  categories: PublicCollection[]
+  subcategories: PublicSubcategory[]
+  shops: PublicCollection[]
+}): SitemapEntry[] {
+  return [
+    ...categories.filter(({ publicProductCount }) => marketHubCollectionIsIndexable(publicProductCount))
+      .map(({ slug, updatedAt }) => ({ path: `/marketplace?category=${encodeURIComponent(slug)}`, lastModified: updatedAt })),
+    ...subcategories.filter(({ publicProductCount }) => marketHubCollectionIsIndexable(publicProductCount))
+      .map(({ slug, categorySlug, updatedAt }) => ({ path: `/marketplace?category=${encodeURIComponent(categorySlug)}&subcategory=${encodeURIComponent(slug)}`, lastModified: updatedAt })),
+    ...shops.filter(({ publicProductCount }) => marketHubCollectionIsIndexable(publicProductCount))
+      .map(({ slug, updatedAt }) => ({ path: `/marketplace/shops/${encodeURIComponent(slug)}`, lastModified: updatedAt })),
+  ]
+}
+
 function setSitemap(response: Response, body: string) {
   response.status(200).type('application/xml').set('Cache-Control', 'public, max-age=900, stale-while-revalidate=3600').send(body)
 }
@@ -86,31 +323,14 @@ export function createMarketHubSeoRouter(loadEntries: SitemapLoader) {
     }
     try {
       const entries = await loadEntries()
-      entries.push(
-        { path: '/' },
-        { path: '/marketplace' },
-        { path: '/marketplace/shops' },
-        { path: '/laundry' },
-        { path: '/laundry/services' },
-        { path: '/laundry/pricing' },
-        { path: '/laundry/how-it-works' },
-        { path: '/laundry/gallery' },
-        { path: '/laundry/about' },
-        { path: '/laundry/contact' },
-        { path: '/laundry/faqs' },
-        { path: '/terms' },
-        { path: '/privacy' },
-      )
-      cachedBody = renderMarketHubSitemap(entries)
+      cachedBody = renderMarketHubSitemap([
+        ...entries,
+        ...staticPublicPaths.map((path) => ({ path })),
+      ])
       cachedAt = Date.now()
       setSitemap(response, cachedBody)
     } catch {
-      setSitemap(response, cachedBody ?? renderMarketHubSitemap([
-        { path: '/' }, { path: '/marketplace' }, { path: '/marketplace/shops' }, { path: '/laundry' },
-        { path: '/laundry/services' }, { path: '/laundry/pricing' }, { path: '/laundry/how-it-works' }, { path: '/laundry/gallery' },
-        { path: '/laundry/about' }, { path: '/laundry/contact' }, { path: '/laundry/faqs' },
-        { path: '/terms' }, { path: '/privacy' },
-      ]))
+      setSitemap(response, renderMarketHubSitemap(staticPublicPaths.map((path) => ({ path }))))
     }
   })
   return router
@@ -126,23 +346,55 @@ async function loadMarketHubPublicSitemapEntries(): Promise<SitemapEntry[]> {
       .from(marketplaceProducts)
       .innerJoin(marketplaceCategories, eq(marketplaceProducts.categoryId, marketplaceCategories.id))
       .where(and(eq(marketplaceProducts.status, 'published'), gt(marketplaceProducts.expiresAt, now), eq(marketplaceCategories.active, true), isNull(marketplaceProducts.shopId))),
-    database.select({ slug: marketplaceCategories.slug, updatedAt: marketplaceCategories.updatedAt })
-      .from(marketplaceCategories)
-      .where(and(eq(marketplaceCategories.active, true), isNull(marketplaceCategories.parentId))),
-    database.select({ slug: marketplaceSubcategories.slug, categorySlug: marketplaceCategories.slug })
+    database.select({
+      slug: marketplaceCategories.slug,
+      updatedAt: sql<Date>`greatest(${marketplaceCategories.updatedAt}, max(${marketplaceProducts.updatedAt}))`,
+      publicProductCount: count(marketplaceProducts.id),
+    }).from(marketplaceCategories)
+      .innerJoin(marketplaceProducts, eq(marketplaceProducts.categoryId, marketplaceCategories.id))
+      .where(and(
+        eq(marketplaceCategories.active, true),
+        isNull(marketplaceCategories.parentId),
+        eq(marketplaceProducts.status, 'published'),
+        gt(marketplaceProducts.expiresAt, now),
+        isNull(marketplaceProducts.shopId),
+      ))
+      .groupBy(marketplaceCategories.id, marketplaceCategories.slug, marketplaceCategories.updatedAt),
+    database.select({
+      slug: marketplaceSubcategories.slug,
+      categorySlug: marketplaceCategories.slug,
+      updatedAt: sql<Date>`max(${marketplaceProducts.updatedAt})`,
+      publicProductCount: count(marketplaceProducts.id),
+    })
       .from(marketplaceSubcategories)
       .innerJoin(marketplaceCategories, eq(marketplaceSubcategories.categoryId, marketplaceCategories.id))
-      .where(and(eq(marketplaceSubcategories.active, true), eq(marketplaceCategories.active, true))),
-    database.select({ slug: marketplaceShops.slug, updatedAt: marketplaceShops.updatedAt })
+      .innerJoin(marketplaceProducts, eq(marketplaceProducts.subcategoryId, marketplaceSubcategories.id))
+      .where(and(
+        eq(marketplaceSubcategories.active, true),
+        eq(marketplaceCategories.active, true),
+        eq(marketplaceProducts.status, 'published'),
+        gt(marketplaceProducts.expiresAt, now),
+        isNull(marketplaceProducts.shopId),
+      ))
+      .groupBy(marketplaceSubcategories.id, marketplaceSubcategories.slug, marketplaceCategories.slug),
+    database.select({
+      slug: marketplaceShops.slug,
+      updatedAt: sql<Date>`greatest(${marketplaceShops.updatedAt}, max(${marketplaceProducts.updatedAt}))`,
+      publicProductCount: count(marketplaceProducts.id),
+    })
       .from(marketplaceShops)
-      .where(eq(marketplaceShops.status, 'active')),
+      .innerJoin(marketplaceProducts, eq(marketplaceProducts.shopId, marketplaceShops.id))
+      .where(and(
+        eq(marketplaceShops.status, 'active'),
+        eq(marketplaceProducts.status, 'published'),
+        gt(marketplaceProducts.expiresAt, now),
+      ))
+      .groupBy(marketplaceShops.id, marketplaceShops.slug, marketplaceShops.updatedAt),
   ])
   return [
     ...products.filter((product) => marketHubListingIsIndexable(product, now))
       .map(({ slug, updatedAt }) => ({ path: `/marketplace/products/${encodeURIComponent(slug)}`, lastModified: updatedAt })),
-    ...categories.map(({ slug, updatedAt }) => ({ path: `/marketplace?category=${encodeURIComponent(slug)}`, lastModified: updatedAt })),
-    ...subcategories.map(({ slug, categorySlug }) => ({ path: `/marketplace?category=${encodeURIComponent(categorySlug)}&subcategory=${encodeURIComponent(slug)}` })),
-    ...shops.map(({ slug, updatedAt }) => ({ path: `/marketplace/shops/${encodeURIComponent(slug)}`, lastModified: updatedAt })),
+    ...marketHubPublicCollectionSitemapEntries({ categories, subcategories, shops }),
   ]
 }
 
