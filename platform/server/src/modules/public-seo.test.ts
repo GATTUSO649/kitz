@@ -137,23 +137,23 @@ test('MarketHub initial HTML metadata has route canonicals and safe noindex defa
   const categoryEntries = [...categoryContentSource.matchAll(/^  (?:'([^']+)'|([a-z][\w-]*)): '([^']+)',?$/gm)]
   const categorySlugs = categoryEntries.map((match) => match[1] ?? match[2])
   assert.equal(categoryEntries.length, 16)
-  assert.ok(categoryEntries.every((match) => (match[3]?.length ?? 0) > 40))
+  assert.ok(categoryEntries.every((match) => (match[3]?.length ?? 0) <= 60))
   assert.deepEqual(categorySlugs, [
     'phones-and-accessories', 'computers-and-laptops', 'electronics', 'furniture', 'home-appliances', 'vehicles',
     'motorcycles-and-spare-parts', 'fashion-and-clothing', 'shoes-and-bags', 'property', 'construction-equipment',
     'agriculture-and-farming-equipment', 'sports-and-fitness', 'musical-instruments', 'business-equipment', 'other-products',
   ])
-  assert.match(landingContentSource, /phones and compatible accessories/)
+  assert.match(landingContentSource, /Used phones, chargers, cases and accessories/)
   assert.match(landingContentSource, /other listed categories/)
   assert.match(landingContentSource, /No matching published listings are available right now/)
-  assert.match(landingContentSource, /browse a category/)
+  assert.match(landingContentSource, /Try another search or category/)
   assert.match(landingContentSource, /check back later/)
   assert.match(landingPageSource, /if \(!listings\.length\).*marketplaceEmptyState\.title/)
   assert.match(landingPageSource, /path === '\/marketplace' \? 'Second-Hand Marketplace in Kenya \| MATRIX Market Hub'/)
-  assert.match(landingPageSource, /to="\/marketplace#category-guide">Browse categories/)
-  assert.match(landingPageSource, /to="\/marketplace#products">View all listings/)
-  assert.match(landingPageSource, /5% buyer contact-unlock fee/)
-  assert.match(landingPageSource, /10% seller listing fee/)
+  assert.match(landingPageSource, /className="market-category-descriptions"/)
+  assert.doesNotMatch(landingPageSource, /market-introduction|market-process/)
+  assert.match(landingPageSource, /5% buyer fee/)
+  assert.match(landingPageSource, /sellers pay a 10% listing fee/)
   assert.match(landingPageSource, /to="\/marketplace\/shops\/directory"/)
 
   const category = marketHubRouteMetadata('/marketplace', '?category=phones-and-accessories')
