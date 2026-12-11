@@ -5,7 +5,15 @@ import {
   buildSupabaseRemoteUrl,
   migrationLedgerParseFailure,
   sanitizeSupabaseLedgerOutput,
+  classifySupabaseHost,
 } from './supabase-migration-ledger.mjs'
+
+test('Supabase host classifier accepts only pooler/direct Supabase host families', () => {
+  assert.equal(classifySupabaseHost('aws-0-eu-west-1.pooler.supabase.com').kind, 'pooler')
+  assert.equal(classifySupabaseHost('eu-west-1.pooler.supabase.com').kind, 'pooler')
+  assert.equal(classifySupabaseHost('db.qpfrobbaqblamgrbhjup.supabase.co').kind, 'direct')
+  assert.equal(classifySupabaseHost('external.example.com').kind, 'external')
+})
 
 test('Supabase ledger URL adds verify-full and preserves pooler identity', () => {
   const url = buildSupabaseRemoteUrl(
@@ -58,11 +66,11 @@ test('Supabase ledger URL rejects disable and wrong role/project/host/port', () 
   assert.throws(() => buildSupabaseRemoteUrl(
     'postgresql://markethub_preflight.qpfrobbaqblamgrbhjup:secret@db.qpfrobbaqblamgrbhjup.example.com:5432/postgres',
     { projectReference: 'qpfrobbaqblamgrbhjup', expectedRole: 'markethub_preflight', expectedHost: 'db.qpfrobbaqblamgrbhjup.example.com' },
-  ), /Supabase pooler or direct database host/)
+  ), /not a supported Supabase pooler or direct host/)
   assert.throws(() => buildSupabaseRemoteUrl(
     'postgresql://markethub_preflight.qpfrobbaqblamgrbhjup:secret@external.example.com:5432/postgres',
     { projectReference: 'qpfrobbaqblamgrbhjup', expectedRole: 'markethub_preflight', expectedHost: 'external.example.com' },
-  ), /Supabase pooler or direct database host/)
+  ), /not a supported Supabase pooler or direct host/)
   assert.throws(() => buildSupabaseRemoteUrl(
     'postgresql://markethub_preflight.qpfrobbaqblamgrbhjup:secret@aws-0-eu-west-1.pooler.supabase.com:6543/postgres',
     { projectReference: 'qpfrobbaqblamgrbhjup', expectedRole: 'markethub_preflight', expectedHost: 'aws-0-eu-west-1.pooler.supabase.com' },

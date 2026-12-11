@@ -1,6 +1,14 @@
 import { spawn } from 'node:child_process'
 import { writeFile } from 'node:fs/promises'
 
+export function classifySupabaseHost(hostname) {
+  const host = String(hostname ?? '').trim().toLowerCase()
+  if (/^[a-z0-9-]+\.pooler\.supabase\.com$/.test(host)) return { kind: 'pooler', host }
+  const direct = /^db\.([a-z0-9-]+)\.supabase\.co$/.exec(host)
+  if (direct) return { kind: 'direct', projectRef: direct[1], host }
+  return { kind: 'external', host }
+}
+
 export function sanitizeSupabaseLedgerOutput(value, secretValues = []) {
   let output = String(value ?? '')
   for (const secret of secretValues.filter((item) => typeof item === 'string' && item.length > 0)) {
@@ -30,17 +38,18 @@ export function buildSupabaseRemoteUrl(rawUrl, {
   const username = decodeURIComponent(parsed.username)
   const host = parsed.hostname.toLowerCase()
   const poolerMatch = /^([a-z_][a-z0-9_]*)\.([a-z0-9-]+)$/i.exec(username)
-  const poolerHostMatch = /^(?:aws-[0-9]+-|)[a-z0-9-]+\.pooler\.supabase\.com$/i.exec(host)
-  const directHostMatch = /^db\.([a-z0-9-]+)\.supabase\.co$/i.exec(host)
+  const hostClassification = classifySupabaseHost(host)
+  const poolerHostMatch = hostClassification.kind === 'pooler'
+  const directHostMatch = hostClassification.kind === 'direct' ? hostClassification : null
   const directUserMatch = /^([a-z_][a-z0-9_]*)(?:\.([a-z0-9-]+))?$/i.exec(username)
 
   if (!poolerHostMatch && !directHostMatch) {
-    throw new Error('Supabase migration URL must use a Supabase pooler or direct database host.')
+    throw new Error(`Supabase migration URL host is not a supported Supabase pooler or direct host: ${host}.`)
   }
 
   const role = poolerHostMatch ? poolerMatch?.[1] : directUserMatch?.[1]
   const usernameProject = poolerHostMatch ? poolerMatch?.[2] : directUserMatch?.[2] ?? null
-  const project = (directHostMatch?.[1] ?? usernameProject)?.toLowerCase() ?? null
+  const project = (directHostMatch?.projectRef ?? usernameProject)?.toLowerCase() ?? null
 
   if (expectedRole && role !== expectedRole) throw new Error(`Supabase migration URL uses role ${role}; expected ${expectedRole}.`)
   if (projectReference) {
@@ -51,7 +60,7 @@ export function buildSupabaseRemoteUrl(rawUrl, {
   if (poolerHostMatch && !poolerMatch) {
     throw new Error('Pooler usernames must identify markethub_preflight plus the project reference.')
   }
-  if (directHostMatch && usernameProject && directHostMatch[1].toLowerCase() !== usernameProject.toLowerCase()) {
+  if (directHostMatch && usernameProject && directHostMatch.projectRef.toLowerCase() !== usernameProject.toLowerCase()) {
     throw new Error('Direct database username project does not match the direct host project reference.')
   }
   if (usernameProject && projectReference && usernameProject.toLowerCase() !== String(projectReference).trim().toLowerCase()) {
