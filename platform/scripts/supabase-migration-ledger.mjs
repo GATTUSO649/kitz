@@ -30,7 +30,7 @@ export function buildSupabaseRemoteUrl(rawUrl, {
   const username = decodeURIComponent(parsed.username)
   const host = parsed.hostname.toLowerCase()
   const poolerMatch = /^([a-z_][a-z0-9_]*)\.([a-z0-9-]+)$/i.exec(username)
-  const poolerHostMatch = /^[a-z]+-[0-9]+-[a-z0-9-]+\.pooler\.supabase\.com$/i.exec(host)
+  const poolerHostMatch = /^(?:aws-[0-9]+-|)[a-z0-9-]+\.pooler\.supabase\.com$/i.exec(host)
   const directHostMatch = /^db\.([a-z0-9-]+)\.supabase\.co$/i.exec(host)
   const directUserMatch = /^([a-z_][a-z0-9_]*)(?:\.([a-z0-9-]+))?$/i.exec(username)
 
