@@ -8,22 +8,23 @@ import { startMarketplaceRentalBillingWorker } from './modules/marketplace/billi
 import { closeRateLimitStore, connectRateLimitStore } from './security/distributed-rate-limit.js'
 
 await connectRateLimitStore()
+const initialDatabaseDiagnostic = await marketplaceDatabaseStartupDiagnostic()
+const databaseReady = initialDatabaseDiagnostic.databaseConnected
+const log = initialDatabaseDiagnostic.databaseConnected ? console.info : console.error
+log('MarketHub startup database diagnostic', initialDatabaseDiagnostic)
+
 const port = Number(process.env.PORT || 4001)
 const host = process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1'
-const stopEmailWorker = startMarketplaceEmailWorker()
-const stopExpiryWorker = startMarketplaceExpiryWorker()
-const stopRentalBillingWorker = startMarketplaceRentalBillingWorker()
+const stopEmailWorker = databaseReady ? startMarketplaceEmailWorker() : () => undefined
+const stopExpiryWorker = databaseReady ? startMarketplaceExpiryWorker() : () => undefined
+const stopRentalBillingWorker = databaseReady ? startMarketplaceRentalBillingWorker() : () => undefined
 console.info('MarketHub background workers initialized', {
   databaseConfigured: Boolean(pool),
   emailProvider: getMarketplaceEmailProviderStatus(),
-  workersEnabled: { marketplaceEmail: Boolean(pool), listingExpiry: Boolean(pool), rentalBilling: Boolean(pool) },
+  workersEnabled: { marketplaceEmail: databaseReady, listingExpiry: databaseReady, rentalBilling: databaseReady },
 })
 const server = app.listen(port, host, () => {
   console.log(`MarketHub platform API listening on ${port}`)
-  void marketplaceDatabaseStartupDiagnostic().then((diagnostic) => {
-    const log = diagnostic.databaseConnected ? console.info : console.error
-    log('MarketHub startup database diagnostic', diagnostic)
-  })
 })
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {

@@ -1,4 +1,4 @@
-import { and, eq, gt, gte, lt, sql } from 'drizzle-orm'
+import { and, eq, gt, gte, sql } from 'drizzle-orm'
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres'
 import type { PoolClient } from 'pg'
 import { adminDb, adminPool } from '../../config/database.js'
@@ -16,7 +16,6 @@ import {
 const workerName = 'monitoring-detection'
 const advisoryLockId = 741923861
 const pollIntervalMs = 30_000
-const retentionWorkerName = 'monitoring-retention'
 const ruleDefaults = [
   { ruleId: 'repeated-login-failures', name: 'Repeated login failures', description: 'Repeated failed login requests on one normalized endpoint.', condition: 'login_failures', threshold: 10, windowSeconds: 300, severity: 'warning', cooldownSeconds: 900, recommendedResponse: 'Review the affected endpoint and authentication telemetry. Do not block accounts based on this signal alone.' },
   { ruleId: 'repeated-401-responses', name: 'Repeated unauthorized responses', description: 'A high volume of unauthorized responses on one normalized endpoint.', condition: 'status_401', threshold: 30, windowSeconds: 300, severity: 'warning', cooldownSeconds: 900, recommendedResponse: 'Correlate with authentication failures and expected client behavior.' },
@@ -140,7 +139,6 @@ export async function runMonitoringCycle() {
     await seedDetectionRules(workerDb)
     const rules = await workerDb.select().from(monitoringDetectionRules).where(eq(monitoringDetectionRules.enabled, true))
     for (const rule of rules) await evaluateRule(workerDb, rule, now, notifications)
-    await cleanupRetainedEvents(workerDb, now)
     await workerDb.insert(monitoringWorkerState).values({
       workerName,
       lastHeartbeatAt: now,
@@ -194,29 +192,6 @@ export async function runMonitoringCycle() {
 }
 
 type WorkerDatabase = NodePgDatabase<typeof adminSchema>
-
-async function cleanupRetainedEvents(database: WorkerDatabase, now: Date) {
-  const [retentionState] = await database.select({ lastSuccessAt: monitoringWorkerState.lastSuccessAt })
-    .from(monitoringWorkerState).where(eq(monitoringWorkerState.workerName, retentionWorkerName)).limit(1)
-  if (retentionState?.lastSuccessAt && now.getTime() - retentionState.lastSuccessAt.getTime() < 24 * 60 * 60_000) return
-  await database.delete(monitoringEvents).where(and(
-    lt(monitoringEvents.occurredAt, new Date(now.getTime() - env.MONITORING_RAW_RETENTION_DAYS * 24 * 60 * 60_000)),
-    sql`NOT EXISTS (
-      SELECT 1 FROM monitoring_alerts
-      WHERE monitoring_alerts.source_event_id = monitoring_events.id
-        AND monitoring_alerts.status NOT IN ('resolved', 'closed')
-    )`,
-  ))
-  await database.insert(monitoringWorkerState).values({
-    workerName: retentionWorkerName,
-    lastHeartbeatAt: now,
-    lastSuccessAt: now,
-    failureCount: 0,
-  }).onConflictDoUpdate({
-    target: monitoringWorkerState.workerName,
-    set: { lastHeartbeatAt: now, lastSuccessAt: now, failureCount: 0, lastErrorCode: null, updatedAt: now },
-  })
-}
 
 async function seedDetectionRules(database: WorkerDatabase) {
   await database.insert(monitoringDetectionRules).values(ruleDefaults.map((rule) => ({

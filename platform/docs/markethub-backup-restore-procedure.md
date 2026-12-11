@@ -2,6 +2,27 @@
 
 **State:** No backup or restore verification has been performed. Do not mark the backup gate complete based on a dump file existing.
 
+## Repository backup tools
+
+From the repository root on Windows, use the secure prompts. The URL is never placed in command arguments or terminal history:
+
+```powershell
+npm run db:postgres:backup:windows
+npm run db:postgres:recovery:windows -- -Archive "C:\Protected\MarketHub-Backups\markethub-shared-postgres.dump"
+```
+
+For read-only diagnostics without the secure prompt, set only the protected environment variable and run:
+
+```powershell
+npm run db:postgres:diagnose -- --output-dir "$HOME\Documents\MarketHub-Backups"
+```
+
+The scripts require `MARKETPLACE_BACKUP_DATABASE_URL`, the owner-confirmed project variables, the expected pooler host, and PostgreSQL 17/19 compatibility. Runtime `DATABASE_URL` values are never used for backup or recovery.
+
+The scripts use PostgreSQL 19 from `PG_BIN_DIR` or `C:\Program Files\PostgreSQL\19\bin`. Set `MARKETPLACE_BACKUP_DATABASE_URL` through a protected local environment or Windows service configuration, never in a repository file or command line. `pg_dump` never skips a table: it creates a custom-format full-database archive. The archive is removed if the dump or `pg_restore --list` fails.
+For SSL, configure `MARKETPLACE_DATABASE_CA` or `MARKETPLACE_DATABASE_CA_FILE` (fallback `SUPABASE_CA_CERT` or `SUPABASE_CA_CERT_FILE`) for explicit CA verification. PostgreSQL 19 libpq supports `sslrootcert=system` when no CA file or PEM is configured. The scripts use `sslmode=verify-full` in both cases and never fall back to `require`, `prefer`, or disabled SSL. An invalid or unreadable CA file is rejected before any connection is attempted.
+For operations visibility, set `MARKETPLACE_BACKUP_REPORT_PATH` and `MARKETPLACE_RECOVERY_REPORT_PATH` to the actual report JSON paths. The dashboard returns unknown/not_configured until real reports exist.
+
 ## 1. Confirm the target
 
 1. In the Supabase Dashboard, open the intended project and record its project reference from **Project Settings → General**.

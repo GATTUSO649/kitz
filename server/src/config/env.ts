@@ -38,6 +38,8 @@ const schema = z.object({
   REDIS_URL: z.string().url().optional(),
   WAF_MODE: z.enum(['disabled', 'detect', 'block']).default('detect'),
   SUPABASE_CA_CERT_FILE: z.string().trim().min(1).optional(),
+  MARKETPLACE_BACKUP_REPORT_PATH: z.string().trim().min(1).optional(),
+  MARKETPLACE_RECOVERY_REPORT_PATH: z.string().trim().min(1).optional(),
   SUPABASE_CA_CERT: z.string().trim().min(1).optional(),
   ADMIN_SUPABASE_CA_CERT_FILE: z.string().trim().min(1).optional(),
   ADMIN_SUPABASE_CA_CERT: z.string().trim().min(1).optional(),

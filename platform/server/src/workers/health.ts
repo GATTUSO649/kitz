@@ -39,11 +39,11 @@ export function scheduleWorkerNextRun(worker: WorkerName, nextRunAt: Date): void
   workerStates[worker].nextRunAt = nextRunAt.toISOString()
 }
 
-export function markWorkerFailed(worker: WorkerName, nextRunAt: Date): void {
+export function markWorkerFailed(worker: WorkerName, nextRunAt: Date | null): void {
   const state = workerStates[worker]
   state.lastFailureAt = new Date().toISOString()
   state.consecutiveFailures += 1
-  state.nextRunAt = nextRunAt.toISOString()
+  state.nextRunAt = nextRunAt ? nextRunAt.toISOString() : null
 }
 
 export function workerHealthSnapshot(): Record<WorkerName, WorkerState> {

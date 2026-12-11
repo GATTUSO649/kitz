@@ -61,11 +61,18 @@ export function marketplacePostgresSslOptions(env: NodeJS.ProcessEnv = process.e
 
 export function getMarketplaceDatabaseConfig(env: NodeJS.ProcessEnv = process.env) {
   const sharedCustomerUrl = env.DATABASE_URL?.trim()
-  const legacyMarketplaceUrl = env.MARKETPLACE_DATABASE_URL?.trim()
-  if (sharedCustomerUrl && legacyMarketplaceUrl && marketplaceUrlTarget(sharedCustomerUrl) !== marketplaceUrlTarget(legacyMarketplaceUrl)) {
+  const dedicatedMarketplaceUrl = env.MARKETPLACE_DATABASE_URL?.trim()
+  if (sharedCustomerUrl && dedicatedMarketplaceUrl && marketplaceUrlTarget(sharedCustomerUrl) !== marketplaceUrlTarget(dedicatedMarketplaceUrl)) {
     throw new Error('DATABASE_URL and MARKETPLACE_DATABASE_URL must target the same customer database during connection consolidation.')
   }
-  const connectionString = sharedCustomerUrl ?? legacyMarketplaceUrl
+  if (sharedCustomerUrl && dedicatedMarketplaceUrl) {
+    const sharedUrl = new URL(sharedCustomerUrl)
+    const dedicatedUrl = new URL(dedicatedMarketplaceUrl)
+    if (decodeURIComponent(sharedUrl.username) !== decodeURIComponent(dedicatedUrl.username)) {
+      throw new Error('DATABASE_URL and MARKETPLACE_DATABASE_URL must use the same approved runtime database login.')
+    }
+  }
+  const connectionString = dedicatedMarketplaceUrl ?? sharedCustomerUrl
   if (!connectionString) {
     if (env.NODE_ENV === 'production') throw new Error('MARKETPLACE_DATABASE_URL is required in production.')
     return null
@@ -122,7 +129,7 @@ function createPool() {
     config = getMarketplaceDatabaseConfig()
   } catch (error) {
     console.error('MarketHub startup database diagnostic', {
-      databaseUrlConfigured: Boolean(process.env.MARKETPLACE_DATABASE_URL),
+      databaseUrlConfigured: Boolean(process.env.MARKETPLACE_DATABASE_URL || process.env.DATABASE_URL),
       configuredDatabaseName: process.env.MARKETPLACE_DATABASE_NAME ?? null,
       configuredSchema: process.env.MARKETPLACE_DATABASE_SCHEMA ?? null,
       connectionPool: { configured: false, total: 0, idle: 0, waiting: 0 },
@@ -154,7 +161,7 @@ export function marketplaceDatabaseConnectionState() {
 
 export async function marketplaceDatabaseStartupDiagnostic(databaseClient: Pick<Pool, 'query'> | null = pool, env: NodeJS.ProcessEnv = process.env) {
   const diagnostic = {
-    databaseUrlConfigured: Boolean(env.MARKETPLACE_DATABASE_URL),
+    databaseUrlConfigured: Boolean(env.MARKETPLACE_DATABASE_URL || env.DATABASE_URL),
     configuredDatabaseName: env.MARKETPLACE_DATABASE_NAME ?? null,
     configuredSchema: env.MARKETPLACE_DATABASE_SCHEMA ?? null,
     connectionPool: marketplaceDatabaseConnectionState(),

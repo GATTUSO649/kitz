@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import { and, asc, count, desc, eq, gt, gte, ilike, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm'
 import { Router, type NextFunction, type Request, type Response } from 'express'
 import { z } from 'zod'
@@ -23,6 +24,39 @@ import { summarizeDatabaseAggregates } from './database-performance.js'
 import { canUseOperationsIdentityBridge, hasItPermission, hasOperationsRoutePermission, itPermissions, operationsRoleForIdentityBridge, type ItPermission } from '../admin/it-access.js'
 import { itAccessRoles, type ItAccessRole } from '../../database/admin-schema.js'
 import { orders, payments } from '../../database/schema.js'
+
+async function backupHealthStatus() {
+  const backupPath = env.MARKETPLACE_BACKUP_REPORT_PATH?.trim()
+  const recoveryPath = env.MARKETPLACE_RECOVERY_REPORT_PATH?.trim()
+  let backup: Record<string, any> | null = null
+  let recovery: Record<string, any> | null = null
+  if (backupPath) {
+    try { backup = JSON.parse(await readFile(backupPath, 'utf8')) } catch { backup = null }
+  }
+  if (recoveryPath) {
+    try { recovery = JSON.parse(await readFile(recoveryPath, 'utf8')) } catch { recovery = null }
+  }
+  if (!backup && !recovery) return { status: 'unknown', reason: 'No verified backup or recovery report is configured.' }
+  const backupSucceeded = backup?.status === 'success'
+  const recoverySucceeded = recovery?.status === 'verified'
+  return {
+    status: backupSucceeded ? 'healthy' : 'failed',
+    lastBackupAttempt: backup?.completedAt ?? null,
+    lastSuccessfulBackup: backupSucceeded ? backup?.completedAt ?? null : null,
+    backupSizeBytes: backup?.archive?.sizeBytes ?? null,
+    archiveVerification: backup?.pgRestoreListExitCode === 0 ? 'readable' : 'unverified',
+    databaseIdentity: backup?.databaseIdentity ? {
+      projectReference: backup.databaseIdentity.projectReference ?? null,
+      database: backup.databaseIdentity.database ?? null,
+      host: backup.databaseIdentity.host ?? null,
+      role: backup.databaseIdentity.role ?? null,
+      connectionMode: backup.databaseIdentity.connectionMode ?? null,
+    } : null,
+    lastRestoreRehearsal: recovery?.completedAt ?? null,
+    recoveryVerification: recoverySucceeded ? 'verified' : recovery ? 'failed' : 'not_configured',
+    failureReason: backupSucceeded ? null : 'Backup report did not confirm success.',
+  }
+}
 
 export const operationsRouter = Router()
 const operationsCookieName = 'kc_ops_session'
@@ -1090,13 +1124,14 @@ operationsRouter.get('/overview', async (request, response) => {
   if (!adminDb) return operationsUnavailable(response, String(request.id))
   const metricEnd = new Date()
   const metricStart = new Date(metricEnd.getTime() - 60 * 60_000)
-  const [storeDatabase, adminDatabase, [openIncidentCount], [investigatingIncidentCount], requestMetrics, marketHub] = await Promise.all([
+  const [storeDatabase, adminDatabase, [openIncidentCount], [investigatingIncidentCount], requestMetrics, marketHub, backupHealth] = await Promise.all([
     probeDatabase(pool, 'store'),
     adminPool === pool ? Promise.resolve({ name: 'admin', status: 'healthy' as const, latencyMs: null }) : probeDatabase(adminPool, 'admin'),
     adminDb.select({ total: count() }).from(operationsIncidents).where(eq(operationsIncidents.status, 'open')),
     adminDb.select({ total: count() }).from(operationsIncidents).where(eq(operationsIncidents.status, 'investigating')),
     persistentRequestMetrics(metricStart, metricEnd),
     probeMarketHub(),
+    backupHealthStatus(),
   ])
   const memory = process.memoryUsage()
   response.json({ data: {
@@ -1128,7 +1163,7 @@ operationsRouter.get('/overview', async (request, response) => {
     externalServices: {
       markethub: marketHub,
       render: { status: 'unknown', reason: 'Provider API credentials are not configured.' },
-      railwayBackups: { status: 'unknown', reason: 'No backup verification feed is configured.' },
+      railwayBackups: backupHealth,
       cloudflare: { status: 'unknown', reason: 'No authorized Cloudflare account integration is configured.' },
       daraja: { status: 'unknown', reason: 'No safe provider health check is configured; no payment request was sent.' },
       emailDelivery: { status: 'unknown', reason: 'Email provider delivery health is not exposed as a live check.' },

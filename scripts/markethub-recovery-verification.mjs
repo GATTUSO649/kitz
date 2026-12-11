@@ -1,0 +1,249 @@
+import 'dotenv/config'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import os from 'node:os'
+import { spawnSync } from 'node:child_process'
+import { pathToFileURL } from 'node:url'
+import {
+  escapePgpass,
+  redactPostgresSecrets,
+  sha256File,
+  validateRestoreTarget,
+} from './markethub-postgres-backup.mjs'
+import {
+  createPrivateDirectory,
+  resolvePostgresTlsConfiguration,
+  selectBackupDatabaseUrl,
+  validateBackupRole,
+  validateBackupRoleName,
+  validatePostgresServiceTls,
+  writePrivateFile,
+  writeTemporaryCaFile,
+} from './postgres-tls-config.mjs'
+
+function argument(name, fallback) {
+  const index = process.argv.indexOf(name)
+  return index >= 0 ? process.argv[index + 1] : fallback
+}
+
+function resolvePostgresTool(name) {
+  const candidates = [
+    process.env.PG_BIN_DIR ? path.join(process.env.PG_BIN_DIR, process.platform === 'win32' ? `${name}.exe` : name) : null,
+    process.platform === 'win32' ? path.join(process.env['ProgramFiles'] || 'C:\\Program Files', 'PostgreSQL', '19', 'bin', `${name}.exe`) : null,
+  ].filter(Boolean)
+  for (const candidate of candidates) {
+    try {
+      const result = spawnSync(candidate, ['--version'], { encoding: 'utf8', windowsHide: true })
+      if (result.status === 0) return candidate
+    } catch {}
+  }
+  const probe = spawnSync(name, ['--version'], { encoding: 'utf8', windowsHide: true })
+  if (probe.status === 0) return name
+  throw new Error(`PostgreSQL tool ${name} is unavailable.`)
+}
+
+function runCommand(command, args, env) {
+  const result = spawnSync(command, args, { env, encoding: 'utf8', windowsHide: true, maxBuffer: 20 * 1024 * 1024 })
+  return { exitCode: result.status, signal: result.signal, stdout: String(result.stdout ?? ''), stderr: String(result.stderr ?? '') }
+}
+
+function supabaseProjectReference(url) {
+  const direct = /^db\.([a-z0-9-]+)\.supabase\.co$/i.exec(url.hostname)?.[1]
+  const pooled = /^[a-z_][a-z0-9_]*\.([a-z0-9-]+)$/i.exec(decodeURIComponent(url.username))?.[1]
+  return (direct ?? pooled)?.toLowerCase() ?? null
+}
+
+function serviceValue(value, label) {
+  const text = String(value)
+  if (/[\r\n]/.test(text)) throw new Error(`${label} contains a newline and cannot be placed in a libpq service file.`)
+  return text.replaceAll('\\', '\\\\')
+}
+
+async function main() {
+  const archivePath = argument('--archive')
+  const outputDirectory = path.resolve(argument('--output-dir', path.join(process.env.USERPROFILE || os.homedir(), 'Documents', 'MarketHub-Backups')))
+
+  if (!archivePath) throw new Error('Provide --archive with the protected custom-format backup path.')
+  const sourceUrlRaw = selectBackupDatabaseUrl(process.env)
+  const restoreUrlRaw = process.env.MARKETPLACE_RESTORE_DATABASE_URL?.trim()
+  if (!sourceUrlRaw) throw new Error('Set MARKETPLACE_BACKUP_DATABASE_URL for the verified backup source.')
+  if (!restoreUrlRaw) throw new Error('Set MARKETPLACE_RESTORE_DATABASE_URL for a separate isolated restore database.')
+
+  await fs.mkdir(outputDirectory, { recursive: true })
+  const credentialRun = await createPrivateDirectory(os.tmpdir(), { prefix: 'markethub-recovery-credentials-' })
+  try {
+  const tls = resolvePostgresTlsConfiguration(process.env, {
+    connectionName: 'MarketHub recovery PostgreSQL connection',
+  })
+  let rootCertSetting = tls.sslRootCert
+  if (tls.mode === 'explicit-ca' && !rootCertSetting) {
+    rootCertSetting = writeTemporaryCaFile(credentialRun.directory, tls.caContents, 'recovery-supabase-ca.pem').replaceAll('\\', '/')
+  }
+  const sourceUrl = new URL(sourceUrlRaw)
+  const restoreUrl = new URL(restoreUrlRaw)
+  validateBackupRole(sourceUrlRaw)
+  validateBackupRole(restoreUrlRaw)
+  const sourceProject = supabaseProjectReference(sourceUrl)
+  const restoreProject = supabaseProjectReference(restoreUrl)
+  const ownerProject = (process.env.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF || '').trim().toLowerCase()
+  const configuredProject = (process.env.MARKETHUB_SUPABASE_PROJECT_REF || '').trim().toLowerCase()
+  if (!ownerProject || ownerProject !== configuredProject || ownerProject !== sourceProject) {
+    throw new Error('Backup source project does not match the matching owner-confirmed Supabase project references.')
+  }
+  if (!sourceProject || !restoreProject || sourceProject === restoreProject) {
+    throw new Error('Restore URL must point to a separate Supabase project from the production source.')
+  }
+  const sourceDatabase = decodeURIComponent(sourceUrl.pathname.replace(/^\//, '') || 'postgres')
+  const restoreDatabase = decodeURIComponent(restoreUrl.pathname.replace(/^\//, '') || 'postgres')
+  if (sourceDatabase !== 'postgres') throw new Error('Backup source database must be postgres.')
+  if (!restoreDatabase || restoreDatabase === 'postgres') throw new Error('Restore database must be an explicitly named isolated test database, never postgres.')
+  if (restoreUrl.hostname.toLowerCase() === sourceUrl.hostname.toLowerCase()) throw new Error('Restore host must differ from the production backup host.')
+  const productionService = 'markethub-recovery-source'
+  const restoreService = 'markethub-isolated-restore'
+  const sourcePort = sourceUrl.port || '5432'
+  const restorePort = restoreUrl.port || '5432'
+  const serviceFile = path.join(credentialRun.directory, 'pg_service.conf')
+  const passFile = path.join(credentialRun.directory, 'pgpass.conf')
+  const serviceConfig = [
+    `[${productionService}]`,
+    `host=${serviceValue(sourceUrl.hostname, 'Source host')}`,
+    `port=${sourcePort}`,
+    `dbname=${serviceValue(sourceDatabase, 'Source database')}`,
+    `user=${serviceValue(decodeURIComponent(sourceUrl.username), 'Source login')}`,
+    `sslmode=${tls.sslMode}`,
+    `sslrootcert=${rootCertSetting}`,
+    'connect_timeout=30',
+    '',
+    `[${restoreService}]`,
+    `host=${serviceValue(restoreUrl.hostname, 'Restore host')}`,
+    `port=${restorePort}`,
+    `dbname=${serviceValue(restoreDatabase, 'Restore database')}`,
+    `user=${serviceValue(decodeURIComponent(restoreUrl.username), 'Restore login')}`,
+    `sslmode=${tls.sslMode}`,
+    `sslrootcert=${rootCertSetting}`,
+    'connect_timeout=30',
+    '',
+  ].join('\n')
+  const passConfig = [
+    `${sourceUrl.hostname}:${sourcePort}:${sourceDatabase}:${decodeURIComponent(sourceUrl.username)}:${escapePgpass(decodeURIComponent(sourceUrl.password))}`,
+    `${restoreUrl.hostname}:${restorePort}:${restoreDatabase}:${decodeURIComponent(restoreUrl.username)}:${escapePgpass(decodeURIComponent(restoreUrl.password))}`,
+    '',
+  ].join('\n')
+  await writePrivateFile(serviceFile, serviceConfig)
+  await writePrivateFile(passFile, passConfig)
+  const baseEnv = {
+    ...process.env,
+    PGSERVICEFILE: serviceFile,
+    PGPASSFILE: passFile,
+    PGCONNECT_TIMEOUT: '30',
+    PGSSLMODE: tls.sslMode,
+    PGSSLROOTCERT: rootCertSetting,
+  }
+  validatePostgresServiceTls(serviceConfig, [productionService, restoreService], {
+    ...tls,
+    sslRootCert: rootCertSetting,
+  })
+  let archiveStat
+  try { archiveStat = await fs.stat(archivePath) } catch { throw new Error('Backup archive does not exist.') }
+  if (!archiveStat.isFile() || archiveStat.size === 0) throw new Error('Backup archive is missing or empty.')
+
+  const psqlTool = resolvePostgresTool('psql')
+  const pgRestoreTool = resolvePostgresTool('pg_restore')
+  const archiveList = runCommand(pgRestoreTool, ['--list', archivePath], baseEnv)
+  if (archiveList.exitCode !== 0 || !archiveList.stdout.trim()) throw new Error('Backup archive is unreadable by pg_restore --list.')
+
+  const identityQuery = `SELECT current_database() AS database, inet_server_addr()::text AS host, current_user AS role_name`
+  const sourceIdentityResult = runCommand(psqlTool, [`--dbname=service=${productionService}`, '--set=ON_ERROR_STOP=1', '--tuples-only', '--no-align', '--field-separator=|', `--command=${identityQuery}`], baseEnv)
+  const restoreIdentityResult = runCommand(psqlTool, [`--dbname=service=${restoreService}`, '--set=ON_ERROR_STOP=1', '--tuples-only', '--no-align', '--field-separator=|', `--command=${identityQuery}`], baseEnv)
+  if (sourceIdentityResult.exitCode !== 0 || restoreIdentityResult.exitCode !== 0) throw new Error('Could not verify source or restore database identity.')
+
+  const parseIdentity = (text) => {
+    const parts = text.trim().split('|')
+    return { database: parts[0] || null, host: parts[1] || null, role: parts[2] || null }
+  }
+  const productionIdentity = parseIdentity(sourceIdentityResult.stdout)
+  const restoreIdentity = parseIdentity(restoreIdentityResult.stdout)
+  if (productionIdentity.role) validateBackupRoleName(productionIdentity.role)
+  if (restoreIdentity.role) validateBackupRoleName(restoreIdentity.role)
+  validateRestoreTarget(restoreIdentity, productionIdentity)
+
+  const sha256 = await sha256File(archivePath)
+
+  const restore = runCommand(pgRestoreTool, ['--exit-on-error', '--single-transaction', '--no-owner', '--no-acl', `--dbname=service=${restoreService}`, archivePath], baseEnv)
+  if (restore.exitCode !== 0) {
+    const report = {
+      status: 'failed',
+      completedAt: new Date().toISOString(),
+      archive: { path: archivePath, sizeBytes: archiveStat.size, sha256 },
+      productionIdentity,
+      restoreIdentity,
+      restoreExitCode: restore.exitCode,
+      restoreSignal: restore.signal,
+      failureReason: redactPostgresSecrets(restore.stderr, process.env),
+      BACKUP_RESTORE_VERIFIED: 'NO',
+    }
+    const reportPath = path.join(outputDirectory, `recovery-verification-${new Date().toISOString().replace(/[:.]/g, '-')}.json`)
+    await fs.writeFile(reportPath, `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600 })
+    throw new Error(`Restore rehearsal failed. Report: ${reportPath}`)
+  }
+
+  const importantTables = [
+    'public.monitoring_events',
+    'public.users',
+    'public.orders',
+    'public.payments',
+    'public.products',
+    'public.admin_users',
+    'marketplace.marketplace_seller_accounts',
+    'marketplace.marketplace_products',
+    'marketplace.marketplace_payments',
+    'marketplace.marketplace_shop_applications',
+  ]
+
+  async function tableCounts(service) {
+    const counts = {}
+    for (const table of importantTables) {
+      const q = `SELECT CASE WHEN to_regclass('${table}') IS NULL THEN NULL ELSE (SELECT count(*)::bigint FROM ${table}) END AS row_count`
+      const result = runCommand(psqlTool, [`--dbname=service=${service}`, '--set=ON_ERROR_STOP=1', '--tuples-only', '--no-align', `--command=${q}`], baseEnv)
+      counts[table] = result.exitCode === 0 && /^\d+$/.test(result.stdout.trim()) ? Number(result.stdout.trim()) : null
+    }
+    return counts
+  }
+
+  const sourceCounts = await tableCounts(productionService)
+  const restoredCounts = await tableCounts(restoreService)
+  const mismatches = importantTables.filter((table) => sourceCounts[table] !== restoredCounts[table])
+
+  const report = {
+    status: mismatches.length === 0 ? 'verified' : 'failed',
+    completedAt: new Date().toISOString(),
+    archive: { path: archivePath, sizeBytes: archiveStat.size, sha256 },
+    productionIdentity,
+    restoreIdentity,
+    pgRestoreListReadable: true,
+    pgRestoreExitCode: restore.exitCode,
+    sourceCounts,
+    restoredCounts,
+    mismatches,
+    monitoringEvents: { sourceCount: sourceCounts['public.monitoring_events'], restoredCount: restoredCounts['public.monitoring_events'] },
+    BACKUP_RESTORE_VERIFIED: 'NO',
+  }
+  const reportPath = path.join(outputDirectory, `recovery-verification-${new Date().toISOString().replace(/[:.]/g, '-')}.json`)
+  await fs.writeFile(reportPath, `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600 })
+
+  if (mismatches.length) throw new Error(`Recovery verification failed on ${mismatches.length} table count mismatch(es). Report: ${reportPath}`)
+  process.stdout.write(JSON.stringify(report, null, 2) + '\n')
+  process.stdout.write(`Recovery verification report written to ${reportPath}\n`)
+  } finally {
+    await credentialRun.cleanup().catch((cleanupError) => {
+      process.stderr.write(`${redactPostgresSecrets(cleanupError instanceof Error ? cleanupError.message : String(cleanupError), process.env)}\n`)
+    })
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  main().catch((error) => {
+    process.stderr.write(`${redactPostgresSecrets(error instanceof Error ? error.message : String(error), process.env)}\n`)
+    process.exitCode = 1
+  })
+}

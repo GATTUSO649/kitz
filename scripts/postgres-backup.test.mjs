@@ -1,0 +1,176 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import fsp from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+
+import {
+  archiveReportFromPgRestoreList,
+  redactPostgresSecrets,
+  safeBackupArchiveName,
+  validateRestoreTarget,
+  isInterruptedBackup,
+  backupAttemptSucceeded,
+  validateArchiveForRestore,
+} from './markethub-postgres-backup.mjs'
+import {
+  resolvePostgresTlsConfiguration,
+  selectBackupDatabaseUrl,
+  selectBackupConnectionCandidates,
+  parsePgDumpMajorVersion,
+  validateBackupClientCompatibility,
+  supportsSslRootCertSystem,
+  validateBackupRole,
+  validateBackupRoleName,
+  validatePostgresServiceTls,
+  createPrivateDirectory,
+  windowsAclArguments,
+  writePrivateFile,
+} from './postgres-tls-config.mjs'
+
+const caFile = path.resolve('certs/markethub-supabase-ca.pem')
+
+test('backup archive name is timestamped and custom-format', () => {
+  const name = safeBackupArchiveName(new Date('2026-12-11T12:00:00.000Z'))
+  assert.match(name, /^markethub-shared-postgres-2026-12-11T12-00-00-000Z-[a-f0-9-]+\.dump$/)
+})
+
+test('pg_restore list marks readable and unreadable archives', () => {
+  assert.deepEqual(archiveReportFromPgRestoreList(0, '123; 123; TABLE public monitoring_events owner\n'), { readable: true, entries: 1 })
+  assert.deepEqual(archiveReportFromPgRestoreList(1, ''), { readable: false, entries: 0 })
+})
+
+test('credential redaction removes URLs and sensitive environment values', () => {
+  const text = 'postgresql://user:secret@db.example.com:5432/postgres password=hidden PGPASS=another'
+  const redacted = redactPostgresSecrets(text, { secret: 'hidden', PGPASS: 'another' })
+  assert.doesNotMatch(redacted, /secret@|hidden|another/)
+  assert.match(redacted, /\[REDACTED DATABASE URL\]|\[REDACTED\]/)
+})
+
+test('interrupted backup is detected and zero-size backup cannot succeed', () => {
+  assert.equal(isInterruptedBackup(1, 100), true)
+  assert.equal(isInterruptedBackup(0, 0), true)
+  assert.equal(backupAttemptSucceeded(0, 100, 0), true)
+  assert.equal(backupAttemptSucceeded(0, 100, 1), false)
+})
+
+test('missing and empty archives fail validation', () => {
+  assert.throws(() => validateArchiveForRestore(false, 100), /does not exist/)
+  assert.throws(() => validateArchiveForRestore(true, 0), /empty/)
+  assert.doesNotThrow(() => validateArchiveForRestore(true, 100))
+})
+
+test('explicit CA certificate selects verify-full and secure root certificate', () => {
+  const pem = fs.readFileSync(caFile, 'utf8')
+  const tls = resolvePostgresTlsConfiguration({ MARKETPLACE_DATABASE_CA: pem }, { libpqMajor: 19, connectionName: 'test' })
+  assert.equal(tls.mode, 'explicit-ca')
+  assert.equal(tls.sslMode, 'verify-full')
+  assert.equal(tls.nodeSsl.rejectUnauthorized, true)
+})
+
+test('PostgreSQL 19 supports system trust store in verify-full mode', () => {
+  assert.equal(supportsSslRootCertSystem(19), true)
+  assert.equal(parsePgDumpMajorVersion('pg_dump (PostgreSQL) 19.0'), 19)
+  const tls = resolvePostgresTlsConfiguration({}, { libpqMajor: 19, connectionName: 'test' })
+  assert.equal(tls.mode, 'system-trust')
+  assert.equal(tls.sslMode, 'verify-full')
+  assert.equal(tls.sslRootCert, 'system')
+})
+
+test('missing CA is rejected when libpq cannot use system trust', () => {
+  assert.throws(() => resolvePostgresTlsConfiguration({}, { libpqMajor: 16, connectionName: 'test' }), /certificate verification is required|MARKETPLACE_DATABASE_CA/)
+})
+
+test('invalid or missing CA file paths fail clearly', () => {
+  assert.throws(() => resolvePostgresTlsConfiguration({ MARKETPLACE_DATABASE_CA_FILE: 'missing-ca.pem' }, { libpqMajor: 19, connectionName: 'test' }), /CA file could not be read|could not be read/) 
+})
+
+test('missing dedicated backup URL does not fall back to runtime configuration', () => {
+  assert.equal(selectBackupDatabaseUrl({ DATABASE_URL: 'runtime', MARKETPLACE_DATABASE_URL: 'marketplace-runtime' }), null)
+})
+
+test('backup URL selection prioritizes the dedicated backup URL', () => {
+  assert.equal(selectBackupDatabaseUrl({ MARKETPLACE_BACKUP_DATABASE_URL: 'postgresql://backup.project:secret@db.project.supabase.co:5432/postgres', MARKETPLACE_DATABASE_URL: 'postgresql://runtime.project:secret@db.project.supabase.co:5432/postgres' }), 'postgresql://backup.project:secret@db.project.supabase.co:5432/postgres')
+})
+
+test('only explicit backup URLs are selected, with an explicit direct candidate first', () => {
+  assert.equal(selectBackupDatabaseUrl({ DATABASE_URL: 'runtime', MARKETPLACE_DATABASE_URL: 'alias' }), null)
+  assert.equal(selectBackupDatabaseUrl({ MARKETPLACE_BACKUP_DATABASE_URL: 'pooler', MARKETHUB_APPROVED_BACKUP_DATABASE_URL: 'approved' }), 'pooler')
+  assert.deepEqual(selectBackupConnectionCandidates({ MARKETPLACE_BACKUP_DATABASE_URL: 'pooler', MARKETPLACE_BACKUP_DIRECT_DATABASE_URL: 'direct' }), ['direct', 'pooler'])
+})
+
+test('pg_dump must be at least as new as the server', () => {
+  assert.doesNotThrow(() => validateBackupClientCompatibility(19, 17))
+  assert.throws(() => validateBackupClientCompatibility(16, 17), /older than PostgreSQL server/)
+})
+
+test('backup implementation imports its role-name validator', () => {
+  const backupSource = fs.readFileSync(path.resolve('scripts/markethub-postgres-backup.mjs'), 'utf8')
+  const tlsImport = backupSource.match(/import\s*\{([\s\S]*?)\}\s*from\s*['"]\.\/postgres-tls-config\.mjs['"]/)?.[1] ?? ''
+  assert.match(tlsImport, /\bvalidateBackupRoleName\b/)
+  assert.match(backupSource, /validateBackupRoleName\(role\)/)
+  assert.equal(validateBackupRoleName('postgres'), 'postgres')
+  assert.throws(() => validateBackupRoleName('markethub_runtime'), /application or migration role/) 
+})
+
+test('application and migration roles cannot authorize backups', () => {
+  assert.throws(() => validateBackupRole('postgresql://kitz_runtime.project:secret@aws-0-pooler.supabase.com:5432/postgres'), /application or migration role/)
+  assert.throws(() => validateBackupRole('postgresql://markethub_migrator.project:secret@aws-0-pooler.supabase.com:5432/postgres'), /application or migration role/)
+})
+
+test('service entries require verify-full and a matching explicit root or system trust', () => {
+  assert.doesNotThrow(() => validatePostgresServiceTls('[backup]\nsslmode=verify-full\nsslrootcert=system\n', ['backup'], { sslMode: 'verify-full', sslRootCert: 'system' }))
+  assert.throws(() => validatePostgresServiceTls('[backup]\nsslmode=require\n', ['backup'], { sslMode: 'verify-full', sslRootCert: 'system' }), /verify-full/)
+  assert.doesNotThrow(() => validatePostgresServiceTls('[backup]\nsslmode=verify-full\nsslrootcert=C:/protected/supabase-ca.pem\n', ['backup'], { sslMode: 'verify-full', sslRootCert: 'C:/protected/supabase-ca.pem' }))
+  assert.throws(() => validatePostgresServiceTls('[backup]\nsslmode=verify-full\n', ['backup'], { sslMode: 'verify-full', sslRootCert: 'C:/protected/supabase-ca.pem' }), /sslrootcert/)
+})
+
+test('repeated and concurrent runs receive unique credential directories', async () => {
+  const root = await fsp.mkdtemp(path.join(os.tmpdir(), 'backup-dir-test-'))
+  const dirs = await Promise.all(Array.from({ length: 8 }, () => createPrivateDirectory(root)))
+  assert.equal(new Set(dirs.map(({ directory }) => directory)).size, dirs.length)
+  const next = await createPrivateDirectory(root)
+  assert.ok(!dirs.some(({ directory }) => directory === next.directory))
+  await Promise.all([...dirs, next].map(({ cleanup }) => cleanup()))
+  await fsp.rm(root, { recursive: true, force: true })
+})
+
+test('existing credentials are never overwritten and failed runs can clean their own directory', async () => {
+  const root = await fsp.mkdtemp(path.join(os.tmpdir(), 'backup-dir-test-'))
+  const preserved = path.join(root, 'pg_service.conf')
+  await fsp.writeFile(preserved, 'existing user data', 'utf8')
+  const run = await createPrivateDirectory(root)
+  const file = path.join(run.directory, 'pg_service.conf')
+  await writePrivateFile(file, 'temporary service credentials')
+  await assert.rejects(() => writePrivateFile(file, 'must not overwrite'), /EEXIST/)
+  assert.equal(await fsp.readFile(file, 'utf8'), 'temporary service credentials')
+  try {
+    throw new Error('simulated failed backup')
+  } catch {
+    await run.cleanup()
+  }
+  assert.equal(await fsp.readFile(preserved, 'utf8'), 'existing user data')
+  await fsp.rm(root, { recursive: true, force: true })
+})
+
+test('Windows credential directories receive a current-user-only ACL', async () => {
+  const root = await fsp.mkdtemp(path.join(os.tmpdir(), 'backup-acl-test-'))
+  const calls = []
+  const runCommand = (command, args) => {
+    calls.push({ command, args })
+    return command === 'whoami.exe'
+      ? { status: 0, stdout: '"user","S-1-5-21-111-222-333-1001"' }
+      : { status: 0, stdout: 'Successfully processed 1 files' }
+  }
+  const privateDirectory = await createPrivateDirectory(root, { platform: 'win32', run: runCommand })
+  assert.deepEqual(calls[1].args, windowsAclArguments(privateDirectory.directory, 'S-1-5-21-111-222-333-1001'))
+  assert.ok(calls[1].args.includes('*S-1-5-21-111-222-333-1001:(OI)(CI)F'))
+  await privateDirectory.cleanup()
+  await fsp.rm(root, { recursive: true, force: true })
+})
+
+test('recovery verification rejects production database targets', () => {
+  assert.throws(() => validateRestoreTarget({ database: 'postgres', host: 'db.qpfrobbaqblamgrbhjup.supabase.co' }, { database: 'postgres', host: 'db.qpfrobbaqblamgrbhjup.supabase.co' }), /production/i)
+  assert.doesNotThrow(() => validateRestoreTarget({ database: 'markethub_restore_test', host: 'db.restore.invalid' }, { database: 'postgres', host: 'db.qpfrobbaqblamgrbhjup.supabase.co' }))
+})

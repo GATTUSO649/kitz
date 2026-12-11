@@ -40,10 +40,22 @@ export function startScheduledWorker(
       scheduleNext(schedule.intervalMs)
     } catch (error) {
       consecutiveFailures += 1
+      const operation = error && typeof error === 'object' && 'operation' in error && typeof error.operation === 'string' ? error.operation : 'worker.run'
+      const workerError = safeWorkerError(error)
+      if (workerError.databaseError?.failureKind === 'authentication_failed') {
+        markWorkerFailed(worker, null)
+        setWorkerEnabled(worker, false)
+        console.error('MarketHub background worker disabled after PostgreSQL authentication failure', {
+          worker,
+          operation,
+          databaseError: workerError.databaseError,
+          nextRunAt: null,
+        })
+        return
+      }
       const delayMs = workerRetryDelay(schedule.intervalMs, consecutiveFailures, schedule.maximumBackoffMs)
       const nextRunAt = new Date(Date.now() + delayMs)
       markWorkerFailed(worker, nextRunAt)
-      const operation = error && typeof error === 'object' && 'operation' in error && typeof error.operation === 'string' ? error.operation : 'worker.run'
       console.error('MarketHub background worker failed', {
         worker,
         operation,
