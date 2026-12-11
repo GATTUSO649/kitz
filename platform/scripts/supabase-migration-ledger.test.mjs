@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+
+import {
+  buildSupabaseRemoteUrl,
+  migrationLedgerParseFailure,
+  sanitizeSupabaseLedgerOutput,
+} from './supabase-migration-ledger.mjs'
+
+test('Supabase ledger URL adds verify-full and preserves pooler identity', () => {
+  const url = buildSupabaseRemoteUrl(
+    'postgresql://markethub_preflight.qpfrobbaqblamgrbhjup:secret@aws-0-eu-west-1.pooler.supabase.com:5432/postgres',
+    {
+      projectReference: 'qpfrobbaqblamgrbhjup',
+      expectedRole: 'markethub_preflight',
+    },
+  )
+  const parsed = new URL(url)
+  assert.equal(parsed.searchParams.get('sslmode'), 'verify-full')
+  assert.equal(parsed.username, 'markethub_preflight.qpfrobbaqblamgrbhjup')
+  assert.equal(parsed.hostname, 'aws-0-eu-west-1.pooler.supabase.com')
+})
+
+test('Supabase ledger URL rejects disable and wrong role/project/host/port', () => {
+  assert.throws(() => buildSupabaseRemoteUrl(
+    'postgresql://markethub_preflight.qpfrobbaqblamgrbhjup:secret@aws-0-eu-west-1.pooler.supabase.com:5432/postgres?sslmode=disable',
+    { projectReference: 'qpfrobbaqblamgrbhjup', expectedRole: 'markethub_preflight' },
+  ), /verify-full/)
+  assert.throws(() => buildSupabaseRemoteUrl(
+    'postgresql://markethub_migrator.qpfrobbaqblamgrbhjup:secret@aws-0-eu-west-1.pooler.supabase.com:5432/postgres',
+    { projectReference: 'qpfrobbaqblamgrbhjup', expectedRole: 'markethub_preflight' },
+  ), /expected markethub_preflight/)
+  assert.throws(() => buildSupabaseRemoteUrl(
+    'postgresql://markethub_preflight.otherproject:secret@aws-0-eu-west-1.pooler.supabase.com:5432/postgres',
+    { projectReference: 'qpfrobbaqblamgrbhjup', expectedRole: 'markethub_preflight' },
+  ), /project does not match/)
+  assert.throws(() => buildSupabaseRemoteUrl(
+    'postgresql://markethub_preflight.qpfrobbaqblamgrbhjup:secret@db.qpfrobbaqblamgrbhjup.example.com:5432/postgres',
+    { projectReference: 'qpfrobbaqblamgrbhjup', expectedRole: 'markethub_preflight' },
+  ), /Supabase pooler or direct database host/)
+  assert.throws(() => buildSupabaseRemoteUrl(
+    'postgresql://markethub_preflight.qpfrobbaqblamgrbhjup:secret@aws-0-eu-west-1.pooler.supabase.com:6543/postgres',
+    { projectReference: 'qpfrobbaqblamgrbhjup', expectedRole: 'markethub_preflight' },
+  ), /port 5432/)
+})
+
+test('Supabase ledger failure parser identifies deprecated db-url and TLS errors', () => {
+  assert.match(migrationLedgerParseFailure('Warning: --db-url is deprecated'), /--remote=<database URL>/)
+  assert.match(migrationLedgerParseFailure('tls error: server does not support SSL'), /sslmode=verify-full/)
+  assert.match(migrationLedgerParseFailure('password authentication failed'), /authentication failed/)
+})
+
+test('Supabase ledger output redacts database URLs and tokens', () => {
+  const secretUrl = 'postgresql://markethub_preflight.project:password@aws-0-eu-west-1.pooler.supabase.com:5432/postgres'
+  const output = `failed for ${secretUrl} Bearer sbpABCDEFGHIJKLMNOPQRSTUVWX`
+  const sanitized = sanitizeSupabaseLedgerOutput(output, [secretUrl])
+  assert.doesNotMatch(sanitized, /password|postgresql:\/\//)
+  assert.match(sanitized, /REDACTED/) 
+})
