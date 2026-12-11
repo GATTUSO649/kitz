@@ -386,8 +386,8 @@ adminEcosystemRouter.use((request, response, next) => {
 })
 adminEcosystemRouter.use((request, response, next) => {
   if (request.path.startsWith('/ecosystem')) {
-    const readOnlyMigrationOverview = request.method === 'GET' && request.path === '/ecosystem/migrations/overview'
-    if (readOnlyMigrationOverview) {
+    const migrationApprovalRoute = request.path.startsWith('/ecosystem/migrations/')
+    if (migrationApprovalRoute) {
       next()
       return
     }

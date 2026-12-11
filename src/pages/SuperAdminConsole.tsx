@@ -109,8 +109,9 @@ const navGroups = [
 
 async function adminApi<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, { ...init, credentials: 'include', headers: { ...(init?.body ? { 'Content-Type': 'application/json' } : {}), ...init?.headers } })
-  if (response.status === 401 && !/\/(?:bootstrap|verify|login)$/.test(path)) window.dispatchEvent(new Event('kitculture:admin-session-expired'))
-  if (response.status === 428) window.dispatchEvent(new Event('kitculture:admin-biometric-required'))
+  const isMigrationRoute = path.includes('/ecosystem/migrations/')
+  if (response.status === 401 && !/\/(?:bootstrap|verify|login)$/.test(path) && !isMigrationRoute) window.dispatchEvent(new Event('kitculture:admin-session-expired'))
+  if (response.status === 428 && !isMigrationRoute) window.dispatchEvent(new Event('kitculture:admin-biometric-required'))
   const payload = await response.json().catch(() => ({})) as { data?: T; error?: { message?: string } }
   if (!response.ok) throw new Error(payload.error?.message ?? 'Administrator request failed.')
   return payload.data as T
