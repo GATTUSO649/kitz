@@ -28,25 +28,37 @@ export function buildSupabaseRemoteUrl(rawUrl, {
   if (decodeURIComponent(parsed.pathname.replace(/^\/+/, '') || 'postgres') !== 'postgres') throw new Error('Supabase migration URL must target the postgres database.')
 
   const username = decodeURIComponent(parsed.username)
-  const poolerMatch = /^([^./]+)\.([a-z0-9-]+)$/i.exec(username)
-  const directProject = /^db\.([a-z0-9-]+)\.supabase\.co$/i.exec(parsed.hostname)?.[1]
-  const poolerProject = poolerMatch?.[2] ?? null
-  const role = poolerMatch?.[1] ?? username
-  const project = (directProject ?? poolerProject)?.toLowerCase() ?? null
+  const host = parsed.hostname.toLowerCase()
+  const poolerMatch = /^([a-z_][a-z0-9_]*)\.([a-z0-9-]+)$/i.exec(username)
+  const poolerHostMatch = /^[a-z]+-[0-9]+-[a-z0-9-]+\.pooler\.supabase\.com$/i.exec(host)
+  const directHostMatch = /^db\.([a-z0-9-]+)\.supabase\.co$/i.exec(host)
+  const directUserMatch = /^([a-z_][a-z0-9_]*)(?:\.([a-z0-9-]+))?$/i.exec(username)
+
+  if (!poolerHostMatch && !directHostMatch) {
+    throw new Error('Supabase migration URL must use a Supabase pooler or direct database host.')
+  }
+
+  const role = poolerHostMatch ? poolerMatch?.[1] : directUserMatch?.[1]
+  const usernameProject = poolerHostMatch ? poolerMatch?.[2] : directUserMatch?.[2] ?? null
+  const project = (directHostMatch?.[1] ?? usernameProject)?.toLowerCase() ?? null
 
   if (expectedRole && role !== expectedRole) throw new Error(`Supabase migration URL uses role ${role}; expected ${expectedRole}.`)
   if (projectReference) {
     const confirmed = String(projectReference).trim().toLowerCase()
     if (!confirmed || project !== confirmed) throw new Error('Supabase migration URL project does not match the owner-confirmed project reference.')
   }
-  const host = parsed.hostname.toLowerCase()
-  const supabasePoolerHost = host.endsWith('.pooler.supabase.com')
-  const supabaseDirectHost = /^db\.([a-z0-9-]+)\.supabase\.co$/i.test(host)
-  if (!supabasePoolerHost && !supabaseDirectHost) {
-    throw new Error('Supabase migration URL must use a Supabase pooler or direct database host.')
-  }
   if (Number(parsed.port || '5432') !== 5432) throw new Error('Supabase migration URL must use PostgreSQL port 5432.')
-  if (expectedHost && host !== String(expectedHost).trim().toLowerCase()) {
+  if (poolerHostMatch && !poolerMatch) {
+    throw new Error('Pooler usernames must identify markethub_preflight plus the project reference.')
+  }
+  if (directHostMatch && usernameProject && directHostMatch[1].toLowerCase() !== usernameProject.toLowerCase()) {
+    throw new Error('Direct database username project does not match the direct host project reference.')
+  }
+  if (usernameProject && projectReference && usernameProject.toLowerCase() !== String(projectReference).trim().toLowerCase()) {
+    throw new Error('Supabase migration URL project does not match the owner-confirmed project reference.')
+  }
+  if (!expectedHost) throw new Error('MARKETPLACE_DATABASE_HOST is required for Supabase migration ledger validation.')
+  if (host !== String(expectedHost).trim().toLowerCase()) {
     throw new Error('Supabase migration URL host does not match the owner-confirmed database host.')
   }
 
