@@ -279,6 +279,20 @@ test('ordinary administrator registration is disabled in favor of Super Admin in
   assert.equal((await registrationResponse.json() as { error: { code: string } }).error.code, 'NOT_FOUND')
 })
 
+test('dedicated migration approval APIs reject callers without an admin session', async () => {
+  const overview = await fetch(`${baseUrl}/api/v1/admin/migration-approvals/overview`)
+  assert.equal(overview.status, 401)
+  assert.equal((await overview.json() as { error: { code: string } }).error.code, 'UNAUTHENTICATED')
+
+  const approve = await fetch(`${baseUrl}/api/v1/admin/migration-approvals/20261122000001/approve`, {
+    method: 'POST',
+    headers: { origin: process.env.CLIENT_ORIGIN!, 'Content-Type': 'application/json' },
+    body: '{}',
+  })
+  assert.equal(approve.status, 401)
+  assert.equal((await approve.json() as { error: { code: string } }).error.code, 'UNAUTHENTICATED')
+})
+
 test('Super Admin ecosystem APIs reject callers without an admin session', async () => {
   const requests = [
     fetch(`${baseUrl}/api/v1/admin/ecosystem/alerts`),

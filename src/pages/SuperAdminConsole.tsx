@@ -246,7 +246,7 @@ export function SuperAdminConsole() {
   const campaigns = useQuery({ queryKey: ['super-admin', 'customer-announcements'], queryFn: () => adminApi<NotificationCampaign[]>('/api/v1/admin/notifications'), enabled: superAdminReady && section === 'notifications', retry: false })
   const internalAlerts = useQuery({ queryKey: ['super-admin', 'internal-alerts'], queryFn: () => adminApi<InternalAlert[]>('/api/v1/admin/ecosystem/alerts'), enabled: superAdminReady && section === 'notifications', retry: false })
   const settings = useQuery({ queryKey: ['super-admin', 'application-settings'], queryFn: () => adminApi<BusinessSettings>('/api/v1/admin/settings'), enabled: superAdminReady && section === 'settings', retry: false })
-  const migrationOverview = useQuery({ queryKey: ['super-admin', 'migrations'], queryFn: () => adminApi<MigrationOverview>('/api/v1/admin/ecosystem/migrations/overview'), enabled: isSuperAdmin && section === 'migrations', retry: false })
+  const migrationOverview = useQuery({ queryKey: ['super-admin', 'migrations'], queryFn: () => adminApi<MigrationOverview>('/api/v1/admin/migration-approvals/overview'), enabled: isSuperAdmin && section === 'migrations', retry: false })
   const selectedMigration = migrationOverview.data?.migrations.find((migration) => migration.migrationId === selectedMigrationId) ?? migrationOverview.data?.migrations[0] ?? null
   const selected = administrators.data?.find((admin) => admin.id === selectedId) ?? null
   const securityEvents = (auditLog.data ?? []).filter((event) => /security|session|permission|login|password|access/i.test(event.action))
@@ -417,7 +417,7 @@ export function SuperAdminConsole() {
     }
     try {
       setError('')
-      const result = await adminApi<{ approvalRecord: { approvalRecordId: string } }>(`/api/v1/admin/ecosystem/migrations/${migration.migrationId}/approve`, {
+      const result = await adminApi<{ approvalRecord: { approvalRecordId: string } }>(`/api/v1/admin/migration-approvals/${migration.migrationId}/approve`, {
         method: 'POST',
         body: JSON.stringify({ checksum: migration.checksum, nonce: migrationOverview.data.challenge.nonce, projectIdentity: migration.projectIdentity, approvalType: migration.approvalType, decision: decisionText === 'APPROVE' ? 'approved' : 'rejected', evidenceReference, scopeAcknowledged: true }),
       })
