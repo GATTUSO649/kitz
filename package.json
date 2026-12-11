@@ -20,6 +20,7 @@
     "db:postgres:backup": "node scripts/markethub-postgres-backup.mjs",
     "db:postgres:recovery-verify": "node scripts/markethub-recovery-verification.mjs",
     "test:postgres-backup": "node --test scripts/postgres-backup.test.mjs",
+    "db:postgres:validate-archive": "node scripts/validate-postgres-archive.mjs",
     "db:postgres:backup:windows": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Invoke-MarketHubBackup.ps1",
     "db:postgres:recovery:windows": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Invoke-MarketHubRecovery.ps1",
     "db:generate": "drizzle-kit generate --config=server/drizzle.config.ts",

@@ -24,16 +24,137 @@ import {
   validateBackupRole,
   validateBackupRoleName,
   validatePostgresServiceTls,
+  parsePgRestoreToc,
+  validateBackupArchiveContents,
   createPrivateDirectory,
   windowsAclArguments,
   writePrivateFile,
 } from './postgres-tls-config.mjs'
+import {
+  buildPgDumpArguments,
+  buildSelectiveRestoreList,
+  classifyArchiveSchemas,
+  validateArchiveSha256,
+  validateRestoreTargetHasNoApplicationTables,
+  validateRestoreTargetIdentity,
+  isSupabaseManagedFunctionSignature,
+} from './postgres-recovery-policy.mjs'
 
 const caFile = path.resolve('certs/markethub-supabase-ca.pem')
+
+test('application-only backup selects public and marketplace schemas', () => {
+  const args = buildPgDumpArguments('application-only', ['public', 'marketplace'])
+  assert.ok(args.includes('--schema=public'))
+  assert.ok(args.includes('--schema=marketplace'))
+  assert.equal(buildPgDumpArguments('full-database').some((arg) => arg.startsWith('--schema=')), false)
+})
+
+test('archive schema classification distinguishes application, managed, and other schemas', () => {
+  const classified = classifyArchiveSchemas(['public','marketplace','auth','storage','drizzle','vault'])
+  assert.deepEqual(classified.applicationSchemas, ['public','marketplace'])
+  assert.deepEqual(classified.supabaseManagedSchemas, ['auth','storage','vault'])
+  assert.deepEqual(classified.otherSchemas, ['drizzle'])
+})
+
+test('selective restore allowlist excludes Supabase managed schemas and includes monitoring data', () => {
+  const listing = `35; 2615 16494 SCHEMA - auth supabase_admin
+64; 2615 19002 SCHEMA - marketplace postgres
+415; 1259 18453 TABLE public monitoring_events postgres
+5846; 0 18074 TABLE DATA public monitoring_events postgres
+5933; 1259 19153 TABLE marketplace marketplace_products postgres
+5934; 0 19340 TABLE DATA marketplace marketplace_products postgres
+5077; 2606 18462 CONSTRAINT public monitoring_events monitoring_events_pkey postgres
+5071; 1259 18465 INDEX public monitoring_events_occurred_idx postgres
+559; 1255 16540 FUNCTION public rls_auto_enable() postgres
+`
+  const plan = buildSelectiveRestoreList(listing)
+  assert.match(plan.listText, /TABLE DATA public monitoring_events/)
+  assert.match(plan.listText, /TABLE marketplace marketplace_products/)
+  assert.doesNotMatch(plan.listText, /SCHEMA - auth|FUNCTION public rls_auto_enable/)
+  assert.equal(isSupabaseManagedFunctionSignature('public.rls_auto_enable()'), true)
+})
+
+test('separate restore project accepts postgres database and rejects production', () => {
+  assert.doesNotThrow(() => validateRestoreTargetIdentity({
+    sourceProjectRef: 'qpfrobbaqblamgrbhjup',
+    restoreProjectRef: 'restoreproject123',
+    ownerConfirmedRestoreProjectRef: 'restoreproject123',
+    sourceHost: 'aws-0-eu-west-1.pooler.supabase.com',
+    restoreHost: 'aws-1-eu-west-1.pooler.supabase.com',
+    ownerConfirmedRestoreHost: 'aws-1-eu-west-1.pooler.supabase.com',
+    restoreDatabase: 'postgres',
+  }))
+  assert.throws(() => validateRestoreTargetIdentity({
+    sourceProjectRef: 'qpfrobbaqblamgrbhjup',
+    restoreProjectRef: 'qpfrobbaqblamgrbhjup',
+    ownerConfirmedRestoreProjectRef: 'qpfrobbaqblamgrbhjup',
+    sourceHost: 'aws-0-eu-west-1.pooler.supabase.com',
+    restoreHost: 'aws-0-eu-west-1.pooler.supabase.com',
+    ownerConfirmedRestoreHost: 'aws-0-eu-west-1.pooler.supabase.com',
+    restoreDatabase: 'postgres',
+  }), /different Supabase project|Restore host/)
+})
+
+test('restore preflight rejects existing application tables and archive checksum mismatches', () => {
+  assert.throws(() => validateRestoreTargetHasNoApplicationTables(['public.users']), /already contain application tables/)
+  assert.doesNotThrow(() => validateRestoreTargetHasNoApplicationTables([]))
+  assert.doesNotThrow(() => validateArchiveSha256('a'.repeat(64), 'a'.repeat(64), null))
+  assert.throws(() => validateArchiveSha256('a'.repeat(64), 'b'.repeat(64), null), /does not match/)
+})
 
 test('backup archive name is timestamped and custom-format', () => {
   const name = safeBackupArchiveName(new Date('2026-12-11T12:00:00.000Z'))
   assert.match(name, /^markethub-shared-postgres-2026-12-11T12-00-00-000Z-[a-f0-9-]+\.dump$/)
+})
+
+test('TOC parser accepts public objects without a public SCHEMA entry', () => {
+  const listing = `64; 2615 19002 SCHEMA - marketplace postgres
+415; 1259 18453 TABLE public monitoring_events postgres
+414; 1259 18452 SEQUENCE public monitoring_events_id_seq postgres
+5846; 0 18074 TABLE DATA public monitoring_events postgres
+5934; 0 19340 TABLE DATA marketplace marketplace_products postgres
+5933; 1259 19153 TABLE marketplace marketplace_products postgres
+5077; 2606 18462 CONSTRAINT public monitoring_events monitoring_events_pkey postgres
+5071; 1259 18465 INDEX public monitoring_events_occurred_idx postgres
+`
+  const toc = parsePgRestoreToc(listing)
+  assert.ok(toc.schemas.includes('marketplace'))
+  assert.ok(toc.tables.includes('public.monitoring_events'))
+  assert.ok(toc.tableData.includes('public.monitoring_events'))
+  assert.ok(toc.sequences.includes('public.monitoring_events_id_seq'))
+
+  const inventory = {
+    schemas: ['public', 'marketplace'],
+    tables: ['public.monitoring_events', 'marketplace.marketplace_products'],
+    sequences: ['public.monitoring_events_id_seq'],
+    functionCount: 0,
+  }
+  assert.doesNotThrow(() => validateBackupArchiveContents(listing, inventory))
+})
+
+test('TOC validator rejects missing marketplace or monitoring table data', () => {
+  const publicOnly = `415; 1259 18453 TABLE public monitoring_events postgres
+5846; 0 18074 TABLE DATA public monitoring_events postgres
+414; 1259 18452 SEQUENCE public monitoring_events_id_seq postgres
+`
+  assert.throws(() => validateBackupArchiveContents(publicOnly, {
+    schemas: ['public', 'marketplace'],
+    tables: ['public.monitoring_events', 'marketplace.marketplace_products'],
+    sequences: ['public.monitoring_events_id_seq'],
+    functionCount: 0,
+  }), /application schemas: marketplace|live application tables: marketplace\.marketplace_products/)
+
+  const noMonitoringData = `64; 2615 19002 SCHEMA - marketplace postgres
+415; 1259 18453 TABLE public monitoring_events postgres
+5933; 1259 19153 TABLE marketplace marketplace_products postgres
+5934; 0 19340 TABLE DATA marketplace marketplace_products postgres
+`
+  assert.throws(() => validateBackupArchiveContents(noMonitoringData, {
+    schemas: ['public', 'marketplace'],
+    tables: ['public.monitoring_events', 'marketplace.marketplace_products'],
+    sequences: [],
+    functionCount: 0,
+  }), /TABLE DATA for public\.monitoring_events/)
 })
 
 test('pg_restore list marks readable and unreadable archives', () => {

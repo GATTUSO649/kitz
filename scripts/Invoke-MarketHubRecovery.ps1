@@ -11,6 +11,10 @@ $sourceUrl = $null
 $restoreUrl = $null
 $oldSourceUrl = $env:MARKETPLACE_BACKUP_DATABASE_URL
 $oldRestoreUrl = $env:MARKETPLACE_RESTORE_DATABASE_URL
+$oldRestoreProject = $env:MARKETPLACE_RESTORE_PROJECT_REF
+$oldConfirmedRestoreProject = $env:MARKETHUB_OWNER_CONFIRMED_RESTORE_PROJECT_REF
+$oldRestoreHost = $env:MARKETPLACE_RESTORE_DATABASE_HOST
+$oldConfirmedRestoreHost = $env:MARKETHUB_OWNER_CONFIRMED_RESTORE_DATABASE_HOST
 
 try {
   if (-not $env:MARKETHUB_SUPABASE_PROJECT_REF -or -not $env:MARKETHUB_OWNER_CONFIRMED_PROJECT_REF) {
@@ -25,6 +29,13 @@ try {
   $sourceUrl = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($sourcePointer)
   if ([string]::IsNullOrWhiteSpace($sourceUrl)) { throw 'Backup source URL was empty.' }
   $env:MARKETPLACE_BACKUP_DATABASE_URL = $sourceUrl
+
+  $restoreProject = Read-Host 'Enter the separately provisioned restore Supabase project reference'
+  $restoreHost = Read-Host 'Enter the restore Supabase Session Pooler host'
+  $env:MARKETPLACE_RESTORE_PROJECT_REF = $restoreProject.Trim()
+  $env:MARKETHUB_OWNER_CONFIRMED_RESTORE_PROJECT_REF = $restoreProject.Trim()
+  $env:MARKETPLACE_RESTORE_DATABASE_HOST = $restoreHost.Trim()
+  $env:MARKETHUB_OWNER_CONFIRMED_RESTORE_DATABASE_HOST = $restoreHost.Trim()
 
   $restoreSecret = Read-Host 'Enter the isolated restore PostgreSQL URL (input hidden)' -AsSecureString
   $restorePointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($restoreSecret)
@@ -44,6 +55,10 @@ try {
 finally {
   $env:MARKETPLACE_BACKUP_DATABASE_URL = $oldSourceUrl
   $env:MARKETPLACE_RESTORE_DATABASE_URL = $oldRestoreUrl
+  $env:MARKETPLACE_RESTORE_PROJECT_REF = $oldRestoreProject
+  $env:MARKETHUB_OWNER_CONFIRMED_RESTORE_PROJECT_REF = $oldConfirmedRestoreProject
+  $env:MARKETPLACE_RESTORE_DATABASE_HOST = $oldRestoreHost
+  $env:MARKETHUB_OWNER_CONFIRMED_RESTORE_DATABASE_HOST = $oldConfirmedRestoreHost
   if ($sourcePointer -ne [IntPtr]::Zero) { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($sourcePointer) }
   if ($restorePointer -ne [IntPtr]::Zero) { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($restorePointer) }
   $sourceUrl = $null

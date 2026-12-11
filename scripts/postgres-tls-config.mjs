@@ -64,17 +64,83 @@ export function validateBackupClientCompatibility(clientMajor, serverMajor) {
   return true
 }
 
-export function validateBackupArchiveContents(listing) {
+export function parsePgRestoreToc(listing) {
   const text = String(listing ?? '')
-  const required = [
-    { name: 'public schema', pattern: /^\d+;.*\bSCHEMA\s+public\b/im },
-    { name: 'marketplace schema', pattern: /^\d+;.*\bSCHEMA\s+marketplace\b/im },
-    { name: 'public.monitoring_events table', pattern: /^\d+;.*\bTABLE\s+public\s+monitoring_events\b/im },
-    { name: 'public.monitoring_events data', pattern: /^\d+;.*\bTABLE DATA\s+public\s+monitoring_events\b/im },
-  ]
-  const missing = required.filter(({ pattern }) => !pattern.test(text)).map(({ name }) => name)
-  if (missing.length) throw new Error(`Backup archive is missing required entries: ${missing.join(', ')}.`)
-  return { entries: (text.match(/^\d+;/gm) ?? []).length, requiredEntries: required.map(({ name }) => name) }
+  const schemas = new Set()
+  const tables = new Set()
+  const tableData = new Set()
+  const sequences = new Set()
+  const functions = new Set()
+  let tocEntries = 0
+
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim()
+    if (!/^\d+;/.test(line)) continue
+    tocEntries += 1
+    const bodyMatch = /^\d+;\s+(.*)$/s.exec(line)
+    const body = bodyMatch?.[1] ?? ''
+
+    let match = /(?:^|\s)SCHEMA\s+-\s+([^\s]+)/.exec(body)
+    if (match) { schemas.add(match[1]); continue }
+
+    match = /(?:^|\s)TABLE DATA\s+([^\s]+)\s+([^\s]+)/.exec(body)
+    if (match) { tableData.add(`${match[1]}.${match[2]}`); continue }
+
+    match = /(?:^|\s)TABLE\s+([^\s]+)\s+([^\s]+)/.exec(body)
+    if (match) { tables.add(`${match[1]}.${match[2]}`); continue }
+
+    match = /(?:^|\s)SEQUENCE(?: SET)?\s+([^\s]+)\s+([^\s]+)/.exec(body)
+    if (match) { sequences.add(`${match[1]}.${match[2]}`); continue }
+
+    match = /(?:^|\s)FUNCTION\s+([^\s]+)\s+([^\s]+)\(/.exec(body)
+    if (match) functions.add(`${match[1]}.${match[2]}`)
+  }
+
+  return { tocEntries, schemas: [...schemas].sort(), tables: [...tables].sort(), tableData: [...tableData].sort(), sequences: [...sequences].sort(), functions: [...functions].sort() }
+}
+
+export function validateBackupArchiveContents(listing, inventory = null) {
+  const toc = parsePgRestoreToc(listing)
+  if (!toc.tocEntries) throw new Error('Backup archive TOC is empty or unreadable.')
+
+  const liveInventory = inventory ?? {
+    schemas: ['public', 'marketplace'],
+    tables: ['public.monitoring_events'],
+    sequences: [],
+    functions: [],
+  }
+  const expectedSchemas = [...new Set(liveInventory.schemas ?? [])].filter((schema) => ['public', 'marketplace'].includes(schema))
+  const missingSchemas = expectedSchemas.filter((schema) => {
+    if (toc.schemas.includes(schema)) return false
+    return !toc.tables.some((qualifiedTable) => qualifiedTable.startsWith(`${schema}.`))
+      && !toc.tableData.some((qualifiedTable) => qualifiedTable.startsWith(`${schema}.`))
+  })
+  if (missingSchemas.length) throw new Error(`Backup archive does not represent application schemas: ${missingSchemas.join(', ')}.`)
+
+  const missingTables = (liveInventory.tables ?? []).filter((qualifiedTable) => !toc.tables.includes(qualifiedTable))
+  if (missingTables.length) throw new Error(`Backup archive is missing live application tables: ${missingTables.slice(0, 20).join(', ')}${missingTables.length > 20 ? ` and ${missingTables.length - 20} more` : ''}.`)
+
+  const missingSequences = (liveInventory.sequences ?? []).filter((qualifiedSequence) => !toc.sequences.includes(qualifiedSequence))
+  if (missingSequences.length) throw new Error(`Backup archive is missing live sequences: ${missingSequences.slice(0, 20).join(', ')}${missingSequences.length > 20 ? ` and ${missingSequences.length - 20} more` : ''}.`)
+
+  if (!toc.tables.includes('public.monitoring_events')) throw new Error('Backup archive is missing required table public.monitoring_events.')
+  if (!toc.tableData.includes('public.monitoring_events')) throw new Error('Backup archive is missing TABLE DATA for public.monitoring_events.')
+
+  const liveFunctionCount = Number(liveInventory.functionCount ?? (liveInventory.functions ?? []).length)
+  if (liveFunctionCount > 0) {
+    const applicationFunctionEntries = toc.functions.filter((qualifiedFunction) => /^(?:public|marketplace)\./.test(qualifiedFunction))
+    if (!applicationFunctionEntries.length) throw new Error('Backup archive does not contain functions from the live public or marketplace application schemas.')
+  }
+
+  return {
+    entries: toc.tocEntries,
+    requiredEntries: expectedSchemas.map((schema) => `${schema} schema or objects`),
+    schemas: toc.schemas,
+    tables: toc.tables,
+    tableData: toc.tableData,
+    sequences: toc.sequences,
+    functions: toc.functions,
+  }
 }
 
 export function validateBackupRoleName(role, extraRejectedRoles = []) {

@@ -6,6 +6,7 @@ import { createReadStream } from 'node:fs'
 import os from 'node:os'
 import { spawn, spawnSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
+import { buildPgDumpArguments, classifyArchiveSchemas, SUPABASE_MANAGED_SCHEMAS } from './postgres-recovery-policy.mjs'
 import {
   createPrivateDirectory,
   parsePgDumpMajorVersion,
@@ -153,6 +154,8 @@ function runCommand(command, args, env) {
 
 async function main() {
   const retries = Math.max(1, Math.min(5, Number(argument('--retries', '3')) || 3))
+  const backupMode = argument('--backup-mode', 'application-only')
+  if (!['application-only', 'full-database'].includes(backupMode)) throw new Error('Unsupported --backup-mode. Use application-only or full-database.')
   const outputBase = path.resolve(argument('--output-dir', path.join(process.env.USERPROFILE || os.homedir(), 'Documents', 'MarketHub-Backups')))
   await fs.mkdir(outputBase, { recursive: true })
 
@@ -239,6 +242,7 @@ async function main() {
 
     let selected = null
     let selectedIdentity = null
+    let applicationInventory = null
     let lastConnectionError = null
     for (const candidate of candidates) {
       const probe = await runCommand(psqlTool, [`--dbname=service=${candidate.serviceName}`, '--set=ON_ERROR_STOP=1', '--tuples-only', '--no-align', '--field-separator=|', '--command=SELECT current_database(), current_user, inet_server_port(), current_setting(\'server_version\'), current_setting(\'server_version_num\'), inet_server_addr()::text, (SELECT count(*) FROM public.monitoring_events), (SELECT rolsuper OR pg_has_role(rolname, \'pg_read_all_data\', \'USAGE\') FROM pg_roles WHERE rolname=current_user)'], baseEnv)
@@ -273,6 +277,49 @@ async function main() {
       if (!Number.isSafeInteger(monitoringRows) || monitoringRows < 0) {
         throw new Error('Monitoring events row count is not visible to the backup role; refusing to certify a complete backup.')
       }
+      const schemaProbe = await runCommand(psqlTool, [`--dbname=service=${candidate.serviceName}`, '--set=ON_ERROR_STOP=1', '--tuples-only', '--no-align', '--field-separator=|', "--command=SELECT n.nspname || '|' || CASE WHEN has_schema_privilege(current_user,n.oid,'USAGE') THEN 'true' ELSE 'false' END FROM pg_namespace n WHERE n.nspname NOT LIKE 'pg_%' AND n.nspname <> 'information_schema' ORDER BY n.nspname"], baseEnv)
+      const tableProbe = await runCommand(psqlTool, [`--dbname=service=${candidate.serviceName}`, '--set=ON_ERROR_STOP=1', '--tuples-only', '--no-align', '--field-separator=|', "--command=SELECT n.nspname || '|' || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('public','marketplace') AND c.relkind IN ('r','p','f','m') ORDER BY n.nspname,c.relname"], baseEnv)
+      const sequenceProbe = await runCommand(psqlTool, [`--dbname=service=${candidate.serviceName}`, '--set=ON_ERROR_STOP=1', '--tuples-only', '--no-align', '--field-separator=|', "--command=SELECT n.nspname || '|' || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('public','marketplace') AND c.relkind='S' ORDER BY n.nspname,c.relname"], baseEnv)
+      const functionProbe = await runCommand(psqlTool, [`--dbname=service=${candidate.serviceName}`, '--set=ON_ERROR_STOP=1', '--tuples-only', '--no-align', "--command=SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname IN ('public','marketplace')"], baseEnv)
+      if ([schemaProbe, tableProbe, sequenceProbe, functionProbe].some((result) => result.exitCode !== 0)) {
+        throw new Error('Could not discover the live application schema inventory required for backup verification.')
+      }
+
+      const systemSchemas = new Set(['auth','drizzle','extensions','graphql','graphql_public','pgbouncer','realtime','storage','supabase_migrations','vault','information_schema'])
+      const visibleSchemas = schemaProbe.stdout.split(/\r?\n/).map((row) => row.trim()).filter(Boolean).map((row) => {
+        const [name, accessible] = row.split('|')
+        return { name, accessible: accessible === 'true' }
+      })
+      const inaccessibleSchemas = visibleSchemas.filter((schema) => !schema.accessible).map((schema) => schema.name)
+      if (inaccessibleSchemas.includes('public') || inaccessibleSchemas.includes('marketplace')) {
+        throw new Error(`Backup role cannot access required application schemas: ${inaccessibleSchemas.filter((name) => ['public','marketplace'].includes(name)).join(', ')}.`)
+      }
+      const applicationSchemas = visibleSchemas.map((schema) => schema.name).filter((name) => !systemSchemas.has(name))
+      for (const requiredSchema of ['public','marketplace']) {
+        if (!visibleSchemas.some((schema) => schema.name === requiredSchema && schema.accessible)) {
+          throw new Error(`Required application schema ${requiredSchema} is missing or inaccessible.`)
+        }
+        if (!applicationSchemas.includes(requiredSchema)) applicationSchemas.push(requiredSchema)
+      }
+      const tables = tableProbe.stdout.split(/\r?\n/).map((row) => row.trim()).filter(Boolean).map((row) => {
+        const [schema, table] = row.split('|')
+        return `${schema}.${table}`
+      })
+      const sequences = sequenceProbe.stdout.split(/\r?\n/).map((row) => row.trim()).filter(Boolean).map((row) => {
+        const [schema, sequence] = row.split('|')
+        return `${schema}.${sequence}`
+      })
+      const functionCount = Number(functionProbe.stdout.trim())
+      if (!Number.isSafeInteger(functionCount) || functionCount < 0) throw new Error('Could not determine live application function count.')
+      applicationInventory = {
+        schemas: [...new Set(applicationSchemas)].sort(),
+        excludedSystemSchemas: visibleSchemas.map((schema) => schema.name).filter((name) => systemSchemas.has(name)).sort(),
+        inaccessibleSchemas,
+        tables,
+        sequences,
+        functionCount,
+      }
+
       selected = candidate
       selectedIdentity = {
         projectReference: candidate.projectRef,
@@ -285,6 +332,7 @@ async function main() {
         serverMajor,
         pgDumpVersion: pgDumpVersion.stdout.trim(),
         monitoringEventsRows: monitoringRows,
+        applicationInventory,
         tlsMode: tls.mode,
       }
       break
@@ -297,8 +345,9 @@ async function main() {
     const attemptResults = []
     for (let attempt = 1; attempt <= retries; attempt += 1) {
       if (requestedSignal) throw new Error(`Backup interrupted by ${requestedSignal}.`)
+      const pgDumpArgs = buildPgDumpArguments(backupMode, applicationInventory.schemas)
       const dump = await runCommand(pgDumpTool, [
-        '--format=custom', '--no-owner', '--no-acl', '--verbose', '--lock-wait-timeout=60000',
+        ...pgDumpArgs,
         `--file=${finalArchivePath}`, `--dbname=service=${selected.serviceName}`,
       ], baseEnv)
       const archiveSize = await fs.stat(finalArchivePath).then((stat) => stat.size).catch(() => 0)
@@ -306,11 +355,12 @@ async function main() {
       let archiveContents = null
       if (dump.exitCode === 0 && archiveSize > 0) {
         list = await runCommand(pgRestoreTool, ['--list', finalArchivePath], baseEnv)
-        if (list.exitCode === 0) archiveContents = validateBackupArchiveContents(list.stdout)
+        if (list.exitCode === 0) archiveContents = validateBackupArchiveContents(list.stdout, applicationInventory)
       }
       if (dump.exitCode === 0 && archiveSize > 0 && list.exitCode === 0 && archiveContents) {
         const digest = await sha256File(finalArchivePath)
         const completedAt = new Date().toISOString()
+        const archiveClassification = classifyArchiveSchemas(archiveContents.schemas)
         const report = {
           backupId,
           status: 'BACKUP_VERIFIED',
@@ -319,7 +369,33 @@ async function main() {
           completedAt,
           databaseIdentity: selectedIdentity,
           archive: { path: finalArchivePath, format: 'custom', sizeBytes: archiveSize, sha256: digest },
-          archiveVerification: { pgRestoreListPassed: true, tocEntries: archiveContents.entries, requiredEntries: archiveContents.requiredEntries },
+          backupMode,
+          applicationSchemasIncluded: backupMode === 'application-only'
+            ? ['public', 'marketplace']
+            : archiveClassification.applicationSchemas,
+          supabaseManagedSchemasPresent: archiveClassification.supabaseManagedSchemas,
+          otherSchemasPresent: archiveClassification.otherSchemas,
+          deliberatelyExcludedFromApplicationBackup: backupMode === 'application-only'
+            ? SUPABASE_MANAGED_SCHEMAS
+            : [],
+          archiveVerification: {
+            pgRestoreListPassed: true,
+            tocEntries: archiveContents.entries,
+            requiredEntries: archiveContents.requiredEntries,
+            schemas: archiveContents.schemas,
+            tables: archiveContents.tables,
+            tableData: archiveContents.tableData,
+            sequences: archiveContents.sequences,
+            functions: archiveContents.functions,
+          },
+          schemaDiscovery: {
+            applicationSchemas: applicationInventory.schemas,
+            excludedSystemSchemas: applicationInventory.excludedSystemSchemas,
+            inaccessibleSchemas: applicationInventory.inaccessibleSchemas,
+            liveTableCount: applicationInventory.tables.length,
+            liveSequenceCount: applicationInventory.sequences.length,
+            liveFunctionCount: applicationInventory.functionCount,
+          },
           attempts: attemptResults.concat({ attempt, result: 'success' }),
           restoreRehearsal: { performed: false, verified: false },
         }

@@ -5,6 +5,12 @@ import os from 'node:os'
 import { spawnSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import {
+  buildSelectiveRestoreList,
+  SUPABASE_MANAGED_SCHEMAS,
+  validateArchiveSha256,
+  validateRestoreTargetIdentity,
+} from './postgres-recovery-policy.mjs'
+import {
   escapePgpass,
   redactPostgresSecrets,
   sha256File,
@@ -90,14 +96,28 @@ async function main() {
   if (!ownerProject || ownerProject !== configuredProject || ownerProject !== sourceProject) {
     throw new Error('Backup source project does not match the matching owner-confirmed Supabase project references.')
   }
-  if (!sourceProject || !restoreProject || sourceProject === restoreProject) {
-    throw new Error('Restore URL must point to a separate Supabase project from the production source.')
+  const confirmedRestoreProject = (process.env.MARKETHUB_OWNER_CONFIRMED_RESTORE_PROJECT_REF || process.env.MARKETPLACE_OWNER_CONFIRMED_RESTORE_PROJECT_REF || '').trim().toLowerCase()
+  const restoreProjectSetting = (process.env.MARKETPLACE_RESTORE_PROJECT_REF || '').trim().toLowerCase()
+  if (!restoreProjectSetting || !confirmedRestoreProject || restoreProjectSetting !== confirmedRestoreProject) {
+    throw new Error('Set matching MARKETPLACE_RESTORE_PROJECT_REF and MARKETHUB_OWNER_CONFIRMED_RESTORE_PROJECT_REF for the isolated project.')
+  }
+  const confirmedRestoreHost = (process.env.MARKETHUB_OWNER_CONFIRMED_RESTORE_DATABASE_HOST || process.env.MARKETPLACE_OWNER_CONFIRMED_RESTORE_DATABASE_HOST || '').trim().toLowerCase()
+  const restoreHostSetting = (process.env.MARKETPLACE_RESTORE_DATABASE_HOST || '').trim().toLowerCase()
+  validateRestoreTargetIdentity({
+    sourceProjectRef: sourceProject,
+    restoreProjectRef: restoreProject,
+    ownerConfirmedRestoreProjectRef: confirmedRestoreProject,
+    sourceHost: sourceUrl.hostname,
+    restoreHost: restoreUrl.hostname,
+    ownerConfirmedRestoreHost: confirmedRestoreHost,
+    restoreDatabase: decodeURIComponent(restoreUrl.pathname.replace(/^\//, '') || 'postgres'),
+  })
+  if (restoreHostSetting && restoreHostSetting !== restoreUrl.hostname.toLowerCase()) {
+    throw new Error('MARKETPLACE_RESTORE_DATABASE_HOST differs from the restore URL host.')
   }
   const sourceDatabase = decodeURIComponent(sourceUrl.pathname.replace(/^\//, '') || 'postgres')
   const restoreDatabase = decodeURIComponent(restoreUrl.pathname.replace(/^\//, '') || 'postgres')
   if (sourceDatabase !== 'postgres') throw new Error('Backup source database must be postgres.')
-  if (!restoreDatabase || restoreDatabase === 'postgres') throw new Error('Restore database must be an explicitly named isolated test database, never postgres.')
-  if (restoreUrl.hostname.toLowerCase() === sourceUrl.hostname.toLowerCase()) throw new Error('Restore host must differ from the production backup host.')
   const productionService = 'markethub-recovery-source'
   const restoreService = 'markethub-isolated-restore'
   const sourcePort = sourceUrl.port || '5432'
@@ -168,8 +188,46 @@ async function main() {
   validateRestoreTarget(restoreIdentity, productionIdentity)
 
   const sha256 = await sha256File(archivePath)
+  let manifestSha256 = null
+  const manifestPath = path.join(path.dirname(archivePath), 'backup-manifest.json')
+  try {
+    const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'))
+    manifestSha256 = manifest?.archive?.sha256 ?? null
+  } catch {}
+  const expectedSha256 = argument('--expected-sha256')
+  validateArchiveSha256(sha256, manifestSha256, expectedSha256)
 
-  const restore = runCommand(pgRestoreTool, ['--exit-on-error', '--single-transaction', '--no-owner', '--no-acl', `--dbname=service=${restoreService}`, archivePath], baseEnv)
+  const tableInventoryResult = runCommand(psqlTool, [`--dbname=service=${productionService}`, '--set=ON_ERROR_STOP=1', '--tuples-only', '--no-align', '--field-separator=|', "--command=SELECT n.nspname || '|' || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('public','marketplace') AND c.relkind IN ('r','p','f','m') ORDER BY n.nspname,c.relname"], baseEnv)
+  const sequenceInventoryResult = runCommand(psqlTool, [`--dbname=service=${productionService}`, '--set=ON_ERROR_STOP=1', '--tuples-only', '--no-align', '--field-separator=|', "--command=SELECT n.nspname || '|' || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('public','marketplace') AND c.relkind='S' ORDER BY n.nspname,c.relname"], baseEnv)
+  const functionInventoryResult = runCommand(psqlTool, [`--dbname=service=${productionService}`, '--set=ON_ERROR_STOP=1', '--tuples-only', '--no-align', '--field-separator=|', "--command=SELECT n.nspname || '|' || p.oid::regprocedure::text FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname IN ('public','marketplace') ORDER BY n.nspname,p.oid::regprocedure::text"], baseEnv)
+  if ([tableInventoryResult, sequenceInventoryResult, functionInventoryResult].some((result) => result.exitCode !== 0)) {
+    throw new Error('Could not discover source application table, sequence, or function inventory.')
+  }
+  const sourceTables = tableInventoryResult.stdout.trim().split(/\r?\n/).filter(Boolean).map((row) => row.replace('|', '.'))
+  const sourceSequences = sequenceInventoryResult.stdout.trim().split(/\r?\n/).filter(Boolean).map((row) => row.replace('|', '.'))
+  const sourceFunctions = functionInventoryResult.stdout.trim().split(/\r?\n/).filter(Boolean).map((row) => row.split('|').slice(1).join('|'))
+
+  const existingTargetTables = []
+  for (const table of sourceTables) {
+    const existing = runCommand(psqlTool, [`--dbname=service=${restoreService}`, '--set=ON_ERROR_STOP=1', '--tuples-only', '--no-align', `--command=SELECT to_regclass('${table}') IS NOT NULL`], baseEnv)
+    if (existing.exitCode === 0 && existing.stdout.trim().toLowerCase() === 't') existingTargetTables.push(table)
+  }
+  if (existingTargetTables.length) {
+    throw new Error(`Refusing restore because isolated target already contains application tables: ${existingTargetTables.slice(0,20).join(', ')}${existingTargetTables.length > 20 ? ` and ${existingTargetTables.length-20} more` : ''}.`)
+  }
+
+  const managedBeforeResult = runCommand(psqlTool, [`--dbname=service=${restoreService}`, '--set=ON_ERROR_STOP=1', '--tuples-only', '--no-align', '--field-separator=|', `--command=SELECT n.nspname || '|' || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname = ANY(ARRAY['${SUPABASE_MANAGED_SCHEMAS.join("','")}']) AND c.relkind IN ('r','p','v','m','S') ORDER BY n.nspname,c.relname`], baseEnv)
+  if (managedBeforeResult.exitCode !== 0) throw new Error('Could not capture isolated target Supabase-managed schema inventory.')
+  const managedBefore = managedBeforeResult.stdout.trim()
+
+  const restorePlan = buildSelectiveRestoreList(archiveList.stdout, {
+    applicationSchemas: ['public', 'marketplace'],
+    applicationFunctions: sourceFunctions,
+  })
+  const restoreListPath = path.join(credentialRun.directory, 'restore.allowlist.txt')
+  await writePrivateFile(restoreListPath, restorePlan.listText)
+
+  const restore = runCommand(pgRestoreTool, ['--exit-on-error', '--single-transaction', '--no-owner', '--no-acl', `--use-list=${restoreListPath}`, `--dbname=service=${restoreService}`, archivePath], baseEnv)
   if (restore.exitCode !== 0) {
     const report = {
       status: 'failed',
@@ -187,35 +245,55 @@ async function main() {
     throw new Error(`Restore rehearsal failed. Report: ${reportPath}`)
   }
 
-  const importantTables = [
-    'public.monitoring_events',
-    'public.users',
-    'public.orders',
-    'public.payments',
-    'public.products',
-    'public.admin_users',
-    'marketplace.marketplace_seller_accounts',
-    'marketplace.marketplace_products',
-    'marketplace.marketplace_payments',
-    'marketplace.marketplace_shop_applications',
-  ]
-
-  async function tableCounts(service) {
+  async function tableCounts(tables, service) {
     const counts = {}
-    for (const table of importantTables) {
-      const q = `SELECT CASE WHEN to_regclass('${table}') IS NULL THEN NULL ELSE (SELECT count(*)::bigint FROM ${table}) END AS row_count`
+    for (const table of tables) {
+      const safeTable = table.replace(/'/g, "''")
+      const q = `SELECT CASE WHEN to_regclass('${safeTable}') IS NULL THEN NULL ELSE (SELECT count(*)::bigint FROM ${table}) END AS row_count`
       const result = runCommand(psqlTool, [`--dbname=service=${service}`, '--set=ON_ERROR_STOP=1', '--tuples-only', '--no-align', `--command=${q}`], baseEnv)
       counts[table] = result.exitCode === 0 && /^\d+$/.test(result.stdout.trim()) ? Number(result.stdout.trim()) : null
     }
     return counts
   }
 
-  const sourceCounts = await tableCounts(productionService)
-  const restoredCounts = await tableCounts(restoreService)
-  const mismatches = importantTables.filter((table) => sourceCounts[table] !== restoredCounts[table])
+  const sourceCounts = await tableCounts(sourceTables, productionService)
+  const restoredCounts = await tableCounts(sourceTables, restoreService)
+  const mismatches = sourceTables.filter((table) => {
+    const sourceCount = sourceCounts[table]
+    const restoredCount = restoredCounts[table]
+    return sourceCount === null || restoredCount === null || sourceCount !== restoredCount
+  })
 
+  const missingSequences = []
+  for (const sequence of sourceSequences) {
+    const result = runCommand(psqlTool, [`--dbname=service=${restoreService}`, '--set=ON_ERROR_STOP=1', '--tuples-only', '--no-align', `--command=SELECT to_regclass('${sequence}') IS NOT NULL`], baseEnv)
+    if (result.exitCode !== 0 || result.stdout.trim().toLowerCase() !== 't') missingSequences.push(sequence)
+  }
+
+  const targetFunctionResult = runCommand(psqlTool, [`--dbname=service=${restoreService}`, '--set=ON_ERROR_STOP=1', '--tuples-only', '--no-align', '--field-separator=|', "--command=SELECT n.nspname || '|' || p.oid::regprocedure::text FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname IN ('public','marketplace') ORDER BY n.nspname,p.oid::regprocedure::text"], baseEnv)
+  const targetFunctions = targetFunctionResult.exitCode === 0
+    ? targetFunctionResult.stdout.trim().split(/\r?\n/).filter(Boolean).map((row) => row.split('|').slice(1).join('|'))
+    : []
+  const missingFunctions = sourceFunctions.filter((signature) => !targetFunctions.includes(signature))
+
+  const managedAfterResult = runCommand(psqlTool, [`--dbname=service=${restoreService}`, '--set=ON_ERROR_STOP=1', '--tuples-only', '--no-align', '--field-separator=|', `--command=SELECT n.nspname || '|' || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname = ANY(ARRAY['${SUPABASE_MANAGED_SCHEMAS.join("','")}']) AND c.relkind IN ('r','p','v','m','S') ORDER BY n.nspname,c.relname`], baseEnv)
+  const managedAfter = managedAfterResult.exitCode === 0 ? managedAfterResult.stdout.trim() : null
+  const managedSchemasChanged = managedBefore !== managedAfter
+
+  const finalRestoreIdentityResult = runCommand(psqlTool, [`--dbname=service=${restoreService}`, '--set=ON_ERROR_STOP=1', '--tuples-only', '--no-align', '--field-separator=|', `--command=${identityQuery}`], baseEnv)
+  const finalRestoreIdentity = finalRestoreIdentityResult.exitCode === 0 ? parseIdentity(finalRestoreIdentityResult.stdout) : null
+  const restoreIdentityMatches = finalRestoreIdentity
+    && finalRestoreIdentity.database === restoreDatabase
+    && finalRestoreIdentity.role
+    && finalRestoreIdentity.role === restoreIdentity.role
+
+  const restoreVerified = mismatches.length === 0
+    && missingSequences.length === 0
+    && missingFunctions.length === 0
+    && !managedSchemasChanged
+    && Boolean(restoreIdentityMatches)
   const report = {
-    status: mismatches.length === 0 ? 'verified' : 'failed',
+    status: restoreVerified ? 'verified' : 'failed',
     completedAt: new Date().toISOString(),
     archive: { path: archivePath, sizeBytes: archiveStat.size, sha256 },
     productionIdentity,
@@ -225,13 +303,22 @@ async function main() {
     sourceCounts,
     restoredCounts,
     mismatches,
-    monitoringEvents: { sourceCount: sourceCounts['public.monitoring_events'], restoredCount: restoredCounts['public.monitoring_events'] },
+    sourceTableCount: sourceTables.length,
+    missingSequences,
+    missingFunctions,
+    managedSchemasChanged,
+    managedSchemaInventoryBefore: managedBefore,
+    managedSchemaInventoryAfter: managedAfter,
+    finalRestoreIdentity,
+    selectiveRestoreEntryCount: restorePlan.includedEntryCount,
+    monitoringEvents: { sourceCount: sourceCounts['public.monitoring_events'] ?? null, restoredCount: restoredCounts['public.monitoring_events'] ?? null },
+    restoreVerified,
     BACKUP_RESTORE_VERIFIED: 'NO',
   }
   const reportPath = path.join(outputDirectory, `recovery-verification-${new Date().toISOString().replace(/[:.]/g, '-')}.json`)
   await fs.writeFile(reportPath, `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600 })
 
-  if (mismatches.length) throw new Error(`Recovery verification failed on ${mismatches.length} table count mismatch(es). Report: ${reportPath}`)
+  if (!restoreVerified) throw new Error(`Recovery verification failed. Row mismatches: ${mismatches.length}; missing sequences: ${missingSequences.length}; missing functions: ${missingFunctions.length}; managed schemas changed: ${managedSchemasChanged}; identity mismatch: ${!restoreIdentityMatches}. Report: ${reportPath}`)
   process.stdout.write(JSON.stringify(report, null, 2) + '\n')
   process.stdout.write(`Recovery verification report written to ${reportPath}\n`)
   } finally {
