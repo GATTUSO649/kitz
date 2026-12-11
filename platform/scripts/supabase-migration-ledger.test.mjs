@@ -55,5 +55,5 @@ test('Supabase ledger output redacts database URLs and tokens', () => {
   const output = `failed for ${secretUrl} Bearer sbpABCDEFGHIJKLMNOPQRSTUVWX`
   const sanitized = sanitizeSupabaseLedgerOutput(output, [secretUrl])
   assert.doesNotMatch(sanitized, /password|postgresql:\/\//)
-  assert.match(sanitized, /REDACTED/) 
+  assert.match(sanitized, /REDACTED/)
 })
