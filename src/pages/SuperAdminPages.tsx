@@ -98,6 +98,12 @@ export function SuperAdminLoginPage() {
     setBusy(true)
     try {
       await adminApi<{ portal: string }>('/api/v1/admin/super-admin/login', { method: 'POST', body: JSON.stringify({ identity, password }) })
+      const migrationReturnTo = sessionStorage.getItem('superAdminReturnTo')
+      if (migrationReturnTo === '/super-admin/dashboard?section=migrations') {
+        sessionStorage.removeItem('superAdminReturnTo')
+        navigate(migrationReturnTo, { replace: true })
+        return
+      }
       navigate('/super-admin/fingerprint-verification', { replace: true })
     } catch (issue) {
       setError(issue instanceof Error ? issue.message : 'Super Administrator sign in failed.')

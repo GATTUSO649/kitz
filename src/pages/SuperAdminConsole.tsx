@@ -255,6 +255,7 @@ export function SuperAdminConsole() {
 
   useEffect(() => {
     if (adminProfile.isError && adminProfile.error.message.toLowerCase().includes('sign in')) {
+      if (section === 'migrations') sessionStorage.setItem('superAdminReturnTo', '/super-admin/dashboard?section=migrations')
       navigate('/super-admin/login', { replace: true })
       return
     }
@@ -459,7 +460,10 @@ export function SuperAdminConsole() {
   const downloadFinancialReport = () => exportCsv('kitculture-financial-summary.csv', [['Metric', 'Amount (KES)'], ['Gross sales', financialReport.data?.grossSales], ['Discounts', financialReport.data?.discounts], ['Collected payments', financialReport.data?.collectedPayments], ['Cost of goods sold', financialReport.data?.costOfGoodsSold], ['Operating expenses', financialReport.data?.operatingExpenses], ['Profit available', financialReport.data?.profitAvailable]])
 
   if (adminProfile.isPending || adminProfile.isFetching) return <main className="sa-gate" role="status"><div><Shield size={25} /><span className="sa-eyebrow">CHECKING ACCESS</span><h1>Verifying administrator session</h1></div></main>
-  if (Boolean(adminProfile.isError)) return <Navigate to="/super-admin/login" replace />
+  if (Boolean(adminProfile.isError)) {
+    if (section === 'migrations') sessionStorage.setItem('superAdminReturnTo', '/super-admin/dashboard?section=migrations')
+    return <Navigate to="/super-admin/login" replace />
+  }
   if (!isSuperAdmin) return <Navigate to={adminProfile.data?.portal ?? '/super-admin/login'} replace />
   if (section !== 'migrations' && (biometricStatus.isPending || biometricStatus.isFetching)) return <main className="sa-gate" role="status"><div><ShieldCheck size={25} /><span className="sa-eyebrow">SESSION SECURITY</span><h1>Checking authenticator status</h1></div></main>
   if (section !== 'migrations' && biometricStatus.isError) return <main className="sa-gate"><div><ShieldAlert size={25} /><span className="sa-eyebrow">SESSION SECURITY</span><h1>Authenticator status unavailable</h1><p>{biometricStatus.error.message}</p><button className="sa-button sa-button-primary" type="button" onClick={() => void biometricStatus.refetch()}><RefreshCw size={14} /> Try again</button></div></main>
