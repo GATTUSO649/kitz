@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
+import { createHash, generateKeyPairSync, sign as signApproval } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
@@ -7,6 +7,12 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { sha256, validateExecutionGate, validateManifest } from './marketplace-migration-manifest.mjs'
+
+function canonicalJson(value) {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`
+  if (value && typeof value === 'object') return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(',')}}`
+  return JSON.stringify(value)
+}
 
 const migrationId = '20261109000000'
 const migrationFile = `supabase/migrations/${migrationId}_marketplace_test.sql`
@@ -35,7 +41,37 @@ async function createFixture(t, sql = safeSql) {
 
 test('accepts a reviewed and approved Marketplace-only pending migration with matching checksum', async (t) => {
   const { root, entry } = await createFixture(t)
-  const result = await validateManifest({ version: 1, migrations: [entry] }, { root, pendingIds: [migrationId] })
+  const approvalRecordId = '550e8400-e29b-41d4-a716-446655440000'
+  const approvalKeys = generateKeyPairSync('ed25519')
+  const approvalPublicKey = approvalKeys.publicKey.export({ type: 'spki', format: 'pem' }).toString()
+  entry.approvalReference = approvalRecordId
+  const approvalRecord = {
+    requestKey: `${migrationId}:standard`,
+    approvalRecordId,
+    migrationId,
+    checksum: entry.sha256.toUpperCase(),
+    projectReference: 'abcdefghijklmnopqrst',
+    targetSchema: 'marketplace',
+    reviewer: { id: 42, email: 'reviewer@example.com' },
+    approvedAt: '2026-12-10T12:00:00.000Z',
+    rejectedAt: null,
+    approvalType: 'standard',
+    scope: { operations: [], affectedTables: ['marketplace_example'] },
+    decision: 'approved',
+    evidenceReference: 'CHANGE-2026-1234',
+  }
+  const approvalRegistry = {
+    version: 1,
+    approvals: [{ ...approvalRecord, signature: signApproval(null, Buffer.from(canonicalJson(approvalRecord)), approvalKeys.privateKey).toString('base64') }],
+  }
+  const result = await validateManifest({ version: 1, migrations: [entry] }, {
+    root,
+    pendingIds: [migrationId],
+    approvalRegistry,
+    projectReference: 'abcdefghijklmnopqrst',
+    authorizedReviewerEmails: ['reviewer@example.com'],
+    approvalPublicKey,
+  })
   assert.deepEqual(result.errors, [])
   assert.deepEqual(result.approvedPending.map(({ id }) => id), [migrationId])
   assert.deepEqual(result.plannedChanges, { createdTables: [], addedColumns: ['marketplace_example.verified_at'] })

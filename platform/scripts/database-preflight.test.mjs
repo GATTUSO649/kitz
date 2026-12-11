@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { databaseRoleFromUrl, marketplaceColumnDefinitionDrift, marketplaceTableName, missingForeignKeyRelationships, missingMarketplaceSchemaObjects, missingPrimaryKeyRelationships, runtimeSequencePrivilegeIssues } from './database-preflight.mjs'
+import { databaseRoleFromUrl, marketplaceColumnDefinitionDrift, marketplaceOwnershipIssues, marketplaceTableName, missingForeignKeyRelationships, missingMarketplaceSchemaObjects, missingPrimaryKeyRelationships, runtimeSequencePrivilegeIssues } from './database-preflight.mjs'
 
 test('database preflight resolves Supabase pooler login to the actual PostgreSQL role', () => {
   assert.equal(databaseRoleFromUrl(new URL('postgresql://markethub_runtime.projectref@aws-0-region.pooler.supabase.com/postgres')), 'markethub_runtime')
@@ -94,6 +94,21 @@ test('database preflight detects missing indexes and constraints', () => {
   assert.deepEqual(missingMarketplaceSchemaObjects(contracts, actual), [
     'index:products_status_idx',
     'uniqueConstraint:products_reference_uq',
+  ])
+})
+
+test('database preflight reports precise schema-owner and ACL diagnostics', () => {
+  assert.deepEqual(marketplaceOwnershipIssues({
+    role_exists: true,
+    role_safe: true,
+    table_count: 39,
+    ownership_mismatches: ['marketplace_products:postgres', 'marketplace_sellers:markethub_runtime'],
+  }, 'markethub_schema_owner'), [
+    'Marketplace application tables have unexpected owners: marketplace_products:postgres, marketplace_sellers:markethub_runtime.',
+  ])
+
+  assert.deepEqual(marketplaceOwnershipIssues({ role_exists: false }, 'markethub_schema_owner'), [
+    'Configured schema-owner role markethub_schema_owner does not exist.',
   ])
 })
 

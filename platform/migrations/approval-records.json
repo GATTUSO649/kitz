@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "approvals": [
+    {
+      "requestKey": "20261122000001:retrospective",
+      "approvalRecordId": null,
+      "migrationId": "20261122000001",
+      "checksum": "426E35B26718B27E8C6033F42E90FCEC33AC4EE91CFCADDC110863DC6DEBE367",
+      "projectReference": null,
+      "targetSchema": "marketplace",
+      "reviewer": null,
+      "approvedAt": null,
+      "approvalType": "retrospective",
+      "scope": {
+        "operations": ["drop_constraint", "data_update", "add_constraint"],
+        "affectedTables": ["marketplace_shop_rental_application"]
+      },
+      "decision": "pending",
+      "evidenceReference": null
+    },
+    {
+      "requestKey": "20261208120000:permission_change",
+      "approvalRecordId": null,
+      "migrationId": "20261208120000",
+      "checksum": "B91D1F24BD24D548A669609F59D428D07D839E79A9CA506AB61F03331051FBEE",
+      "projectReference": null,
+      "targetSchema": "marketplace",
+      "reviewer": null,
+      "approvedAt": null,
+      "approvalType": "permission_change",
+      "scope": {
+        "operations": ["grant_usage", "grant_select", "grant_insert", "grant_update"],
+        "affectedTables": [
+          "marketplace_rental_assignments",
+          "marketplace_rental_invoices",
+          "marketplace_rental_maintenance",
+          "marketplace_rental_notifications",
+          "marketplace_rental_payments",
+          "marketplace_rental_tenancies",
+          "marketplace_rental_units"
+        ]
+      },
+      "decision": "pending",
+      "evidenceReference": null
+    },
+    {
+      "requestKey": "20261210180000:permission_change",
+      "approvalRecordId": null,
+      "migrationId": "20261210180000",
+      "checksum": "FFF0342B3B942B92644ECAA35F4A6279568681BDA265FBB723650A802BBA33F7",
+      "projectReference": null,
+      "targetSchema": "marketplace",
+      "reviewer": null,
+      "approvedAt": null,
+      "approvalType": "permission_change",
+      "scope": {
+        "operations": ["grant_select", "grant_insert", "grant_update", "grant_delete"],
+        "affectedTables": [
+          "marketplace_admin_sessions",
+          "marketplace_payments",
+          "marketplace_product_access",
+          "marketplace_product_images",
+          "marketplace_seller_sessions"
+        ]
+      },
+      "decision": "pending",
+      "evidenceReference": null
+    }
+  ]
+}

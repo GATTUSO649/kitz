@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash, createPrivateKey, randomBytes, randomUUID, sign as signApproval } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -29,7 +29,9 @@ export function migrationControlPaths(moduleUrl: string = import.meta.url) {
 }
 
 export function migrationAffectedTables(sql: string) {
-  return [...new Set([...sql.matchAll(/"?marketplace"?\s*\.\s*"?([a-z0-9_]+)"?/gi)].map((match) => match[1]))].sort()
+  return [...new Set([...sql.matchAll(/"?marketplace"?\s*\.\s*"?([a-z0-9_]+)"?/gi)]
+    .map((match) => match[1])
+    .filter((table): table is string => Boolean(table)))].sort()
 }
 
 export function migrationRisk(sql: string) {
@@ -39,24 +41,77 @@ export function migrationRisk(sql: string) {
   }
 }
 
+export function migrationApprovalScope(sql: string) {
+  const operations = new Set<string>()
+  for (const statement of sql.replace(/--[^\r\n]*/g, ' ').split(';').map((part) => part.trim()).filter(Boolean)) {
+    if (/^ALTER\s+TABLE\b[\s\S]*\bDROP\s+CONSTRAINT\b/i.test(statement)) operations.add('drop_constraint')
+    if (/^ALTER\s+TABLE\b[\s\S]*\bADD\s+CONSTRAINT\b/i.test(statement)) operations.add('add_constraint')
+    if (/^UPDATE\b/i.test(statement)) operations.add('data_update')
+    if (/^GRANT\b/i.test(statement)) {
+      const upper = statement.toUpperCase()
+      for (const privilege of ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER', 'USAGE', 'CREATE']) {
+        if (new RegExp(`\\b${privilege}\\b`).test(upper)) operations.add(`grant_${privilege.toLowerCase()}`)
+      }
+    }
+    if (/^REVOKE\b/i.test(statement)) operations.add('revoke')
+  }
+  return {
+    operations: [...operations].sort(),
+    affectedTables: migrationAffectedTables(sql).filter((table) => table.startsWith('marketplace_')),
+  }
+}
+
 export type MigrationGateStatus = 'passed' | 'awaiting' | 'blocked'
 export type MigrationGate = { name: string; status: MigrationGateStatus; detail: string }
+
+type DurableApprovalRecord = {
+  requestKey: string
+  approvalRecordId: string
+  migrationId: string
+  checksum: string
+  projectReference: string
+  targetSchema: string
+  reviewer: { id: number; email: string }
+  approvedAt: string | null
+  rejectedAt: string | null
+  approvalType: 'retrospective' | 'permission_change'
+  scope: { operations: string[]; affectedTables: string[] }
+  decision: 'approved' | 'rejected'
+  evidenceReference: string
+  signature: string
+}
 
 type ApprovalState = {
   approval?: { migrationId: string; checksum: string; projectIdentity: string; schema: string; approverId: number; approverEmail: string; approvedAt: string; expiresAt: string; nonce: string }
   executionAuthorization?: { migrationId: string; checksum: string; projectIdentity: string; schema: string; authorizerId: number; authorizerEmail: string; authorizedAt: string; expiresAt: string; nonce: string }
+  approvalRecords: DurableApprovalRecord[]
   challenges: Record<string, { nonce: string; expiresAt: string }>
   executionLock?: { migrationId: string; ownerId: number; acquiredAt: string; expiresAt: string }
 }
 
-function emptyState(): ApprovalState { return { challenges: {} } }
+function emptyState(): ApprovalState { return { approvalRecords: [], challenges: {} } }
+
+function canonicalApprovalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalApprovalJson).join(',')}]`
+  if (value && typeof value === 'object') {
+    const record = value as Record<string, unknown>
+    return `{${Object.keys(record).sort().map((key) => `${JSON.stringify(key)}:${canonicalApprovalJson(record[key])}`).join(',')}}`
+  }
+  return JSON.stringify(value)
+}
+
+function signDurableApproval(record: Omit<DurableApprovalRecord, 'signature'>): string {
+  const privateKey = process.env.MARKETHUB_APPROVAL_SIGNING_PRIVATE_KEY
+  if (!privateKey?.includes('PRIVATE KEY')) throw new Error('MARKETHUB_APPROVAL_SIGNING_PRIVATE_KEY is not configured.')
+  return signApproval(null, Buffer.from(canonicalApprovalJson(record)), createPrivateKey(privateKey.replaceAll('\\n', '\n'))).toString('base64')
+}
 
 async function readState(): Promise<ApprovalState> {
   if (!database) return emptyState()
   const [row] = await database.select({ value: marketplaceSettings.value }).from(marketplaceSettings).where(eq(marketplaceSettings.key, stateKey)).limit(1)
   if (!row?.value || typeof row.value !== 'object') return emptyState()
   const value = row.value as Partial<ApprovalState>
-  return { approval: value.approval, executionAuthorization: value.executionAuthorization, challenges: value.challenges ?? {}, executionLock: value.executionLock }
+  return { approval: value.approval, executionAuthorization: value.executionAuthorization, approvalRecords: value.approvalRecords ?? [], challenges: value.challenges ?? {}, executionLock: value.executionLock }
 }
 
 async function writeState(state: ApprovalState): Promise<void> {
@@ -100,6 +155,47 @@ export function migrationOwnerGatesPassed(gates: MigrationGate[]) {
   return gates.filter((gate) => gate.name !== 'GitHub approval').every((gate) => gate.status === 'passed')
 }
 
+function approvalScopeGatesPassed(gates: MigrationGate[]) {
+  const approvalGates = new Set(['GitHub approval', 'Manifest approval', 'Execution eligibility', 'Destructive/permission approval'])
+  return gates.filter((gate) => !approvalGates.has(gate.name)).every((gate) => gate.status === 'passed')
+}
+
+function durableApprovalType(migrationId: string): DurableApprovalRecord['approvalType'] {
+  return migrationId === '20261122000001' ? 'retrospective' : 'permission_change'
+}
+
+function authorizedMigrationApprovers(): Set<string> {
+  return new Set((process.env.MARKETHUB_MIGRATION_APPROVER_EMAILS ?? '').split(',').map((email) => email.trim().toLowerCase()).filter(Boolean))
+}
+
+function durableApprovalRecord(input: {
+  migrationId: string
+  checksum: string
+  projectReference: string
+  scope: { operations: string[]; affectedTables: string[] }
+  reviewer: MarketplaceAdminSession
+  decision: 'approved' | 'rejected'
+  evidenceReference: string
+}): DurableApprovalRecord {
+  const approvalType = durableApprovalType(input.migrationId)
+  const record: Omit<DurableApprovalRecord, 'signature'> = {
+    requestKey: `${input.migrationId}:${approvalType}`,
+    approvalRecordId: randomUUID(),
+    migrationId: input.migrationId,
+    checksum: input.checksum,
+    projectReference: input.projectReference,
+    targetSchema: 'marketplace',
+    reviewer: { id: input.reviewer.kitzAdminId, email: input.reviewer.email },
+    approvedAt: input.decision === 'approved' ? new Date().toISOString() : null,
+    rejectedAt: input.decision === 'rejected' ? new Date().toISOString() : null,
+    approvalType,
+    scope: input.scope,
+    decision: input.decision,
+    evidenceReference: input.evidenceReference,
+  }
+  return { ...record, signature: signDurableApproval(record) }
+}
+
 function requireOwner() {
   return requireMarketplacePermission(['admins:manage'], 'super_admin')
 }
@@ -118,7 +214,7 @@ function safeFileName(filename: string) {
 async function getManifest() {
   const { manifestPath } = migrationControlPaths()
   const text = await readFile(manifestPath, 'utf8')
-  return JSON.parse(text) as { version: number; migrations: Array<{ id: string; file: string; sha256: string; targetSchema: string; reviewStatus: string; approvalStatus: string; executionStatus: string; approvalReference: string | null; dependencies: string[]; description: string }> }
+  return JSON.parse(text) as { version: number; migrations: Array<{ id: string; owner: string; file: string; sha256: string; targetSchema: string; reviewStatus: string; approvalStatus: string; executionStatus: string; approvalReference: string | null; destructiveApproval?: { status: string; reference: string | null }; dependencies: string[]; description: string }> }
 }
 
 async function getLiveReconciliation() {
@@ -170,9 +266,8 @@ async function migrationOverview() {
     }
 
     const { destructive, permissionChanging } = migrationRisk(sql)
-    if (destructive) { validationStatus = 'blocked'; validationDetail = 'Destructive SQL requires separate migration review.' }
-
     const affectedTables = migrationAffectedTables(sql)
+    const approvalScope = migrationApprovalScope(sql)
     const preflightReportPath = process.env.MARKETHUB_PREFLIGHT_REPORT?.trim()
     let preflightStatus: MigrationGateStatus = 'awaiting'
     let preflightDetail = 'No signed read-only preflight report is configured.'
@@ -213,6 +308,8 @@ async function migrationOverview() {
       destructive,
       permissionChanging,
       affectedTables,
+      approvalType: durableApprovalType(entry.id),
+      approvalScope,
       executionStatus: entry.executionStatus,
       approvalStatus: entry.approvalStatus,
       reviewStatus: entry.reviewStatus,
@@ -227,6 +324,7 @@ async function migrationOverview() {
         { name: 'Restore rehearsal', status: restoreEvidenceComplete ? 'passed' : 'awaiting', detail: restoreEvidenceComplete ? 'Isolated restore and recovery evidence are recorded.' : 'Isolated restore rehearsal and recovery verification references are required.' },
         { name: 'GitHub approval', status: 'awaiting', detail: 'Authorized protected-environment reviewer approval is required for staging or production.' },
         { name: 'Manifest approval', status: validationStatus === 'passed' && entry.approvalStatus === 'approved' && entry.approvalReference ? 'passed' : 'awaiting', detail: entry.approvalStatus === 'approved' && entry.approvalReference ? 'Manifest registration is approved.' : 'Manifest review and explicit approval reference are pending.' },
+        { name: 'Destructive/permission approval', status: !destructive && !permissionChanging ? 'passed' : entry.destructiveApproval?.status === 'approved' && entry.destructiveApproval?.reference ? 'passed' : 'awaiting', detail: destructive ? 'Separate owner approval is required for destructive/data operations.' : permissionChanging ? 'Separate owner approval is required for runtime permission changes.' : 'No separate hazardous-operation approval is required.' },
         { name: 'Execution eligibility', status: validationStatus === 'passed' && entry.reviewStatus === 'reviewed' && entry.approvalStatus === 'approved' && Boolean(entry.approvalReference) && liveReconciliation.liveEvidenceAvailable && preflightStatus === 'passed' && backupStatus === 'passed' && entry.executionStatus === 'pending' ? 'passed' : 'blocked', detail: 'Execution requires exact manifest approval, live reconciliation, database preflight, backup and restore evidence, and protected GitHub review.' },
       ] as MigrationGate[],
     })
@@ -247,13 +345,31 @@ migrationControlRouter.get('/overview', async (_request, response, next) => {
     state.challenges.approval = { nonce, expiresAt: new Date(now + challengeTtlMs).toISOString() }
     await writeState(state)
     response.setHeader('Cache-Control', 'no-store')
-    response.json({ data: { ...overview, approval, executionAuthorization, challenge: { nonce, expiresAt: state.challenges.approval.expiresAt }, executionLock: state.executionLock && !isMigrationApprovalExpired(state.executionLock.expiresAt, now) ? state.executionLock : null } })
+    response.json({ data: { ...overview, approval, executionAuthorization, durableApprovalRecords: state.approvalRecords, challenge: { nonce, expiresAt: state.challenges.approval.expiresAt }, executionLock: state.executionLock && !isMigrationApprovalExpired(state.executionLock.expiresAt, now) ? state.executionLock : null } })
+  } catch (error) { next(error) }
+})
+
+migrationControlRouter.get('/approval-records/export', async (_request, response, next) => {
+  try {
+    const state = await readState()
+    response.setHeader('Cache-Control', 'no-store')
+    response.setHeader('Content-Type', 'application/json; charset=utf-8')
+    response.setHeader('Content-Disposition', 'attachment; filename="marketplace-approval-records.json"')
+    response.json({ version: 1, approvals: state.approvalRecords })
   } catch (error) { next(error) }
 })
 
 migrationControlRouter.post('/:migrationId/approve', async (request, response, next) => {
   const migrationId = z.string().regex(/^\d{14}$/).safeParse(request.params.migrationId)
-  const input = z.object({ checksum: z.string().regex(/^[A-F0-9]{64}$/), nonce: z.string().min(32).max(64), projectIdentity: z.string().min(1), schema: z.string().length(10).optional() }).strict().safeParse(request.body)
+  const input = z.object({
+    checksum: z.string().regex(/^[A-F0-9]{64}$/),
+    nonce: z.string().min(32).max(64),
+    projectIdentity: z.string().min(1),
+    approvalType: z.enum(['retrospective', 'permission_change']),
+    decision: z.enum(['approved', 'rejected']),
+    evidenceReference: z.string().min(6).max(240),
+    scopeAcknowledged: z.literal(true),
+  }).strict().safeParse(request.body)
   if (!migrationId.success || !input.success) return response.status(400).json({ error: { code: 'INVALID_MIGRATION_APPROVAL', message: 'The migration approval request is incomplete.' } })
   try {
     const state = await readState()
@@ -262,17 +378,44 @@ migrationControlRouter.post('/:migrationId/approve', async (request, response, n
     const overview = await migrationOverview()
     const migration = overview.migrations.find((item) => item.migrationId === migrationId.data)
     if (!migration) return response.status(404).json({ error: { code: 'MIGRATION_NOT_FOUND', message: 'The migration is not registered.' } })
+    if (!['20261122000001', '20261208120000', '20261210180000'].includes(migrationId.data)) return response.status(409).json({ error: { code: 'MIGRATION_APPROVAL_NOT_REQUESTED', message: 'This migration has no outstanding durable approval request.' } })
+    if (input.data.approvalType !== durableApprovalType(migrationId.data)) return response.status(400).json({ error: { code: 'MIGRATION_APPROVAL_TYPE_INVALID', message: 'Approval type does not match the migration request.' } })
     if (migration.checksum !== input.data.checksum || migration.manifestChecksum !== input.data.checksum) return response.status(409).json({ error: { code: 'MIGRATION_CHECKSUM_CHANGED', message: 'The migration SQL or manifest checksum changed.' } })
     if (migration.projectIdentity !== input.data.projectIdentity || migration.projectIdentity !== overview.projectIdentity) return response.status(409).json({ error: { code: 'MIGRATION_TARGET_CHANGED', message: 'The database target changed.' } })
-    if (!migrationOwnerGatesPassed(migration.gates)) return response.status(409).json({ error: { code: 'MIGRATION_APPROVAL_BLOCKED', message: 'Migration validation, live reconciliation, database preflight, backup, restore, and manifest approval gates must pass before in-app owner review.' } })
+    if (input.data.evidenceReference.trim().length < 6 || /placeholder|todo|pending|unknown|example|sample|fake|test-only/i.test(input.data.evidenceReference)) {
+      return response.status(400).json({ error: { code: 'APPROVAL_EVIDENCE_INVALID', message: 'Provide a real owner-approved evidence reference; placeholders are rejected.' } })
+    }
+    const projectReference = process.env.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF?.trim().toLowerCase()
+    if (!projectReference || overview.projectIdentity !== `supabase:${projectReference}`) return response.status(409).json({ error: { code: 'MIGRATION_TARGET_UNCONFIRMED', message: 'Owner-confirmed production project identity is unavailable or mismatched.' } })
+    const approverEmails = authorizedMigrationApprovers()
     const admin = response.locals.marketplaceAdmin as MarketplaceAdminSession
+    if (!approverEmails.has(admin.email.trim().toLowerCase())) return response.status(403).json({ error: { code: 'MIGRATION_REVIEWER_UNAUTHORIZED', message: 'Your identity is not in the protected migration-approver allowlist.' } })
+    if (!approvalScopeGatesPassed(migration.gates)) return response.status(409).json({ error: { code: 'MIGRATION_APPROVAL_BLOCKED', message: 'Live reconciliation, read-only database preflight, backup, and restore gates must pass before owner review.' } })
+    const expectedScope = migration.approvalScope
+    const requestKey = `${migrationId.data}:${input.data.approvalType}`
+    const priorRequest = state.approvalRecords.find((record) => record.requestKey === requestKey)
+    if (priorRequest) return response.status(409).json({ error: { code: 'MIGRATION_APPROVAL_ALREADY_RECORDED', message: 'This request already has a durable approval decision.' } })
     const now = new Date()
-    state.approval = { migrationId: migrationId.data, checksum: input.data.checksum, projectIdentity: overview.projectIdentity, schema: migration.targetSchema, approverId: admin.kitzAdminId, approverEmail: admin.email, approvedAt: now.toISOString(), expiresAt: new Date(now.getTime() + approvalTtlMs).toISOString(), nonce: randomBytes(24).toString('base64url') }
+    const durableRecord = durableApprovalRecord({
+      migrationId: migrationId.data,
+      checksum: input.data.checksum,
+      projectReference,
+      scope: expectedScope,
+      reviewer: admin,
+      decision: input.data.decision,
+      evidenceReference: input.data.evidenceReference,
+    })
+    if (input.data.decision === 'approved') {
+      state.approval = { migrationId: migrationId.data, checksum: input.data.checksum, projectIdentity: overview.projectIdentity, schema: migration.targetSchema, approverId: admin.kitzAdminId, approverEmail: admin.email, approvedAt: now.toISOString(), expiresAt: new Date(now.getTime() + approvalTtlMs).toISOString(), nonce: randomBytes(24).toString('base64url') }
+    } else {
+      state.approval = undefined
+    }
+    state.approvalRecords.push(durableRecord)
     delete state.challenges.approval
     state.executionAuthorization = undefined
     await writeState(state)
-    await database?.insert(marketplaceAuditLogs).values({ adminUserId: admin.id, action: 'migration.owner_approved', resourceType: 'marketplace_migration', resourceId: migrationId.data, metadata: { checksum: input.data.checksum, projectIdentity: overview.projectIdentity, schema: migration.targetSchema, expiresAt: state.approval.expiresAt } })
-    response.json({ data: { approved: true, expiresAt: state.approval.expiresAt, checksum: input.data.checksum } })
+    await database?.insert(marketplaceAuditLogs).values({ adminUserId: admin.id, action: input.data.decision === 'approved' ? 'migration.durable_approval_recorded' : 'migration.durable_approval_rejected', resourceType: 'marketplace_migration', resourceId: migrationId.data, metadata: { approvalRecordId: durableRecord.approvalRecordId, checksum: durableRecord.checksum, projectReference, schema: durableRecord.targetSchema, approvalType: durableRecord.approvalType, scope: durableRecord.scope, evidenceReference: durableRecord.evidenceReference, approvedAt: durableRecord.approvedAt, rejectedAt: durableRecord.rejectedAt, decision: durableRecord.decision, signature: durableRecord.signature } })
+    response.json({ data: { approvalRecord: durableRecord, temporaryExecutionApprovalExpiresAt: state.approval?.expiresAt ?? null, manifestUpdateRequired: true } })
   } catch (error) { next(error) }
 })
 
@@ -287,6 +430,7 @@ migrationControlRouter.post('/:migrationId/execution-authorize', async (request,
     if (state.executionLock && !isMigrationApprovalExpired(state.executionLock.expiresAt)) return response.status(409).json({ error: { code: 'MIGRATION_EXECUTION_LOCKED', message: 'A migration execution is already locked.' } })
     const overview = await migrationOverview()
     const migration = overview.migrations.find((item) => item.migrationId === migrationId.data)
+    if (migration?.executionStatus === 'applied') return response.status(409).json({ error: { code: 'MIGRATION_ALREADY_APPLIED', message: 'Applied migrations cannot be authorized for execution again.' } })
     if (!migration || !migrationOwnerGatesPassed(migration.gates) || migration.checksum !== input.data.checksum) return response.status(409).json({ error: { code: 'EXECUTION_REVALIDATION_FAILED', message: 'The local migration gates changed or failed revalidation.' } })
     const challenge = state.challenges.approval
     if (!challenge || isMigrationApprovalExpired(challenge.expiresAt) || challenge.nonce !== input.data.nonce) return response.status(409).json({ error: { code: 'EXECUTION_CHALLENGE_INVALID', message: 'Refresh the execution challenge and retry.' } })

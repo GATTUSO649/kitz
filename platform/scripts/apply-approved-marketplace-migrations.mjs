@@ -56,6 +56,16 @@ export function createNoOpExecutionReport({ projectRef, databaseName, host, sche
   }
 }
 
+export function resolveZeroPendingExecution({ preflightRemoteIds, liveRemoteIds, approvedPendingIds = [] }) {
+  if (approvedPendingIds.length) throw new Error(`Migration execution cannot enter no-op mode with approved pending migrations: ${approvedPendingIds.join(', ')}.`)
+  const preflightSet = new Set(preflightRemoteIds)
+  const liveSet = new Set(liveRemoteIds)
+  if (preflightSet.size !== liveSet.size || [...preflightSet].some((id) => !liveSet.has(id))) {
+    throw new Error('Latest live migration ledger differs from the protected preflight ledger.')
+  }
+  return true
+}
+
 function actualDatabaseRole(url) {
   const username = decodeURIComponent(url.username)
   return url.hostname.toLowerCase().endsWith('.pooler.supabase.com') ? username.split('.')[0] : username
@@ -186,8 +196,15 @@ async function execute() {
     const ledgerTable = ledgerAccess.exists
     if (ledgerTable) {
       const currentRemoteIds = migrationLedgerVersions((await client.query(`SELECT version::text AS version FROM supabase_migrations.schema_migrations ORDER BY version`)).rows.map(({ version }) => version).join('\n'))
-      const alreadyRecorded = validation.approvedPending.filter(({ id }) => currentRemoteIds.has(id))
-      if (alreadyRecorded.length) throw Object.assign(new Error(`Migration ledger changed after preflight: ${alreadyRecorded.map(({ id }) => id).join(', ')}.`), { stage: 'ledger' })
+      try {
+        resolveZeroPendingExecution({
+          preflightRemoteIds: [...remoteIds],
+          liveRemoteIds: [...currentRemoteIds],
+          approvedPendingIds: validation.approvedPending.map(({ id }) => id),
+        })
+      } catch (error) {
+        throw Object.assign(new Error(error instanceof Error ? error.message : 'Live migration ledger verification failed.'), { stage: 'ledger' })
+      }
     }
 
     if (!validation.approvedPending.length) {

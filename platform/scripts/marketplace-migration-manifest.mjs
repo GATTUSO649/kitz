@@ -3,6 +3,7 @@ import { readFile, readdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { inspectMigration, parseSupabaseMigrationLedger } from './migration-audit.mjs'
+import { validateApprovalRegistry } from './marketplace-approval-registry.mjs'
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url))
 const platformDir = path.resolve(scriptDir, '..')
@@ -23,7 +24,15 @@ function addError(errors, message) {
   errors.push(message)
 }
 
-export async function validateManifest(manifest, { root = repositoryDir, pendingIds = [], remoteIds } = {}) {
+export async function validateManifest(manifest, {
+  root = repositoryDir,
+  pendingIds = [],
+  remoteIds,
+  approvalRegistry,
+  projectReference = process.env.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF,
+  authorizedReviewerEmails = (process.env.MARKETHUB_MIGRATION_APPROVER_EMAILS ?? '').split(',').map((email) => email.trim()).filter(Boolean),
+  approvalPublicKey = process.env.MARKETHUB_APPROVAL_SIGNING_PUBLIC_KEY,
+} = {}) {
   const errors = []
   const entries = manifest?.migrations
   if (manifest?.version !== 1 || !Array.isArray(entries)) {
@@ -140,6 +149,20 @@ export async function validateManifest(manifest, { root = repositoryDir, pending
       }
     }
   }
+
+  let registry = approvalRegistry
+  if (!registry) {
+    if (path.resolve(root) !== repositoryDir) {
+      registry = { version: 1, approvals: [] }
+    } else {
+      try {
+        registry = JSON.parse(await readFile(path.join(platformDir, 'migrations', 'approval-records.json'), 'utf8'))
+      } catch {
+        addError(errors, 'Marketplace approval registry is missing or unreadable.')
+      }
+    }
+  }
+  if (registry) errors.push(...validateApprovalRegistry(registry, validatedEntries, { projectReference, authorizedReviewerEmails, approvalPublicKey }))
 
   if (remoteIdSet) {
     const migrationsDirectory = path.join(root, 'supabase', 'migrations')

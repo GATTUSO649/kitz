@@ -144,11 +144,22 @@ export function marketplaceColumnDefinitionDrift(expected, actual) {
 }
 
 export function runtimeSequencePrivilegeIssues(sequences, runtimeRole) {
-    return sequences.flatMap((sequence) => [
-      ...(!sequence.canUse ? [`Runtime role lacks USAGE on Marketplace sequence ${sequence.name}.`] : []),
-      ...(sequence.owner === runtimeRole ? [`Runtime role owns Marketplace sequence ${sequence.name}.`] : []),
-    ])
-  }
+  return sequences.flatMap((sequence) => [
+    ...(!sequence.canUse ? [`Runtime role lacks USAGE on Marketplace sequence ${sequence.name}.`] : []),
+    ...(sequence.owner === runtimeRole ? [`Runtime role owns Marketplace sequence ${sequence.name}.`] : []),
+  ])
+}
+
+export function marketplaceOwnershipIssues(state, schemaOwnerRole) {
+  if (!state?.role_exists) return [`Configured schema-owner role ${schemaOwnerRole} does not exist.`]
+  if (!state?.role_safe) return [`Configured schema-owner role ${schemaOwnerRole} has login or elevated privileges.`]
+  const mismatches = state.ownership_mismatches ?? []
+  const tableCount = Number(state.table_count ?? 0)
+  const issues = []
+  if (tableCount !== 39) issues.push(`Marketplace application table count is ${tableCount}; expected 39 for ${schemaOwnerRole}.`)
+  if (mismatches.length) issues.push(`Marketplace application tables have unexpected owners: ${mismatches.join(', ')}.`)
+  return issues
+}
 
 function getOptions() {
   const args = process.argv.slice(2)
@@ -457,14 +468,15 @@ async function inspectConnection(label, parsed, expected, ca, contracts, issues,
                CASE WHEN to_regrole($1) IS NULL THEN false
                     ELSE (SELECT NOT role.rolcanlogin AND NOT role.rolsuper AND NOT role.rolcreatedb AND NOT role.rolcreaterole AND NOT role.rolreplication AND NOT role.rolbypassrls FROM pg_roles role WHERE role.oid = to_regrole($1)) END AS role_safe,
                count(relation.oid)::integer AS table_count,
-               count(relation.oid) FILTER (WHERE relation.relowner <> to_regrole($1))::integer AS ownership_mismatches
+               COALESCE(array_agg(relation.relname || ':' || pg_get_userbyid(relation.relowner))
+                 FILTER (WHERE relation.relowner <> to_regrole($1)), ARRAY[]::text[]) AS ownership_mismatches
         FROM pg_class AS relation
         JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
         WHERE namespace.nspname = 'marketplace' AND relation.relkind IN ('r', 'p') AND relation.relname <> '__drizzle_migrations'
       `, [process.env.MARKETPLACE_SCHEMA_OWNER_ROLE])
       const schemaOwnerState = schemaOwner.rows[0]
-      if (!schemaOwnerState?.role_exists || !schemaOwnerState?.role_safe || Number(schemaOwnerState?.table_count) !== 39 || Number(schemaOwnerState?.ownership_mismatches) > 0) {
-        issues.push('Marketplace application tables must all be owned by the configured safe non-login schema-owner role.')
+      for (const issue of marketplaceOwnershipIssues(schemaOwnerState, process.env.MARKETPLACE_SCHEMA_OWNER_ROLE)) {
+        issues.push(issue)
       }
       const marketplaceTableAccess = await client.query(`
         SELECT relation.relname AS table_name,
