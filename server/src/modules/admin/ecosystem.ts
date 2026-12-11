@@ -404,7 +404,7 @@ adminEcosystemRouter.get('/migration-approvals/overview', authenticateAdmin, asy
   const token = env.MARKETHUB_SERVICE_TOKEN?.trim()
   if (!base || !token) return response.status(503).json({ error: { code: 'MARKETHUB_APPROVAL_PROXY_UNAVAILABLE', message: 'MarketHub migration approval integration is not configured.' } })
   try {
-    const upstream = await fetch(`${base.replace(/\/$/, '')}/api/v1/admin/marketplace/migrations/service/overview`, {
+    const upstream = await fetch(`${base.replace(/\/$/, '')}/api/v1/admin/migration-service/service/overview`, {
       headers: { 'X-MarketHub-Service-Token': token, 'X-Kitz-Admin-Id': String(authorized.actor.id), 'X-Kitz-Admin-Email': authorized.actor.email },
       signal: AbortSignal.timeout(15_000),
     })
@@ -424,7 +424,7 @@ adminEcosystemRouter.post('/migration-approvals/:migrationId/approve', authentic
   if (!base || !token) return response.status(503).json({ error: { code: 'MARKETHUB_APPROVAL_PROXY_UNAVAILABLE', message: 'MarketHub migration approval integration is not configured.' } })
   try {
     const migrationId = Array.isArray(request.params.migrationId) ? request.params.migrationId[0] : request.params.migrationId
-    const upstream = await fetch(`${base.replace(/\/$/, '')}/api/v1/admin/marketplace/migrations/service/${encodeURIComponent(migrationId)}/approve`, {
+    const upstream = await fetch(`${base.replace(/\/$/, '')}/api/v1/admin/migration-service/service/${encodeURIComponent(migrationId)}/approve`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-MarketHub-Service-Token': token, 'X-Kitz-Admin-Id': String(authorized.actor.id), 'X-Kitz-Admin-Email': authorized.actor.email },
       body: JSON.stringify(request.body),
@@ -445,7 +445,7 @@ adminEcosystemRouter.get('/ecosystem/migrations/overview', async (request, respo
   const token = env.MARKETHUB_SERVICE_TOKEN?.trim()
   if (!base || !token) return response.status(503).json({ error: { code: 'MARKETHUB_APPROVAL_PROXY_UNAVAILABLE', message: 'MarketHub migration approval integration is not configured.' } })
   try {
-    const upstream = await fetch(`${base.replace(/\/$/, '')}/api/v1/admin/marketplace/migrations/service/overview`, {
+    const upstream = await fetch(`${base.replace(/\/$/, '')}/api/v1/admin/migration-service/service/overview`, {
       headers: { 'X-MarketHub-Service-Token': token, 'X-Kitz-Admin-Id': String(authorized.actor.id), 'X-Kitz-Admin-Email': authorized.actor.email },
       signal: AbortSignal.timeout(15_000),
     })
@@ -465,7 +465,7 @@ adminEcosystemRouter.post('/ecosystem/migrations/:migrationId/approve', async (r
   if (!base || !token) return response.status(503).json({ error: { code: 'MARKETHUB_APPROVAL_PROXY_UNAVAILABLE', message: 'MarketHub migration approval integration is not configured.' } })
   try {
     const migrationId = Array.isArray(request.params.migrationId) ? request.params.migrationId[0] : request.params.migrationId
-    const upstream = await fetch(`${base.replace(/\/$/, '')}/api/v1/admin/marketplace/migrations/service/${encodeURIComponent(migrationId)}/approve`, {
+    const upstream = await fetch(`${base.replace(/\/$/, '')}/api/v1/admin/migration-service/service/${encodeURIComponent(migrationId)}/approve`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-MarketHub-Service-Token': token, 'X-Kitz-Admin-Id': String(authorized.actor.id), 'X-Kitz-Admin-Email': authorized.actor.email },
       body: JSON.stringify(request.body),

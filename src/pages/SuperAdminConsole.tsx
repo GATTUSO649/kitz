@@ -109,7 +109,7 @@ const navGroups = [
 
 async function adminApi<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, { ...init, credentials: 'include', headers: { ...(init?.body ? { 'Content-Type': 'application/json' } : {}), ...init?.headers } })
-  const isMigrationRoute = path.includes('/ecosystem/migrations/')
+  const isMigrationRoute = path.includes('/ecosystem/migrations/') || path.includes('/migration-approvals/')
   if (response.status === 401 && !/\/(?:bootstrap|verify|login)$/.test(path) && !isMigrationRoute) window.dispatchEvent(new Event('kitculture:admin-session-expired'))
   if (response.status === 428 && !isMigrationRoute) window.dispatchEvent(new Event('kitculture:admin-biometric-required'))
   const payload = await response.json().catch(() => ({})) as { data?: T; error?: { message?: string } }
@@ -461,7 +461,10 @@ export function SuperAdminConsole() {
 
   if (adminProfile.isPending || adminProfile.isFetching) return <main className="sa-gate" role="status"><div><Shield size={25} /><span className="sa-eyebrow">CHECKING ACCESS</span><h1>Verifying administrator session</h1></div></main>
   if (Boolean(adminProfile.isError)) {
-    if (section === 'migrations') sessionStorage.setItem('superAdminReturnTo', '/super-admin/dashboard?section=migrations')
+    if (section === 'migrations') {
+      sessionStorage.setItem('superAdminReturnTo', '/super-admin/dashboard?section=migrations')
+      return <main className="sa-gate"><div><Shield size={25} /><span className="sa-eyebrow">MIGRATION APPROVALS</span><h1>Super Admin sign-in required</h1><p>Sign in once to review the protected Marketplace migration requests.</p><a className="sa-button sa-button-primary" href="/super-admin/login">Continue to Super Admin sign in</a></div></main>
+    }
     return <Navigate to="/super-admin/login" replace />
   }
   if (!isSuperAdmin) return <Navigate to={adminProfile.data?.portal ?? '/super-admin/login'} replace />
