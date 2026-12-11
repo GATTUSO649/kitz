@@ -191,7 +191,7 @@ export function SuperAdminRoute() {
       navigate('/super-admin/login', { replace: true })
     }
     const expireSession = () => clearAndRedirect()
-    const idleTimeoutMs = 20 * 60_000
+    const idleTimeoutMs = 10 * 60_000
     const keepAliveThrottleMs = 30_000
     let idleTimer = 0
     let lastKeepAlive = Date.now()

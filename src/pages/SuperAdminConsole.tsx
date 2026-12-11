@@ -291,7 +291,7 @@ export function SuperAdminConsole() {
     const recordActivity = () => {
       if (signingOut) return
       window.clearTimeout(idleTimer)
-      idleTimer = window.setTimeout(expireSession, 20 * 60_000)
+      idleTimer = window.setTimeout(expireSession, 10 * 60_000)
       const now = Date.now()
       if (now - lastKeepAlive < 30_000) return
       lastKeepAlive = now

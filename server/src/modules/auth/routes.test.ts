@@ -137,13 +137,13 @@ test('editable site content is bounded plain text with a strict field allowlist'
 
 test('database sessions use bounded customer, administrator, and operations idle policies', () => {
   assert.equal(customerSessionIdleTimeoutMs, 60 * 60_000)
-  assert.equal(adminIdleTimeoutMs, 20 * 60_000)
+  assert.equal(adminIdleTimeoutMs, 10 * 60_000)
   assert.equal(operationsSessionIdleTimeoutMs, 20 * 60_000)
   assert.equal(customerSessionAbsoluteLifetimeMs, 30 * 24 * 60 * 60_000)
   assert.equal(adminSessionAbsoluteLifetimeMs, 8 * 60 * 60_000)
   const createdAt = new Date('2026-10-30T00:00:00.000Z')
   const now = new Date(createdAt.getTime() + 7 * 60 * 60_000)
-  assert.equal(nextSessionExpiry(createdAt, now, adminIdleTimeoutMs, adminSessionAbsoluteLifetimeMs)?.toISOString(), '2026-10-30T07:20:00.000Z')
+  assert.equal(nextSessionExpiry(createdAt, now, adminIdleTimeoutMs, adminSessionAbsoluteLifetimeMs)?.toISOString(), '2026-10-30T07:10:00.000Z')
   assert.equal(nextSessionExpiry(createdAt, new Date(createdAt.getTime() + adminSessionAbsoluteLifetimeMs), adminIdleTimeoutMs, adminSessionAbsoluteLifetimeMs), null)
   assert.equal(shouldRefreshSession(new Date(now.getTime() + adminIdleTimeoutMs / 4), now, adminIdleTimeoutMs), true)
   assert.equal(shouldRefreshSession(new Date(now.getTime() + adminIdleTimeoutMs), now, adminIdleTimeoutMs), false)
@@ -850,8 +850,8 @@ test('development defaults to Sandbox PayBill and production requires explicit t
   assert.equal(resolveDarajaTransactionType('production', 'CustomerPayBillOnline'), 'CustomerPayBillOnline')
 })
 
-test('administrator sessions use a 20-minute idle timeout', () => {
-  assert.equal(adminIdleTimeoutMs, 20 * 60_000)
+test('administrator sessions use a 10-minute idle timeout', () => {
+  assert.equal(adminIdleTimeoutMs, 10 * 60_000)
 })
 
 test('administrator signup requires an exact configured setup secret', () => {
