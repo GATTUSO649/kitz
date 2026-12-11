@@ -209,7 +209,16 @@ function AdministratorPermissionOverrides({ adminId, role }: { adminId: number; 
 export function SuperAdminConsole() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
-  const [section, setSection] = useState<Section>('overview')
+  const [section, setSectionState] = useState<Section>(() => {
+    const requested = new URLSearchParams(window.location.search).get('section')
+    return navGroups.some((group) => group.items.some((item) => item.id === requested)) ? requested as Section : 'overview'
+  })
+  const setSection = (nextSection: Section) => {
+    setSectionState(nextSection)
+    const url = new URL(window.location.href)
+    url.searchParams.set('section', nextSection)
+    window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`)
+  }
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [search, setSearch] = useState('')
@@ -236,7 +245,7 @@ export function SuperAdminConsole() {
   const campaigns = useQuery({ queryKey: ['super-admin', 'customer-announcements'], queryFn: () => adminApi<NotificationCampaign[]>('/api/v1/admin/notifications'), enabled: superAdminReady && section === 'notifications', retry: false })
   const internalAlerts = useQuery({ queryKey: ['super-admin', 'internal-alerts'], queryFn: () => adminApi<InternalAlert[]>('/api/v1/admin/ecosystem/alerts'), enabled: superAdminReady && section === 'notifications', retry: false })
   const settings = useQuery({ queryKey: ['super-admin', 'application-settings'], queryFn: () => adminApi<BusinessSettings>('/api/v1/admin/settings'), enabled: superAdminReady && section === 'settings', retry: false })
-  const migrationOverview = useQuery({ queryKey: ['super-admin', 'migrations'], queryFn: () => adminApi<MigrationOverview>('/api/v1/admin/ecosystem/migrations/overview'), enabled: superAdminReady && section === 'migrations', retry: false })
+  const migrationOverview = useQuery({ queryKey: ['super-admin', 'migrations'], queryFn: () => adminApi<MigrationOverview>('/api/v1/admin/ecosystem/migrations/overview'), enabled: isSuperAdmin && section === 'migrations', retry: false })
   const selectedMigration = migrationOverview.data?.migrations.find((migration) => migration.migrationId === selectedMigrationId) ?? migrationOverview.data?.migrations[0] ?? null
   const selected = administrators.data?.find((admin) => admin.id === selectedId) ?? null
   const securityEvents = (auditLog.data ?? []).filter((event) => /security|session|permission|login|password|access/i.test(event.action))
@@ -253,10 +262,11 @@ export function SuperAdminConsole() {
   }, [adminProfile.data, adminProfile.error, adminProfile.isError, navigate])
 
   useEffect(() => {
+    if (section === 'migrations') return
     if (isSuperAdmin && biometricStatus.data && !biometricStatus.data.verified) {
       navigate('/super-admin/fingerprint-verification', { replace: true })
     }
-  }, [biometricStatus.data, isSuperAdmin, navigate])
+  }, [biometricStatus.data, isSuperAdmin, navigate, section])
 
   useEffect(() => {
     if (!isSuperAdmin || adminProfile.isPending || adminProfile.isFetching) return
@@ -272,7 +282,10 @@ export function SuperAdminConsole() {
       signingOut = true
       void adminApi('/api/v1/admin/logout', { method: 'POST', body: '{}' }).catch(() => undefined).finally(leaveForLogin)
     }
-    const requireBiometric = () => navigate('/super-admin/fingerprint-verification', { replace: true })
+    const requireBiometric = () => {
+      if (section === 'migrations') sessionStorage.setItem('superAdminReturnTo', '/super-admin/dashboard?section=migrations')
+      navigate('/super-admin/fingerprint-verification', { replace: true })
+    }
     const recordActivity = () => {
       if (signingOut) return
       window.clearTimeout(idleTimer)
@@ -293,7 +306,7 @@ export function SuperAdminConsole() {
       window.removeEventListener('kitculture:admin-session-expired', leaveForLogin)
       window.removeEventListener('kitculture:admin-biometric-required', requireBiometric)
     }
-  }, [adminProfile.isFetching, adminProfile.isPending, isSuperAdmin, navigate, queryClient])
+  }, [adminProfile.isFetching, adminProfile.isPending, isSuperAdmin, navigate, queryClient, section])
 
   const filtered = useMemo(() => (administrators.data ?? []).filter((admin) => {
     const query = search.trim().toLowerCase()
@@ -447,9 +460,9 @@ export function SuperAdminConsole() {
   if (adminProfile.isPending || adminProfile.isFetching) return <main className="sa-gate" role="status"><div><Shield size={25} /><span className="sa-eyebrow">CHECKING ACCESS</span><h1>Verifying administrator session</h1></div></main>
   if (Boolean(adminProfile.isError)) return <Navigate to="/super-admin/login" replace />
   if (!isSuperAdmin) return <Navigate to={adminProfile.data?.portal ?? '/super-admin/login'} replace />
-  if (biometricStatus.isPending || biometricStatus.isFetching) return <main className="sa-gate" role="status"><div><ShieldCheck size={25} /><span className="sa-eyebrow">SESSION SECURITY</span><h1>Checking authenticator status</h1></div></main>
-  if (biometricStatus.isError) return <main className="sa-gate"><div><ShieldAlert size={25} /><span className="sa-eyebrow">SESSION SECURITY</span><h1>Authenticator status unavailable</h1><p>{biometricStatus.error.message}</p><button className="sa-button sa-button-primary" type="button" onClick={() => void biometricStatus.refetch()}><RefreshCw size={14} /> Try again</button></div></main>
-  if (!biometricStatus.data?.verified) return <Navigate to="/super-admin/fingerprint-verification" replace />
+  if (section !== 'migrations' && (biometricStatus.isPending || biometricStatus.isFetching)) return <main className="sa-gate" role="status"><div><ShieldCheck size={25} /><span className="sa-eyebrow">SESSION SECURITY</span><h1>Checking authenticator status</h1></div></main>
+  if (section !== 'migrations' && biometricStatus.isError) return <main className="sa-gate"><div><ShieldAlert size={25} /><span className="sa-eyebrow">SESSION SECURITY</span><h1>Authenticator status unavailable</h1><p>{biometricStatus.error.message}</p><button className="sa-button sa-button-primary" type="button" onClick={() => void biometricStatus.refetch()}><RefreshCw size={14} /> Try again</button></div></main>
+  if (section !== 'migrations' && !biometricStatus.data?.verified) return <Navigate to="/super-admin/fingerprint-verification" replace />
   if (overview.isError && !overview.data) {
     const signInRequired = overview.error instanceof Error && overview.error.message.toLowerCase().includes('sign in')
     return <main className="sa-gate"><div><ShieldAlert size={25} /><span className="sa-eyebrow">{signInRequired ? 'RESTRICTED AREA' : 'CONSOLE UNAVAILABLE'}</span><h1>{signInRequired ? 'Super Admin sign-in required' : 'Could not load Super Admin'}</h1><p>{signInRequired ? 'Your administrator session is missing or has expired.' : overview.error instanceof Error ? overview.error.message : 'The service could not be reached.'}</p>{signInRequired ? <a href="/super-admin/login">Go to secure sign in <ArrowRight size={15} /></a> : <button className="sa-button sa-button-primary" type="button" onClick={() => void refresh()}><RefreshCw size={14} /> Try again</button>}</div></main>
