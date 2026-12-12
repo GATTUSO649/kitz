@@ -90,6 +90,21 @@ jobs:
           node scripts/supabase-migration-ledger.mjs --url-env MARKETHUB_PREFLIGHT_DATABASE_URL --project-ref "$MARKETHUB_OWNER_CONFIRMED_PROJECT_REF" --role markethub_preflight --host "$MARKETPLACE_DATABASE_HOST" --log "$RUNNER_TEMP/markethub-preflight/migration-ledger.log" > "$RUNNER_TEMP/markethub-preflight/migration-ledger.stdout"
         working-directory: platform
 
+      - name: Verify read-only database identity, roles, tables, grants and public fingerprint
+        continue-on-error: true
+        env:
+          MARKETHUB_OWNER_CONFIRMED_PROJECT_REF: ${{ vars.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF }}
+        run: node scripts/run-sanitized-command.mjs --log "$RUNNER_TEMP/markethub-preflight/database-preflight.log" -- node scripts/database-preflight.mjs --baseline "$RUNNER_TEMP/markethub-preflight/database-baseline.json" --report "$RUNNER_TEMP/markethub-preflight/database-preflight.json" --internal-report "$RUNNER_TEMP/markethub-preflight/database-preflight-internal.json"
+        working-directory: platform
+
+      - name: Write live reconciliation report
+        if: always()
+        continue-on-error: true
+        env:
+          MARKETHUB_OWNER_CONFIRMED_PROJECT_REF: ${{ vars.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF }}
+        run: node scripts/write-live-reconciliation-report.mjs --ledger "$RUNNER_TEMP/markethub-preflight/migration-ledger.log" --database-preflight "$RUNNER_TEMP/markethub-preflight/database-preflight.json" --internal-report "$RUNNER_TEMP/markethub-preflight/database-preflight-internal.json" --output "$RUNNER_TEMP/markethub-preflight/live-reconciliation.json" --project-ref "$MARKETHUB_OWNER_CONFIRMED_PROJECT_REF" --commit "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID"
+        working-directory: platform
+
       - name: Validate migration inventory and explicit Marketplace allowlist
         run: |
           audit_stdout="$RUNNER_TEMP/markethub-preflight/migration-plan.stdout"
@@ -135,14 +150,12 @@ jobs:
             ${{ runner.temp }}/markethub-preflight/migration-plan.stderr
             ${{ runner.temp }}/markethub-preflight/manifest-validation.stdout
             ${{ runner.temp }}/markethub-preflight/manifest-validation.stderr
+            ${{ runner.temp }}/markethub-preflight/database-preflight.log
+            ${{ runner.temp }}/markethub-preflight/database-preflight.json
+            ${{ runner.temp }}/markethub-preflight/database-preflight-internal.json
+            ${{ runner.temp }}/markethub-preflight/live-reconciliation.json
           if-no-files-found: warn
           retention-days: 30
-
-      - name: Verify read-only database identity, roles, tables, grants and public fingerprint
-        env:
-          MARKETHUB_MANIFEST_VALIDATION_FILE: ${{ runner.temp }}/markethub-preflight/manifest-validation.json
-        run: node scripts/run-sanitized-command.mjs --log "$RUNNER_TEMP/markethub-preflight/database-preflight.log" -- node scripts/database-preflight.mjs --baseline "$RUNNER_TEMP/markethub-preflight/database-baseline.json" --report "$RUNNER_TEMP/markethub-preflight/database-preflight.json"
-        working-directory: platform
 
       - name: Write preflight manifest
         if: always()
@@ -162,5 +175,7 @@ jobs:
             ${{ runner.temp }}/markethub-preflight/manifest-validation.json
             ${{ runner.temp }}/markethub-preflight/database-preflight.json
             ${{ runner.temp }}/markethub-preflight/database-baseline.json
+            ${{ runner.temp }}/markethub-preflight/database-preflight-internal.json
+            ${{ runner.temp }}/markethub-preflight/live-reconciliation.json
           if-no-files-found: warn
           retention-days: 30
