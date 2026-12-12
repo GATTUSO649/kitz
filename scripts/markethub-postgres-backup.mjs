@@ -7,6 +7,7 @@ import os from 'node:os'
 import { spawn, spawnSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { buildPgDumpArguments, classifyArchiveSchemas, SUPABASE_MANAGED_SCHEMAS } from './postgres-recovery-policy.mjs'
+import { CloudflareR2Store, normalizeR2Config } from './cloudflare-r2.mjs'
 import {
   createPrivateDirectory,
   parsePgDumpMajorVersion,
@@ -165,6 +166,7 @@ function runCommand(command, args, env) {
 
 async function main() {
   const retries = Math.max(1, Math.min(5, Number(argument('--retries', '3')) || 3))
+  const r2UploadRequested = argument('--r2-upload', 'false').toLowerCase() === 'true'
   const backupMode = resolveBackupMode(argument('--backup-mode', 'full-database'))
   const outputBase = path.resolve(argument('--output-dir', path.join(process.env.USERPROFILE || os.homedir(), 'Documents', 'MarketHub-Backups')))
   await fs.mkdir(outputBase, { recursive: true })
@@ -411,6 +413,23 @@ async function main() {
         }
         addBackupReportChecksum(report)
         await writePrivateFile(finalManifestPath, `${JSON.stringify(report, null, 2)}\n`)
+        manifestWritten = true
+
+        const r2Configured = ['MARKETHUB_R2_ACCOUNT_ID','MARKETHUB_R2_BUCKET','MARKETHUB_R2_REGION','MARKETHUB_R2_ENDPOINT','MARKETHUB_R2_ACCESS_KEY_ID','MARKETHUB_R2_SECRET_ACCESS_KEY'].some((name) => process.env[name]?.trim())
+        if (r2UploadRequested || r2Configured) {
+          const r2Config = normalizeR2Config(process.env)
+          const r2Store = new CloudflareR2Store({ config: r2Config })
+          const r2Upload = await r2Store.uploadVerifiedBackup({
+            projectReference: confirmedProject,
+            backupIdentity: backupId,
+            archivePath: finalArchivePath,
+            manifest: report,
+          })
+          addBackupReportChecksum(report)
+          await writePrivateFile(finalManifestPath, `${JSON.stringify(report, null, 2)}\n`)
+          process.stdout.write(`R2 verified backup uploaded. Archive key: ${r2Upload.archive}\n`)
+          process.stdout.write(`R2 verified manifest uploaded. Manifest key: ${r2Upload.manifest}\n`)
+        }
         manifestWritten = true
         process.stdout.write(JSON.stringify(report, null, 2) + '\n')
         return

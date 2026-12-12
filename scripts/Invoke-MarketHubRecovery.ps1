@@ -1,6 +1,6 @@
 param(
-  [Parameter(Mandatory = $true)]
   [string]$Archive,
+  [string]$R2BackupId,
   [string]$OutputDirectory = (Join-Path $HOME 'Documents\MarketHub-Backups')
 )
 
@@ -45,7 +45,15 @@ try {
 
   Push-Location (Split-Path -Parent $PSScriptRoot)
   try {
-    npm run db:postgres:recovery-verify -- --archive $Archive --output-dir $OutputDirectory
+    if ($R2BackupId) {
+      npm run db:postgres:recovery-verify -- --r2-download true --r2-backup-id $R2BackupId --output-dir $OutputDirectory
+    }
+    elseif ($Archive) {
+      npm run db:postgres:recovery-verify -- --archive $Archive --output-dir $OutputDirectory
+    }
+    else {
+      throw 'Provide -Archive or -R2BackupId.'
+    }
     if ($LASTEXITCODE -ne 0) { throw "Recovery verification failed with exit code $LASTEXITCODE." }
   }
   finally {

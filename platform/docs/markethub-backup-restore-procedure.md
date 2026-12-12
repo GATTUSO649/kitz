@@ -32,7 +32,13 @@ The scripts require `MARKETPLACE_BACKUP_DATABASE_URL`, the owner-confirmed proje
 
 The scripts use PostgreSQL 19 from `PG_BIN_DIR` or `C:\Program Files\PostgreSQL\19\bin`. Set `MARKETPLACE_BACKUP_DATABASE_URL` through a protected local environment or Windows service configuration, never in a repository file or command line. `pg_dump` never skips a table: it creates a custom-format full-database archive. The archive is removed if the dump or `pg_restore --list` fails.
 For SSL, configure `MARKETPLACE_DATABASE_CA` or `MARKETPLACE_DATABASE_CA_FILE` (fallback `SUPABASE_CA_CERT` or `SUPABASE_CA_CERT_FILE`) for explicit CA verification. PostgreSQL 19 libpq supports `sslrootcert=system` when no CA file or PEM is configured. The scripts use `sslmode=verify-full` in both cases and never fall back to `require`, `prefer`, or disabled SSL. An invalid or unreadable CA file is rejected before any connection is attempted.
-For operations visibility, set `MARKETPLACE_BACKUP_REPORT_PATH` and `MARKETPLACE_RECOVERY_REPORT_PATH` to the actual report JSON paths. The dashboard returns unknown/not_configured until real reports exist.
+For operations visibility, configure the private Cloudflare R2 variables `MARKETHUB_R2_ACCOUNT_ID`, `MARKETHUB_R2_BUCKET=markethub-backups`, `MARKETHUB_R2_REGION=auto`, and `MARKETHUB_R2_ENDPOINT`, plus the protected secrets `MARKETHUB_R2_ACCESS_KEY_ID` and `MARKETHUB_R2_SECRET_ACCESS_KEY`. The backup identity and project determine deterministic object keys:
+
+- `backups/<project-ref>/<backup-id>/archive.dump`
+- `backups/<project-ref>/<backup-id>/backup-manifest.json`
+- `recovery/<project-ref>/<backup-id>/<recovery-id>/recovery-verification.json`
+
+Uploads use streaming S3-compatible API calls, reject existing objects, verify the archive SHA-256 against the manifest, and keep the bucket private. Recovery downloads verify the archive size and SHA-256 before `pg_restore`. `MARKETPLACE_BACKUP_REPORT_PATH` and `MARKETPLACE_RECOVERY_REPORT_PATH` may point to locally staged report files, but the report only passes when the actual archive and recovery data are independently verified. They never serve as proof of R2 existence.
 
 ## 1. Confirm the target
 

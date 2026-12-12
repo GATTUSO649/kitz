@@ -65,6 +65,28 @@ export function validatePreflightEnvironment(environment, { target = environment
   } catch {}
   addCheck(checks, 'Ed25519 approval verification key', signingKeyValid ? 'passed' : environment.MARKETHUB_APPROVAL_SIGNING_PUBLIC_KEY ? 'failed' : 'not_verified', 'A parseable Ed25519 public key is required; the private signing key must never be supplied to this workflow.')
 
+  const r2Account = String(environment.MARKETHUB_R2_ACCOUNT_ID ?? '').trim()
+  const r2Bucket = String(environment.MARKETHUB_R2_BUCKET ?? '').trim()
+  const r2Region = String(environment.MARKETHUB_R2_REGION ?? '').trim()
+  const r2EndpointRaw = String(environment.MARKETHUB_R2_ENDPOINT ?? '').trim()
+  const r2AccessKey = String(environment.MARKETHUB_R2_ACCESS_KEY_ID ?? '').trim()
+  const r2SecretKey = String(environment.MARKETHUB_R2_SECRET_ACCESS_KEY ?? '').trim()
+  let r2EndpointValid = false
+  try {
+    const r2Endpoint = new URL(r2EndpointRaw)
+    r2EndpointValid = r2Endpoint.protocol === 'https:'
+      && r2Endpoint.hostname.endsWith('.r2.cloudflarestorage.com')
+      && r2Endpoint.hostname.includes(r2Account.toLowerCase())
+      && !r2Endpoint.username && !r2Endpoint.password
+  } catch {}
+  const r2Configured = /^[a-z0-9-]{1,64}$/i.test(r2Account)
+    && r2Bucket === 'markethub-backups'
+    && r2Region === 'auto'
+    && r2EndpointValid
+    && r2AccessKey.length > 0 && r2SecretKey.length > 0
+    && !/placeholder|example|replace|changeme|your_/i.test(`${r2Account}|${r2EndpointRaw}|${r2AccessKey}|${r2SecretKey}`)
+  addCheck(checks, 'private Cloudflare R2 configuration', r2Configured ? 'passed' : r2Account || r2EndpointRaw || r2AccessKey || r2SecretKey ? 'failed' : 'not_verified', 'Private markethub-backups R2 configuration must use auto region, HTTPS R2 endpoint, and protected access credentials.')
+
   const passed = checks.every((check) => check.status === 'passed')
   const report = {
     version: 1,

@@ -42,6 +42,12 @@ jobs:
       MARKETPLACE_BACKUP_REPORT_PATH: ${{ vars.MARKETPLACE_BACKUP_REPORT_PATH }}
       MARKETPLACE_RECOVERY_REPORT_PATH: ${{ vars.MARKETPLACE_RECOVERY_REPORT_PATH }}
       MARKETHUB_BACKUP_IDENTITY: ${{ vars.MARKETHUB_BACKUP_IDENTITY }}
+      MARKETHUB_R2_ACCOUNT_ID: ${{ vars.MARKETHUB_R2_ACCOUNT_ID }}
+      MARKETHUB_R2_BUCKET: ${{ vars.MARKETHUB_R2_BUCKET }}
+      MARKETHUB_R2_REGION: ${{ vars.MARKETHUB_R2_REGION }}
+      MARKETHUB_R2_ENDPOINT: ${{ vars.MARKETHUB_R2_ENDPOINT }}
+      MARKETHUB_R2_ACCESS_KEY_ID: ${{ secrets.MARKETHUB_R2_ACCESS_KEY_ID }}
+      MARKETHUB_R2_SECRET_ACCESS_KEY: ${{ secrets.MARKETHUB_R2_SECRET_ACCESS_KEY }}
       MARKETHUB_TARGET: ${{ inputs.target }}
     steps:
       - name: Checkout reviewed main commit
@@ -73,6 +79,8 @@ jobs:
           echo "::add-mask::$MARKETHUB_PREFLIGHT_DATABASE_URL"
           echo "::add-mask::$MARKETPLACE_DATABASE_CA"
           echo "::add-mask::$MARKETHUB_APPROVAL_SIGNING_PUBLIC_KEY"
+          echo "::add-mask::$MARKETHUB_R2_ACCESS_KEY_ID"
+          echo "::add-mask::$MARKETHUB_R2_SECRET_ACCESS_KEY"
 
       - name: Audit migration files and schema contracts
         id: static-audit
@@ -178,11 +186,66 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+      - name: Stage actual backup and recovery evidence
+        id: evidence
+        if: always()
+        continue-on-error: true
+        env:
+          MARKETHUB_BACKUP_IDENTITY: ${{ vars.MARKETHUB_BACKUP_IDENTITY }}
+          MARKETHUB_BACKUP_STORAGE_REFERENCE: ${{ vars.MARKETHUB_BACKUP_STORAGE_REFERENCE }}
+        run: |
+          evidence_dir="$RUNNER_TEMP/markethub-preflight/evidence"
+          mkdir -p "$evidence_dir"
+
+          if [ -n "$MARKETHUB_BACKUP_IDENTITY" ] && [ -n "$MARKETHUB_OWNER_CONFIRMED_PROJECT_REF" ] && [ -n "$MARKETHUB_R2_ACCOUNT_ID" ] && [ -n "$MARKETHUB_R2_BUCKET" ] && [ -n "$MARKETHUB_R2_ENDPOINT" ] && [ -n "$MARKETHUB_R2_ACCESS_KEY_ID" ] && [ -n "$MARKETHUB_R2_SECRET_ACCESS_KEY" ]; then
+            node ../scripts/r2-backup-evidence.mjs download-backup --project "$MARKETHUB_OWNER_CONFIRMED_PROJECT_REF" --backup-id "$MARKETHUB_BACKUP_IDENTITY" --output-dir "$evidence_dir/r2-backup"
+            if [ -f "$evidence_dir/r2-backup/backup-manifest.json" ]; then
+              cp "$evidence_dir/r2-backup/backup-manifest.json" "$evidence_dir/backup-manifest.json"
+            fi
+            if [ -f "$evidence_dir/r2-backup/archive.dump" ]; then
+              printf '%s' "$evidence_dir/r2-backup/archive.dump" > "$evidence_dir/archive-path.txt"
+            fi
+            node ../scripts/r2-backup-evidence.mjs download-latest-recovery --project "$MARKETHUB_OWNER_CONFIRMED_PROJECT_REF" --backup-id "$MARKETHUB_BACKUP_IDENTITY" --output "$evidence_dir/recovery-verification.json" || true
+          fi
+
+          if [ -n "$MARKETPLACE_BACKUP_REPORT_PATH" ] && [ -f "$MARKETPLACE_BACKUP_REPORT_PATH" ] && [ ! -f "$evidence_dir/backup-manifest.json" ]; then
+            cp "$MARKETPLACE_BACKUP_REPORT_PATH" "$evidence_dir/backup-manifest.json"
+          fi
+          if [ -n "$MARKETPLACE_RECOVERY_REPORT_PATH" ] && [ -f "$MARKETPLACE_RECOVERY_REPORT_PATH" ] && [ ! -f "$evidence_dir/recovery-verification.json" ]; then
+            cp "$MARKETPLACE_RECOVERY_REPORT_PATH" "$evidence_dir/recovery-verification.json"
+          fi
+
+          if [ -f "$evidence_dir/backup-manifest.json" ]; then
+            node -e "const fs=require('node:fs');const m=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/markethub-preflight/evidence/backup-manifest.json','utf8'));const p=m.archive?.path;if(typeof p==='string')fs.writeFileSync(process.env.RUNNER_TEMP+'/markethub-preflight/evidence/archive-path.txt',p)"
+          fi
+        working-directory: platform
+
       - name: Write consolidated production-readiness report
         id: readiness
         if: always()
         continue-on-error: true
-        run: node scripts/write-production-readiness-report.mjs --environment-report "$RUNNER_TEMP/markethub-preflight/environment-validation.json" --reconciliation "$RUNNER_TEMP/markethub-preflight/live-reconciliation.json" --output "$RUNNER_TEMP/markethub-preflight/production-readiness.json" --markdown "$RUNNER_TEMP/markethub-preflight/production-readiness.md"
+        env:
+          MARKETHUB_BACKUP_IDENTITY: ${{ vars.MARKETHUB_BACKUP_IDENTITY }}
+          MARKETHUB_BACKUP_STORAGE_REFERENCE: ${{ vars.MARKETHUB_BACKUP_STORAGE_REFERENCE }}
+        run: |
+          evidence_dir="$RUNNER_TEMP/markethub-preflight/evidence"
+          backup_manifest="$evidence_dir/backup-manifest.json"
+          recovery_report="$evidence_dir/recovery-verification.json"
+          backup_archive=""
+
+          if [ -f "$evidence_dir/archive-path.txt" ]; then
+            manifest_archive=$(cat "$evidence_dir/archive-path.txt")
+            if [ -f "$manifest_archive" ]; then backup_archive="$manifest_archive"; fi
+          fi
+          if [ -z "$backup_archive" ] && [ -n "$MARKETHUB_BACKUP_STORAGE_REFERENCE" ] && [ -f "$MARKETHUB_BACKUP_STORAGE_REFERENCE" ]; then
+            backup_archive="$MARKETHUB_BACKUP_STORAGE_REFERENCE"
+          fi
+
+          args=(--environment-report "$RUNNER_TEMP/markethub-preflight/environment-validation.json" --reconciliation "$RUNNER_TEMP/markethub-preflight/live-reconciliation.json" --output "$RUNNER_TEMP/markethub-preflight/production-readiness.json" --markdown "$RUNNER_TEMP/markethub-preflight/production-readiness.md" --backup-id "${MARKETHUB_BACKUP_IDENTITY:-}")
+          if [ -f "$backup_manifest" ]; then args+=(--backup-manifest "$backup_manifest"); fi
+          if [ -f "$recovery_report" ]; then args+=(--recovery-report "$recovery_report"); fi
+          if [ -n "$backup_archive" ]; then args+=(--backup-archive "$backup_archive"); fi
+          node scripts/write-production-readiness-report.mjs "${args[@]}"
         working-directory: platform
 
       - name: Write preflight manifest

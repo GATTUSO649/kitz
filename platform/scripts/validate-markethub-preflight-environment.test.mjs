@@ -19,6 +19,12 @@ function validEnvironment(overrides = {}) {
     MARKETPLACE_DATABASE_CA: ca,
     MARKETHUB_MIGRATION_APPROVER_EMAILS: 'owner@example.org,security@example.org',
     MARKETHUB_APPROVAL_SIGNING_PUBLIC_KEY: publicKey.export({ type: 'spki', format: 'pem' }).toString(),
+    MARKETHUB_R2_ACCOUNT_ID: 'test-account',
+    MARKETHUB_R2_BUCKET: 'markethub-backups',
+    MARKETHUB_R2_REGION: 'auto',
+    MARKETHUB_R2_ENDPOINT: 'https://test-account.r2.cloudflarestorage.com',
+    MARKETHUB_R2_ACCESS_KEY_ID: 'test-access-key',
+    MARKETHUB_R2_SECRET_ACCESS_KEY: 'test-secret-key',
     ...overrides,
   }
 }
@@ -36,6 +42,7 @@ test('preflight environment reports missing settings as not verified', () => {
   const environment = validEnvironment()
   delete environment.MARKETHUB_PREFLIGHT_DATABASE_URL
   delete environment.MARKETHUB_MIGRATION_APPROVER_EMAILS
+  delete environment.MARKETHUB_R2_ACCOUNT_ID
   const report = validatePreflightEnvironment(environment)
   assert.equal(report.passed, false)
   assert.equal(report.checks.find((check) => check.name === 'read-only PostgreSQL URL').status, 'not_verified')

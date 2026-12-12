@@ -11,6 +11,7 @@ import {
   validateArchiveSha256,
   validateRestoreTargetIdentity,
 } from './postgres-recovery-policy.mjs'
+import { CloudflareR2Store, normalizeR2Config } from './cloudflare-r2.mjs'
 import {
   escapePgpass,
   redactPostgresSecrets,
@@ -81,10 +82,39 @@ export function addRecoveryReportChecksum(report) {
 }
 
 async function main() {
-  const archivePath = argument('--archive')
+  let archivePath = argument('--archive')
+  const r2DownloadRequested = argument('--r2-download', 'false').toLowerCase() === 'true'
+  const r2UploadRequested = argument('--r2-upload', 'false').toLowerCase() === 'true'
   const outputDirectory = path.resolve(argument('--output-dir', path.join(process.env.USERPROFILE || os.homedir(), 'Documents', 'MarketHub-Backups')))
 
-  if (!archivePath) throw new Error('Provide --archive with the protected custom-format backup path.')
+  await fs.mkdir(outputDirectory, { recursive: true, mode: 0o700 })
+
+  const r2VarsConfigured = ['MARKETHUB_R2_ACCOUNT_ID','MARKETHUB_R2_BUCKET','MARKETHUB_R2_REGION','MARKETHUB_R2_ENDPOINT','MARKETHUB_R2_ACCESS_KEY_ID','MARKETHUB_R2_SECRET_ACCESS_KEY'].some((name) => process.env[name]?.trim())
+  const uploadRecoveryReportToR2 = async (report) => {
+    if (!r2UploadRequested && !r2VarsConfigured) return null
+    const r2Config = normalizeR2Config(process.env)
+    const r2Store = new CloudflareR2Store({ config: r2Config })
+    const projectReference = (process.env.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF || '').trim().toLowerCase()
+    const uploaded = await r2Store.uploadRecoveryReport({ projectReference, backupIdentity: report.backupIdentity, report })
+    addRecoveryReportChecksum(report)
+    return uploaded
+  }
+  if (r2DownloadRequested) {
+    const r2BackupIdentity = (argument('--r2-backup-id') || process.env.MARKETHUB_BACKUP_IDENTITY || '').trim().toLowerCase()
+    const r2ProjectReference = (process.env.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF || '').trim().toLowerCase()
+    if (r2DownloadRequested && (!r2BackupIdentity || !r2ProjectReference)) {
+      throw new Error('R2 recovery download requires MARKETHUB_BACKUP_IDENTITY and MARKETHUB_OWNER_CONFIRMED_PROJECT_REF.')
+    }
+    if (r2DownloadRequested || r2BackupIdentity) {
+      const r2Config = normalizeR2Config(process.env)
+      const r2Store = new CloudflareR2Store({ config: r2Config })
+      const downloadDirectory = await createPrivateDirectory(outputDirectory, { prefix: 'r2-recovery-download-' }).then((result) => result.directory)
+      const downloaded = await r2Store.downloadBackup({ projectReference: r2ProjectReference, backupIdentity: r2BackupIdentity, destinationDirectory: downloadDirectory })
+      archivePath = downloaded.archivePath
+    }
+  }
+
+  if (!archivePath) throw new Error('Provide --archive or --r2-download with an R2 backup identity.')
   const sourceUrlRaw = selectBackupDatabaseUrl(process.env)
   const restoreUrlRaw = process.env.MARKETPLACE_RESTORE_DATABASE_URL?.trim()
   if (!sourceUrlRaw) throw new Error('Set MARKETPLACE_BACKUP_DATABASE_URL for the verified backup source.')
@@ -272,6 +302,8 @@ async function main() {
     const reportPath = path.join(outputDirectory, `recovery-verification-${new Date().toISOString().replace(/[:.]/g, '-')}.json`)
     report.reportReference = reportPath
     addRecoveryReportChecksum(report)
+    await uploadRecoveryReportToR2(report)
+    addRecoveryReportChecksum(report)
     await fs.writeFile(reportPath, `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600 })
     throw new Error(`Restore rehearsal failed. Report: ${reportPath}`)
   }
@@ -351,6 +383,8 @@ async function main() {
   }
   const reportPath = path.join(outputDirectory, `recovery-verification-${new Date().toISOString().replace(/[:.]/g, '-')}.json`)
   report.reportReference = reportPath
+  addRecoveryReportChecksum(report)
+  await uploadRecoveryReportToR2(report)
   addRecoveryReportChecksum(report)
   await fs.writeFile(reportPath, `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600 })
 

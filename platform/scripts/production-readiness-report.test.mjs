@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { buildProductionReadinessReport } from './write-production-readiness-report.mjs'
+import { buildProductionReadinessReport, resolveBackupArchivePath } from './write-production-readiness-report.mjs'
 
 const project = 'qpfrobbaqblamgrbhjup'
 const host = 'aws-0-eu-west-1.pooler.supabase.com'
@@ -36,6 +36,22 @@ function withChecksum(report) {
   return report
 }
 
+test('preflight workflow stages actual backup and recovery evidence without direct backup credentials', async () => {
+  const workflow = await readFile(new URL('../../.github/workflows/markethub-preflight.yml', import.meta.url), 'utf8')
+  assert.match(workflow, /Stage actual backup and recovery evidence/)
+  assert.match(workflow, /--backup-manifest/)
+  assert.match(workflow, /--recovery-report/)
+  assert.match(workflow, /--backup-id/)
+  assert.match(workflow, /MARKETHUB_R2_ACCOUNT_ID/)
+  assert.match(workflow, /MARKETHUB_R2_BUCKET/)
+  assert.match(workflow, /MARKETHUB_R2_REGION/)
+  assert.match(workflow, /MARKETHUB_R2_ENDPOINT/)
+  assert.match(workflow, /secrets\.MARKETHUB_R2_ACCESS_KEY_ID/)
+  assert.match(workflow, /secrets\.MARKETHUB_R2_SECRET_ACCESS_KEY/)
+  assert.match(workflow, /::add-mask::\$MARKETHUB_R2_ACCESS_KEY_ID/)
+  assert.doesNotMatch(workflow, /MARKETPLACE_BACKUP_DIRECT_DATABASE_URL/)
+})
+
 test('readiness report never passes without actual backup and restore evidence', async () => {
   const report = await buildProductionReadinessReport(baseInput())
   assert.equal(report.passed, false)
@@ -59,6 +75,11 @@ test('readiness report verifies backup archive identity and digest but requires 
       databaseIdentity: { projectReference: project, database: 'postgres', endpointHost: host },
       archive: { path: archivePath, sizeBytes: archive.length, sha256 },
       evidenceVerification: { status: 'verified' },
+      r2Storage: {
+        bucket: 'markethub-backups', private: true,
+        archiveKey: `backups/${project}/7bf1458c-7649-4e76-b219-f8faf79e704c/archive.dump`,
+        manifestKey: `backups/${project}/7bf1458c-7649-4e76-b219-f8faf79e704c/backup-manifest.json`,
+      },
     })
     const report = await buildProductionReadinessReport(baseInput({ backupManifest, backupArchivePath: archivePath }))
     assert.equal(report.checks.find((item) => item.name === 'backup archive evidence').status, 'passed')
@@ -66,6 +87,34 @@ test('readiness report verifies backup archive identity and digest but requires 
   } finally {
     delete process.env.MARKETHUB_BACKUP_IDENTITY
     await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test('backup archive path resolves only from an explicit archive, storage reference, or manifest', () => {
+  const manifest = { archive: { path: '/runner/evidence/backup.dump' } }
+  assert.equal(resolveBackupArchivePath({ manifest, backupArchivePath: '/runner/staged/backup.dump' }), '/runner/staged/backup.dump')
+  assert.equal(resolveBackupArchivePath({ manifest, backupStorageReference: '/secure/backup.dump' }), '/secure/backup.dump')
+  assert.equal(resolveBackupArchivePath({ manifest }), '/runner/evidence/backup.dump')
+  assert.equal(resolveBackupArchivePath({ manifest: {}, backupArchivePath: '  ' }), null)
+})
+
+test('readiness report requires the exact manifest backup identity', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'markethub-readiness-identity-'))
+  try {
+    const archivePath = path.join(directory, 'backup.dump')
+    await writeFile(archivePath, 'identity-test')
+    const archiveSha = createHash('sha256').update('identity-test').digest('hex')
+    const manifest = withChecksum({
+      backupId: 'correct-id', status: 'BACKUP_VERIFIED', completedAt: new Date().toISOString(),
+      databaseIdentity: { projectReference: project, database: 'postgres', endpointHost: host },
+      archive: { sizeBytes: 12, sha256: archiveSha }, evidenceVerification: { status: 'verified' },
+    })
+    const report = await buildProductionReadinessReport(baseInput({
+      backupManifest: manifest, backupArchivePath: archivePath, backupIdentity: 'wrong-id',
+    }))
+    assert.equal(report.checks.find((item) => item.name === 'backup archive evidence').status, 'failed')
+  } finally {
+    await rm(directory, { recursive: true })
   }
 })
 

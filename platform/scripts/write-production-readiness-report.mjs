@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import os from 'node:os'
 import { pathToFileURL } from 'node:url'
+import { CloudflareR2Store, normalizeR2Config } from '../../scripts/cloudflare-r2.mjs'
 import { verifyLiveReconciliationChecksum } from './write-live-reconciliation-report.mjs'
 
 function argument(name) {
@@ -29,12 +31,20 @@ function timestampFresh(value, now, maxAgeMs) {
   return Number.isFinite(timestamp) && timestamp <= now + 5 * 60_000 && now - timestamp <= maxAgeMs
 }
 
+export function resolveBackupArchivePath({ manifest, backupArchivePath, backupStorageReference }) {
+  if (typeof backupArchivePath === 'string' && backupArchivePath.trim()) return backupArchivePath.trim()
+  if (typeof backupStorageReference === 'string' && backupStorageReference.trim()) return backupStorageReference.trim()
+  if (typeof manifest?.archive?.path === 'string' && manifest.archive.path.trim()) return manifest.archive.path.trim()
+  return null
+}
+
 export async function buildProductionReadinessReport({
   environmentReport,
   reconciliationReport,
   backupManifest,
   recoveryReport,
   backupArchivePath,
+  backupIdentity,
   expectedProject,
   expectedHost,
   protectedEnvironmentVerified = false,
@@ -57,8 +67,12 @@ export async function buildProductionReadinessReport({
       const identity = backupManifest.databaseIdentity
       archiveVerified = backupManifest.status === 'BACKUP_VERIFIED'
         && backupManifest.evidenceVerification?.status === 'verified'
+        && backupManifest.r2Storage?.bucket === 'markethub-backups'
+        && backupManifest.r2Storage?.private === true
+        && backupManifest.r2Storage?.archiveKey === `backups/${identity?.projectReference}/${backupManifest.backupId}/archive.dump`
+        && backupManifest.r2Storage?.manifestKey === `backups/${identity?.projectReference}/${backupManifest.backupId}/backup-manifest.json`
         && checksumMatches(backupManifest)
-        && backupManifest.backupId === process.env.MARKETHUB_BACKUP_IDENTITY
+        && backupManifest.backupId === (backupIdentity || process.env.MARKETHUB_BACKUP_IDENTITY)
         && identity?.projectReference === expectedProject
         && identity?.database === 'postgres'
         && identity?.endpointHost === expectedHost
@@ -75,6 +89,9 @@ export async function buildProductionReadinessReport({
   const recoveryVerified = recoveryReport?.status === 'verified'
     && checksumMatches(recoveryReport)
     && recoveryReport?.restoreVerified === true
+    && recoveryReport?.r2Storage?.bucket === 'markethub-backups'
+    && recoveryReport?.r2Storage?.private === true
+    && recoveryReport?.r2Storage?.recoveryKey?.startsWith(`recovery/${recoveryReport?.productionIdentity?.projectReference}/${recoveryReport?.backupIdentity}/`) === true
     && recoveryReport?.BACKUP_RESTORE_VERIFIED === true
     && recoveryReport?.archive?.sha256?.toLowerCase() === backupManifest?.archive?.sha256?.toLowerCase()
     && recoveryReport?.productionIdentity?.projectReference === expectedProject
@@ -124,17 +141,40 @@ async function main() {
   if (!reportPath) throw new Error('Provide --output.')
   const environmentReport = await readJson(argument('--environment-report'))
   const reconciliationReport = await readJson(argument('--reconciliation'))
-  const backupManifestPath = argument('--backup-manifest') || process.env.MARKETPLACE_BACKUP_REPORT_PATH
-  const recoveryReportPath = argument('--recovery-report') || process.env.MARKETPLACE_RECOVERY_REPORT_PATH
-  const backupManifest = await readJson(backupManifestPath)
-  const recoveryReport = await readJson(recoveryReportPath)
-  const backupArchivePath = argument('--backup-archive') || backupManifest?.archive?.path
+  let backupManifestPath = argument('--backup-manifest') || process.env.MARKETPLACE_BACKUP_REPORT_PATH
+  let recoveryReportPath = argument('--recovery-report') || process.env.MARKETPLACE_RECOVERY_REPORT_PATH
+  let r2ArchivePath = null
+  let backupManifest = await readJson(backupManifestPath)
+  let recoveryReport = await readJson(recoveryReportPath)
+
+  const r2AnyConfigured = ['MARKETHUB_R2_ACCOUNT_ID','MARKETHUB_R2_BUCKET','MARKETHUB_R2_REGION','MARKETHUB_R2_ENDPOINT','MARKETHUB_R2_ACCESS_KEY_ID','MARKETHUB_R2_SECRET_ACCESS_KEY'].some((name) => process.env[name]?.trim())
+  if (!backupManifest && r2AnyConfigured) {
+    const r2Config = normalizeR2Config(process.env)
+    const r2Store = new CloudflareR2Store({ config: r2Config })
+    const projectReference = (argument('--project-ref') || process.env.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF || '').trim().toLowerCase()
+    const backupIdentity = (argument('--backup-id') || process.env.MARKETHUB_BACKUP_IDENTITY || '').trim().toLowerCase()
+    if (!projectReference || !backupIdentity) throw new Error('R2 readiness evidence requires confirmed project reference and backup identity.')
+    const r2Directory = await fs.mkdtemp(path.join(os.tmpdir(), 'markethub-r2-readiness-'))
+    await fs.chmod(r2Directory, 0o700)
+    const downloaded = await r2Store.downloadBackup({ projectReference, backupIdentity, destinationDirectory: r2Directory })
+    backupManifest = downloaded.manifest
+    backupManifestPath = downloaded.manifestPath
+    r2ArchivePath = downloaded.archivePath
+    if (!recoveryReport) recoveryReport = await r2Store.findLatestRecoveryReport(projectReference, backupIdentity)
+  }
+  const backupArchivePath = resolveBackupArchivePath({
+    manifest: backupManifest,
+    backupArchivePath: argument('--backup-archive') || r2ArchivePath,
+    backupStorageReference: argument('--backup-storage-reference') || process.env.MARKETHUB_BACKUP_STORAGE_REFERENCE,
+  })
+  const backupIdentity = (argument('--backup-id') || process.env.MARKETHUB_BACKUP_IDENTITY || '').trim()
   const report = await buildProductionReadinessReport({
     environmentReport,
     reconciliationReport,
     backupManifest,
     recoveryReport,
     backupArchivePath,
+    backupIdentity,
     expectedProject: process.env.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF,
     expectedHost: process.env.MARKETPLACE_DATABASE_HOST,
   })
