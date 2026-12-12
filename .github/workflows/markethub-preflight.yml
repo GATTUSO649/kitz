@@ -115,6 +115,9 @@ jobs:
         if: always()
         shell: bash
         env:
+          PG_BIN_DIR: /usr/lib/postgresql/17/bin
+        env:
+          PG_BIN_DIR: /usr/lib/postgresql/17/bin
           MARKETHUB_BACKUP_IDENTITY: ${{ vars.MARKETHUB_BACKUP_IDENTITY }}
         run: |
           evidence_dir="$RUNNER_TEMP/markethub-preflight/evidence"
@@ -161,7 +164,7 @@ jobs:
 
           if [ -n "$MARKETPLACE_RESTORE_DATABASE_URL" ] && [ -n "$MARKETPLACE_RESTORE_PROJECT_REF" ] && [ -n "$MARKETHUB_OWNER_CONFIRMED_RESTORE_PROJECT_REF" ] && [ -n "$MARKETPLACE_RESTORE_DATABASE_HOST" ] && [ -n "$MARKETHUB_OWNER_CONFIRMED_RESTORE_DATABASE_HOST" ] && [ -f "$evidence_dir/archive.dump" ]; then
             manifest="$evidence_dir/backup-manifest.json"
-            node ../scripts/markethub-recovery-verification.mjs --archive "$evidence_dir/archive.dump" --r2-upload true --output-dir "$evidence_dir"
+            PG_BIN_DIR=/usr/lib/postgresql/17/bin node ../scripts/markethub-recovery-verification.mjs --archive "$evidence_dir/archive.dump" --r2-upload true --output-dir "$evidence_dir"
             report=$(find "$evidence_dir" -name 'recovery-verification-*.json' -type f -print | sort | tail -n 1)
             test -n "$report"
             cp "$report" "$evidence_dir/recovery-verification.json"
