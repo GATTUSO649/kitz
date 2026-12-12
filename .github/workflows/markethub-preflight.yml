@@ -153,6 +153,7 @@ jobs:
       - name: Perform or retrieve isolated recovery evidence
         id: recovery-evidence
         if: always()
+        continue-on-error: true
         shell: bash
         run: |
           evidence_dir="$RUNNER_TEMP/markethub-preflight/evidence"
@@ -162,11 +163,16 @@ jobs:
           fi
 
           if [ -n "$MARKETPLACE_RESTORE_DATABASE_URL" ] && [ -n "$MARKETPLACE_RESTORE_PROJECT_REF" ] && [ -n "$MARKETHUB_OWNER_CONFIRMED_RESTORE_PROJECT_REF" ] && [ -n "$MARKETPLACE_RESTORE_DATABASE_HOST" ] && [ -n "$MARKETHUB_OWNER_CONFIRMED_RESTORE_DATABASE_HOST" ] && [ -f "$evidence_dir/archive.dump" ]; then
-            manifest="$evidence_dir/backup-manifest.json"
+            set +e
             PG_BIN_DIR=/usr/lib/postgresql/17/bin node ../scripts/markethub-recovery-verification.mjs --archive "$evidence_dir/archive.dump" --r2-upload true --output-dir "$evidence_dir"
+            restore_status=$?
+            set -e
             report=$(find "$evidence_dir" -name 'recovery-verification-*.json' -type f -print | sort | tail -n 1)
-            test -n "$report"
-            cp "$report" "$evidence_dir/recovery-verification.json"
+            if [ -n "$report" ]; then cp "$report" "$evidence_dir/recovery-verification.json"; fi
+            if [ "$restore_status" -ne 0 ]; then
+              echo "::error::Isolated restore rehearsal failed. See the staged recovery-verification JSON artifact."
+              exit "$restore_status"
+            fi
           elif [ -n "$backup_id" ]; then
             node ../scripts/r2-backup-evidence.mjs download-latest-recovery --project "$MARKETHUB_OWNER_CONFIRMED_PROJECT_REF" --backup-id "$backup_id" --output "$evidence_dir/recovery-verification.json" || true
           fi
@@ -277,6 +283,7 @@ jobs:
             ${{ runner.temp }}/markethub-preflight/live-reconciliation.json
             ${{ runner.temp }}/markethub-preflight/live-reconciliation.md
             ${{ runner.temp }}/markethub-preflight/environment-validation.json
+            ${{ runner.temp }}/markethub-preflight/evidence/recovery-verification.json
           if-no-files-found: warn
           retention-days: 30
 
@@ -353,6 +360,7 @@ jobs:
             ${{ runner.temp }}/markethub-preflight/live-reconciliation.json
             ${{ runner.temp }}/markethub-preflight/production-readiness.json
             ${{ runner.temp }}/markethub-preflight/production-readiness.md
+            ${{ runner.temp }}/markethub-preflight/evidence/recovery-verification.json
           if-no-files-found: warn
           retention-days: 30
 
