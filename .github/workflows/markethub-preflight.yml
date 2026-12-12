@@ -116,8 +116,6 @@ jobs:
         shell: bash
         env:
           PG_BIN_DIR: /usr/lib/postgresql/17/bin
-        env:
-          PG_BIN_DIR: /usr/lib/postgresql/17/bin
           MARKETHUB_BACKUP_IDENTITY: ${{ vars.MARKETHUB_BACKUP_IDENTITY }}
         run: |
           evidence_dir="$RUNNER_TEMP/markethub-preflight/evidence"
