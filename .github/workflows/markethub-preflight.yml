@@ -62,6 +62,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/markethub-preflight"
           echo "::add-mask::$MARKETHUB_PREFLIGHT_DATABASE_URL"
+          echo "::add-mask::$MARKETPLACE_DATABASE_CA"
           echo "::add-mask::$MARKETHUB_APPROVAL_SIGNING_PUBLIC_KEY"
 
       - name: Audit migration files and schema contracts
@@ -69,7 +70,24 @@ jobs:
         working-directory: platform
 
       - name: Read Supabase migration ledger
-        run: node scripts/supabase-migration-ledger.mjs --url-env MARKETHUB_PREFLIGHT_DATABASE_URL --project-ref "$MARKETHUB_OWNER_CONFIRMED_PROJECT_REF" --role markethub_preflight --host "$MARKETPLACE_DATABASE_HOST" --log "$RUNNER_TEMP/markethub-preflight/migration-ledger.log" > "$RUNNER_TEMP/markethub-preflight/migration-ledger.stdout"
+        run: |
+          if [ -z "$MARKETHUB_PREFLIGHT_DATABASE_URL" ]; then
+            echo "MARKETHUB_PREFLIGHT_DATABASE_URL is not configured for this preflight environment."
+            exit 1
+          fi
+          if [ -z "$MARKETPLACE_DATABASE_CA" ]; then
+            echo "MARKETPLACE_DATABASE_CA is missing. Configure the verified Supabase CA PEM for TLS preflight."
+            exit 1
+          fi
+          if [ -z "$MARKETPLACE_DATABASE_HOST" ] || printf '%s' "$MARKETPLACE_DATABASE_HOST" | grep -Eiq 'your_|example|placeholder|replace|changeme|<|>|\{'; then
+            echo "MARKETPLACE_DATABASE_HOST is missing or placeholder-shaped. Configure the owner-approved Supabase pooler/direct host."
+            exit 1
+          fi
+          if printf '%s' "$MARKETHUB_PREFLIGHT_DATABASE_URL" | grep -Eiq 'your_pooler_host|example\.com|placeholder|replace|changeme|<|>|\{' ; then
+            echo "MARKETHUB_PREFLIGHT_DATABASE_URL contains a placeholder host or target. Replace it with the real Supabase URL."
+            exit 1
+          fi
+          node scripts/supabase-migration-ledger.mjs --url-env MARKETHUB_PREFLIGHT_DATABASE_URL --project-ref "$MARKETHUB_OWNER_CONFIRMED_PROJECT_REF" --role markethub_preflight --host "$MARKETPLACE_DATABASE_HOST" --log "$RUNNER_TEMP/markethub-preflight/migration-ledger.log" > "$RUNNER_TEMP/markethub-preflight/migration-ledger.stdout"
         working-directory: platform
 
       - name: Validate migration inventory and explicit Marketplace allowlist
