@@ -17,14 +17,21 @@ function sanitize(value) {
     process.env.MARKETHUB_PREFLIGHT_DATABASE_URL,
     process.env.MARKETPLACE_DATABASE_URL,
     process.env.MARKETPLACE_MIGRATION_DATABASE_URL,
+    process.env.MARKETPLACE_BACKUP_DATABASE_URL,
+    process.env.MARKETPLACE_BACKUP_DIRECT_DATABASE_URL,
+    process.env.MARKETPLACE_RESTORE_DATABASE_URL,
     process.env.SUPABASE_ACCESS_TOKEN,
     process.env.SUPABASE_DB_PASSWORD,
     process.env.RENDER_API_KEY,
     process.env.MARKETPLACE_DATABASE_CA,
+    process.env.MARKETHUB_R2_ACCESS_KEY_ID,
+    process.env.MARKETHUB_R2_SECRET_ACCESS_KEY,
   ].filter((secret) => typeof secret === 'string' && secret.length > 0)
   for (const secret of secretValues) output = output.split(secret).join('[REDACTED]')
   return output
+    .replace(/-----BEGIN [^-]+-----[\s\S]*?-----END [^-]+-----/g, '[REDACTED CERTIFICATE]')
     .replace(/\bpostgres(?:ql)?:\/\/[^\s"'<>]+/gi, '[REDACTED DATABASE URL]')
+    .replace(/((?:password|passwd|token|access[_-]?key|secret)\s*[=:]\s*)[^\s,;]+/gi, '$1[REDACTED]')
     .replace(/\bBearer\s+[^\s"'<>]+/gi, 'Bearer [REDACTED]')
     .replace(/\b(?:sbp|eyJ)[A-Za-z0-9._-]{20,}/g, '[REDACTED TOKEN]')
 }

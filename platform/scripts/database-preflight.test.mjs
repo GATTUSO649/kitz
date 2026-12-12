@@ -1,7 +1,138 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
-import { databaseRoleFromUrl, marketplaceColumnDefinitionDrift, marketplaceMigratorIssues, marketplaceOwnershipIssues, marketplacePublicAclIssues, marketplaceRlsDrift, marketplaceSequenceAndFunctionIssues, marketplaceTableName, missingForeignKeyRelationships, missingMarketplaceSchemaObjects, missingPrimaryKeyRelationships, runtimeSequencePrivilegeIssues, verifyDatabaseReportChecksum } from './database-preflight.mjs'
+import { buildDatabasePreflightReport, buildFailureReport, classifyDatabaseError, databaseRoleFromUrl, marketplaceColumnDefinitionDrift, marketplaceMigratorIssues, marketplaceOwnershipIssues, marketplacePublicAclIssues, marketplaceRlsDrift, marketplaceSequenceAndFunctionIssues, marketplaceTableName, missingForeignKeyRelationships, missingMarketplaceSchemaObjects, missingPrimaryKeyRelationships, runtimeSequencePrivilegeIssues, trackQueries, verifyDatabaseReportChecksum } from './database-preflight.mjs'
+
+const scriptPath = fileURLToPath(new URL('./database-preflight.mjs', import.meta.url))
+
+test('database preflight writes a detailed blocked report on connection failure', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'database-preflight-'))
+  const reportPath = path.join(directory, 'database-preflight.json')
+  const projectRef = 'abcdefghijklmnopqrst'
+  const databaseUrl = `postgresql://markethub_preflight.${projectRef}:test-password@127.0.0.1:1/postgres`
+  try {
+    const result = spawnSync(process.execPath, [scriptPath, '--report', reportPath], {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        NODE_ENV: 'test',
+        MARKETHUB_PREFLIGHT_ONLY: 'true',
+        MARKETHUB_PREFLIGHT_DATABASE_URL: databaseUrl,
+        MARKETHUB_SUPABASE_PROJECT_REF: projectRef,
+        MARKETHUB_OWNER_CONFIRMED_PROJECT_REF: projectRef,
+        MARKETPLACE_DATABASE_HOST: '127.0.0.1',
+      },
+    })
+    assert.notEqual(result.status, 0)
+    const reportText = await readFile(reportPath, 'utf8')
+    const report = JSON.parse(reportText)
+    assert.equal(report.status, 'blocked')
+    assert.equal(report.passed, false)
+    assert.ok(report.startedAt && report.checkedAt)
+    assert.ok(report.checks.some((check) => check.name === 'preflight: PostgreSQL connection' && check.status === 'failed'))
+    assert.equal(report.errors[0].category, 'connection')
+    assert.match(report.errors[0].message, /host, port, network access/)
+    assert.equal(report.databaseIdentity.databaseName, 'postgres')
+    assert.doesNotMatch(reportText + result.stdout + result.stderr, /test-password|markethub_preflight\.abcdefghijklmnopqrst:/)
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test('database preflight records safe diagnostics when a query fails', async () => {
+  const context = {
+    startedAt: new Date().toISOString(),
+    stage: 'preflight query',
+    checks: [],
+    issues: [],
+    errors: [],
+    databaseIdentity: { databaseName: 'postgres', role: 'markethub_preflight', host: 'db.example' },
+  }
+  const client = { query: async () => { const error = new Error('password=do-not-log'); error.code = '42501'; throw error } }
+  trackQueries(client, 'preflight', context)
+  await assert.rejects(client.query('SELECT secret_value FROM private_table'))
+  const report = buildFailureReport(context, Object.assign(new Error('query failed'), { code: '42501' }))
+  assert.equal(report.status, 'blocked')
+  assert.equal(report.checks[0].status, 'failed')
+  assert.equal(report.errors[0].category, 'permission')
+  assert.match(report.errors[0].message, /lacks permission/)
+  assert.doesNotMatch(JSON.stringify(report), /do-not-log|private_table|secret_value/)
+})
+
+test('database preflight keeps malformed-input diagnostics in valid JSON', () => {
+  const context = { startedAt: new Date().toISOString(), stage: 'schema contract loading', checks: [], issues: [], errors: [], databaseIdentity: null }
+  const report = buildFailureReport(context, new SyntaxError('Unexpected token in protected schema snapshot'))
+  const parsed = JSON.parse(JSON.stringify(report))
+  assert.equal(parsed.status, 'blocked')
+  assert.equal(parsed.passed, false)
+  assert.ok(parsed.checks.length)
+  assert.ok(parsed.issues.length)
+  assert.equal(parsed.errors[0].category, 'configuration')
+  assert.ok(parsed.startedAt && parsed.checkedAt)
+})
+
+test('database preflight builds a complete successful report', () => {
+  const context = {
+    startedAt: '2026-12-12T00:00:00.000Z',
+    checks: [{ name: 'preflight: PostgreSQL connection', status: 'passed' }],
+    issues: [],
+    errors: [],
+    databaseIdentity: { databaseName: 'postgres', role: 'markethub_preflight', host: 'db.example' },
+  }
+  const report = buildDatabasePreflightReport(context, {
+    checkedAt: '2026-12-12T00:00:01.000Z',
+    passed: true,
+    status: 'passed',
+    publicSchemaFingerprint: 'abc123',
+    issueCount: 0,
+    warningCount: 0,
+  })
+  assert.equal(report.passed, true)
+  assert.equal(report.status, 'passed')
+  assert.equal(report.databaseIdentity.role, 'markethub_preflight')
+  assert.equal(report.checks.length, 1)
+  assert.deepEqual(report.issues, [])
+  assert.deepEqual(report.errors, [])
+  assert.equal(report.publicSchemaFingerprint, 'abc123')
+  assert.ok(report.startedAt && report.checkedAt)
+})
+
+test('database preflight classifies TLS and authentication failures without exposing errors', () => {
+  assert.equal(classifyDatabaseError(Object.assign(new Error('certificate verify failed'), { code: 'ECONNRESET' })).category, 'tls')
+  const authentication = classifyDatabaseError(Object.assign(new Error('password=private-value'), { code: '28P01' }))
+  assert.equal(authentication.category, 'authentication')
+  assert.doesNotMatch(authentication.message, /private-value/)
+})
+
+test('sanitized command logs redact database URLs, secrets, tokens, and certificates', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'sanitized-preflight-'))
+  const logPath = path.join(directory, 'command.log')
+  const wrapperPath = fileURLToPath(new URL('./run-sanitized-command.mjs', import.meta.url))
+  const certificate = '-----BEGIN CERTIFICATE-----\ncertificate-private-value\n-----END CERTIFICATE-----'
+  const output = `postgresql://user:database-private-value@db.example/postgres token=token-private-value\n${certificate}`
+  try {
+    const result = spawnSync(process.execPath, [wrapperPath, '--log', logPath, '--', process.execPath, '-e', `process.stdout.write(${JSON.stringify(output)})`], {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        SUPABASE_DB_PASSWORD: 'database-private-value',
+        SUPABASE_ACCESS_TOKEN: 'token-private-value',
+        MARKETPLACE_DATABASE_CA: certificate,
+      },
+    })
+    assert.equal(result.status, 0)
+    const log = await readFile(logPath, 'utf8')
+    assert.doesNotMatch(`${result.stdout}\n${log}`, /database-private-value|token-private-value|certificate-private-value|postgresql:\/\//)
+    assert.match(`${result.stdout}\n${log}`, /REDACTED/)
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
 
 test('database preflight resolves Supabase pooler login to the actual PostgreSQL role', () => {
   assert.equal(databaseRoleFromUrl(new URL('postgresql://markethub_runtime.projectref@aws-0-region.pooler.supabase.com/postgres')), 'markethub_runtime')

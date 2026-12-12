@@ -197,17 +197,20 @@ test('missing read-only preflight credentials produce a sanitized structured fai
   assert.equal(report.status, 'blocked')
   assert.equal(report.readOnly, true)
   assert.equal(report.passed, false)
-  assert.equal(Object.hasOwn(report, 'target'), false)
-  assert.equal(Object.hasOwn(report, 'issues'), false)
+  assert.equal(Object.hasOwn(report, 'databaseIdentity'), true)
+  assert.ok(report.startedAt && report.checkedAt)
+  assert.ok(report.checks.some((check) => check.name === 'protected environment configuration' && check.status === 'failed'))
+  assert.ok(report.issues.length)
+  assert.ok(report.errors.length)
   assert.doesNotMatch(`${result.stdout}\n${result.stderr}\n${JSON.stringify(report)}`, /credential-marker-must-not-leak/)
 })
 
-test('preflight artifact sanitizer retains release fingerprints but omits database and backup details', async (t) => {
+test('preflight artifact sanitizer retains safe approval blockers and omits private details', async (t) => {
   const outputDirectory = await mkdtemp(path.join(os.tmpdir(), 'markethub-artifact-sanitizer-'))
   t.after(() => rm(outputDirectory, { recursive: true, force: true }))
   const files = {
     'migration-plan.json': { commit: 'a'.repeat(40), migrationCount: 1, pendingVersions: ['20261109000000'], remoteOnlyVersions: [], problems: [], warnings: [], migrationSummary: [{ id: '20261109000000', privateDetail: 'private-migration-detail' }] },
-    'manifest-validation.json': { checkedAt: '2026-01-01T00:00:00Z', pendingMigrationIds: ['20261109000000'], approvedPendingMigrationIds: ['20261109000000'], plannedChanges: { table: 'private_table_name' }, errors: [], valid: true },
+    'manifest-validation.json': { checkedAt: '2026-01-01T00:00:00Z', pendingMigrationIds: ['20261109000000'], approvedPendingMigrationIds: [], plannedChanges: { table: 'private_table_name' }, errors: ['Manifest entry 3 requires a separate approval reference.', 'postgresql://user:db-secret@private-host/postgres token=private-token -----BEGIN CERTIFICATE-----certificate-secret-----END CERTIFICATE-----'], valid: false },
     'database-preflight.json': { passed: true, status: 'passed', target: { host: 'private-db-host.example', databaseName: 'private_db' }, runtime: { identity: { role: 'private_runtime_role' } }, publicSchemaFingerprint: 'public-fingerprint' },
     'database-baseline.json': { passed: true, target: { host: 'private-db-host.example' }, publicSchemaFingerprint: 'public-fingerprint' },
   }
@@ -223,9 +226,16 @@ test('preflight artifact sanitizer retains release fingerprints but omits databa
     output[filename] = await (await import('node:fs/promises')).readFile(path.join(outputDirectory, filename), 'utf8')
   }
   const serialized = JSON.stringify(output)
-  for (const marker of ['private-db-host', 'private_db', 'private_runtime_role', 'private_table_name', 'private-migration-detail', 'private-backup-reference']) {
+  for (const marker of ['private-db-host', 'private_db', 'private_runtime_role', 'private_table_name', 'private-migration-detail', 'private-backup-reference', 'db-secret', 'private-token', 'certificate-secret', 'private-host']) {
     assert.doesNotMatch(serialized, new RegExp(marker))
   }
+  const manifestReport = JSON.parse(output['manifest-validation.json'])
+  assert.equal(manifestReport.valid, false)
+  assert.deepEqual(manifestReport.pendingMigrationIds, ['20261109000000'])
+  assert.match(manifestReport.errors[0], /separate approval reference/)
+  assert.match(manifestReport.errors[1], /REDACTED DATABASE URL/)
+  assert.match(manifestReport.errors[1], /token=\[REDACTED\]/)
+  assert.match(manifestReport.errors[1], /REDACTED CERTIFICATE/)
   assert.match(output['migration-plan.json'], /planFingerprint/)
   assert.match(output['manifest-validation.json'], /manifestFingerprint/)
   assert.match(output['database-preflight.json'], /public-fingerprint/)

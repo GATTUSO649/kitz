@@ -7,6 +7,117 @@ import pg from 'pg'
 const { Client } = pg
 const scriptDir = path.dirname(fileURLToPath(import.meta.url))
 const platformDir = path.resolve(scriptDir, '..')
+let activeReportContext
+
+function beginCheck(name, context = activeReportContext) {
+  const check = { name, status: 'running', startedAt: new Date().toISOString() }
+  context?.checks.push(check)
+  return (status, message) => {
+    check.status = status
+    check.finishedAt = new Date().toISOString()
+    if (message) check.message = message
+  }
+}
+
+export function classifyDatabaseError(error) {
+  const code = String(error?.code ?? '')
+  const detail = `${code} ${String(error?.message ?? '')}`
+  if (/TLS|SSL|CERT|certificate|self.signed/i.test(detail)) return { category: 'tls', message: 'TLS certificate verification failed. Confirm the current CA certificate and that the database host certificate matches the configured host.' }
+  if (code === '28P01' || code === '28000') return { category: 'authentication', message: 'Database authentication failed. Confirm the protected preflight username and password are current and map to the read-only role.' }
+  if (code === '42501') return { category: 'permission', message: 'The preflight role lacks permission for a required read-only check. Have the database owner review the required catalog, schema, and migration-ledger read grants.' }
+  if (/^08/.test(code) || /ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|EHOSTUNREACH|connection terminated/i.test(detail)) return { category: 'connection', message: 'Could not connect to the configured database. Confirm host, port, network access, and database availability.' }
+  if (/^22|^23|^42/.test(code)) return { category: 'query', message: `A preflight SQL query failed${code ? ` (SQLSTATE ${code})` : ''}. Confirm the expected schemas and catalog objects exist and are readable.` }
+  if (error instanceof SyntaxError) return { category: 'configuration', message: 'A required preflight configuration or schema snapshot could not be parsed. Validate its JSON syntax and rerun the read-only preflight.' }
+  if (/valid PostgreSQL connection URL|must use PostgreSQL/.test(String(error?.message ?? ''))) return { category: 'configuration', message: 'A configured database URL is malformed or does not use PostgreSQL. Correct the protected URL setting without sharing its value in logs.' }
+  return { category: 'preflight', message: 'Preflight could not complete. Review the failed check and confirm the protected configuration and database are available.' }
+}
+
+function sanitizeDiagnostic(value) {
+  let output = String(value ?? '')
+  const secrets = [
+    process.env.MARKETHUB_PREFLIGHT_DATABASE_URL,
+    process.env.MARKETPLACE_DATABASE_URL,
+    process.env.MARKETPLACE_MIGRATION_DATABASE_URL,
+    process.env.MARKETPLACE_BACKUP_DATABASE_URL,
+    process.env.MARKETPLACE_BACKUP_DIRECT_DATABASE_URL,
+    process.env.MARKETPLACE_RESTORE_DATABASE_URL,
+    process.env.MARKETPLACE_DATABASE_CA,
+    process.env.SUPABASE_ACCESS_TOKEN,
+    process.env.SUPABASE_DB_PASSWORD,
+    process.env.RENDER_API_KEY,
+    process.env.MARKETHUB_R2_ACCESS_KEY_ID,
+    process.env.MARKETHUB_R2_SECRET_ACCESS_KEY,
+  ].filter((secret) => typeof secret === 'string' && secret.length > 0)
+  for (const secret of secrets) output = output.split(secret).join('[REDACTED]')
+  return output
+    .replace(/-----BEGIN [^-]+-----[\s\S]*?-----END [^-]+-----/g, '[REDACTED CERTIFICATE]')
+    .replace(/\bpostgres(?:ql)?:\/\/[^\s"'<>]+/gi, '[REDACTED DATABASE URL]')
+    .replace(/((?:password|passwd|token|access[_-]?key|secret)\s*[=:]\s*)[^\s,;]+/gi, '$1[REDACTED]')
+    .replace(/\bBearer\s+[^\s"'<>]+/gi, 'Bearer [REDACTED]')
+}
+
+export function trackQueries(client, label, context = activeReportContext) {
+  const originalQuery = client.query.bind(client)
+  let queryNumber = 0
+  client.query = (...args) => {
+    queryNumber += 1
+    const sql = typeof args[0] === 'string' ? args[0] : args[0]?.text ?? ''
+    const normalized = sql.toLowerCase()
+    const subject = normalized.includes('current_database()') ? 'database identity and privileges'
+      : normalized.includes('pg_policy') ? 'Marketplace row-level security policies'
+        : normalized.includes('schema_migrations') ? 'Supabase migration ledger access'
+          : normalized.includes("nspname = 'public'") ? 'protected public-schema fingerprint'
+            : normalized.includes("nspname = 'marketplace'") ? 'Marketplace schema and grants'
+              : 'database catalog query'
+    const finish = beginCheck(`${label}: ${subject} (query ${queryNumber})`, context)
+    return originalQuery(...args).then((result) => {
+      finish('passed')
+      return result
+    }, (error) => {
+      const diagnostic = classifyDatabaseError(error)
+      finish('failed', diagnostic.message)
+      throw error
+    })
+  }
+}
+
+export function buildDatabasePreflightReport(context, details) {
+  return {
+    startedAt: context.startedAt,
+    checkedAt: details.checkedAt ?? new Date().toISOString(),
+    readOnly: true,
+    passed: details.passed,
+    status: details.status,
+    databaseIdentity: context.databaseIdentity ?? null,
+    checks: context.checks,
+    issues: context.issues,
+    errors: context.errors,
+    publicSchemaFingerprint: details.publicSchemaFingerprint ?? null,
+    ...(details.issueCount === undefined ? {} : { issueCount: details.issueCount }),
+    ...(details.warningCount === undefined ? {} : { warningCount: details.warningCount }),
+  }
+}
+
+export function buildFailureReport(context, error) {
+  const diagnostic = classifyDatabaseError(error)
+  const stage = context.stage || 'preflight'
+  const message = sanitizeDiagnostic(diagnostic.message)
+  context.issues.push(message)
+  context.errors.push({ stage, category: diagnostic.category, code: /^[0-9A-Z]{5}$/.test(String(error?.code ?? '')) ? error.code : undefined, message })
+  for (const check of context.checks) {
+    if (check.status === 'running') {
+      check.status = 'failed'
+      check.finishedAt = new Date().toISOString()
+      check.message = message
+    }
+  }
+  if (!context.checks.length || !context.checks.some((check) => check.status === 'failed')) {
+    const finish = beginCheck(stage, context)
+    finish('failed', message)
+  }
+  const checkedAt = new Date().toISOString()
+  return buildDatabasePreflightReport(context, { checkedAt, passed: false, status: 'blocked' })
+}
 
 export function verifyDatabaseReportChecksum(report) {
   if (!/^[a-f0-9]{64}$/i.test(report?.reportChecksum ?? '')) return false
@@ -322,14 +433,27 @@ FROM public_definitions
 
 async function inspectConnection(label, parsed, expected, ca, contracts, issues, plannedChanges = {}) {
   const client = createClient(parsed.url, ca)
-  await client.connect()
+  const finishConnect = beginCheck(`${label}: PostgreSQL connection`)
+  try {
+    await client.connect()
+    finishConnect('passed')
+    trackQueries(client, label)
+  } catch (error) {
+    const diagnostic = classifyDatabaseError(error)
+    finishConnect('failed', diagnostic.message)
+    throw error
+  }
   const connectionStream = client.connection?.stream
   const connectionSecurity = {
     tls: connectionStream?.encrypted === true,
     certificateAuthorized: connectionStream?.authorized === true,
   }
+  const finishTls = beginCheck(`${label}: TLS certificate verification`)
   if (process.env.NODE_ENV === 'production' && (!connectionSecurity.tls || !connectionSecurity.certificateAuthorized)) {
     issues.push(`${label} PostgreSQL connection did not establish TLS with an authorized certificate.`)
+    finishTls('failed', 'TLS certificate verification did not pass.')
+  } else {
+    finishTls('passed', process.env.NODE_ENV === 'production' ? undefined : 'TLS verification is enforced for production preflight only.')
   }
   try {
     const identityResult = await client.query(`
@@ -1032,6 +1156,15 @@ async function main() {
   const options = getOptions()
   const issues = []
   const warnings = []
+  const context = {
+    startedAt: new Date().toISOString(),
+    stage: 'protected environment validation',
+    checks: [],
+    issues,
+    errors: [],
+    databaseIdentity: null,
+  }
+  activeReportContext = context
   const preflightOnly = process.env.MARKETHUB_PREFLIGHT_ONLY === 'true'
   const expected = {
     databaseName: process.env.MARKETPLACE_DATABASE_NAME || 'postgres',
@@ -1043,6 +1176,7 @@ async function main() {
   }
   const expectedProjectRef = process.env.MARKETHUB_SUPABASE_PROJECT_REF?.trim().toLowerCase()
   const ownerConfirmedProjectRef = process.env.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF?.trim().toLowerCase()
+  const finishEnvironment = beginCheck('protected environment configuration')
   if (expected.databaseName !== 'postgres') issues.push('MARKETPLACE_DATABASE_NAME must be postgres for the shared Supabase project.')
   if (expected.schema !== 'marketplace') issues.push('MARKETPLACE_DATABASE_SCHEMA must be exactly marketplace.')
   if (!expectedProjectRef || !/^[a-z0-9]{20}$/i.test(expectedProjectRef)) issues.push('MARKETHUB_SUPABASE_PROJECT_REF must be configured in the protected environment.')
@@ -1054,8 +1188,14 @@ async function main() {
   }
   if (!preflightOnly && (!process.env.MARKETHUB_PREFLIGHT_DATABASE_LOGIN || !process.env.MARKETHUB_PREFLIGHT_DATABASE_USER)) issues.push('Separate preflight login and PostgreSQL role settings are required.')
   if (!preflightOnly && !expected.migrationRole) issues.push('MARKETPLACE_MIGRATION_DATABASE_ROLE is required.')
-  if (issues.length) throw new Error(issues.join('\n'))
+  if (issues.length) {
+    finishEnvironment('failed', 'Protected database settings are incomplete or inconsistent.')
+    throw new Error(issues.join('\n'))
+  }
+  finishEnvironment('passed')
 
+  context.stage = 'database target and TLS validation'
+  const finishTarget = beginCheck('database target and TLS configuration')
   const runtime = preflightOnly ? null : parseDatabaseUrl(process.env.MARKETPLACE_DATABASE_URL, 'MARKETPLACE_DATABASE_URL')
   const migrationUrl = preflightOnly ? process.env.MARKETHUB_PREFLIGHT_DATABASE_URL : process.env.MARKETPLACE_MIGRATION_DATABASE_URL
   const migration = parseDatabaseUrl(migrationUrl, preflightOnly ? 'MARKETHUB_PREFLIGHT_DATABASE_URL' : 'MARKETPLACE_MIGRATION_DATABASE_URL')
@@ -1087,8 +1227,20 @@ async function main() {
   if (migration.database !== expected.databaseName || migration.url.hostname.toLowerCase() !== expected.host.toLowerCase()) issues.push('Database connection URL does not match the configured Supabase database and host.')
   const ca = process.env.MARKETPLACE_DATABASE_CA?.replaceAll('\\n', '\n') || ''
   if (process.env.NODE_ENV === 'production' && !ca) issues.push('MARKETPLACE_DATABASE_CA is required for verified TLS.')
-  if (issues.length) throw new Error(issues.join('\n'))
+  context.databaseIdentity = {
+    databaseName: migration.database,
+    host: migration.url.hostname,
+    role: migration.role,
+    projectRef: expectedProjectRef,
+  }
+  if (issues.length) {
+    finishTarget('failed', 'Database target, role separation, or TLS configuration did not pass validation.')
+    throw new Error(issues.join('\n'))
+  }
+  finishTarget('passed')
 
+  context.stage = 'Marketplace schema contract loading'
+  const finishContracts = beginCheck('Marketplace schema contract loading')
   const schemaSource = await readFile(path.join(platformDir, 'server', 'src', 'database', 'schema.ts'), 'utf8')
   const appSource = await readFile(path.join(platformDir, 'server', 'src', 'app.ts'), 'utf8')
   const snapshotDirectory = path.join(platformDir, 'server', 'src', 'database', 'marketplace-migrations', 'meta')
@@ -1104,8 +1256,13 @@ async function main() {
     if (!manifestValidation.valid || manifestValidation.errors?.length) issues.push('MarketHub migration manifest validation did not pass.')
     else plannedChanges = manifestValidation.plannedChanges ?? plannedChanges
   }
-  if (issues.length) throw new Error(issues.join('\n'))
+  if (issues.length) {
+    finishContracts('failed', 'Marketplace schema contracts or manifest validation did not pass.')
+    throw new Error(issues.join('\n'))
+  }
+  finishContracts('passed')
 
+  context.stage = preflightOnly ? 'read-only preflight database inspection' : 'runtime, migration, and preflight database inspection'
   const runtimeReport = runtime ? await inspectConnection('runtime', runtime, expected, ca, contracts, issues, plannedChanges) : null
   const migrationReport = preflightOnly ? null : await inspectConnection('migration', migration, expected, ca, contracts, issues, plannedChanges)
   const preflightReport = await inspectConnection('preflight', preflightConnection, expected, ca, contracts, issues, plannedChanges)
@@ -1123,6 +1280,7 @@ async function main() {
     }
   }
   const internalReport = {
+    startedAt: context.startedAt,
     checkedAt: new Date().toISOString(),
     readOnly: true,
     target: { projectRef: expectedProjectRef, databaseName: expected.databaseName, host: expected.host, schema: expected.schema },
@@ -1133,18 +1291,25 @@ async function main() {
     plannedChanges,
     publicSchemaFingerprint: runtimeFingerprint,
     status: issues.length ? 'blocked' : warnings.length ? 'warning' : 'passed',
+    checks: context.checks,
     issues,
+    errors: context.errors,
     warnings,
   }
-  const report = {
-    checkedAt: new Date().toISOString(),
-    readOnly: true,
+  context.databaseIdentity = {
+    ...context.databaseIdentity,
+    actualDatabaseName: preflightReport.identity?.database ?? null,
+    actualRole: preflightReport.identity?.role ?? null,
+    actualHost: preflightReport.identity?.host ?? null,
+  }
+  const report = buildDatabasePreflightReport(context, {
+    checkedAt: internalReport.checkedAt,
     passed: issues.length === 0,
-    publicSchemaFingerprint: runtimeFingerprint,
     status: issues.length ? 'blocked' : warnings.length ? 'warning' : 'passed',
+    publicSchemaFingerprint: runtimeFingerprint,
     issueCount: issues.length,
     warningCount: warnings.length,
-  }
+  })
   addDatabaseReportChecksum(internalReport)
   addDatabaseReportChecksum(report)
   const serialized = `${JSON.stringify(report, null, 2)}\n`
@@ -1158,19 +1323,20 @@ async function main() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  main().catch(async () => {
-    const reportPath = getOptions().reportPath
-    if (reportPath) {
-      const report = {
-        checkedAt: new Date().toISOString(),
-        readOnly: true,
-        status: 'blocked',
-        passed: false,
-      }
-      addDatabaseReportChecksum(report)
-      await writeFile(path.resolve(reportPath), `${JSON.stringify(report, null, 2)}\n`, 'utf8').catch(() => {})
+  main().catch(async (error) => {
+    const options = getOptions()
+    const context = activeReportContext ?? {
+      startedAt: new Date().toISOString(), stage: 'preflight startup', checks: [], issues: [], errors: [], databaseIdentity: null,
     }
-    process.stderr.write('Database preflight failed. Review the protected operator procedure.\n')
+    const report = buildFailureReport(context, error)
+    addDatabaseReportChecksum(report)
+    if (options.reportPath) {
+      await writeFile(path.resolve(options.reportPath), `${JSON.stringify(report, null, 2)}\n`, 'utf8').catch(() => {})
+    }
+    if (options.internalReportPath) {
+      await writeFile(path.resolve(options.internalReportPath), `${JSON.stringify(report, null, 2)}\n`, 'utf8').catch(() => {})
+    }
+    process.stderr.write(`Database preflight blocked during ${sanitizeDiagnostic(context.stage)}. See the detailed preflight report.\n`)
     process.exitCode = 1
   })
 }

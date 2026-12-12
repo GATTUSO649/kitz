@@ -17,6 +17,14 @@ async function readJson(filename) {
   try { return JSON.parse(await readFile(path.join(outputDirectory, filename), 'utf8')) } catch { return null }
 }
 
+function sanitizeDiagnostic(value) {
+  return String(value ?? '')
+    .replace(/-----BEGIN [^-]+-----[\s\S]*?-----END [^-]+-----/g, '[REDACTED CERTIFICATE]')
+    .replace(/\bpostgres(?:ql)?:\/\/[^\s"'<>]+/gi, '[REDACTED DATABASE URL]')
+    .replace(/((?:password|passwd|token|access[_-]?key|secret)\s*[=:]\s*)[^\s,;]+/gi, '$1[REDACTED]')
+    .replace(/\bBearer\s+[^\s"'<>]+/gi, 'Bearer [REDACTED]')
+}
+
 const migrationPlan = await readJson('migration-plan.json')
 if (migrationPlan) {
   const approvalData = {
@@ -46,6 +54,9 @@ if (manifestValidation) {
   await writeFile(path.join(outputDirectory, 'manifest-validation.json'), `${JSON.stringify({
     valid: approvalData.valid && !approvalData.errors.length,
     manifestFingerprint: createHash('sha256').update(JSON.stringify(approvalData)).digest('hex'),
+    pendingMigrationIds: approvalData.pendingMigrationIds,
+    approvedPendingMigrationIds: approvalData.approvedPendingMigrationIds,
+    errors: approvalData.errors.map(sanitizeDiagnostic),
   }, null, 2)}\n`, 'utf8')
 }
 
