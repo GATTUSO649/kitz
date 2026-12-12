@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url'
 
 const productionProject = 'qpfrobbaqblamgrbhjup'
 const productionHost = 'aws-0-eu-west-1.pooler.supabase.com'
+
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 function addCheck(checks, name, status, detail) {
@@ -20,12 +21,33 @@ function inferProjectReference(url) {
 export function validatePreflightEnvironment(environment, { target = environment.MARKETHUB_TARGET, now = Date.now() } = {}) {
   const checks = []
   const expectedProject = String(environment.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF ?? '').trim().toLowerCase()
+  const configuredProject = String(environment.MARKETHUB_SUPABASE_PROJECT_REF ?? '').trim().toLowerCase()
   const expectedHost = String(environment.MARKETPLACE_DATABASE_HOST ?? '').trim().toLowerCase()
+  const stagingProject = String(environment.MARKETHUB_OWNER_CONFIRMED_STAGING_PROJECT_REF ?? '').trim().toLowerCase()
+  const productionProjectReference = String(environment.MARKETHUB_OWNER_CONFIRMED_PRODUCTION_PROJECT_REF ?? '').trim().toLowerCase()
+  const selectedTarget = String(target ?? '').trim().toLowerCase()
+  const selectedProject = selectedTarget === 'production' ? productionProjectReference
+    : selectedTarget === 'staging' ? stagingProject : ''
+  const expectedPublicFingerprint = String(selectedTarget === 'production'
+    ? environment.MARKETHUB_KITZ_PUBLIC_SCHEMA_FINGERPRINT_PRODUCTION ?? ''
+    : environment.MARKETHUB_KITZ_PUBLIC_SCHEMA_FINGERPRINT_STAGING ?? '').trim().toLowerCase()
 
   const projectValid = /^[a-z0-9]{20}$/i.test(expectedProject)
-    && String(environment.MARKETHUB_SUPABASE_PROJECT_REF ?? '').trim().toLowerCase() === expectedProject
+    && configuredProject === expectedProject
+    && Boolean(selectedProject)
+    && selectedProject === expectedProject
+    && /^[a-z0-9]{20}$/i.test(stagingProject)
+    && productionProjectReference === productionProject
+    && stagingProject !== productionProjectReference
     && (target !== 'production' || expectedProject === productionProject)
   addCheck(checks, 'confirmed Supabase project', projectValid ? 'passed' : expectedProject ? 'failed' : 'not_verified', 'Owner-confirmed and configured project references must match the intended target.')
+  const targetSeparationValid = selectedTarget === 'production' || selectedTarget === 'staging'
+    ? /^[a-z0-9]{20}$/i.test(stagingProject) && /^[a-z0-9]{20}$/i.test(productionProjectReference) && stagingProject !== productionProjectReference
+      && selectedProject === expectedProject
+    : false
+  addCheck(checks, 'staging and production project separation', targetSeparationValid ? 'passed' : expectedProject ? 'failed' : 'not_verified', 'Staging and production must use distinct owner-confirmed Supabase project references.')
+  const publicFingerprintValid = /^[a-f0-9]{64}$/.test(expectedPublicFingerprint)
+  addCheck(checks, 'owner-approved Kitz public-schema baseline', publicFingerprintValid ? 'passed' : expectedPublicFingerprint ? 'failed' : 'not_verified', 'A target-specific 64-character SHA-256 baseline must be provided independently of this preflight run.')
 
   const hostValid = expectedHost.length > 0 && !/placeholder|example|replace|changeme|your_/i.test(expectedHost)
     && (target !== 'production' || expectedHost === productionHost)
@@ -37,12 +59,13 @@ export function validatePreflightEnvironment(environment, { target = environment
   const database = decodeURIComponent(url?.pathname.replace(/^\//, '') ?? '')
   const username = decodeURIComponent(url?.username ?? '')
   const role = url?.hostname.toLowerCase().endsWith('.pooler.supabase.com') ? username.split('.')[0] : username
+  const observedProject = url ? inferProjectReference(url) : ''
   const urlValid = Boolean(url)
     && ['postgres:', 'postgresql:'].includes(url.protocol)
     && url.hostname.toLowerCase() === expectedHost
     && database === 'postgres'
     && role === 'markethub_preflight'
-    && inferProjectReference(url) === expectedProject
+    && observedProject === expectedProject
     && !/placeholder|example\.com|your_pooler_host|changeme|replace/i.test(url.hostname)
   addCheck(checks, 'read-only PostgreSQL URL', urlValid ? 'passed' : rawUrl ? 'failed' : 'not_verified', 'URL must target postgres on the confirmed host/project and authenticate as markethub_preflight.')
 
@@ -90,8 +113,25 @@ export function validatePreflightEnvironment(environment, { target = environment
   const passed = checks.every((check) => check.status === 'passed')
   const report = {
     version: 1,
+    reportVersion: 1,
     checkedAt: new Date(now).toISOString(),
+    reportDateUtc: new Date(now).toISOString(),
+    commitSha: /^[a-f0-9]{40}$/i.test(environment.GITHUB_SHA ?? '') ? environment.GITHUB_SHA : null,
+    githubRunId: /^\d+$/.test(environment.GITHUB_RUN_ID ?? '') ? environment.GITHUB_RUN_ID : null,
     target: target ?? 'unknown',
+    targetEnvironment: target ?? 'unknown',
+    expectedProjectReference: expectedProject || null,
+    configuredProjectReference: configuredProject || null,
+    stagingProjectReference: stagingProject || null,
+    productionProjectReference: productionProjectReference || null,
+    expectedPublicSchemaFingerprint: publicFingerprintValid ? expectedPublicFingerprint : null,
+    observedProjectReference: observedProject || null,
+    expectedDatabase: 'postgres',
+    expectedSchema: 'marketplace',
+    expectedHost: expectedHost || null,
+    observedHost: url && url.hostname.toLowerCase() === expectedHost ? url.hostname.toLowerCase() : null,
+    observedDatabase: database || null,
+    observedRole: role || null,
     passed,
     status: passed ? 'passed' : 'blocked',
     checks,

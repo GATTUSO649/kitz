@@ -7,9 +7,18 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import pg from 'pg'
-import { buildDatabaseClientOptions, buildDatabasePreflightReport, buildFailureReport, classifyDatabaseError, databaseRoleFromUrl, marketplaceColumnDefinitionDrift, marketplaceMigratorIssues, marketplaceOwnershipIssues, marketplacePublicAclIssues, marketplaceRlsDrift, marketplaceSequenceAndFunctionIssues, marketplaceTableName, missingForeignKeyRelationships, missingMarketplaceSchemaObjects, missingPrimaryKeyRelationships, runtimeSequencePrivilegeIssues, trackQueries, verifyDatabaseReportChecksum } from './database-preflight.mjs'
+import { buildDatabaseClientOptions, buildDatabasePreflightReport, buildFailureReport, classifyDatabaseError, databaseRoleFromUrl, fingerprintPublicSchemaDefinitions, marketplaceColumnDefinitionDrift, marketplaceMigratorIssues, marketplaceOwnershipIssues, marketplacePublicAclIssues, marketplaceRlsDrift, marketplaceSequenceAndFunctionIssues, marketplaceTableName, missingForeignKeyRelationships, missingMarketplaceSchemaObjects, missingPrimaryKeyRelationships, runtimeSequencePrivilegeIssues, trackQueries, verifyDatabaseReportChecksum } from './database-preflight.mjs'
 
 const scriptPath = fileURLToPath(new URL('./database-preflight.mjs', import.meta.url))
+
+test('public schema fingerprint is deterministic SHA-256 and changes when definitions change', () => {
+  const definitions = ['relation:users:r', 'column:users:email:text']
+  const first = fingerprintPublicSchemaDefinitions(definitions.join('\n'))
+  assert.match(first, /^[a-f0-9]{64}$/)
+  assert.equal(first, fingerprintPublicSchemaDefinitions(definitions.join('\n')))
+  assert.notEqual(first, fingerprintPublicSchemaDefinitions([...definitions, 'grant:anon:users:SELECT'].join('\n')))
+  assert.notEqual(fingerprintPublicSchemaDefinitions(''), first)
+})
 
 test('database preflight preserves strict CA verification when the URL contains SSL parameters', () => {
   const { Client } = pg
@@ -28,18 +37,23 @@ test('database preflight writes a detailed blocked report on connection failure'
   const directory = await mkdtemp(path.join(os.tmpdir(), 'database-preflight-'))
   const reportPath = path.join(directory, 'database-preflight.json')
   const projectRef = 'abcdefghijklmnopqrst'
-  const databaseUrl = `postgresql://markethub_preflight.${projectRef}:test-password@127.0.0.1:1/postgres`
+  const databaseUrl = `postgresql://markethub_preflight.${projectRef}:test-password@aws-0-eu-west-1.pooler.supabase.com:1/postgres`
   try {
     const result = spawnSync(process.execPath, [scriptPath, '--report', reportPath], {
       encoding: 'utf8',
       env: {
         ...process.env,
         NODE_ENV: 'test',
+        MARKETHUB_TARGET: 'staging',
         MARKETHUB_PREFLIGHT_ONLY: 'true',
         MARKETHUB_PREFLIGHT_DATABASE_URL: databaseUrl,
         MARKETHUB_SUPABASE_PROJECT_REF: projectRef,
         MARKETHUB_OWNER_CONFIRMED_PROJECT_REF: projectRef,
-        MARKETPLACE_DATABASE_HOST: '127.0.0.1',
+        MARKETHUB_OWNER_CONFIRMED_STAGING_PROJECT_REF: projectRef,
+        MARKETHUB_OWNER_CONFIRMED_PRODUCTION_PROJECT_REF: 'qpfrobbaqblamgrbhjup',
+        MARKETHUB_KITZ_PUBLIC_SCHEMA_FINGERPRINT_STAGING: 'a'.repeat(64),
+        MARKETPLACE_DATABASE_HOST: 'aws-0-eu-west-1.pooler.supabase.com',
+        MARKETPLACE_DATABASE_CA: await readFile(new URL('../../certs/markethub-supabase-ca.pem', import.meta.url), 'utf8'),
       },
     })
     assert.notEqual(result.status, 0)

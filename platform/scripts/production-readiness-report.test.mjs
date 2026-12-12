@@ -12,6 +12,12 @@ const host = 'aws-0-eu-west-1.pooler.supabase.com'
 function baseInput(overrides = {}) {
   const now = Date.now()
   const report = {
+    reportVersion: 1,
+    reportDateUtc: new Date(now).toISOString(),
+    commitSha: 'a'.repeat(40),
+    githubRunId: '1234',
+    targetEnvironment: 'production',
+    expectedProjectReference: project,
     liveEvidenceAvailable: true,
     checks: [{ name: 'migration manifest validation', status: 'passed' }],
     reportChecksum: 'placeholder',
@@ -19,7 +25,7 @@ function baseInput(overrides = {}) {
   delete report.reportChecksum
   report.reportChecksum = createHash('sha256').update(JSON.stringify(report)).digest('hex')
   return {
-    environmentReport: withChecksum({ passed: true, status: 'passed' }),
+    environmentReport: withChecksum({ reportVersion: 1, commitSha: 'a'.repeat(40), githubRunId: '1234', targetEnvironment: 'production', expectedProjectReference: project, passed: true, status: 'passed' }),
     reconciliationReport: report,
     backupManifest: null,
     recoveryReport: null,
@@ -27,6 +33,9 @@ function baseInput(overrides = {}) {
     expectedProject: project,
     expectedHost: host,
     now,
+    commitSha: 'a'.repeat(40),
+    githubRunId: '1234',
+    targetEnvironment: 'production',
     ...overrides,
   }
 }
@@ -110,6 +119,11 @@ test('readiness report verifies backup archive identity and digest but requires 
     const sha256 = createHash('sha256').update(archive).digest('hex')
     process.env.MARKETHUB_BACKUP_IDENTITY = '7bf1458c-7649-4e76-b219-f8faf79e704c'
     const backupManifest = withChecksum({
+      reportVersion: 1,
+      commitSha: 'a'.repeat(40),
+      githubRunId: '1234',
+      targetEnvironment: 'production',
+      expectedProjectReference: project,
       backupId: process.env.MARKETHUB_BACKUP_IDENTITY,
       status: 'BACKUP_VERIFIED',
       completedAt: new Date().toISOString(),

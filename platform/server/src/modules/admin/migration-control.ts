@@ -92,7 +92,14 @@ export function verifyBackupRecoveryEvidence(backup: unknown, recovery: unknown,
   const backupIdentity = environment.MARKETHUB_BACKUP_IDENTITY?.trim()
   const backupCompletedAt = environment.MARKETHUB_BACKUP_COMPLETED_AT?.trim()
   const restoreCompletedAt = environment.MARKETHUB_RESTORE_COMPLETED_AT?.trim()
-  return checksumMatches(backupReport)
+  return backupReport.reportVersion === 1
+    && recoveryReport.reportVersion === 1
+    && typeof backupReport.commitSha === 'string' && backupReport.commitSha === recoveryReport.commitSha
+    && typeof backupReport.githubRunId === 'string' && backupReport.githubRunId === recoveryReport.githubRunId
+    && typeof backupReport.targetEnvironment === 'string' && backupReport.targetEnvironment === recoveryReport.targetEnvironment
+    && backupReport.expectedProjectReference === expectedProject
+    && recoveryReport.expectedProjectReference === expectedProject
+    && checksumMatches(backupReport)
     && checksumMatches(recoveryReport)
     && backupReport.status === 'BACKUP_VERIFIED'
     && backupReport.backupId === backupIdentity

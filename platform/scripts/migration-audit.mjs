@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { readdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -403,8 +404,15 @@ async function main() {
   })
   process.stdout.write(result.markdown)
   if (reportPath) await writeFile(reportPath, result.markdown, 'utf8')
-  if (jsonReportPath) await writeFile(jsonReportPath, `${JSON.stringify({
+  if (jsonReportPath) {
+    const report = {
+    reportVersion: 1,
+    checkedAt: new Date().toISOString(),
     commit: valueAfter('--head') ?? process.env.GITHUB_SHA ?? 'local',
+    commitSha: valueAfter('--head') ?? process.env.GITHUB_SHA ?? 'local',
+    githubRunId: process.env.GITHUB_RUN_ID ?? 'local',
+    targetEnvironment: process.env.MARKETHUB_TARGET ?? 'unknown',
+    expectedProjectReference: process.env.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF?.trim().toLowerCase() || null,
     migrationCount: result.migrationSummary.length,
     pendingVersions: result.pendingVersions ?? [],
     remoteOnlyVersions: result.remoteOnlyVersions ?? [],
@@ -413,7 +421,10 @@ async function main() {
     migrationSummary: result.migrationSummary,
     rootSchemaCoverage: result.rootSchemaCoverage,
     marketplaceSchemaInventory: result.marketplaceSchemaInventory,
-  }, null, 2)}\n`, 'utf8')
+    }
+    report.reportChecksum = createHash('sha256').update(JSON.stringify(report)).digest('hex')
+    await writeFile(jsonReportPath, `${JSON.stringify(report, null, 2)}\n`, 'utf8')
+  }
   if (result.problems.length) process.exitCode = 1
 }
 

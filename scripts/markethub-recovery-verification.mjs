@@ -199,6 +199,14 @@ async function main() {
   const r2DownloadRequested = argument('--r2-download', 'false').toLowerCase() === 'true'
   const r2UploadRequested = argument('--r2-upload', 'false').toLowerCase() === 'true'
   const outputDirectory = path.resolve(argument('--output-dir', path.join(process.env.USERPROFILE || os.homedir(), 'Documents', 'MarketHub-Backups')))
+  const reportMetadata = {
+    reportVersion: 1,
+    commitSha: process.env.GITHUB_SHA ?? 'local',
+    githubRunId: process.env.GITHUB_RUN_ID ?? 'local',
+    targetEnvironment: process.env.MARKETHUB_TARGET ?? 'unknown',
+    expectedProjectReference: (process.env.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF || '').trim().toLowerCase() || null,
+    expectedRestoreProjectReference: (process.env.MARKETHUB_OWNER_CONFIRMED_RESTORE_PROJECT_REF || process.env.MARKETPLACE_OWNER_CONFIRMED_RESTORE_PROJECT_REF || '').trim().toLowerCase() || null,
+  }
 
   await fs.mkdir(outputDirectory, { recursive: true, mode: 0o700 })
 
@@ -374,6 +382,11 @@ async function main() {
     manifestSha256 = manifest?.archive?.sha256 ?? null
     backupIdentity = manifest?.backupId ?? null
     if (manifest.status !== 'BACKUP_VERIFIED'
+      || manifest.reportVersion !== 1
+      || manifest.commitSha !== (process.env.GITHUB_SHA ?? 'local')
+      || manifest.githubRunId !== (process.env.GITHUB_RUN_ID ?? 'local')
+      || manifest.targetEnvironment !== (process.env.MARKETHUB_TARGET ?? 'unknown')
+      || manifest.expectedProjectReference !== ownerProject
       || manifest.databaseIdentity?.projectReference !== sourceProject
       || manifest.databaseIdentity?.database !== sourceDatabase
       || manifest.databaseIdentity?.endpointHost?.toLowerCase() !== sourceUrl.hostname.toLowerCase()
@@ -426,6 +439,7 @@ async function main() {
   const restore = runCommand(pgRestoreTool, ['--exit-on-error', '--single-transaction', '--no-owner', '--no-acl', `--use-list=${restoreListPath}`, `--dbname=service=${restoreService}`, archivePath], baseEnv)
   if (restore.exitCode !== 0) {
     const report = {
+      ...reportMetadata,
       status: 'failed',
       completedAt: new Date().toISOString(),
       backupIdentity,
@@ -511,6 +525,7 @@ async function main() {
     restoreIdentityMatches: Boolean(restoreIdentityMatches),
   })
   const report = {
+    ...reportMetadata,
     status: restoreVerified ? 'verified' : 'failed',
     completedAt: new Date().toISOString(),
     backupIdentity,
@@ -555,7 +570,27 @@ async function main() {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   main().catch((error) => {
-    process.stderr.write(`${redactPostgresSecrets(error instanceof Error ? error.message : String(error), process.env)}\n`)
+    const message = redactPostgresSecrets(error instanceof Error ? error.message : String(error), process.env)
+    const outputDirectory = path.resolve(argument('--output-dir', path.join(process.env.USERPROFILE || os.homedir(), 'Documents', 'MarketHub-Backups')))
+    const failure = addRecoveryReportChecksum({
+      reportVersion: 1,
+      commitSha: process.env.GITHUB_SHA ?? 'local',
+      githubRunId: process.env.GITHUB_RUN_ID ?? 'local',
+      targetEnvironment: process.env.MARKETHUB_TARGET ?? 'unknown',
+      expectedProjectReference: (process.env.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF || '').trim().toLowerCase() || null,
+      expectedRestoreProjectReference: (process.env.MARKETHUB_OWNER_CONFIRMED_RESTORE_PROJECT_REF || process.env.MARKETPLACE_OWNER_CONFIRMED_RESTORE_PROJECT_REF || '').trim().toLowerCase() || null,
+      status: 'failed',
+      completedAt: new Date().toISOString(),
+      restoreVerified: false,
+      BACKUP_RESTORE_VERIFIED: false,
+      failureReason: message,
+    })
+    fs.mkdir(outputDirectory, { recursive: true }).then(() => fs.writeFile(
+      path.join(outputDirectory, `recovery-verification-startup-${new Date().toISOString().replace(/[:.]/g, '-')}.json`),
+      `${JSON.stringify(failure, null, 2)}\n`,
+      { mode: 0o600 },
+    )).catch(() => {})
+    process.stderr.write(`${message}\n`)
     process.exitCode = 1
   })
 }

@@ -36,8 +36,12 @@ jobs:
       MARKETPLACE_SCHEMA_OWNER_ROLE: markethub_schema_owner
       MARKETHUB_MIGRATION_APPROVER_EMAILS: ${{ vars.MARKETHUB_MIGRATION_APPROVER_EMAILS }}
       MARKETHUB_APPROVAL_SIGNING_PUBLIC_KEY: ${{ vars.MARKETHUB_APPROVAL_SIGNING_PUBLIC_KEY }}
-      MARKETHUB_SUPABASE_PROJECT_REF: ${{ vars.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF }}
+      MARKETHUB_SUPABASE_PROJECT_REF: ${{ vars.MARKETHUB_SUPABASE_PROJECT_REF }}
       MARKETHUB_OWNER_CONFIRMED_PROJECT_REF: ${{ vars.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF }}
+      MARKETHUB_OWNER_CONFIRMED_STAGING_PROJECT_REF: ${{ vars.MARKETHUB_OWNER_CONFIRMED_STAGING_PROJECT_REF }}
+      MARKETHUB_OWNER_CONFIRMED_PRODUCTION_PROJECT_REF: ${{ vars.MARKETHUB_OWNER_CONFIRMED_PRODUCTION_PROJECT_REF }}
+      MARKETHUB_KITZ_PUBLIC_SCHEMA_FINGERPRINT_STAGING: ${{ vars.MARKETHUB_KITZ_PUBLIC_SCHEMA_FINGERPRINT_STAGING }}
+      MARKETHUB_KITZ_PUBLIC_SCHEMA_FINGERPRINT_PRODUCTION: ${{ vars.MARKETHUB_KITZ_PUBLIC_SCHEMA_FINGERPRINT_PRODUCTION }}
       MARKETPLACE_DATABASE_CA: ${{ secrets.MARKETPLACE_DATABASE_CA || secrets.SUPABASE_CA_CERT }}
       MARKETPLACE_BACKUP_DATABASE_URL: ${{ secrets.MARKETPLACE_BACKUP_DATABASE_URL }}
       MARKETPLACE_BACKUP_DIRECT_DATABASE_URL: ${{ secrets.MARKETPLACE_BACKUP_DIRECT_DATABASE_URL }}
@@ -220,7 +224,7 @@ jobs:
         continue-on-error: true
         env:
           MARKETHUB_OWNER_CONFIRMED_PROJECT_REF: ${{ vars.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF }}
-        run: node scripts/run-sanitized-command.mjs --log "$RUNNER_TEMP/markethub-preflight/database-preflight.log" -- node scripts/database-preflight.mjs --baseline "$RUNNER_TEMP/markethub-preflight/database-baseline.json" --report "$RUNNER_TEMP/markethub-preflight/database-preflight.json" --internal-report "$RUNNER_TEMP/markethub-preflight/database-preflight-internal.json"
+        run: node scripts/run-sanitized-command.mjs --log "$RUNNER_TEMP/markethub-preflight/database-preflight.log" -- node scripts/database-preflight.mjs --migration-audit "$RUNNER_TEMP/markethub-preflight/migration-audit.json" --baseline "$RUNNER_TEMP/markethub-preflight/database-baseline.json" --report "$RUNNER_TEMP/markethub-preflight/database-preflight.json" --internal-report "$RUNNER_TEMP/markethub-preflight/database-preflight-internal.json"
         working-directory: platform
 
       - name: Validate migration inventory and explicit Marketplace allowlist
@@ -229,7 +233,7 @@ jobs:
         run: |
           audit_stdout="$RUNNER_TEMP/markethub-preflight/migration-plan.stdout"
           audit_stderr="$RUNNER_TEMP/markethub-preflight/migration-plan.stderr"
-          if node scripts/migration-audit.mjs --ledger "$RUNNER_TEMP/markethub-preflight/migration-ledger.log" --report "$RUNNER_TEMP/markethub-preflight/migration-audit.md" --json-report "$RUNNER_TEMP/markethub-preflight/migration-plan.json" > "$audit_stdout" 2> "$audit_stderr"; then
+          if node scripts/migration-audit.mjs --strict-marketplace --ledger "$RUNNER_TEMP/markethub-preflight/migration-ledger.log" --report "$RUNNER_TEMP/markethub-preflight/migration-audit.md" --json-report "$RUNNER_TEMP/markethub-preflight/migration-plan.json" > "$audit_stdout" 2> "$audit_stderr"; then
             :
           else
             status=$?
@@ -260,7 +264,7 @@ jobs:
         id: reconciliation
         if: always()
         continue-on-error: true
-        run: node scripts/write-live-reconciliation-report.mjs --ledger "$RUNNER_TEMP/markethub-preflight/migration-ledger.log" --database-preflight "$RUNNER_TEMP/markethub-preflight/database-preflight.json" --internal-report "$RUNNER_TEMP/markethub-preflight/database-preflight-internal.json" --migration-audit "$RUNNER_TEMP/markethub-preflight/migration-plan.json" --manifest-validation "$RUNNER_TEMP/markethub-preflight/manifest-validation.json" --output "$RUNNER_TEMP/markethub-preflight/live-reconciliation.json" --markdown "$RUNNER_TEMP/markethub-preflight/live-reconciliation.md" --project-ref "$MARKETHUB_OWNER_CONFIRMED_PROJECT_REF" --host "$MARKETPLACE_DATABASE_HOST" --commit "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID"
+        run: node scripts/write-live-reconciliation-report.mjs --ledger "$RUNNER_TEMP/markethub-preflight/migration-ledger.log" --database-preflight "$RUNNER_TEMP/markethub-preflight/database-preflight.json" --internal-report "$RUNNER_TEMP/markethub-preflight/database-preflight-internal.json" --migration-audit "$RUNNER_TEMP/markethub-preflight/migration-plan.json" --manifest-validation "$RUNNER_TEMP/markethub-preflight/manifest-validation.json" --output "$RUNNER_TEMP/markethub-preflight/live-reconciliation.json" --markdown "$RUNNER_TEMP/markethub-preflight/live-reconciliation.md" --project-ref "$MARKETHUB_OWNER_CONFIRMED_PROJECT_REF" --host "$MARKETPLACE_DATABASE_HOST" --commit "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --target "$MARKETHUB_TARGET"
         working-directory: platform
 
       - name: Upload migration preflight evidence
@@ -271,6 +275,7 @@ jobs:
           path: |
             ${{ runner.temp }}/markethub-preflight/migration-ledger.log
             ${{ runner.temp }}/markethub-preflight/migration-audit.md
+            ${{ runner.temp }}/markethub-preflight/migration-audit.json
             ${{ runner.temp }}/markethub-preflight/migration-plan.json
             ${{ runner.temp }}/markethub-preflight/manifest-validation.json
             ${{ runner.temp }}/markethub-preflight/migration-plan.stdout

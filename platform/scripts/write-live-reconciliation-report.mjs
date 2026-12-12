@@ -15,7 +15,70 @@ async function readJson(filePath) {
   try { return JSON.parse(await fs.readFile(filePath, 'utf8')) } catch { return null }
 }
 
-export function buildLiveReconciliationReport({ ledgerRows, databaseReport, internalReport, projectReference, expectedHost, migrationAuditReport, manifestValidationReport, commit, runId, ledgerName, databaseReportName, now = Date.now() }) {
+export function evidenceEnvelopeIssues(reports, { commit, runId, targetEnvironment, projectReference }) {
+  const issues = []
+  if (!/^[a-f0-9]{40}$/i.test(commit ?? '')) issues.push('workflow commit SHA is missing or malformed')
+  if (!/^\d+$/.test(runId ?? '')) issues.push('workflow run ID is missing or malformed')
+  if (!['staging', 'production'].includes(targetEnvironment ?? '')) issues.push('target environment is missing or unsupported')
+  for (const [name, report] of Object.entries(reports)) {
+    if (!report || typeof report !== 'object') {
+      issues.push(`${name} report is missing`)
+      continue
+    }
+    if (report.reportVersion !== 1) issues.push(`${name} report version is missing or unsupported`)
+    if (report.commitSha !== commit) issues.push(`${name} commit SHA does not match this workflow run`)
+    if (report.githubRunId !== runId) issues.push(`${name} GitHub run ID does not match this workflow run`)
+    if (report.targetEnvironment !== targetEnvironment) issues.push(`${name} target environment does not match this workflow run`)
+    if (report.expectedProjectReference !== projectReference) issues.push(`${name} project reference does not match the owner-confirmed target`)
+    if (!/^[a-f0-9]{64}$/i.test(report.reportChecksum ?? '')
+      || createHash('sha256').update(JSON.stringify(Object.fromEntries(Object.entries(report).filter(([key]) => key !== 'reportChecksum')))).digest('hex') !== report.reportChecksum) {
+      issues.push(`${name} report checksum is missing or invalid`)
+    }
+  }
+  return [...new Set(issues)]
+}
+
+export function buildMarketplaceSchemaProvenance(auditReport) {
+  const inventory = auditReport?.marketplaceSchemaInventory ?? []
+  const rootCoverage = auditReport?.rootSchemaCoverage ?? {}
+  const rootCreatedTables = new Set((auditReport?.migrationSummary ?? []).flatMap((migration) => migration.tableCreates ?? []))
+  const missingRootCreates = new Set(rootCoverage.missingRootSupabaseCreates ?? [])
+  const documentedRentalTables = new Set([
+    'marketplace_rental_assignments', 'marketplace_rental_invoices', 'marketplace_rental_maintenance',
+    'marketplace_rental_notifications', 'marketplace_rental_payments', 'marketplace_rental_tenancies', 'marketplace_rental_units',
+  ])
+  const tables = inventory.map((item) => {
+    const creationMigrations = item.creationMigrations ?? []
+    const rootHistory = rootCreatedTables.has(item.table)
+    const source = rootHistory ? 'root-supabase-history'
+      : creationMigrations.length ? 'historical-drizzle-provenance-only' : 'unmapped'
+    return {
+      table: item.table,
+      source,
+      creationMigrations,
+      rootSupabaseHistoryGap: missingRootCreates.has(item.table),
+      documentedRentalHistoryGap: documentedRentalTables.has(item.table),
+      columns: item.columns,
+      primaryKey: item.primaryKey,
+      foreignKeys: item.foreignKeys,
+      indexes: item.indexes,
+      checkConstraints: item.checkConstraints,
+      uniqueConstraints: item.uniqueConstraints,
+      rls: item.rowLevelSecurity,
+    }
+  }).sort((left, right) => left.table.localeCompare(right.table))
+  const issues = []
+  if (rootCoverage.expectedTables !== 39 || inventory.length !== 39) issues.push('Static Marketplace provenance does not enumerate exactly 39 Drizzle table contracts.')
+  if (rootCoverage.rootSupabaseCreatedTables !== 14 || missingRootCreates.size !== 25) issues.push('Static root Supabase history differs from the reviewed 14-created/25-gap inventory.')
+  if ((rootCoverage.missingDrizzleCreates ?? []).length) issues.push('One or more declared Marketplace tables have no current Drizzle creation provenance.')
+  for (const table of tables) if (table.source === 'unmapped') issues.push(`Marketplace table ${table.table} has no declared migration source; classify it before release.`)
+  for (const table of documentedRentalTables) {
+    if (!tables.some((item) => item.table === table)) issues.push(`Documented rental table ${table} is absent from the current Drizzle contract inventory.`)
+  }
+  return { tables, rootHistoryGapCount: missingRootCreates.size, documentedRentalTables: [...documentedRentalTables].sort(), issues }
+}
+
+export function buildLiveReconciliationReport({ ledgerRows, databaseReport, internalReport, projectReference, expectedHost, migrationAuditReport, manifestValidationReport, commit, runId, targetEnvironment, ledgerName, databaseReportName, now = Date.now() }) {
   const preflight = internalReport?.preflight
   const identity = preflight?.identity
   const runtimeRole = preflight?.runtimeRole
@@ -29,11 +92,23 @@ export function buildLiveReconciliationReport({ ledgerRows, databaseReport, inte
   const remoteOnlyVersions = [...remoteVersions].filter((version) => !localVersions.has(version)).sort()
   const appliedVersions = [...localVersions].filter((version) => remoteVersions.has(version)).sort()
   const ledgerParsed = (ledgerRows ?? []).length > 0
-  const check = (name, passed, verified, detail) => ({ name, status: passed ? 'passed' : verified ? 'failed' : 'not_verified', detail })
+  const cliRemoteVersions = [...new Set((ledgerRows ?? []).map((row) => row.remote).filter(Boolean))].sort()
+  const databaseLedgerRows = preflight?.supabaseMigrationLedger?.rows ?? []
+  const databaseRemoteVersions = [...new Set(databaseLedgerRows.map((row) => row.version).filter(Boolean))].sort()
+  const databaseLedgerMatchesCli = Array.isArray(preflight?.supabaseMigrationLedger?.rows)
+    && JSON.stringify(cliRemoteVersions) === JSON.stringify(databaseRemoteVersions)
   const recent = (value) => {
     const timestamp = Date.parse(value ?? '')
     return Number.isFinite(timestamp) && timestamp <= now + 5 * 60_000 && now - timestamp <= 24 * 60 * 60_000
   }
+  const envelopeIssues = evidenceEnvelopeIssues({ databasePreflight: databaseReport, internalDatabase: internalReport, migrationAudit: migrationAuditReport, manifestValidation: manifestValidationReport }, {
+    commit, runId, targetEnvironment, projectReference,
+  })
+  for (const [name, report] of Object.entries({ databasePreflight: databaseReport, internalDatabase: internalReport, migrationAudit: migrationAuditReport, manifestValidation: manifestValidationReport })) {
+    if (report && !recent(report.checkedAt)) envelopeIssues.push(`${name} report is stale or has an invalid timestamp`)
+  }
+  const sameEvidenceRun = envelopeIssues.length === 0
+  const check = (name, passed, verified, detail) => ({ name, status: passed ? 'passed' : verified ? 'failed' : 'not_verified', detail })
   const targetMatched = /^[a-z0-9]{20}$/i.test(projectReference ?? '')
     && internalReport?.target?.projectRef === projectReference
     && internalReport?.target?.databaseName === 'postgres'
@@ -89,8 +164,9 @@ export function buildLiveReconciliationReport({ ledgerRows, databaseReport, inte
       && typeof table.force_rls === 'boolean' && Array.isArray(table.policies))
   const databaseFresh = recent(databaseReport?.checkedAt) && recent(internalReport?.checkedAt)
   const ledgerConsistent = ledgerParsed && pendingVersions.length === 0 && remoteOnlyVersions.length === 0
-    && preflight?.supabaseMigrationLedger?.exists === true
+    && preflight?.supabaseMigrationLedger?.exists === true && databaseLedgerMatchesCli
   const databaseEvidencePassed = databaseReportPassed && internalPassed && databaseFresh
+  const schemaProvenance = buildMarketplaceSchemaProvenance(migrationAuditReport)
   const checks = [
     check('project, database, schema, and host identity', targetMatched, Boolean(internalReport?.target && identity), `expected project=${projectReference || 'unconfigured'}, database=postgres, schema=marketplace, host=${expectedHost || 'unconfigured'}; observed role=${identity?.role || 'unavailable'}`),
     check('read-only database preflight', databaseEvidencePassed, Boolean(databaseReport && internalReport), 'Requires fresh public and internal reports with status passed and zero issues.'),
@@ -103,7 +179,9 @@ export function buildLiveReconciliationReport({ ledgerRows, databaseReport, inte
     check('RLS enabled, forced status, and policies', rlsVerified, Array.isArray(preflight?.rls), 'Requires live RLS, FORCE RLS, and policy catalog rows for Marketplace tables.'),
     check('unexpected PUBLIC grants', publicAclClear, Array.isArray(preflight?.marketplaceTableAccess) && Array.isArray(preflight?.marketplaceSchemaPublicPrivileges), 'Requires no PUBLIC privileges on Marketplace tables or schema.'),
     check('migration ledger consistency', ledgerConsistent, ledgerParsed && preflight?.supabaseMigrationLedger?.exists === true, `parsed rows=${ledgerRows?.length ?? 0}; local-only=${pendingVersions.join(',') || 'none'}; remote-only=${remoteOnlyVersions.join(',') || 'none'}`),
+    check('evidence run, commit, target, and project alignment', sameEvidenceRun, Boolean(databaseReport && internalReport && migrationAuditReport && manifestValidationReport), sameEvidenceRun ? 'All required reports belong to this workflow run and owner-confirmed project.' : envelopeIssues.join('; ')),
     check('migration audit', Array.isArray(migrationAuditReport?.problems) && migrationAuditReport.problems.length === 0, Boolean(migrationAuditReport), 'Requires a completed migration audit with no problems.'),
+    check('Marketplace source provenance', schemaProvenance.issues.length === 0, Boolean(migrationAuditReport?.marketplaceSchemaInventory), schemaProvenance.issues.join(' ') || 'All 39 tables have explicit root Supabase or historical Drizzle provenance.'),
     check('migration manifest validation', manifestValidationReport?.valid === true && Array.isArray(manifestValidationReport.errors) && manifestValidationReport.errors.length === 0, Boolean(manifestValidationReport), 'Requires a valid manifest and durable approval registry.'),
   ]
   const failedChecks = checks.filter((item) => item.status === 'failed')
@@ -112,12 +190,17 @@ export function buildLiveReconciliationReport({ ledgerRows, databaseReport, inte
     'project, database, schema, and host identity', 'read-only database preflight', 'TLS certificate verification',
     'preflight role privileges', 'runtime role privileges', 'migrator role privileges', 'schema-owner privileges',
     'Marketplace schema inventory', 'RLS enabled, forced status, and policies', 'unexpected PUBLIC grants', 'migration ledger consistency',
+    'evidence run, commit, target, and project alignment',
   ])
   const liveEvidenceAvailable = checks.filter((item) => liveCheckNames.has(item.name)).every((item) => item.status === 'passed')
 
   const report = {
     version: 1,
+    reportVersion: 1,
     reportDateUtc: new Date().toISOString(),
+    commitSha: commit,
+    githubRunId: runId,
+    targetEnvironment,
     status: checks.every((item) => item.status === 'passed') ? 'PASSED - LIVE RECONCILIATION VERIFIED' : 'BLOCKED - READINESS EVIDENCE INCOMPLETE',
     readOnly: true,
     liveEvidenceAvailable,
@@ -126,6 +209,7 @@ export function buildLiveReconciliationReport({ ledgerRows, databaseReport, inte
     migrationsMarkedApproved: false,
     migrationsMarkedApplied: false,
     projectReference: /^[a-z0-9]{20}$/i.test(projectReference ?? '') ? projectReference : null,
+    expectedProjectReference: /^[a-z0-9]{20}$/i.test(projectReference ?? '') ? projectReference : null,
     targetHost: expectedHost ?? null,
     targetDatabase: 'postgres',
     targetSchema: 'marketplace',
@@ -138,8 +222,17 @@ export function buildLiveReconciliationReport({ ledgerRows, databaseReport, inte
       appliedVersions,
       pendingVersions,
       remoteOnlyVersions,
+      cliRemoteVersions,
+      databaseRemoteVersions,
+      directLedgerMatchesCli: databaseLedgerMatchesCli,
+      localChecksumProvenance: migrationAuditReport?.marketplaceSchemaInventory?.map((table) => ({
+        table: table.table,
+        creationMigrations: table.creationMigrations,
+      })) ?? [],
+      remoteSqlChecksum: 'not-provided-by-supabase-migration-ledger',
     },
     schemaInventory: schemaInventory ?? null,
+    schemaProvenance,
     databaseSecurityEvidence: preflight ? {
       connectionSecurity: preflight.connectionSecurity ?? null,
       preflightRole: identity ?? null,
@@ -200,6 +293,7 @@ async function main() {
   const expectedHost = (argument('--host') || process.env.MARKETPLACE_DATABASE_HOST || '').trim().toLowerCase()
   const commit = (argument('--commit') || process.env.GITHUB_SHA || 'local').trim()
   const runId = (argument('--run-id') || process.env.GITHUB_RUN_ID || 'local').trim()
+  const targetEnvironment = (argument('--target') || process.env.MARKETHUB_TARGET || 'unknown').trim().toLowerCase()
 
   if (!outputPath) throw new Error('Provide --output.')
 
@@ -219,6 +313,7 @@ async function main() {
     expectedHost,
     commit,
     runId,
+    targetEnvironment,
     ledgerName: ledgerPath ? path.basename(ledgerPath) : null,
     databaseReportName: databaseReportPath ? path.basename(databaseReportPath) : null,
   })

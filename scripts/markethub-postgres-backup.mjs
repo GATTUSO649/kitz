@@ -218,6 +218,13 @@ async function main() {
   let manifestWritten = false
   const backupId = crypto.randomUUID()
   const startedAt = new Date().toISOString()
+  const reportMetadata = {
+    reportVersion: 1,
+    commitSha: process.env.GITHUB_SHA ?? 'local',
+    githubRunId: process.env.GITHUB_RUN_ID ?? 'local',
+    targetEnvironment: process.env.MARKETHUB_TARGET ?? 'unknown',
+    expectedProjectReference: confirmedProject,
+  }
 
   try {
     const rootCertSetting = tls.mode === 'system-trust'
@@ -389,6 +396,7 @@ async function main() {
         const completedAt = new Date().toISOString()
         const archiveClassification = classifyArchiveSchemas(archiveContents.schemas)
         const report = {
+          ...reportMetadata,
           backupId,
           status: 'BACKUP_VERIFIED',
           finalRecoveryStatus: 'BACKUP VERIFIED — RESTORE PENDING',
@@ -455,6 +463,7 @@ async function main() {
     }
 
     const failure = {
+      ...reportMetadata,
       backupId,
       status: 'BACKUP_FAILED',
       finalRecoveryStatus: 'NOT READY',
@@ -475,6 +484,7 @@ async function main() {
     if (!manifestWritten) {
       finalManifestPath ||= path.join(outputRun.directory, 'backup-manifest.json')
       const failure = {
+        ...reportMetadata,
         backupId,
         status: 'BACKUP_FAILED',
         finalRecoveryStatus: 'NOT READY',

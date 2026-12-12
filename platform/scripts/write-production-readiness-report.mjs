@@ -55,13 +55,24 @@ export async function buildProductionReadinessReport({
   backupIdentity,
   expectedProject,
   expectedHost,
+  commitSha = process.env.GITHUB_SHA ?? 'local',
+  githubRunId = process.env.GITHUB_RUN_ID ?? 'local',
+  targetEnvironment = process.env.MARKETHUB_TARGET ?? 'unknown',
   protectedEnvironmentVerified = false,
   renderDeploymentVerified = false,
   now = Date.now(),
 }) {
   const checks = []
+  const envelopeMatches = (report) => report?.reportVersion === 1
+    && report.commitSha === commitSha
+    && report.githubRunId === githubRunId
+    && report.targetEnvironment === targetEnvironment
+    && report.expectedProjectReference === expectedProject
+  const evidenceEnvelopesMatch = [environmentReport, reconciliationReport, backupManifest, recoveryReport]
+    .every((report) => envelopeMatches(report))
+  checks.push(check('evidence run, commit, target, and project alignment', evidenceEnvelopesMatch, Boolean(environmentReport && reconciliationReport && backupManifest && recoveryReport), 'Environment, reconciliation, backup, and restore evidence must belong to this exact workflow run and owner-confirmed target.'))
   checks.push(check('preflight environment', environmentReport?.passed === true && environmentReport?.status === 'passed' && checksumMatches(environmentReport), Boolean(environmentReport), 'Configuration must pass secret-safe URL, TLS CA, project, reviewer, and public-key checks with an intact checksum.'))
-  checks.push(check('live reconciliation integrity', reconciliationReport?.liveEvidenceAvailable === true && verifyLiveReconciliationChecksum(reconciliationReport), Boolean(reconciliationReport), 'Requires a matching report checksum and passed live database, role, RLS, TLS, inventory, and ledger checks.'))
+  checks.push(check('live reconciliation integrity', envelopeMatches(reconciliationReport) && reconciliationReport?.liveEvidenceAvailable === true && verifyLiveReconciliationChecksum(reconciliationReport), Boolean(reconciliationReport), 'Requires fresh, same-run evidence with a matching report checksum and passed live database, role, RLS, TLS, inventory, and ledger checks.'))
   checks.push(check('manifest and signed approvals', reconciliationReport?.checks?.find((item) => item.name === 'migration manifest validation')?.status === 'passed', Array.isArray(reconciliationReport?.checks), 'Requires all migration approval records and signatures to validate against the current SQL checksums and project.'))
 
   let archiveVerified = false
@@ -80,6 +91,7 @@ export async function buildProductionReadinessReport({
         && backupManifest.r2Storage?.archiveKey === `backups/${identity?.projectReference}/${backupManifest.backupId}/archive.dump`
         && backupManifest.r2Storage?.manifestKey === `backups/${identity?.projectReference}/${backupManifest.backupId}/backup-manifest.json`
         && checksumMatches(backupManifest)
+        && envelopeMatches(backupManifest)
         && backupManifest.backupId === (backupIdentity || process.env.MARKETHUB_BACKUP_IDENTITY)
         && identity?.projectReference === expectedProject
         && identity?.database === 'postgres'
@@ -96,6 +108,7 @@ export async function buildProductionReadinessReport({
 
   const recoveryVerified = recoveryReport?.status === 'verified'
     && checksumMatches(recoveryReport)
+    && envelopeMatches(recoveryReport)
     && recoveryReport?.restoreVerified === true
     && recoveryReport?.r2Storage?.bucket === 'markethub-backups'
     && recoveryReport?.r2Storage?.private === true
@@ -113,7 +126,12 @@ export async function buildProductionReadinessReport({
   const issues = checks.filter((item) => item.status !== 'passed').map((item) => `${item.name}: ${item.detail}`)
   const report = {
     version: 1,
+    reportVersion: 1,
     checkedAt: new Date(now).toISOString(),
+    commitSha,
+    githubRunId,
+    targetEnvironment,
+    expectedProjectReference: expectedProject ?? null,
     status: issues.length ? 'NOT READY - ACTIONS REQUIRED' : 'READY FOR FINAL PREFLIGHT',
     passed: issues.length === 0,
     readOnly: true,

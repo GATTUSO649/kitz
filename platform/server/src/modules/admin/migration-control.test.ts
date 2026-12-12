@@ -214,6 +214,7 @@ test('backup and restore gate requires checksummed reports bound to one archive 
   const backupIdentity = '7bf1458c-7649-4e76-b219-f8faf79e704c'
   const archiveHash = 'a'.repeat(64)
   const reference = 'protected-evidence-reference'
+  const evidenceEnvelope = { reportVersion: 1, commitSha: 'a'.repeat(40), githubRunId: '12345', targetEnvironment: 'production', expectedProjectReference: projectReference }
   const environment = {
     MARKETHUB_OWNER_CONFIRMED_PROJECT_REF: projectReference,
     MARKETPLACE_DATABASE_HOST: host,
@@ -226,6 +227,7 @@ test('backup and restore gate requires checksummed reports bound to one archive 
     MARKETHUB_RECOVERY_VERIFICATION_REFERENCE: reference,
   } as NodeJS.ProcessEnv
   const backup = checksumReport({
+    ...evidenceEnvelope,
     status: 'BACKUP_VERIFIED',
     backupId: backupIdentity,
     completedAt: backupCompletedAt,
@@ -234,6 +236,7 @@ test('backup and restore gate requires checksummed reports bound to one archive 
     archiveVerification: { pgRestoreListPassed: true },
   })
   const recovery = checksumReport({
+    ...evidenceEnvelope,
     status: 'verified',
     restoreVerified: true,
     BACKUP_RESTORE_VERIFIED: true,
@@ -245,6 +248,7 @@ test('backup and restore gate requires checksummed reports bound to one archive 
     restoreIdentity: { projectReference: restoreProjectReference, database: 'postgres' },
   })
   assert.equal(verifyBackupRecoveryEvidence(backup, recovery, environment), true)
+  assert.equal(verifyBackupRecoveryEvidence(backup, { ...recovery, githubRunId: 'other-run' }, environment), false)
   assert.equal(verifyBackupRecoveryEvidence(backup, { ...recovery, restoreVerified: false }, environment), false)
   assert.equal(verifyBackupRecoveryEvidence(backup, { ...recovery, restoreIdentity: { projectReference, database: 'postgres' } }, environment), false)
   assert.equal(verifyBackupRecoveryEvidence(backup, recovery, { ...environment, BACKUP_RESTORE_VERIFIED: 'false' }), false)

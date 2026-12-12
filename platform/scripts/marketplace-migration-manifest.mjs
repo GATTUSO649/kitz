@@ -259,7 +259,12 @@ async function main() {
   const pendingIds = localIds.filter((id) => !remoteIds.has(id))
   const result = await validateManifest(manifest, { pendingIds, remoteIds: ledgerPath ? [...remoteIds] : undefined })
   const report = {
+    reportVersion: 1,
     checkedAt: new Date().toISOString(),
+    commitSha: process.env.GITHUB_SHA ?? 'local',
+    githubRunId: process.env.GITHUB_RUN_ID ?? 'local',
+    targetEnvironment: process.env.MARKETHUB_TARGET ?? 'unknown',
+    expectedProjectReference: process.env.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF?.trim().toLowerCase() || null,
     manifest: path.relative(repositoryDir, manifestPath).replaceAll(path.sep, '/'),
     pendingMigrationIds: pendingIds,
     approvedPendingMigrationIds: result.approvedPending.map(({ id }) => id),
@@ -267,6 +272,7 @@ async function main() {
     errors: result.errors,
     valid: result.errors.length === 0,
   }
+  report.reportChecksum = createHash('sha256').update(JSON.stringify(report)).digest('hex')
   const serialized = `${JSON.stringify(report, null, 2)}\n`
   if (reportPath) await writeFile(path.resolve(reportPath), serialized, 'utf8')
   process.stdout.write(serialized)
