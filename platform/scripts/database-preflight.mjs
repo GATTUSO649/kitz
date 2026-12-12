@@ -369,10 +369,19 @@ function parseDatabaseUrl(value, label) {
   return { url, user, role, database: decodeURIComponent(url.pathname.replace(/^\//, '')) }
 }
 
+export function buildDatabaseClientOptions(url, ca, nodeEnv = process.env.NODE_ENV) {
+  const connectionUrl = new URL(url.toString())
+  const sslParameters = new Set(['ssl', 'sslmode', 'sslcert', 'sslkey', 'sslrootcert', 'sslfactory', 'uselibpqcompat'])
+  for (const key of [...connectionUrl.searchParams.keys()]) {
+    if (sslParameters.has(key.toLowerCase())) connectionUrl.searchParams.delete(key)
+  }
+  const ssl = ca ? { ca, rejectUnauthorized: true } : nodeEnv === 'production' ? undefined : false
+  if (nodeEnv === 'production' && !ca) throw new Error('MARKETPLACE_DATABASE_CA is required for production database preflight.')
+  return { connectionString: connectionUrl.toString(), ssl, connectionTimeoutMillis: 10_000, query_timeout: 20_000 }
+}
+
 function createClient(url, ca) {
-  const ssl = ca ? { ca, rejectUnauthorized: true } : process.env.NODE_ENV === 'production' ? undefined : false
-  if (process.env.NODE_ENV === 'production' && !ca) throw new Error('MARKETPLACE_DATABASE_CA is required for production database preflight.')
-  return new Client({ connectionString: url.toString(), ssl, connectionTimeoutMillis: 10_000, query_timeout: 20_000 })
+  return new Client(buildDatabaseClientOptions(url, ca))
 }
 
 const publicFingerprintQuery = `

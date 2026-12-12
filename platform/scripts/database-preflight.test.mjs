@@ -6,9 +6,23 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
-import { buildDatabasePreflightReport, buildFailureReport, classifyDatabaseError, databaseRoleFromUrl, marketplaceColumnDefinitionDrift, marketplaceMigratorIssues, marketplaceOwnershipIssues, marketplacePublicAclIssues, marketplaceRlsDrift, marketplaceSequenceAndFunctionIssues, marketplaceTableName, missingForeignKeyRelationships, missingMarketplaceSchemaObjects, missingPrimaryKeyRelationships, runtimeSequencePrivilegeIssues, trackQueries, verifyDatabaseReportChecksum } from './database-preflight.mjs'
+import pg from 'pg'
+import { buildDatabaseClientOptions, buildDatabasePreflightReport, buildFailureReport, classifyDatabaseError, databaseRoleFromUrl, marketplaceColumnDefinitionDrift, marketplaceMigratorIssues, marketplaceOwnershipIssues, marketplacePublicAclIssues, marketplaceRlsDrift, marketplaceSequenceAndFunctionIssues, marketplaceTableName, missingForeignKeyRelationships, missingMarketplaceSchemaObjects, missingPrimaryKeyRelationships, runtimeSequencePrivilegeIssues, trackQueries, verifyDatabaseReportChecksum } from './database-preflight.mjs'
 
 const scriptPath = fileURLToPath(new URL('./database-preflight.mjs', import.meta.url))
+
+test('database preflight preserves strict CA verification when the URL contains SSL parameters', () => {
+  const { Client } = pg
+  for (const sslmode of ['verify-full', 'require', 'disable']) {
+    const options = buildDatabaseClientOptions(new URL(`postgresql://user:password@db.example/postgres?sslmode=${sslmode}&application_name=preflight`), 'test-ca', 'production')
+    const client = new Client(options)
+    assert.equal(client.connectionParameters.ssl.ca, 'test-ca')
+    assert.equal(client.connectionParameters.ssl.rejectUnauthorized, true)
+    assert.equal(new URL(options.connectionString).searchParams.has('sslmode'), false)
+    assert.equal(new URL(options.connectionString).searchParams.get('application_name'), 'preflight')
+  }
+  assert.throws(() => buildDatabaseClientOptions(new URL('postgresql://user:password@db.example/postgres'), '', 'production'), /CA is required/)
+})
 
 test('database preflight writes a detailed blocked report on connection failure', async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'database-preflight-'))
