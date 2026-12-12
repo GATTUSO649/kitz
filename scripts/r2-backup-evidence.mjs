@@ -46,7 +46,10 @@ async function main() {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   main().catch((error) => {
-    process.stderr.write(`${error instanceof Error ? error.message : 'R2 backup evidence operation failed.'}\n`)
+    let detail = error instanceof Error ? error.message : 'R2 backup evidence operation failed.'
+    detail = detail.replace(/postgres(?:ql)?:\/\/[^\s'"<>)]+/gi, '[REDACTED DATABASE URL]')
+    detail = detail.replace(/(?:password|secret|access[_ -]?key|token)=[^\s&]+/gi, '[REDACTED]')
+    process.stderr.write(`${detail}\n`)
     process.exitCode = 1
   })
 }

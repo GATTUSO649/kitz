@@ -39,6 +39,15 @@ jobs:
       MARKETHUB_SUPABASE_PROJECT_REF: ${{ vars.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF }}
       MARKETHUB_OWNER_CONFIRMED_PROJECT_REF: ${{ vars.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF }}
       MARKETPLACE_DATABASE_CA: ${{ secrets.MARKETPLACE_DATABASE_CA || secrets.SUPABASE_CA_CERT }}
+      MARKETPLACE_BACKUP_DATABASE_URL: ${{ secrets.MARKETPLACE_BACKUP_DATABASE_URL }}
+      MARKETPLACE_BACKUP_DIRECT_DATABASE_URL: ${{ secrets.MARKETPLACE_BACKUP_DIRECT_DATABASE_URL }}
+      MARKETHUB_EXPECTED_BACKUP_HOST: ${{ vars.MARKETHUB_EXPECTED_BACKUP_HOST }}
+      MARKETHUB_EXPECTED_POSTGRES_MAJOR: ${{ vars.MARKETHUB_EXPECTED_POSTGRES_MAJOR }}
+      MARKETPLACE_RESTORE_DATABASE_URL: ${{ secrets.MARKETPLACE_RESTORE_DATABASE_URL }}
+      MARKETPLACE_RESTORE_PROJECT_REF: ${{ vars.MARKETPLACE_RESTORE_PROJECT_REF }}
+      MARKETHUB_OWNER_CONFIRMED_RESTORE_PROJECT_REF: ${{ vars.MARKETHUB_OWNER_CONFIRMED_RESTORE_PROJECT_REF }}
+      MARKETPLACE_RESTORE_DATABASE_HOST: ${{ vars.MARKETPLACE_RESTORE_DATABASE_HOST }}
+      MARKETHUB_OWNER_CONFIRMED_RESTORE_DATABASE_HOST: ${{ vars.MARKETHUB_OWNER_CONFIRMED_RESTORE_DATABASE_HOST }}
       MARKETPLACE_BACKUP_REPORT_PATH: ${{ vars.MARKETPLACE_BACKUP_REPORT_PATH }}
       MARKETPLACE_RECOVERY_REPORT_PATH: ${{ vars.MARKETPLACE_RECOVERY_REPORT_PATH }}
       MARKETHUB_BACKUP_IDENTITY: ${{ vars.MARKETHUB_BACKUP_IDENTITY }}
@@ -84,6 +93,80 @@ jobs:
           echo "::add-mask::$MARKETHUB_APPROVAL_SIGNING_PUBLIC_KEY"
           echo "::add-mask::$MARKETHUB_R2_ACCESS_KEY_ID"
           echo "::add-mask::$MARKETHUB_R2_SECRET_ACCESS_KEY"
+          echo "::add-mask::$MARKETPLACE_BACKUP_DATABASE_URL"
+          echo "::add-mask::$MARKETPLACE_BACKUP_DIRECT_DATABASE_URL"
+          echo "::add-mask::$MARKETPLACE_RESTORE_DATABASE_URL"
+
+      - name: Install PostgreSQL 17 client tools
+        if: ${{ env.MARKETPLACE_BACKUP_DATABASE_URL != '' || env.MARKETPLACE_RESTORE_DATABASE_URL != '' || vars.MARKETHUB_BACKUP_IDENTITY != '' }}
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y curl ca-certificates gnupg
+          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor --yes -o /usr/share/keyrings/postgresql.gpg
+          echo "deb [signed-by=/usr/share/keyrings/postgresql.gpg] http://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo "$VERSION_CODENAME")-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-17
+          pg_dump --version
+          pg_restore --version
+
+      - name: Create or retrieve verified R2 backup evidence
+        id: backup-evidence
+        if: always()
+        shell: bash
+        env:
+          MARKETHUB_BACKUP_IDENTITY: ${{ vars.MARKETHUB_BACKUP_IDENTITY }}
+        run: |
+          evidence_dir="$RUNNER_TEMP/markethub-preflight/evidence"
+          mkdir -p "$evidence_dir"
+
+          if [ -n "$MARKETPLACE_BACKUP_DATABASE_URL" ]; then
+            backup_dir="$RUNNER_TEMP/markethub-preflight/generated-backup"
+            node scripts/markethub-postgres-backup.mjs --backup-mode full-database --r2-upload true --output-dir "$backup_dir"
+            manifest=$(find "$backup_dir" -name backup-manifest.json -type f -print -quit)
+            test -n "$manifest"
+            archive=$(node -e "const fs=require('node:fs');const m=JSON.parse(fs.readFileSync(process.argv[1],'utf8'));process.stdout.write(m.archive?.path||'')" "$manifest")
+            test -n "$archive" && test -f "$archive"
+            backup_id=$(node -e "const fs=require('node:fs');process.stdout.write(JSON.parse(fs.readFileSync(process.argv[1],'utf8')).backupId||'')" "$manifest")
+            test -n "$backup_id"
+            echo "MARKETHUB_BACKUP_IDENTITY=$backup_id" >> "$GITHUB_ENV"
+            echo "backup_id=$backup_id" >> "$GITHUB_OUTPUT"
+            cp "$manifest" "$evidence_dir/backup-manifest.json"
+            cp "$archive" "$evidence_dir/archive.dump"
+            printf '%s' "$evidence_dir/archive.dump" > "$evidence_dir/archive-path.txt"
+          elif [ -n "$MARKETHUB_BACKUP_IDENTITY" ]; then
+            node scripts/r2-backup-evidence.mjs download-backup --project "$MARKETHUB_OWNER_CONFIRMED_PROJECT_REF" --backup-id "$MARKETHUB_BACKUP_IDENTITY" --output-dir "$evidence_dir/r2-backup"
+            cp "$evidence_dir/r2-backup/backup-manifest.json" "$evidence_dir/backup-manifest.json"
+            cp "$evidence_dir/r2-backup/archive.dump" "$evidence_dir/archive.dump"
+            printf '%s' "$evidence_dir/archive.dump" > "$evidence_dir/archive-path.txt"
+          else
+            echo "::error::Backup evidence is unavailable. Configure MARKETPLACE_BACKUP_DATABASE_URL or MARKETHUB_BACKUP_IDENTITY with R2 objects."
+            exit 1
+          fi
+        working-directory: platform
+
+      - name: Perform or retrieve isolated recovery evidence
+        id: recovery-evidence
+        if: always()
+        shell: bash
+        run: |
+          evidence_dir="$RUNNER_TEMP/markethub-preflight/evidence"
+          backup_id="${MARKETHUB_BACKUP_IDENTITY:-${{ steps.backup-evidence.outputs.backup_id }}}"
+
+          if [ -n "$MARKETPLACE_RESTORE_DATABASE_URL" ] && [ -n "$MARKETPLACE_RESTORE_PROJECT_REF" ] && [ -n "$MARKETHUB_OWNER_CONFIRMED_RESTORE_PROJECT_REF" ] && [ -n "$MARKETPLACE_RESTORE_DATABASE_HOST" ] && [ -n "$MARKETHUB_OWNER_CONFIRMED_RESTORE_DATABASE_HOST" ] && [ -f "$evidence_dir/archive.dump" ]; then
+            manifest="$evidence_dir/backup-manifest.json"
+            node scripts/markethub-recovery-verification.mjs --archive "$evidence_dir/archive.dump" --r2-upload true --output-dir "$evidence_dir"
+            report=$(find "$evidence_dir" -name 'recovery-verification-*.json' -type f -print | sort | tail -n 1)
+            test -n "$report"
+            cp "$report" "$evidence_dir/recovery-verification.json"
+          elif [ -n "$backup_id" ]; then
+            node scripts/r2-backup-evidence.mjs download-latest-recovery --project "$MARKETHUB_OWNER_CONFIRMED_PROJECT_REF" --backup-id "$backup_id" --output "$evidence_dir/recovery-verification.json" || true
+          fi
+
+          if [ ! -f "$evidence_dir/recovery-verification.json" ]; then
+            echo "::notice::Isolated recovery evidence is not available. Restore credentials or an existing verified R2 recovery report are required."
+          fi
+        working-directory: platform
 
       - name: Audit migration files and schema contracts
         id: static-audit
@@ -193,33 +276,20 @@ jobs:
         id: evidence
         if: always()
         continue-on-error: true
-        env:
-          MARKETHUB_BACKUP_IDENTITY: ${{ vars.MARKETHUB_BACKUP_IDENTITY }}
-          MARKETHUB_BACKUP_STORAGE_REFERENCE: ${{ vars.MARKETHUB_BACKUP_STORAGE_REFERENCE }}
         run: |
           evidence_dir="$RUNNER_TEMP/markethub-preflight/evidence"
           mkdir -p "$evidence_dir"
 
-          if [ -n "$MARKETHUB_BACKUP_IDENTITY" ] && [ -n "$MARKETHUB_OWNER_CONFIRMED_PROJECT_REF" ] && [ -n "$MARKETHUB_R2_ACCOUNT_ID" ] && [ -n "$MARKETHUB_R2_BUCKET" ] && [ -n "$MARKETHUB_R2_ENDPOINT" ] && [ -n "$MARKETHUB_R2_ACCESS_KEY_ID" ] && [ -n "$MARKETHUB_R2_SECRET_ACCESS_KEY" ]; then
-            node ../scripts/r2-backup-evidence.mjs download-backup --project "$MARKETHUB_OWNER_CONFIRMED_PROJECT_REF" --backup-id "$MARKETHUB_BACKUP_IDENTITY" --output-dir "$evidence_dir/r2-backup"
-            if [ -f "$evidence_dir/r2-backup/backup-manifest.json" ]; then
-              cp "$evidence_dir/r2-backup/backup-manifest.json" "$evidence_dir/backup-manifest.json"
-            fi
-            if [ -f "$evidence_dir/r2-backup/archive.dump" ]; then
-              printf '%s' "$evidence_dir/r2-backup/archive.dump" > "$evidence_dir/archive-path.txt"
-            fi
-            node ../scripts/r2-backup-evidence.mjs download-latest-recovery --project "$MARKETHUB_OWNER_CONFIRMED_PROJECT_REF" --backup-id "$MARKETHUB_BACKUP_IDENTITY" --output "$evidence_dir/recovery-verification.json" || true
+          if [ -f "$evidence_dir/backup-manifest.json" ] && [ -f "$evidence_dir/archive.dump" ]; then
+            printf '%s' "$evidence_dir/archive.dump" > "$evidence_dir/archive-path.txt"
           fi
 
-          if [ -n "$MARKETPLACE_BACKUP_REPORT_PATH" ] && [ -f "$MARKETPLACE_BACKUP_REPORT_PATH" ] && [ ! -f "$evidence_dir/backup-manifest.json" ]; then
-            cp "$MARKETPLACE_BACKUP_REPORT_PATH" "$evidence_dir/backup-manifest.json"
-          fi
-          if [ -n "$MARKETPLACE_RECOVERY_REPORT_PATH" ] && [ -f "$MARKETPLACE_RECOVERY_REPORT_PATH" ] && [ ! -f "$evidence_dir/recovery-verification.json" ]; then
-            cp "$MARKETPLACE_RECOVERY_REPORT_PATH" "$evidence_dir/recovery-verification.json"
+          if [ -f "$evidence_dir/recovery-verification.json" ]; then
+            node -e "const fs=require('node:fs');const r=JSON.parse(fs.readFileSync(process.argv[1],'utf8'));if(r.status!=='verified'||r.restoreVerified!==true||r.BACKUP_RESTORE_VERIFIED!==true)process.exit(1)" "$evidence_dir/recovery-verification.json"
           fi
 
-          if [ -f "$evidence_dir/backup-manifest.json" ]; then
-            node -e "const fs=require('node:fs');const m=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/markethub-preflight/evidence/backup-manifest.json','utf8'));const p=m.archive?.path;if(typeof p==='string')fs.writeFileSync(process.env.RUNNER_TEMP+'/markethub-preflight/evidence/archive-path.txt',p)"
+          if [ ! -f "$evidence_dir/backup-manifest.json" ] || [ ! -f "$evidence_dir/archive.dump" ]; then
+            echo "::error::Genuine R2 backup evidence is missing. Configure MARKETPLACE_BACKUP_DATABASE_URL or create the exact backup objects for MARKETHUB_BACKUP_IDENTITY."
           fi
         working-directory: platform
 

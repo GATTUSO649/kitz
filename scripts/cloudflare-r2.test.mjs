@@ -178,9 +178,32 @@ test('R2 backup download verifies identity, size and SHA-256', async () => {
   }
 })
 
+test('R2 missing backup and recovery objects fail closed with object-specific diagnostics', async () => {
+  const missingManifestStore = new CloudflareR2Store({ config: normalizeR2Config(validEnv()), client: new MockR2Client() })
+  await assert.rejects(
+    missingManifestStore.downloadJson(`backups/${project}/${backupId}/backup-manifest.json`),
+    /R2 object not found/
+  )
+  assert.equal(await missingManifestStore.findLatestRecoveryReport(project, backupId), null)
+
+  const missingArchiveStore = new CloudflareR2Store({
+    config: normalizeR2Config(validEnv()),
+    client: new MockR2Client({ objects: { [`backups/${project}/${backupId}/backup-manifest.json`]: JSON.stringify({ backupId, databaseIdentity: { projectReference: project }, archive: { sha256: '0'.repeat(64), sizeBytes: 1 } }) } }),
+  })
+  const missingDirectory = await mkdtemp(path.join(os.tmpdir(), 'r2-missing-'))
+  try {
+    await assert.rejects(
+      missingArchiveStore.downloadBackup({ projectReference: project, backupIdentity: backupId, destinationDirectory: missingDirectory }),
+      /NoSuchKey|R2 object missing|not found/
+    )
+  } finally {
+    await rm(missingDirectory, { recursive: true, force: true })
+  }
+})
+
 test('R2 missing objects fail closed and recovery reports remain identity-bound', async () => {
   const store = new CloudflareR2Store({ config: normalizeR2Config(validEnv()), client: new MockR2Client() })
-  await assert.rejects(store.downloadBackup({ projectReference: project, backupIdentity: backupId, destinationDirectory: os.tmpdir() }), /identity mismatch|NoSuchKey|missing|JSON/)
+  await assert.rejects(store.downloadBackup({ projectReference: project, backupIdentity: backupId, destinationDirectory: os.tmpdir() }), /R2 object not found|identity mismatch|NoSuchKey|missing|JSON/)
 
   const report = {
     backupIdentity: backupId,

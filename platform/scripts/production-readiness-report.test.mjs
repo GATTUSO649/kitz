@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { buildProductionReadinessReport, resolveBackupArchivePath } from './write-production-readiness-report.mjs'
+import { buildProductionReadinessReport, resolveBackupArchivePath, sanitizeReadinessError } from './write-production-readiness-report.mjs'
 
 const project = 'qpfrobbaqblamgrbhjup'
 const host = 'aws-0-eu-west-1.pooler.supabase.com'
@@ -50,13 +50,30 @@ test('preflight workflow stages actual backup and recovery evidence without dire
   assert.match(workflow, /secrets\.MARKETHUB_R2_SECRET_ACCESS_KEY/)
   assert.match(workflow, /::add-mask::\$MARKETHUB_R2_ACCESS_KEY_ID/)
   assert.match(workflow, /Install repository dependencies/)
-  assert.doesNotMatch(workflow, /MARKETPLACE_BACKUP_DIRECT_DATABASE_URL/)
+  assert.match(workflow, /MARKETPLACE_BACKUP_DIRECT_DATABASE_URL: \$\{\{ secrets\.MARKETPLACE_BACKUP_DIRECT_DATABASE_URL \}\}/)
 })
 
 test('production readiness module does not eagerly require the R2 SDK', async () => {
   const source = await readFile(new URL('./write-production-readiness-report.mjs', import.meta.url), 'utf8')
   assert.doesNotMatch(source, /^import .*cloudflare-r2/m)
   assert.match(source, /await import\(['"]\.\.\/\.\.\/scripts\/cloudflare-r2\.mjs['"]\)/)
+})
+
+test('readiness error diagnostics redact database URLs and PEM secrets', () => {
+  const detail = sanitizeReadinessError(new Error('postgresql://user:secret@db.example.supabase.co/postgres\n-----BEGIN PRIVATE KEY-----\nsecret\n-----END PRIVATE KEY-----'))
+  assert.doesNotMatch(detail, /secret@|BEGIN PRIVATE|postgresql:\/\//)
+  assert.match(detail, /REDACTED DATABASE URL|REDACTED PEM/)
+})
+
+test('preflight workflow creates or retrieves backup and performs or retrieves recovery evidence', async () => {
+  const workflow = await readFile(new URL('../../.github/workflows/markethub-preflight.yml', import.meta.url), 'utf8')
+  assert.match(workflow, /Create or retrieve verified R2 backup evidence/)
+  assert.match(workflow, /Perform or retrieve isolated recovery evidence/)
+  assert.match(workflow, /markethub-postgres-backup\.mjs/)
+  assert.match(workflow, /r2-backup-evidence\.mjs download-backup/)
+  assert.match(workflow, /markethub-recovery-verification\.mjs/)
+  assert.match(workflow, /r2-backup-evidence\.mjs download-latest-recovery/)
+  assert.match(workflow, /Genuine R2 backup evidence is missing/)
 })
 
 test('readiness report never passes without actual backup and restore evidence', async () => {

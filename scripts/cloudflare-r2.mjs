@@ -191,7 +191,15 @@ export class CloudflareR2Store {
   }
 
   async downloadJson(key) {
-    const response = await this.client.send(new GetObjectCommand({ Bucket: this.config.bucket, Key: key }))
+    let response
+    try {
+      response = await this.client.send(new GetObjectCommand({ Bucket: this.config.bucket, Key: key }))
+    } catch (error) {
+      if (error?.$metadata?.httpStatusCode === 404 || error?.name === 'NoSuchKey' || error?.name === 'NotFound') {
+        throw new Error(`R2 object not found: ${key}`)
+      }
+      throw error
+    }
     const body = await streamToString(response.Body)
     try { return JSON.parse(body) } catch { throw new Error(`R2 object is not valid JSON: ${key}`) }
   }

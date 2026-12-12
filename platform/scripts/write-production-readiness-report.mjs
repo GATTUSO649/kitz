@@ -19,6 +19,15 @@ function check(name, passed, verified, detail) {
   return { name, status: passed ? 'passed' : verified ? 'failed' : 'not_verified', detail }
 }
 
+export function sanitizeReadinessError(error) {
+  let message = error instanceof Error ? error.message : String(error ?? 'Unknown readiness error')
+  message = message
+    .replace(/postgres(?:ql)?:\/\/[^\s'"<>)]+/gi, '[REDACTED DATABASE URL]')
+    .replace(/-----BEGIN (?:[A-Z ]+)-----[\s\S]*?-----END (?:[A-Z ]+)-----/g, '[REDACTED PEM]')
+    .replace(/(?:password|secret|access[_ -]?key|token)=[^\s&]+/gi, '$1=[REDACTED]')
+  return message.slice(0, 500)
+}
+
 function checksumMatches(report) {
   if (!/^[a-f0-9]{64}$/i.test(report?.reportChecksum ?? '')) return false
   const { reportChecksum, ...payload } = report
@@ -187,8 +196,9 @@ async function main() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  main().catch(() => {
-    process.stderr.write('MarketHub production readiness report could not be generated.\n')
+  main().catch((error) => {
+    const detail = sanitizeReadinessError(error)
+    process.stderr.write(`MarketHub production readiness report could not be generated: ${detail}\n`)
     process.exitCode = 1
   })
 }
