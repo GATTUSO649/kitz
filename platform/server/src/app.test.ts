@@ -343,6 +343,17 @@ test('browser mutations reject cross-origin requests', async () => {
   assert.equal((await response.json()).error.code, 'ORIGIN_REJECTED')
 })
 
+test('production MarketHub origin is allowed for seller login mutations', async () => {
+  const response = await fetch(`${origin}/api/v1/marketplace/seller/login`, {
+    method: 'POST',
+    headers: { Origin: 'https://markethub-kfau.onrender.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'invalid@example.test', password: 'test-password' }),
+  })
+  assert.ok([401, 503].includes(response.status))
+  const body = await response.json()
+  assert.ok(['SELLER_INVALID_LOGIN', 'MARKETPLACE_UNAVAILABLE'].includes(body.error.code))
+})
+
 test('development Vite fallback origin is allowed for mutations', async () => {
   const response = await fetch(`${origin}/api/v1/marketplace/submissions`, {
     method: 'POST',

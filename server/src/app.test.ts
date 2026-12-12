@@ -26,7 +26,7 @@ await import('./modules/public-seo.test.js')
 const { biometricLockoutStatus, isBiometricChallengeConsumable, webAuthnRelyingParty } = await import('./modules/admin/biometrics.js')
 const { pool, adminPool, assertNonElevatedRuntimeUrl, postgresRoleFromUrl } = await import('./config/database.js')
 const { inspectDatabaseError } = await import('./config/database-diagnostics.js')
-const { resolveDatabaseUrl } = await import('./config/env.js')
+const { resolveDatabaseUrl, isAllowedClientOrigin } = await import('./config/env.js')
 const { areSameDatabaseTarget, databaseTargetIdentity } = await import('./config/database-target.js')
 const clientDist = fileURLToPath(new URL('../../dist', import.meta.url))
 const hasClientBuild = existsSync(`${clientDist}/index.html`)
@@ -70,7 +70,13 @@ after(async () => {
   if (adminPool && adminPool !== pool) await adminPool.end()
 })
 
-test('reads Railway-style MYSQL_URL values when DATABASE_URL is not set', async () => {
+test('Kitz accepts the exact MarketHub and Matrix production origins', () => {
+  assert.equal(isAllowedClientOrigin('https://markethub-kfau.onrender.com'), true)
+  assert.equal(isAllowedClientOrigin('https://matrixx.co.ke'), true)
+  assert.equal(isAllowedClientOrigin('https://attacker.invalid'), false)
+})
+
+ test('reads Railway-style MYSQL_URL values when DATABASE_URL is not set', async () => {
   const previous = process.env.DATABASE_URL
   const adminPrevious = process.env.ADMIN_DATABASE_URL
   const mysqlPrevious = process.env.MYSQL_URL

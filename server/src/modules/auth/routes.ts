@@ -134,13 +134,20 @@ authRouter.post('/register', async (request, response) => {
   }
 
   const passwordHash = await hash(input.data.password, 12)
-  const [created] = await db.insert(users).values({
+  let created: { id: number } | undefined
+  try {
+    ;[created] = await db.insert(users).values({
       email: input.data.email,
       passwordHash,
       fullName: input.data.fullName,
       phone: input.data.phone || null,
       marketingConsentAt: input.data.marketingConsent ? new Date() : null,
     }).onConflictDoNothing({ target: users.email }).returning({ id: users.id })
+  } catch (error) {
+    request.log.error({ requestId: String(request.id), operation: 'auth.register.database', errorType: error instanceof Error ? error.name : 'unknown' }, 'Customer registration database insert failed')
+    response.status(503).json({ error: { code: 'DATABASE_INSERT_FAILED', message: 'Account registration is temporarily unavailable.' } })
+    return
+  }
 
   if (created && transactionalEmailConfigured()) {
     try {

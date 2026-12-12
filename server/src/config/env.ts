@@ -33,6 +33,7 @@ const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   CLIENT_ORIGIN: z.string().url().default('http://localhost:5173'),
+  CLIENT_ALLOWED_ORIGINS: z.string().trim().optional(),
   DATABASE_URL: z.string().min(1).optional(),
   ADMIN_DATABASE_URL: z.string().min(1).optional(),
   REDIS_URL: z.string().url().optional(),
@@ -237,8 +238,19 @@ export const env = {
 export function isAllowedClientOrigin(origin: string | undefined): boolean {
   if (!origin) return false
   try {
-    const configuredOrigin = new URL(env.CLIENT_ORIGIN)
     const requestOrigin = new URL(origin)
+    const knownOrigins = new Set([
+      'https://kitz.onrender.com',
+      'https://www.kitz.onrender.com',
+      'https://markethub-kfau.onrender.com',
+      'https://matrixx.co.ke',
+      'https://www.matrixx.co.ke',
+    ])
+    if (knownOrigins.has(requestOrigin.origin)) return true
+    for (const additionalOrigin of (env.CLIENT_ALLOWED_ORIGINS ?? '').split(',').map((value) => value.trim()).filter(Boolean)) {
+      if (new URL(additionalOrigin).origin === requestOrigin.origin) return true
+    }
+    const configuredOrigin = new URL(env.CLIENT_ORIGIN)
     if (requestOrigin.origin === configuredOrigin.origin) return true
     // Vite may fall back to 5174 or 5175 when its default development port is occupied.
     return env.NODE_ENV === 'development'

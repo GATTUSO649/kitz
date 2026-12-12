@@ -48,7 +48,10 @@ app.use((_request, response, next) => {
 })
 app.use(compression())
 const platformOrigin = process.env.PLATFORM_ORIGIN || 'http://127.0.0.1:5178'
-const allowedOrigins = new Set([platformOrigin])
+const allowedOrigins = new Set([platformOrigin, 'https://markethub-kfau.onrender.com', 'https://matrixx.co.ke', 'https://www.matrixx.co.ke'])
+for (const additionalOrigin of (process.env.PLATFORM_ALLOWED_ORIGINS ?? '').split(',').map((value) => value.trim()).filter(Boolean)) {
+  allowedOrigins.add(additionalOrigin)
+}
 if (process.env.NODE_ENV !== 'production') {
   for (const host of ['127.0.0.1', 'localhost']) for (const port of [5173, 5174, 5178]) allowedOrigins.add(`http://${host}:${port}`)
 }
@@ -89,7 +92,9 @@ app.use(express.json({ limit: '100kb', strict: true }))
 app.use((request, response, next) => {
   if (!['POST', 'PATCH', 'DELETE'].includes(request.method)) return next()
   if (request.path.startsWith('/api/v1/marketplace/payments/callback/')) return next()
-  if (!allowedOrigins.has(request.get('Origin') ?? '')) {
+  const origin = request.get('Origin')?.trim() ?? ''
+  const sameHostOrigin = `${request.protocol}://${request.get('Host')}`
+  if (!allowedOrigins.has(origin) && origin !== sameHostOrigin) {
     response.status(403).json({ error: { code: 'ORIGIN_REJECTED', message: 'The request origin is not allowed.' } })
     return
   }
