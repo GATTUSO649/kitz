@@ -2,6 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import pg from 'pg'
+import { verifyDatabaseReportChecksum } from './database-preflight.mjs'
 import { parseSupabaseMigrationLedger } from './migration-audit.mjs'
 import { validateExecutionGate, validateManifest } from './marketplace-migration-manifest.mjs'
 
@@ -24,14 +25,23 @@ function sanitize(value) {
   return result.replace(/\bpostgres(?:ql)?:\/\/[^\s"'<>]+/gi, '[REDACTED DATABASE URL]').replace(/\bBearer\s+[^\s"'<>]+/gi, 'Bearer [REDACTED]')
 }
 
+export function validatePreflightReport(report, expected, now = Date.now()) {
+  const timestamp = Date.parse(report?.checkedAt ?? '')
+  return report?.status === 'passed'
+    && report?.readOnly === true
+    && Array.isArray(report?.issues) && report.issues.length === 0
+    && report.target?.databaseName === expected.databaseName
+    && report.target?.host?.toLowerCase() === expected.host.toLowerCase()
+    && report.target?.schema === 'marketplace'
+    && report.target?.projectRef === expected.projectReference
+    && Number.isFinite(timestamp) && timestamp <= now + 5 * 60_000 && now - timestamp <= 24 * 60 * 60_000
+    && verifyDatabaseReportChecksum(report)
+}
+
 async function loadPreflight(reportPath, expected) {
   if (!reportPath) throw new Error('MARKETHUB_PREFLIGHT_REPORT is required.')
   const report = JSON.parse(await readFile(reportPath, 'utf8'))
-  if (!['passed', 'warning'].includes(report.status) || report.readOnly !== true || report.issues?.length) {
-    throw new Error('Latest read-only database preflight did not pass.')
-  }
-  if (report.target?.databaseName !== expected.databaseName || report.target?.host?.toLowerCase() !== expected.host.toLowerCase()
-    || report.target?.schema !== 'marketplace') throw new Error('Preflight target does not match the configured Marketplace database target.')
+  if (!validatePreflightReport(report, expected)) throw new Error('Latest read-only database preflight is stale, altered, failed, or mismatched.')
   if (report.marketplaceSellerTermsColumnExists === false
     && !report.plannedChanges?.addedColumns?.includes('marketplace_seller_accounts.terms_accepted_at')) {
     throw new Error('Seller terms acceptance column is missing and is not covered by the approved migration plan.')
@@ -96,6 +106,7 @@ async function execute() {
     runtimeRole: process.env.MARKETPLACE_DATABASE_ROLE || 'markethub_runtime',
     runtimeLogin: process.env.MARKETPLACE_DATABASE_USER || (runtimeConnection ? decodeURIComponent(runtimeConnection.username) : null),
     schemaOwnerRole: process.env.MARKETPLACE_SCHEMA_OWNER_ROLE || 'markethub_schema_owner',
+    projectReference: process.env.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF?.trim().toLowerCase(),
   }
   const configuredProjectRef = process.env.MARKETHUB_SUPABASE_PROJECT_REF?.trim().toLowerCase()
   const ownerConfirmedProjectRef = process.env.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF?.trim().toLowerCase()

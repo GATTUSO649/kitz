@@ -1,0 +1,100 @@
+import { createHash, createPublicKey, X509Certificate } from 'node:crypto'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+const productionProject = 'qpfrobbaqblamgrbhjup'
+const productionHost = 'aws-0-eu-west-1.pooler.supabase.com'
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+function addCheck(checks, name, status, detail) {
+  checks.push({ name, status, detail })
+}
+
+function inferProjectReference(url) {
+  const direct = /^db\.([a-z0-9-]+)\.supabase\.co$/i.exec(url.hostname)?.[1]
+  const pooler = /^[a-z_][a-z0-9_]*\.([a-z0-9-]{20})$/i.exec(decodeURIComponent(url.username))?.[1]
+  return (direct ?? pooler ?? '').toLowerCase()
+}
+
+export function validatePreflightEnvironment(environment, { target = environment.MARKETHUB_TARGET, now = Date.now() } = {}) {
+  const checks = []
+  const expectedProject = String(environment.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF ?? '').trim().toLowerCase()
+  const expectedHost = String(environment.MARKETPLACE_DATABASE_HOST ?? '').trim().toLowerCase()
+
+  const projectValid = /^[a-z0-9]{20}$/i.test(expectedProject)
+    && String(environment.MARKETHUB_SUPABASE_PROJECT_REF ?? '').trim().toLowerCase() === expectedProject
+    && (target !== 'production' || expectedProject === productionProject)
+  addCheck(checks, 'confirmed Supabase project', projectValid ? 'passed' : expectedProject ? 'failed' : 'not_verified', 'Owner-confirmed and configured project references must match the intended target.')
+
+  const hostValid = expectedHost.length > 0 && !/placeholder|example|replace|changeme|your_/i.test(expectedHost)
+    && (target !== 'production' || expectedHost === productionHost)
+  addCheck(checks, 'database host', hostValid ? 'passed' : expectedHost ? 'failed' : 'not_verified', 'Configured host must be the owner-approved Supabase pooler host.')
+
+  const rawUrl = String(environment.MARKETHUB_PREFLIGHT_DATABASE_URL ?? '').trim()
+  let url = null
+  try { if (rawUrl) url = new URL(rawUrl) } catch {}
+  const database = decodeURIComponent(url?.pathname.replace(/^\//, '') ?? '')
+  const username = decodeURIComponent(url?.username ?? '')
+  const role = url?.hostname.toLowerCase().endsWith('.pooler.supabase.com') ? username.split('.')[0] : username
+  const urlValid = Boolean(url)
+    && ['postgres:', 'postgresql:'].includes(url.protocol)
+    && url.hostname.toLowerCase() === expectedHost
+    && database === 'postgres'
+    && role === 'markethub_preflight'
+    && inferProjectReference(url) === expectedProject
+    && !/placeholder|example\.com|your_pooler_host|changeme|replace/i.test(url.hostname)
+  addCheck(checks, 'read-only PostgreSQL URL', urlValid ? 'passed' : rawUrl ? 'failed' : 'not_verified', 'URL must target postgres on the confirmed host/project and authenticate as markethub_preflight.')
+
+  const caPem = String(environment.MARKETPLACE_DATABASE_CA ?? '').replaceAll('\\n', '\n').trim()
+  let caValid = false
+  try {
+    const certificate = new X509Certificate(caPem)
+    caValid = certificate.ca && Date.parse(certificate.validFrom) <= now && Date.parse(certificate.validTo) > now
+  } catch {}
+  addCheck(checks, 'TLS CA certificate', caValid ? 'passed' : caPem ? 'failed' : 'not_verified', 'A current X.509 CA certificate is required for hostname-verified TLS.')
+
+  const approvers = String(environment.MARKETHUB_MIGRATION_APPROVER_EMAILS ?? '').split(',').map((email) => email.trim()).filter(Boolean)
+  const approversValid = approvers.length > 0 && approvers.every((email) => emailPattern.test(email))
+  addCheck(checks, 'migration reviewer allowlist', approversValid ? 'passed' : approvers.length ? 'failed' : 'not_verified', 'At least one valid reviewer email must be configured.')
+
+  let signingKeyValid = false
+  try {
+    const key = createPublicKey(String(environment.MARKETHUB_APPROVAL_SIGNING_PUBLIC_KEY ?? '').replaceAll('\\n', '\n'))
+    signingKeyValid = key.asymmetricKeyType === 'ed25519'
+  } catch {}
+  addCheck(checks, 'Ed25519 approval verification key', signingKeyValid ? 'passed' : environment.MARKETHUB_APPROVAL_SIGNING_PUBLIC_KEY ? 'failed' : 'not_verified', 'A parseable Ed25519 public key is required; the private signing key must never be supplied to this workflow.')
+
+  const passed = checks.every((check) => check.status === 'passed')
+  const report = {
+    version: 1,
+    checkedAt: new Date(now).toISOString(),
+    target: target ?? 'unknown',
+    passed,
+    status: passed ? 'passed' : 'blocked',
+    checks,
+    issues: checks.filter((check) => check.status !== 'passed').map((check) => `${check.name}: ${check.detail}`),
+  }
+  report.reportChecksum = createHash('sha256').update(JSON.stringify(report)).digest('hex')
+  return report
+}
+
+async function main() {
+  const reportIndex = process.argv.indexOf('--report')
+  const reportPath = reportIndex >= 0 ? process.argv[reportIndex + 1] : undefined
+  const report = validatePreflightEnvironment(process.env)
+  if (reportPath) {
+    await fs.mkdir(path.dirname(reportPath), { recursive: true })
+    await fs.writeFile(reportPath, `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600 })
+  }
+  process.stdout.write(`MarketHub preflight environment: ${report.status}\n`)
+  for (const check of report.checks) process.stdout.write(`${check.status.toUpperCase()}: ${check.name}\n`)
+  if (!report.passed) process.exitCode = 1
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  main().catch(() => {
+    process.stderr.write('MarketHub preflight environment validation failed.\n')
+    process.exitCode = 1
+  })
+}

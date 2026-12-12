@@ -39,6 +39,9 @@ jobs:
       MARKETHUB_SUPABASE_PROJECT_REF: ${{ vars.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF }}
       MARKETHUB_OWNER_CONFIRMED_PROJECT_REF: ${{ vars.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF }}
       MARKETPLACE_DATABASE_CA: ${{ secrets.MARKETPLACE_DATABASE_CA || secrets.SUPABASE_CA_CERT }}
+      MARKETPLACE_BACKUP_REPORT_PATH: ${{ vars.MARKETPLACE_BACKUP_REPORT_PATH }}
+      MARKETPLACE_RECOVERY_REPORT_PATH: ${{ vars.MARKETPLACE_RECOVERY_REPORT_PATH }}
+      MARKETHUB_BACKUP_IDENTITY: ${{ vars.MARKETHUB_BACKUP_IDENTITY }}
       MARKETHUB_TARGET: ${{ inputs.target }}
     steps:
       - name: Checkout reviewed main commit
@@ -58,6 +61,12 @@ jobs:
         run: npm ci --include=dev
         working-directory: platform
 
+      - name: Validate protected preflight environment
+        id: environment
+        continue-on-error: true
+        run: node scripts/validate-markethub-preflight-environment.mjs --report "$RUNNER_TEMP/markethub-preflight/environment-validation.json"
+        working-directory: platform
+
       - name: Create report directory and mask connection strings
         run: |
           mkdir -p "$RUNNER_TEMP/markethub-preflight"
@@ -66,10 +75,14 @@ jobs:
           echo "::add-mask::$MARKETHUB_APPROVAL_SIGNING_PUBLIC_KEY"
 
       - name: Audit migration files and schema contracts
+        id: static-audit
+        continue-on-error: true
         run: node scripts/migration-audit.mjs --report "$RUNNER_TEMP/markethub-preflight/migration-audit.md" --json-report "$RUNNER_TEMP/markethub-preflight/migration-audit.json" > "$RUNNER_TEMP/markethub-preflight/migration-audit.stdout"
         working-directory: platform
 
       - name: Read Supabase migration ledger
+        id: ledger
+        continue-on-error: true
         run: |
           if [ -z "$MARKETHUB_PREFLIGHT_DATABASE_URL" ]; then
             echo "MARKETHUB_PREFLIGHT_DATABASE_URL is not configured for this preflight environment."
@@ -77,6 +90,10 @@ jobs:
           fi
           if [ -z "$MARKETPLACE_DATABASE_CA" ]; then
             echo "MARKETPLACE_DATABASE_CA is missing. Configure the verified Supabase CA PEM for TLS preflight."
+            exit 1
+          fi
+          if [ -z "$MARKETHUB_OWNER_CONFIRMED_PROJECT_REF" ]; then
+            echo "MARKETHUB_OWNER_CONFIRMED_PROJECT_REF is missing from this protected environment."
             exit 1
           fi
           if [ -z "$MARKETPLACE_DATABASE_HOST" ] || printf '%s' "$MARKETPLACE_DATABASE_HOST" | grep -Eiq 'your_|example|placeholder|replace|changeme|<|>|\{'; then
@@ -91,21 +108,16 @@ jobs:
         working-directory: platform
 
       - name: Verify read-only database identity, roles, tables, grants and public fingerprint
+        id: database-preflight
         continue-on-error: true
         env:
           MARKETHUB_OWNER_CONFIRMED_PROJECT_REF: ${{ vars.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF }}
         run: node scripts/run-sanitized-command.mjs --log "$RUNNER_TEMP/markethub-preflight/database-preflight.log" -- node scripts/database-preflight.mjs --baseline "$RUNNER_TEMP/markethub-preflight/database-baseline.json" --report "$RUNNER_TEMP/markethub-preflight/database-preflight.json" --internal-report "$RUNNER_TEMP/markethub-preflight/database-preflight-internal.json"
         working-directory: platform
 
-      - name: Write live reconciliation report
-        if: always()
-        continue-on-error: true
-        env:
-          MARKETHUB_OWNER_CONFIRMED_PROJECT_REF: ${{ vars.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF }}
-        run: node scripts/write-live-reconciliation-report.mjs --ledger "$RUNNER_TEMP/markethub-preflight/migration-ledger.log" --database-preflight "$RUNNER_TEMP/markethub-preflight/database-preflight.json" --internal-report "$RUNNER_TEMP/markethub-preflight/database-preflight-internal.json" --output "$RUNNER_TEMP/markethub-preflight/live-reconciliation.json" --project-ref "$MARKETHUB_OWNER_CONFIRMED_PROJECT_REF" --commit "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID"
-        working-directory: platform
-
       - name: Validate migration inventory and explicit Marketplace allowlist
+        id: migration-validation
+        continue-on-error: true
         run: |
           audit_stdout="$RUNNER_TEMP/markethub-preflight/migration-plan.stdout"
           audit_stderr="$RUNNER_TEMP/markethub-preflight/migration-plan.stderr"
@@ -136,6 +148,13 @@ jobs:
           fi
         working-directory: platform
 
+      - name: Write live reconciliation evidence
+        id: reconciliation
+        if: always()
+        continue-on-error: true
+        run: node scripts/write-live-reconciliation-report.mjs --ledger "$RUNNER_TEMP/markethub-preflight/migration-ledger.log" --database-preflight "$RUNNER_TEMP/markethub-preflight/database-preflight.json" --internal-report "$RUNNER_TEMP/markethub-preflight/database-preflight-internal.json" --migration-audit "$RUNNER_TEMP/markethub-preflight/migration-plan.json" --manifest-validation "$RUNNER_TEMP/markethub-preflight/manifest-validation.json" --output "$RUNNER_TEMP/markethub-preflight/live-reconciliation.json" --markdown "$RUNNER_TEMP/markethub-preflight/live-reconciliation.md" --project-ref "$MARKETHUB_OWNER_CONFIRMED_PROJECT_REF" --host "$MARKETPLACE_DATABASE_HOST" --commit "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID"
+        working-directory: platform
+
       - name: Upload migration preflight evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -154,13 +173,22 @@ jobs:
             ${{ runner.temp }}/markethub-preflight/database-preflight.json
             ${{ runner.temp }}/markethub-preflight/database-preflight-internal.json
             ${{ runner.temp }}/markethub-preflight/live-reconciliation.json
+            ${{ runner.temp }}/markethub-preflight/live-reconciliation.md
+            ${{ runner.temp }}/markethub-preflight/environment-validation.json
           if-no-files-found: warn
           retention-days: 30
+
+      - name: Write consolidated production-readiness report
+        id: readiness
+        if: always()
+        continue-on-error: true
+        run: node scripts/write-production-readiness-report.mjs --environment-report "$RUNNER_TEMP/markethub-preflight/environment-validation.json" --reconciliation "$RUNNER_TEMP/markethub-preflight/live-reconciliation.json" --output "$RUNNER_TEMP/markethub-preflight/production-readiness.json" --markdown "$RUNNER_TEMP/markethub-preflight/production-readiness.md"
+        working-directory: platform
 
       - name: Write preflight manifest
         if: always()
         env:
-          MARKETHUB_PREFLIGHT_STATUS: ${{ job.status }}
+          MARKETHUB_PREFLIGHT_STATUS: ${{ steps.readiness.outcome }}
         run: node scripts/write-preflight-manifest.mjs "$RUNNER_TEMP/markethub-preflight"
         working-directory: platform
 
@@ -177,5 +205,11 @@ jobs:
             ${{ runner.temp }}/markethub-preflight/database-baseline.json
             ${{ runner.temp }}/markethub-preflight/database-preflight-internal.json
             ${{ runner.temp }}/markethub-preflight/live-reconciliation.json
+            ${{ runner.temp }}/markethub-preflight/production-readiness.json
+            ${{ runner.temp }}/markethub-preflight/production-readiness.md
           if-no-files-found: warn
           retention-days: 30
+
+      - name: Enforce final production readiness
+        if: always()
+        run: node -e "const fs=require('node:fs');const p=process.env.RUNNER_TEMP+'/markethub-preflight/production-readiness.json';if(!fs.existsSync(p)||JSON.parse(fs.readFileSync(p,'utf8')).passed!==true)process.exit(1)"

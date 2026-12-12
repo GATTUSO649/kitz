@@ -7,6 +7,7 @@ import path from 'node:path'
 
 import {
   archiveReportFromPgRestoreList,
+  resolveBackupMode,
   redactPostgresSecrets,
   safeBackupArchiveName,
   validateRestoreTarget,
@@ -39,6 +40,7 @@ import {
   validateRestoreTargetIdentity,
   isSupabaseManagedFunctionSignature,
 } from './postgres-recovery-policy.mjs'
+import { restoreVerificationPassed } from './markethub-recovery-verification.mjs'
 
 const caFile = path.resolve('certs/markethub-supabase-ca.pem')
 
@@ -47,6 +49,12 @@ test('application-only backup selects public and marketplace schemas', () => {
   assert.ok(args.includes('--schema=public'))
   assert.ok(args.includes('--schema=marketplace'))
   assert.equal(buildPgDumpArguments('full-database').some((arg) => arg.startsWith('--schema=')), false)
+})
+
+test('MarketHub backup defaults to a full shared-database archive', () => {
+  assert.equal(resolveBackupMode(), 'full-database')
+  assert.deepEqual(buildPgDumpArguments(resolveBackupMode()), buildPgDumpArguments('full-database'))
+  assert.throws(() => resolveBackupMode('unknown'), /Unsupported --backup-mode/)
 })
 
 test('archive schema classification distinguishes application, managed, and other schemas', () => {
@@ -100,6 +108,20 @@ test('restore preflight rejects existing application tables and archive checksum
   assert.doesNotThrow(() => validateRestoreTargetHasNoApplicationTables([]))
   assert.doesNotThrow(() => validateArchiveSha256('a'.repeat(64), 'a'.repeat(64), null))
   assert.throws(() => validateArchiveSha256('a'.repeat(64), 'b'.repeat(64), null), /does not match/)
+})
+
+test('recovery evidence passes only after identity, row, sequence, function, and managed-schema checks pass', () => {
+  const verified = {
+    mismatches: [],
+    missingSequences: [],
+    missingFunctions: [],
+    managedSchemasChanged: false,
+    restoreIdentityMatches: true,
+  }
+  assert.equal(restoreVerificationPassed(verified), true)
+  assert.equal(restoreVerificationPassed({ ...verified, mismatches: ['marketplace.products'] }), false)
+  assert.equal(restoreVerificationPassed({ ...verified, managedSchemasChanged: true }), false)
+  assert.equal(restoreVerificationPassed({ ...verified, restoreIdentityMatches: false }), false)
 })
 
 test('backup archive name is timestamped and custom-format', () => {

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { readFile, readdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -6,6 +7,17 @@ import pg from 'pg'
 const { Client } = pg
 const scriptDir = path.dirname(fileURLToPath(import.meta.url))
 const platformDir = path.resolve(scriptDir, '..')
+
+export function verifyDatabaseReportChecksum(report) {
+  if (!/^[a-f0-9]{64}$/i.test(report?.reportChecksum ?? '')) return false
+  const { reportChecksum, ...payload } = report
+  return createHash('sha256').update(JSON.stringify(payload)).digest('hex') === reportChecksum
+}
+
+function addDatabaseReportChecksum(report) {
+  report.reportChecksum = createHash('sha256').update(JSON.stringify(report)).digest('hex')
+  return report
+}
 
 export function marketplaceTableName(name) {
   return String(name).split('.').at(-1)
@@ -50,6 +62,7 @@ function parseApplicationContracts(schemaSource, appSource, snapshot) {
   const rlsContracts = snapshotTables.map((table) => ({
     table: marketplaceTableName(table.name),
     enabled: table.isRLSEnabled === true,
+    forced: table.isRLSEnforced === true,
     policies: Object.keys(table.policies ?? {}).sort(),
   }))
   return {
@@ -148,6 +161,59 @@ export function runtimeSequencePrivilegeIssues(sequences, runtimeRole) {
     ...(!sequence.canUse ? [`Runtime role lacks USAGE on Marketplace sequence ${sequence.name}.`] : []),
     ...(sequence.owner === runtimeRole ? [`Runtime role owns Marketplace sequence ${sequence.name}.`] : []),
   ])
+}
+
+export function marketplaceRlsDrift(expected, actual) {
+  const liveRls = new Map(actual.map((row) => [row.table_name, {
+    enabled: row.rls_enabled === true,
+    forced: row.force_rls === true,
+    policies: [...(row.policies ?? [])].sort(),
+  }]))
+  return expected.filter((contract) => {
+    const live = liveRls.get(contract.table)
+    return !live || live.enabled !== contract.enabled || live.forced !== contract.forced
+      || JSON.stringify(live.policies) !== JSON.stringify(contract.policies)
+  }).map(({ table }) => table)
+}
+
+export function marketplacePublicAclIssues(tableAccess, schemaPublicPrivileges = [], otherPublicPrivileges = []) {
+  const tableGrants = tableAccess
+    .filter((table) => (table.acl ?? []).some((grant) => grant.startsWith('PUBLIC:')))
+    .map((table) => table.table_name)
+  const issues = []
+  if (tableGrants.length) issues.push(`Marketplace tables grant privileges to PUBLIC: ${tableGrants.join(', ')}.`)
+  if (schemaPublicPrivileges.length) issues.push(`Marketplace schema grants privileges to PUBLIC: ${schemaPublicPrivileges.join(', ')}.`)
+  if (otherPublicPrivileges.length) issues.push(`Marketplace sequences or functions grant privileges to PUBLIC: ${otherPublicPrivileges.join(', ')}.`)
+  return issues
+}
+
+export function marketplaceSequenceAndFunctionIssues(sequences, functions, runtimeRole, schemaOwnerRole) {
+  const issues = []
+  const missingSequenceUsage = sequences.filter((sequence) => sequence.can_use !== true).map((sequence) => sequence.name)
+  const unexpectedSequenceOwners = sequences.filter((sequence) => sequence.owner !== schemaOwnerRole).map((sequence) => `${sequence.name}:${sequence.owner}`)
+  const securityDefinerFunctions = functions.filter((fn) => fn.security_definer === true).map((fn) => fn.signature)
+  if (missingSequenceUsage.length) issues.push(`Runtime role lacks USAGE on Marketplace sequences: ${missingSequenceUsage.join(', ')}.`)
+  if (unexpectedSequenceOwners.length) issues.push(`Marketplace sequences have unexpected owners: ${unexpectedSequenceOwners.join(', ')}.`)
+  if (securityDefinerFunctions.length) issues.push(`Marketplace SECURITY DEFINER functions require explicit security review: ${securityDefinerFunctions.join(', ')}.`)
+  return issues
+}
+
+export function marketplaceMigratorIssues(state, migrationRole, schemaOwnerRole) {
+  if (!state?.role_exists) return [`Configured migration role ${migrationRole} does not exist.`]
+  const issues = []
+  if (state.rolsuper || state.rolcreatedb || state.rolcreaterole || state.rolreplication || state.rolbypassrls) {
+    issues.push(`Migration role ${migrationRole} has elevated PostgreSQL privileges.`)
+  }
+  if (state.marketplace_create || state.public_create || Number(state.marketplace_table_privilege_count) > 0 || Number(state.public_table_privilege_count) > 0) {
+    issues.push(`Migration role ${migrationRole} has direct schema creation or application table privileges.`)
+  }
+  if (!state.marketplace_usage) issues.push(`Migration role ${migrationRole} lacks USAGE on marketplace.`)
+  if (state.can_set_postgres) issues.push(`Migration role ${migrationRole} can SET ROLE to postgres.`)
+  if (!state.can_set_schema_owner) issues.push(`Migration role ${migrationRole} cannot SET ROLE to ${schemaOwnerRole}.`)
+  if (!state.ledger_exists || !state.can_read_ledger || state.can_write_ledger) {
+    issues.push(`Migration role ${migrationRole} must read, but must not modify, the Supabase migration ledger.`)
+  }
+  return issues
 }
 
 export function marketplaceOwnershipIssues(state, schemaOwnerRole) {
@@ -257,6 +323,14 @@ FROM public_definitions
 async function inspectConnection(label, parsed, expected, ca, contracts, issues, plannedChanges = {}) {
   const client = createClient(parsed.url, ca)
   await client.connect()
+  const connectionStream = client.connection?.stream
+  const connectionSecurity = {
+    tls: connectionStream?.encrypted === true,
+    certificateAuthorized: connectionStream?.authorized === true,
+  }
+  if (process.env.NODE_ENV === 'production' && (!connectionSecurity.tls || !connectionSecurity.certificateAuthorized)) {
+    issues.push(`${label} PostgreSQL connection did not establish TLS with an authorized certificate.`)
+  }
   try {
     const identityResult = await client.query(`
       SELECT current_database() AS database_name,
@@ -273,7 +347,10 @@ async function inspectConnection(label, parsed, expected, ca, contracts, issues,
                  AND (has_table_privilege(current_user, marketplace_relation.oid, 'SELECT')
                    OR has_table_privilege(current_user, marketplace_relation.oid, 'INSERT')
                    OR has_table_privilege(current_user, marketplace_relation.oid, 'UPDATE')
-                   OR has_table_privilege(current_user, marketplace_relation.oid, 'DELETE'))) AS marketplace_table_privilege_count,
+                   OR has_table_privilege(current_user, marketplace_relation.oid, 'DELETE')
+                   OR has_table_privilege(current_user, marketplace_relation.oid, 'TRUNCATE')
+                   OR has_table_privilege(current_user, marketplace_relation.oid, 'REFERENCES')
+                   OR has_table_privilege(current_user, marketplace_relation.oid, 'TRIGGER'))) AS marketplace_table_privilege_count,
              (SELECT count(*)::integer FROM pg_class AS marketplace_relation
                 JOIN pg_namespace AS marketplace_namespace ON marketplace_namespace.oid = marketplace_relation.relnamespace
                WHERE marketplace_namespace.nspname = 'marketplace' AND marketplace_relation.relowner = role.oid) AS marketplace_owned_relation_count,
@@ -283,7 +360,10 @@ async function inspectConnection(label, parsed, expected, ca, contracts, issues,
                  AND (has_table_privilege(current_user, public_relation.oid, 'SELECT')
                    OR has_table_privilege(current_user, public_relation.oid, 'INSERT')
                    OR has_table_privilege(current_user, public_relation.oid, 'UPDATE')
-                   OR has_table_privilege(current_user, public_relation.oid, 'DELETE'))) AS public_table_privilege_count,
+                   OR has_table_privilege(current_user, public_relation.oid, 'DELETE')
+                   OR has_table_privilege(current_user, public_relation.oid, 'TRUNCATE')
+                   OR has_table_privilege(current_user, public_relation.oid, 'REFERENCES')
+                   OR has_table_privilege(current_user, public_relation.oid, 'TRIGGER'))) AS public_table_privilege_count,
              (SELECT count(*)::integer FROM pg_class AS public_relation
                 JOIN pg_namespace AS public_namespace ON public_namespace.oid = public_relation.relnamespace
                WHERE public_namespace.nspname = 'public' AND public_relation.relowner = role.oid) AS public_owned_relation_count,
@@ -309,15 +389,46 @@ async function inspectConnection(label, parsed, expected, ca, contracts, issues,
         SELECT role.rolname, role.rolsuper, role.rolcreatedb, role.rolcreaterole, role.rolreplication, role.rolbypassrls,
                EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'marketplace' AND has_schema_privilege(role.rolname, 'marketplace', 'USAGE')) AS marketplace_usage,
                EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'marketplace' AND has_schema_privilege(role.rolname, 'marketplace', 'CREATE')) AS marketplace_create,
-               has_schema_privilege(role.rolname, 'public', 'CREATE') AS public_create
+               has_schema_privilege(role.rolname, 'public', 'CREATE') AS public_create,
+               pg_has_role(role.rolname, $2, 'SET') AS can_set_migration_role,
+               pg_has_role(role.rolname, $3, 'SET') AS can_set_schema_owner,
+               CASE WHEN to_regrole('postgres') IS NULL THEN false ELSE pg_has_role(role.rolname, 'postgres', 'SET') END AS can_set_postgres,
+               (SELECT count(*)::integer FROM pg_class AS relation
+                 JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+                WHERE namespace.nspname = 'marketplace' AND relation.relkind IN ('r','p','v','m','f')
+                  AND (has_table_privilege(role.rolname, relation.oid, 'SELECT')
+                    OR has_table_privilege(role.rolname, relation.oid, 'INSERT')
+                    OR has_table_privilege(role.rolname, relation.oid, 'UPDATE')
+                    OR has_table_privilege(role.rolname, relation.oid, 'DELETE')
+                    OR has_table_privilege(role.rolname, relation.oid, 'TRUNCATE')
+                    OR has_table_privilege(role.rolname, relation.oid, 'REFERENCES')
+                    OR has_table_privilege(role.rolname, relation.oid, 'TRIGGER'))) AS marketplace_table_privilege_count,
+               (SELECT count(*)::integer FROM pg_class AS relation
+                 JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+                WHERE namespace.nspname = 'public' AND relation.relkind IN ('r','p','v','m','f')
+                  AND (has_table_privilege(role.rolname, relation.oid, 'SELECT')
+                    OR has_table_privilege(role.rolname, relation.oid, 'INSERT')
+                    OR has_table_privilege(role.rolname, relation.oid, 'UPDATE')
+                    OR has_table_privilege(role.rolname, relation.oid, 'DELETE'))) AS public_table_privilege_count
         FROM pg_roles AS role WHERE role.rolname = $1
-      `, [applicationRole])
+      `, [applicationRole, expected.migrationRole, expected.schemaOwnerRole])
       const applicationRoleState = applicationRoleResult.rows[0]
       if (!applicationRoleState) issues.push('Configured runtime role does not exist on the target database.')
       if (applicationRoleState?.rolsuper || applicationRoleState?.rolcreatedb || applicationRoleState?.rolcreaterole || applicationRoleState?.rolreplication || applicationRoleState?.rolbypassrls) {
         issues.push('Configured runtime role has elevated PostgreSQL privileges.')
       }
       if (applicationRoleState?.marketplace_create || applicationRoleState?.public_create) issues.push('Configured runtime role has schema CREATE privileges.')
+      if (applicationRoleState?.can_set_migration_role || applicationRoleState?.can_set_schema_owner || applicationRoleState?.can_set_postgres) issues.push('Configured runtime role can SET ROLE to a privileged migration, schema-owner, or postgres role.')
+      const runtimeSequences = await client.query(`
+        SELECT sequence.relname AS name,
+               pg_get_userbyid(sequence.relowner) AS owner,
+               has_sequence_privilege($1, sequence.oid, 'USAGE') AS can_use
+        FROM pg_class AS sequence
+        JOIN pg_namespace AS namespace ON namespace.oid = sequence.relnamespace
+        WHERE namespace.nspname = 'marketplace' AND sequence.relkind = 'S'
+        ORDER BY sequence.relname
+      `, [applicationRole])
+      issues.push(...marketplaceSequenceAndFunctionIssues(runtimeSequences.rows, [], applicationRole, expected.schemaOwnerRole))
       const missingTables = await client.query(`
         SELECT required.table_name
         FROM unnest($1::text[]) AS required(table_name)
@@ -396,12 +507,8 @@ async function inspectConnection(label, parsed, expected, ca, contracts, issues,
         GROUP BY relation.relname, relation.relrowsecurity, relation.relforcerowsecurity
         ORDER BY relation.relname
       `)
-      const liveRls = new Map(rlsResult.rows.map((row) => [row.table_name, { enabled: row.rls_enabled, policies: [...row.policies].sort() }]))
-      const rlsDrift = contracts.rlsContracts.filter((expected) => {
-        const actual = liveRls.get(expected.table)
-        return !actual || actual.enabled !== expected.enabled || JSON.stringify(actual.policies) !== JSON.stringify(expected.policies)
-      })
-      if (rlsDrift.length) issues.push(`Marketplace RLS/policy definitions differ from the approved snapshot: ${rlsDrift.map(({ table }) => table).join(', ')}.`)
+      const rlsDrift = marketplaceRlsDrift(contracts.rlsContracts, rlsResult.rows)
+      if (rlsDrift.length) issues.push(`Marketplace RLS/policy definitions differ from the approved snapshot: ${rlsDrift.join(', ')}.`)
       const liveObjects = await client.query(`
         SELECT 'index'::text AS kind, index_relation.relname AS object_name
         FROM pg_index AS index_row
@@ -467,17 +574,19 @@ async function inspectConnection(label, parsed, expected, ca, contracts, issues,
         SELECT to_regrole($1) IS NOT NULL AS role_exists,
                CASE WHEN to_regrole($1) IS NULL THEN false
                     ELSE (SELECT NOT role.rolcanlogin AND NOT role.rolsuper AND NOT role.rolcreatedb AND NOT role.rolcreaterole AND NOT role.rolreplication AND NOT role.rolbypassrls FROM pg_roles role WHERE role.oid = to_regrole($1)) END AS role_safe,
+          CASE WHEN to_regrole($1) IS NULL OR to_regrole($2) IS NULL THEN false ELSE pg_has_role($2, $1, 'SET') END AS migration_can_set,
                count(relation.oid)::integer AS table_count,
                COALESCE(array_agg(relation.relname || ':' || pg_get_userbyid(relation.relowner))
                  FILTER (WHERE relation.relowner <> to_regrole($1)), ARRAY[]::text[]) AS ownership_mismatches
         FROM pg_class AS relation
         JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
         WHERE namespace.nspname = 'marketplace' AND relation.relkind IN ('r', 'p') AND relation.relname <> '__drizzle_migrations'
-      `, [process.env.MARKETPLACE_SCHEMA_OWNER_ROLE])
+      `, [process.env.MARKETPLACE_SCHEMA_OWNER_ROLE, process.env.MARKETPLACE_MIGRATION_DATABASE_ROLE])
       const schemaOwnerState = schemaOwner.rows[0]
       for (const issue of marketplaceOwnershipIssues(schemaOwnerState, process.env.MARKETPLACE_SCHEMA_OWNER_ROLE)) {
         issues.push(issue)
       }
+      if (!schemaOwnerState?.migration_can_set) issues.push('Configured migration role cannot SET ROLE to the Marketplace schema owner.')
       const marketplaceTableAccess = await client.query(`
         SELECT relation.relname AS table_name,
                pg_get_userbyid(relation.relowner) AS owner,
@@ -494,7 +603,101 @@ async function inspectConnection(label, parsed, expected, ca, contracts, issues,
         GROUP BY relation.relname, relation.relowner
         ORDER BY relation.relname
       `)
+      const schemaPublicPrivileges = await client.query(`
+        SELECT access.privilege_type
+        FROM pg_namespace AS namespace
+        CROSS JOIN LATERAL aclexplode(COALESCE(namespace.nspacl, acldefault('n', namespace.nspowner))) AS access
+        WHERE namespace.nspname = 'marketplace' AND access.grantee = 0
+        ORDER BY access.privilege_type
+      `)
+      const otherPublicPrivileges = await client.query(`
+        SELECT 'sequence'::text AS object_type, relation.relname AS object_name, access.privilege_type
+        FROM pg_class AS relation
+        JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+        CROSS JOIN LATERAL aclexplode(COALESCE(relation.relacl, acldefault('S', relation.relowner))) AS access
+        WHERE namespace.nspname = 'marketplace' AND relation.relkind = 'S' AND access.grantee = 0
+        UNION ALL
+        SELECT 'function'::text AS object_type, procedure.oid::regprocedure::text AS object_name, access.privilege_type
+        FROM pg_proc AS procedure
+        JOIN pg_namespace AS namespace ON namespace.oid = procedure.pronamespace
+        CROSS JOIN LATERAL aclexplode(COALESCE(procedure.proacl, acldefault('f', procedure.proowner))) AS access
+        WHERE namespace.nspname = 'marketplace' AND access.grantee = 0
+        UNION ALL
+        SELECT 'default privilege'::text AS object_type, default_acl.defaclobjtype::text AS object_name, access.privilege_type
+        FROM pg_default_acl AS default_acl
+        LEFT JOIN pg_namespace AS namespace ON namespace.oid = default_acl.defaclnamespace
+        CROSS JOIN LATERAL aclexplode(default_acl.defaclacl) AS access
+        WHERE (default_acl.defaclnamespace = 0 OR namespace.nspname = 'marketplace') AND access.grantee = 0
+        ORDER BY object_type, object_name, privilege_type
+      `)
+      const schemaPublicPrivilegeNames = schemaPublicPrivileges.rows.map(({ privilege_type }) => privilege_type)
+      const otherPublicPrivilegeNames = otherPublicPrivileges.rows.map(({ object_type, object_name, privilege_type }) => `${object_type}.${object_name}:${privilege_type}`)
+      issues.push(...marketplacePublicAclIssues(marketplaceTableAccess.rows, schemaPublicPrivilegeNames, otherPublicPrivilegeNames))
+      const migrationRoleState = await client.query(`
+        SELECT role.rolname, role.rolsuper, role.rolcreatedb, role.rolcreaterole, role.rolreplication, role.rolbypassrls,
+               to_regrole(role.rolname) IS NOT NULL AS role_exists,
+               has_schema_privilege(role.rolname, 'marketplace', 'USAGE') AS marketplace_usage,
+               has_schema_privilege(role.rolname, 'marketplace', 'CREATE') AS marketplace_create,
+               has_schema_privilege(role.rolname, 'public', 'CREATE') AS public_create,
+               (SELECT count(*)::integer FROM pg_class AS relation
+                 JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+                WHERE namespace.nspname = 'marketplace' AND relation.relkind IN ('r','p','v','m','f')
+                  AND (has_table_privilege(role.rolname, relation.oid, 'SELECT')
+                    OR has_table_privilege(role.rolname, relation.oid, 'INSERT')
+                    OR has_table_privilege(role.rolname, relation.oid, 'UPDATE')
+                    OR has_table_privilege(role.rolname, relation.oid, 'DELETE')
+                    OR has_table_privilege(role.rolname, relation.oid, 'TRUNCATE')
+                    OR has_table_privilege(role.rolname, relation.oid, 'REFERENCES')
+                    OR has_table_privilege(role.rolname, relation.oid, 'TRIGGER'))) AS marketplace_table_privilege_count,
+               (SELECT count(*)::integer FROM pg_class AS relation
+                 JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+                WHERE namespace.nspname = 'public' AND relation.relkind IN ('r','p','v','m','f')
+                  AND (has_table_privilege(role.rolname, relation.oid, 'SELECT')
+                    OR has_table_privilege(role.rolname, relation.oid, 'INSERT')
+                    OR has_table_privilege(role.rolname, relation.oid, 'UPDATE')
+                    OR has_table_privilege(role.rolname, relation.oid, 'DELETE'))) AS public_table_privilege_count,
+               pg_has_role(role.rolname, $2, 'SET') AS can_set_schema_owner,
+               CASE WHEN to_regrole('postgres') IS NULL THEN false ELSE pg_has_role(role.rolname, 'postgres', 'SET') END AS can_set_postgres,
+               CASE WHEN to_regclass('supabase_migrations.schema_migrations') IS NULL THEN false
+                    ELSE has_table_privilege(role.rolname, 'supabase_migrations.schema_migrations', 'SELECT') END AS can_read_ledger,
+               CASE WHEN to_regclass('supabase_migrations.schema_migrations') IS NULL THEN false
+                    ELSE (has_table_privilege(role.rolname, 'supabase_migrations.schema_migrations', 'INSERT')
+                      OR has_table_privilege(role.rolname, 'supabase_migrations.schema_migrations', 'UPDATE')
+                      OR has_table_privilege(role.rolname, 'supabase_migrations.schema_migrations', 'DELETE')
+                      OR has_table_privilege(role.rolname, 'supabase_migrations.schema_migrations', 'TRUNCATE')) END AS can_write_ledger,
+               to_regclass('supabase_migrations.schema_migrations') IS NOT NULL AS ledger_exists
+        FROM pg_roles AS role WHERE role.rolname = $1
+      `, [expected.migrationRole, expected.schemaOwnerRole])
+      const migrationRole = migrationRoleState.rows[0]
+      issues.push(...marketplaceMigratorIssues(migrationRole, expected.migrationRole, expected.schemaOwnerRole))
+      const preflightRoleEscalation = await client.query(`
+        SELECT pg_has_role(current_user, $1, 'SET') AS can_set_migration_role,
+           pg_has_role(current_user, $2, 'SET') AS can_set_schema_owner,
+           CASE WHEN to_regrole('postgres') IS NULL THEN false ELSE pg_has_role(current_user, 'postgres', 'SET') END AS can_set_postgres
+      `, [expected.migrationRole, expected.schemaOwnerRole])
+      if (preflightRoleEscalation.rows[0]?.can_set_migration_role || preflightRoleEscalation.rows[0]?.can_set_schema_owner || preflightRoleEscalation.rows[0]?.can_set_postgres) {
+        issues.push('Preflight role can SET ROLE to a privileged migration, schema-owner, or postgres role.')
+      }
       const publicSchemaFingerprint = (await client.query(publicFingerprintQuery)).rows[0]
+      const marketplaceSequences = await client.query(`
+        SELECT relation.relname AS name,
+               pg_get_userbyid(relation.relowner) AS owner,
+               has_sequence_privilege($1, relation.oid, 'USAGE') AS can_use
+        FROM pg_class AS relation
+        JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+        WHERE namespace.nspname = 'marketplace' AND relation.relkind = 'S'
+        ORDER BY relation.relname
+      `, [expected.runtimeRole])
+      const marketplaceFunctions = await client.query(`
+        SELECT procedure.oid::regprocedure::text AS signature,
+               pg_get_userbyid(procedure.proowner) AS owner,
+               procedure.prosecdef AS security_definer
+        FROM pg_proc AS procedure
+        JOIN pg_namespace AS namespace ON namespace.oid = procedure.pronamespace
+        WHERE namespace.nspname = 'marketplace'
+        ORDER BY procedure.oid::regprocedure::text
+      `)
+      issues.push(...marketplaceSequenceAndFunctionIssues(marketplaceSequences.rows, marketplaceFunctions.rows, expected.runtimeRole, expected.schemaOwnerRole))
       const ledgerAccess = await client.query(`
         SELECT to_regclass('supabase_migrations.schema_migrations') IS NOT NULL AS ledger_exists,
                CASE WHEN to_regclass('supabase_migrations.schema_migrations') IS NULL THEN false
@@ -519,6 +722,7 @@ async function inspectConnection(label, parsed, expected, ca, contracts, issues,
           marketplaceSchemaExists: identity?.marketplace_schema_exists,
           marketplaceUsage: identity?.marketplace_usage,
           marketplaceCreate: identity?.marketplace_create,
+          marketplaceTablePrivilegeCount: identity?.marketplace_table_privilege_count,
           publicCreate: identity?.public_create,
           publicTablePrivilegeCount: identity?.public_table_privilege_count,
           superuser: identity?.rolsuper,
@@ -528,7 +732,21 @@ async function inspectConnection(label, parsed, expected, ca, contracts, issues,
           bypassRls: identity?.rolbypassrls,
         },
         runtimeRole: applicationRoleState,
+        migrationRole,
+        schemaOwner: schemaOwnerState,
+        connectionSecurity,
+        schemaInventory: {
+          tables: [...new Set(liveColumns.rows.map(({ table_name }) => table_name))].sort(),
+          columns: liveColumns.rows.map(({ table_name, column_name, data_type, not_null }) => ({ table: table_name, column: column_name, type: data_type, notNull: not_null })),
+          sequences: marketplaceSequences.rows,
+          functions: marketplaceFunctions.rows,
+        },
         marketplaceTableAccess: marketplaceTableAccess.rows,
+        marketplaceSchemaPublicPrivileges: [
+          ...schemaPublicPrivilegeNames.map((privilege) => `schema:${privilege}`),
+          ...otherPublicPrivilegeNames,
+        ],
+        preflightRoleEscalation: preflightRoleEscalation.rows[0],
         supabaseRoles: roleAccess.rows,
         rls: rlsResult.rows,
         marketplaceSellerTermsColumnExists: sellerTermsColumnExists,
@@ -927,6 +1145,8 @@ async function main() {
     issueCount: issues.length,
     warningCount: warnings.length,
   }
+  addDatabaseReportChecksum(internalReport)
+  addDatabaseReportChecksum(report)
   const serialized = `${JSON.stringify(report, null, 2)}\n`
   if (options.reportPath) await writeFile(options.reportPath, serialized, 'utf8')
   if (options.baselinePath) await writeFile(options.baselinePath, serialized, 'utf8')
@@ -947,6 +1167,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
         status: 'blocked',
         passed: false,
       }
+      addDatabaseReportChecksum(report)
       await writeFile(path.resolve(reportPath), `${JSON.stringify(report, null, 2)}\n`, 'utf8').catch(() => {})
     }
     process.stderr.write('Database preflight failed. Review the protected operator procedure.\n')

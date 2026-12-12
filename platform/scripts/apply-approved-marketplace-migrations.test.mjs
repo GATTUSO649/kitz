@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { test } from 'node:test'
-import { createNoOpExecutionReport, resolveZeroPendingExecution } from './apply-approved-marketplace-migrations.mjs'
+import { createNoOpExecutionReport, resolveZeroPendingExecution, validatePreflightReport } from './apply-approved-marketplace-migrations.mjs'
 
 test('zero-pending Marketplace execution returns a no-op report without migration IDs', () => {
   const report = createNoOpExecutionReport({
@@ -37,4 +38,24 @@ test('zero-pending guard rejects pending migrations and ledger drift', () => {
     preflightRemoteIds: ['20261108000000'],
     liveRemoteIds: ['20261108000000', '20261122000001'],
   }), /ledger differs from the protected preflight ledger/)
+})
+
+test('migration executor requires checksummed, fresh, target-bound read-only preflight', () => {
+  const expected = {
+    projectReference: 'qpfrobbaqblamgrbhjup',
+    databaseName: 'postgres',
+    host: 'aws-0-eu-west-1.pooler.supabase.com',
+  }
+  const report = {
+    checkedAt: new Date().toISOString(),
+    status: 'passed',
+    readOnly: true,
+    issues: [],
+    target: { projectRef: expected.projectReference, databaseName: expected.databaseName, host: expected.host, schema: 'marketplace' },
+  }
+  report.reportChecksum = createHash('sha256').update(JSON.stringify(report)).digest('hex')
+  assert.equal(validatePreflightReport(report, expected), true)
+  assert.equal(validatePreflightReport({ ...report, status: 'warning' }, expected), false)
+  assert.equal(validatePreflightReport({ ...report, target: { ...report.target, projectRef: 'wrongproject00000000' } }, expected), false)
+  assert.equal(validatePreflightReport({ ...report, checkedAt: '2020-01-01T00:00:00.000Z' }, expected), false)
 })

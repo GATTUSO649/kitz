@@ -68,6 +68,12 @@ export async function sha256File(filename) {
   return hash.digest('hex')
 }
 
+export function addBackupReportChecksum(report) {
+  delete report.reportChecksum
+  report.reportChecksum = crypto.createHash('sha256').update(JSON.stringify(report)).digest('hex')
+  return report
+}
+
 export function archiveReportFromPgRestoreList(exitCode, stdout) {
   const text = String(stdout ?? '')
   const readable = exitCode === 0 && text.trim().length > 0
@@ -81,6 +87,11 @@ export function isInterruptedBackup(exitCode, archiveSize) {
 
 export function backupAttemptSucceeded(exitCode, archiveSize, pgRestoreListExitCode) {
   return exitCode === 0 && archiveSize > 0 && pgRestoreListExitCode === 0
+}
+
+export function resolveBackupMode(value = 'full-database') {
+  if (!['application-only', 'full-database'].includes(value)) throw new Error('Unsupported --backup-mode. Use application-only or full-database.')
+  return value
 }
 
 export function validateArchiveForRestore(archiveExists, archiveSize) {
@@ -154,8 +165,7 @@ function runCommand(command, args, env) {
 
 async function main() {
   const retries = Math.max(1, Math.min(5, Number(argument('--retries', '3')) || 3))
-  const backupMode = argument('--backup-mode', 'application-only')
-  if (!['application-only', 'full-database'].includes(backupMode)) throw new Error('Unsupported --backup-mode. Use application-only or full-database.')
+  const backupMode = resolveBackupMode(argument('--backup-mode', 'full-database'))
   const outputBase = path.resolve(argument('--output-dir', path.join(process.env.USERPROFILE || os.homedir(), 'Documents', 'MarketHub-Backups')))
   await fs.mkdir(outputBase, { recursive: true })
 
@@ -399,6 +409,7 @@ async function main() {
           attempts: attemptResults.concat({ attempt, result: 'success' }),
           restoreRehearsal: { performed: false, verified: false },
         }
+        addBackupReportChecksum(report)
         await writePrivateFile(finalManifestPath, `${JSON.stringify(report, null, 2)}\n`)
         manifestWritten = true
         process.stdout.write(JSON.stringify(report, null, 2) + '\n')
@@ -423,6 +434,7 @@ async function main() {
       attempts: attemptResults,
       restoreRehearsal: { performed: false, verified: false },
     }
+    addBackupReportChecksum(failure)
     await writePrivateFile(finalManifestPath, `${JSON.stringify(failure, null, 2)}\n`)
     manifestWritten = true
     throw new Error(`Backup failed after ${attemptResults.length} attempt(s). Failure evidence: ${finalManifestPath}`)
@@ -440,6 +452,7 @@ async function main() {
         archive: { path: finalArchivePath, sizeBytes: 0, sha256: null },
         restoreRehearsal: { performed: false, verified: false },
       }
+      addBackupReportChecksum(failure)
       await writePrivateFile(finalManifestPath, `${JSON.stringify(failure, null, 2)}\n`).catch(() => {})
       manifestWritten = true
     }

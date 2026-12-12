@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { verifyDatabaseReportChecksum } from './database-preflight.mjs'
 import { parseSupabaseMigrationLedger } from './migration-audit.mjs'
 
 function argument(name) {
@@ -14,51 +15,146 @@ async function readJson(filePath) {
   try { return JSON.parse(await fs.readFile(filePath, 'utf8')) } catch { return null }
 }
 
-export function buildLiveReconciliationReport({ ledgerRows, databaseReport, internalReport, projectReference, commit, runId, ledgerName, databaseReportName }) {
-  if (!/^[a-z0-9]{20}$/i.test(projectReference)) throw new Error('A confirmed 20-character Supabase project reference is required.')
-
-  const databasePassed = databaseReport?.passed === true && databaseReport?.status === 'passed'
-    && internalReport?.readOnly === true
-    && Array.isArray(internalReport?.issues) && internalReport.issues.length === 0
-    && internalReport?.target?.projectRef === projectReference
-    && internalReport?.target?.databaseName === 'postgres'
-    && internalReport?.target?.schema === 'marketplace'
-
+export function buildLiveReconciliationReport({ ledgerRows, databaseReport, internalReport, projectReference, expectedHost, migrationAuditReport, manifestValidationReport, commit, runId, ledgerName, databaseReportName, now = Date.now() }) {
+  const preflight = internalReport?.preflight
+  const identity = preflight?.identity
+  const runtimeRole = preflight?.runtimeRole
+  const migrationRole = preflight?.migrationRole
+  const schemaOwner = preflight?.schemaOwner
+  const schemaInventory = preflight?.schemaInventory
+  const preflightRoleEscalation = preflight?.preflightRoleEscalation
   const localVersions = new Set((ledgerRows ?? []).map((row) => row.local).filter(Boolean))
   const remoteVersions = new Set((ledgerRows ?? []).map((row) => row.remote).filter(Boolean))
   const pendingVersions = [...localVersions].filter((version) => !remoteVersions.has(version)).sort()
   const remoteOnlyVersions = [...remoteVersions].filter((version) => !localVersions.has(version)).sort()
+  const appliedVersions = [...localVersions].filter((version) => remoteVersions.has(version)).sort()
   const ledgerParsed = (ledgerRows ?? []).length > 0
-
+  const check = (name, passed, verified, detail) => ({ name, status: passed ? 'passed' : verified ? 'failed' : 'not_verified', detail })
+  const recent = (value) => {
+    const timestamp = Date.parse(value ?? '')
+    return Number.isFinite(timestamp) && timestamp <= now + 5 * 60_000 && now - timestamp <= 24 * 60 * 60_000
+  }
+  const targetMatched = /^[a-z0-9]{20}$/i.test(projectReference ?? '')
+    && internalReport?.target?.projectRef === projectReference
+    && internalReport?.target?.databaseName === 'postgres'
+    && internalReport?.target?.schema === 'marketplace'
+    && internalReport?.target?.host === expectedHost
+    && identity?.database === 'postgres'
+    && identity?.role === 'markethub_preflight'
+    && identity?.host?.toLowerCase() === expectedHost?.toLowerCase()
+  const databaseReportPassed = databaseReport?.passed === true && databaseReport?.status === 'passed'
+    && verifyDatabaseReportChecksum(databaseReport)
+  const internalPassed = internalReport?.readOnly === true && internalReport?.status === 'passed'
+    && Array.isArray(internalReport?.issues) && internalReport.issues.length === 0
+    && verifyDatabaseReportChecksum(internalReport)
+  const publicAclClear = Array.isArray(preflight?.marketplaceTableAccess)
+    && preflight.marketplaceTableAccess.every((table) => !(table.acl ?? []).some((grant) => grant.startsWith('PUBLIC:')))
+    && Array.isArray(preflight?.marketplaceSchemaPublicPrivileges)
+    && preflight.marketplaceSchemaPublicPrivileges.length === 0
+  const preflightRoleSafe = identity?.role === 'markethub_preflight'
+    && identity?.marketplaceCreate === false && identity?.publicCreate === false
+    && Number(identity?.marketplaceTablePrivilegeCount) === 0
+    && preflightRoleEscalation?.can_set_migration_role === false
+    && preflightRoleEscalation?.can_set_schema_owner === false
+    && preflightRoleEscalation?.can_set_postgres === false
+    && identity?.publicTablePrivilegeCount === 0 && identity?.superuser === false
+    && identity?.createDatabase === false && identity?.createRole === false
+    && identity?.replication === false && identity?.bypassRls === false
+  const runtimeRoleSafe = runtimeRole?.rolname === 'markethub_runtime'
+    && !runtimeRole.rolsuper && !runtimeRole.rolcreatedb && !runtimeRole.rolcreaterole
+    && !runtimeRole.rolreplication && !runtimeRole.rolbypassrls
+    && !runtimeRole.marketplace_create && !runtimeRole.public_create
+    && runtimeRole.can_set_migration_role === false && runtimeRole.can_set_schema_owner === false
+    && runtimeRole.can_set_postgres === false
+    && Number(runtimeRole.marketplace_table_privilege_count) >= 0
+    && Number(runtimeRole.public_table_privilege_count) === 0
+  const migrationRoleSafe = migrationRole?.role_exists === true
+    && !migrationRole.rolsuper && !migrationRole.rolcreatedb && !migrationRole.rolcreaterole
+    && !migrationRole.rolreplication && !migrationRole.rolbypassrls
+    && !migrationRole.marketplace_create && !migrationRole.public_create
+    && migrationRole.can_set_postgres === false
+    && Number(migrationRole.marketplace_table_privilege_count) === 0
+    && Number(migrationRole.public_table_privilege_count) === 0
+    && migrationRole.can_set_schema_owner === true
+    && migrationRole.ledger_exists === true && migrationRole.can_read_ledger === true
+    && migrationRole.can_write_ledger === false
+  const schemaOwnerSafe = schemaOwner?.role_exists === true && schemaOwner.role_safe === true
+    && schemaOwner.migration_can_set === true && Number(schemaOwner.table_count) === 39
+    && (schemaOwner.ownership_mismatches ?? []).length === 0
+  const inventoryComplete = Array.isArray(schemaInventory?.tables) && schemaInventory.tables.length > 0
+    && Array.isArray(schemaInventory?.columns) && schemaInventory.columns.length > 0
+    && Array.isArray(schemaInventory?.sequences) && Array.isArray(schemaInventory?.functions)
+  const rlsVerified = Array.isArray(preflight?.rls) && preflight.rls.length > 0
+    && preflight.rls.every((table) => typeof table.rls_enabled === 'boolean'
+      && typeof table.force_rls === 'boolean' && Array.isArray(table.policies))
+  const databaseFresh = recent(databaseReport?.checkedAt) && recent(internalReport?.checkedAt)
+  const ledgerConsistent = ledgerParsed && pendingVersions.length === 0 && remoteOnlyVersions.length === 0
+    && preflight?.supabaseMigrationLedger?.exists === true
+  const databaseEvidencePassed = databaseReportPassed && internalPassed && databaseFresh
   const checks = [
-    { name: 'database identity', status: databasePassed ? 'passed' : 'not_verified', detail: databasePassed ? 'Read-only preflight confirmed the expected project, database, and host.' : 'Read-only database report did not pass or is unavailable.' },
-    { name: 'migration ledger', status: ledgerParsed ? 'passed' : 'not_verified', detail: ledgerParsed ? `${ledgerRows.length} ledger rows were parsed.` : 'No parseable migration-ledger rows were available.' },
-    { name: 'pending migration consistency', status: ledgerParsed && !pendingVersions.length && !remoteOnlyVersions.length ? 'passed' : 'not_verified', detail: ledgerParsed ? `pending=${pendingVersions.join(',') || 'none'}; remoteOnly=${remoteOnlyVersions.join(',') || 'none'}` : 'Migration ledger was not available.' },
-    { name: 'read-only role', status: databasePassed ? 'passed' : 'not_verified', detail: databasePassed ? 'Internal report confirms readOnly=true.' : 'Read-only role evidence was not established.' },
-    { name: 'marketplace schema', status: databasePassed ? 'passed' : 'not_verified', detail: databasePassed ? 'Preflight target schema is marketplace.' : 'Marketplace schema verification was not established.' },
+    check('project, database, schema, and host identity', targetMatched, Boolean(internalReport?.target && identity), `expected project=${projectReference || 'unconfigured'}, database=postgres, schema=marketplace, host=${expectedHost || 'unconfigured'}; observed role=${identity?.role || 'unavailable'}`),
+    check('read-only database preflight', databaseEvidencePassed, Boolean(databaseReport && internalReport), 'Requires fresh public and internal reports with status passed and zero issues.'),
+    check('TLS certificate verification', preflight?.connectionSecurity?.tls === true && preflight?.connectionSecurity?.certificateAuthorized === true, Boolean(preflight?.connectionSecurity), 'Requires a connected TLS socket with an authorized certificate.'),
+    check('preflight role privileges', preflightRoleSafe, Boolean(identity), 'Requires markethub_preflight without schema creation, table DML, elevated role flags, or BYPASSRLS.'),
+    check('runtime role privileges', runtimeRoleSafe, Boolean(runtimeRole), 'Requires a non-elevated runtime role with no schema CREATE or Kitz public-schema DML.'),
+    check('migrator role privileges', migrationRoleSafe, Boolean(migrationRole), 'Requires a non-elevated migrator with no application DML, read-only ledger access, and SET-only owner access.'),
+    check('schema-owner privileges', schemaOwnerSafe, Boolean(schemaOwner), 'Requires a safe non-login owner of all 39 Marketplace application tables and migrator SET access.'),
+    check('Marketplace schema inventory', inventoryComplete, Boolean(schemaInventory), 'Requires catalog results for tables, columns, sequences, and functions.'),
+    check('RLS enabled, forced status, and policies', rlsVerified, Array.isArray(preflight?.rls), 'Requires live RLS, FORCE RLS, and policy catalog rows for Marketplace tables.'),
+    check('unexpected PUBLIC grants', publicAclClear, Array.isArray(preflight?.marketplaceTableAccess) && Array.isArray(preflight?.marketplaceSchemaPublicPrivileges), 'Requires no PUBLIC privileges on Marketplace tables or schema.'),
+    check('migration ledger consistency', ledgerConsistent, ledgerParsed && preflight?.supabaseMigrationLedger?.exists === true, `parsed rows=${ledgerRows?.length ?? 0}; local-only=${pendingVersions.join(',') || 'none'}; remote-only=${remoteOnlyVersions.join(',') || 'none'}`),
+    check('migration audit', Array.isArray(migrationAuditReport?.problems) && migrationAuditReport.problems.length === 0, Boolean(migrationAuditReport), 'Requires a completed migration audit with no problems.'),
+    check('migration manifest validation', manifestValidationReport?.valid === true && Array.isArray(manifestValidationReport.errors) && manifestValidationReport.errors.length === 0, Boolean(manifestValidationReport), 'Requires a valid manifest and durable approval registry.'),
   ]
-
-  const failedChecks = checks.filter((check) => check.status !== 'passed')
-  const liveEvidenceAvailable = databasePassed && ledgerParsed && pendingVersions.length === 0 && remoteOnlyVersions.length === 0
+  const failedChecks = checks.filter((item) => item.status === 'failed')
+  const unresolvedChecks = checks.filter((item) => item.status !== 'passed')
+  const liveCheckNames = new Set([
+    'project, database, schema, and host identity', 'read-only database preflight', 'TLS certificate verification',
+    'preflight role privileges', 'runtime role privileges', 'migrator role privileges', 'schema-owner privileges',
+    'Marketplace schema inventory', 'RLS enabled, forced status, and policies', 'unexpected PUBLIC grants', 'migration ledger consistency',
+  ])
+  const liveEvidenceAvailable = checks.filter((item) => liveCheckNames.has(item.name)).every((item) => item.status === 'passed')
 
   const report = {
     version: 1,
     reportDateUtc: new Date().toISOString(),
-    status: liveEvidenceAvailable ? 'PASSED - LIVE RECONCILIATION VERIFIED' : 'BLOCKED - LIVE EVIDENCE UNAVAILABLE',
+    status: checks.every((item) => item.status === 'passed') ? 'PASSED - LIVE RECONCILIATION VERIFIED' : 'BLOCKED - READINESS EVIDENCE INCOMPLETE',
+    readOnly: true,
     liveEvidenceAvailable,
     dataModified: false,
     migrationsExecuted: false,
     migrationsMarkedApproved: false,
     migrationsMarkedApplied: false,
-    projectReference,
+    projectReference: /^[a-z0-9]{20}$/i.test(projectReference ?? '') ? projectReference : null,
+    targetHost: expectedHost ?? null,
     targetDatabase: 'postgres',
     targetSchema: 'marketplace',
     roleUsed: 'markethub_preflight',
-    databaseIdentity: databasePassed ? internalReport?.target ?? null : null,
-    ledgerSummary: { parsedRows: ledgerRows.length, pendingVersions, remoteOnlyVersions },
+    databaseIdentity: internalReport?.target ?? null,
+    ledgerSummary: {
+      parsedRows: ledgerRows.length,
+      localVersions: [...localVersions].sort(),
+      remoteVersions: [...remoteVersions].sort(),
+      appliedVersions,
+      pendingVersions,
+      remoteOnlyVersions,
+    },
+    schemaInventory: schemaInventory ?? null,
+    databaseSecurityEvidence: preflight ? {
+      connectionSecurity: preflight.connectionSecurity ?? null,
+      preflightRole: identity ?? null,
+      runtimeRole: runtimeRole ?? null,
+      migrationRole: migrationRole ?? null,
+      schemaOwner: schemaOwner ?? null,
+      marketplaceTableAccess: preflight.marketplaceTableAccess ?? null,
+      marketplaceSchemaPublicPrivileges: preflight.marketplaceSchemaPublicPrivileges ?? null,
+      rlsPolicies: preflight.rls ?? null,
+      supabaseRoles: preflight.supabaseRoles ?? null,
+      migrationLedger: preflight.supabaseMigrationLedger ?? null,
+    } : null,
     checks,
     failedChecks,
-    unresolvedLiveEvidence: failedChecks.map((check) => check.name),
+    unresolvedLiveEvidence: unresolvedChecks.map((item) => item.name),
     evidenceReferences: { commit, githubRunId: runId, ledger: ledgerName, databasePreflightReport: databaseReportName },
   }
 
@@ -66,37 +162,75 @@ export function buildLiveReconciliationReport({ ledgerRows, databaseReport, inte
   return report
 }
 
+export function verifyLiveReconciliationChecksum(report) {
+  if (!/^[a-f0-9]{64}$/i.test(report?.reportChecksum ?? '')) return false
+  const { reportChecksum, ...payload } = report
+  return createHash('sha256').update(JSON.stringify(payload)).digest('hex') === reportChecksum
+}
+
+export function renderLiveReconciliationMarkdown(report) {
+  const lines = [
+    '# MarketHub Live Reconciliation',
+    '',
+    `- Status: ${report.status}`,
+    `- Live evidence available: ${report.liveEvidenceAvailable}`,
+    `- Verification timestamp (UTC): ${report.reportDateUtc}`,
+    `- Project: ${report.projectReference ?? 'unverified'}`,
+    `- Database/schema: ${report.targetDatabase}/${report.targetSchema}`,
+    `- Host: ${report.targetHost ?? 'unverified'}`,
+    `- Read-only role: ${report.roleUsed}`,
+    `- Evidence SHA-256: ${report.reportChecksum}`,
+    '',
+    '| Check | Status | Detail |',
+    '|---|---|---|',
+    ...report.checks.map((item) => `| ${item.name} | ${item.status} | ${item.detail.replaceAll('|', '\\|')} |`),
+    '',
+    'This report is read-only evidence. It does not execute migrations or approve migration records.',
+  ]
+  return `${lines.join('\n')}\n`
+}
+
 async function main() {
   const ledgerPath = argument('--ledger')
   const databaseReportPath = argument('--database-preflight')
   const internalReportPath = argument('--internal-report')
   const outputPath = argument('--output')
+  const markdownPath = argument('--markdown')
   const projectReference = (argument('--project-ref') || process.env.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF || '').trim().toLowerCase()
+  const expectedHost = (argument('--host') || process.env.MARKETPLACE_DATABASE_HOST || '').trim().toLowerCase()
   const commit = (argument('--commit') || process.env.GITHUB_SHA || 'local').trim()
   const runId = (argument('--run-id') || process.env.GITHUB_RUN_ID || 'local').trim()
 
-  if (!ledgerPath || !databaseReportPath || !outputPath) throw new Error('Provide --ledger, --database-preflight, and --output.')
+  if (!outputPath) throw new Error('Provide --output.')
 
-  const ledgerText = await fs.readFile(ledgerPath, 'utf8')
+  const ledgerText = ledgerPath ? await fs.readFile(ledgerPath, 'utf8').catch(() => '') : ''
   const ledgerRows = parseSupabaseMigrationLedger(ledgerText)
   const databaseReport = await readJson(databaseReportPath)
   const internalReport = await readJson(internalReportPath)
+  const migrationAuditReport = await readJson(argument('--migration-audit'))
+  const manifestValidationReport = await readJson(argument('--manifest-validation'))
   const report = buildLiveReconciliationReport({
     ledgerRows,
     databaseReport,
     internalReport,
+    migrationAuditReport,
+    manifestValidationReport,
     projectReference,
+    expectedHost,
     commit,
     runId,
-    ledgerName: path.basename(ledgerPath),
-    databaseReportName: path.basename(databaseReportPath),
+    ledgerName: ledgerPath ? path.basename(ledgerPath) : null,
+    databaseReportName: databaseReportPath ? path.basename(databaseReportPath) : null,
   })
 
   await fs.mkdir(path.dirname(outputPath), { recursive: true })
   await fs.writeFile(outputPath, `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600 })
-  process.stdout.write(`Live reconciliation report: ${report.liveEvidenceAvailable ? 'PASSED' : 'BLOCKED'}\n`)
+  const markdownOutput = markdownPath || path.join(path.dirname(outputPath), 'live-reconciliation.md')
+  await fs.writeFile(markdownOutput, renderLiveReconciliationMarkdown(report), { mode: 0o600 })
+  process.stdout.write(`Live reconciliation report: ${report.status}\n`)
   process.stdout.write(`Report: ${outputPath}\n`)
-  if (!report.liveEvidenceAvailable) process.exitCode = 1
+  process.stdout.write(`Human-readable report: ${markdownOutput}\n`)
+  if (report.status !== 'PASSED - LIVE RECONCILIATION VERIFIED') process.exitCode = 1
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

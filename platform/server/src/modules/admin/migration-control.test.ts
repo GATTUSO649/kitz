@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import test from 'node:test'
 import { access, readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { isMigrationApprovalExpired, migrationAffectedTables, migrationApprovalMatches, migrationApprovalScope, migrationChecksum, migrationControlPaths, migrationExecutionLockBlocks, migrationOwnerGatesPassed, migrationRisk } from './migration-control.js'
+import { isMigrationApprovalExpired, migrationAffectedTables, migrationApprovalMatches, migrationApprovalScope, migrationChecksum, migrationControlPaths, migrationExecutionLockBlocks, migrationOwnerGatesPassed, migrationRisk, verifyBackupRecoveryEvidence, verifyDatabasePreflightReport, verifyLiveReconciliationReport } from './migration-control.js'
+
+function checksumReport<T extends Record<string, unknown>>(report: T) {
+  const reportChecksum = createHash('sha256').update(JSON.stringify(report)).digest('hex')
+  return { ...report, reportChecksum }
+}
 
 test('migration dashboard resolves the repository artifacts from source and compiled module layouts', async () => {
   const sourcePaths = migrationControlPaths(import.meta.url)
@@ -132,4 +138,95 @@ test('active execution locks block concurrent migration execution', () => {
   assert.equal(migrationExecutionLockBlocks(lock, '20261203120000', Date.parse('2026-12-03T12:20:00.000Z')), true)
   assert.equal(migrationExecutionLockBlocks(lock, '20261203120001', Date.parse('2026-12-03T12:20:00.000Z')), false)
   assert.equal(migrationExecutionLockBlocks(lock, '20261203120000', Date.parse('2026-12-03T12:30:00.000Z')), false)
+})
+
+test('live reconciliation requires a fresh checksummed report with every required database check passed', () => {
+  const projectReference = 'qpfrobbaqblamgrbhjup'
+  const expectedHost = 'aws-0-eu-west-1.pooler.supabase.com'
+  const names = [
+    'project, database, schema, and host identity', 'read-only database preflight', 'TLS certificate verification',
+    'preflight role privileges', 'runtime role privileges', 'migrator role privileges', 'schema-owner privileges',
+    'Marketplace schema inventory', 'RLS enabled, forced status, and policies', 'unexpected PUBLIC grants', 'migration ledger consistency',
+  ]
+  const report = checksumReport({
+    reportDateUtc: new Date().toISOString(),
+    status: 'BLOCKED - READINESS EVIDENCE INCOMPLETE',
+    readOnly: true,
+    liveEvidenceAvailable: true,
+    projectReference,
+    targetHost: expectedHost,
+    targetDatabase: 'postgres',
+    targetSchema: 'marketplace',
+    checks: names.map((name) => ({ name, status: 'passed' })),
+  })
+  process.env.MARKETPLACE_DATABASE_HOST = expectedHost
+  assert.equal(verifyLiveReconciliationReport(report, projectReference), true)
+  assert.equal(verifyLiveReconciliationReport({ ...report, projectReference: 'wrongproject00000000' }, projectReference), false)
+  assert.equal(verifyLiveReconciliationReport({ ...report, reportDateUtc: '2020-01-01T00:00:00.000Z' }, projectReference), false)
+  assert.equal(verifyLiveReconciliationReport(checksumReport({ ...report, checks: report.checks.slice(1) }), projectReference), false)
+  assert.equal(verifyLiveReconciliationReport({ ...report, targetSchema: 'public' }, projectReference), false)
+  delete process.env.MARKETPLACE_DATABASE_HOST
+})
+
+test('database preflight requires a fresh checksummed report bound to the confirmed target', () => {
+  const projectReference = 'qpfrobbaqblamgrbhjup'
+  const expectedHost = 'aws-0-eu-west-1.pooler.supabase.com'
+  process.env.MARKETPLACE_DATABASE_HOST = expectedHost
+  const report = checksumReport({
+    checkedAt: new Date().toISOString(),
+    status: 'passed',
+    readOnly: true,
+    issues: [],
+    target: { projectRef: projectReference, databaseName: 'postgres', schema: 'marketplace', host: expectedHost },
+    preflight: { identity: {}, migrationRole: {}, schemaOwner: {}, schemaInventory: {} },
+  })
+  assert.equal(verifyDatabasePreflightReport(report, projectReference), true)
+  assert.equal(verifyDatabasePreflightReport({ ...report, reportChecksum: '0'.repeat(64) }, projectReference), false)
+  assert.equal(verifyDatabasePreflightReport(report, 'wrongproject00000000'), false)
+  delete process.env.MARKETPLACE_DATABASE_HOST
+})
+
+test('backup and restore gate requires checksummed reports bound to one archive and separate projects', () => {
+  const projectReference = 'qpfrobbaqblamgrbhjup'
+  const restoreProjectReference = 'restoreproject1234567'
+  const host = 'aws-0-eu-west-1.pooler.supabase.com'
+  const backupCompletedAt = new Date().toISOString()
+  const restoreCompletedAt = new Date().toISOString()
+  const backupIdentity = '7bf1458c-7649-4e76-b219-f8faf79e704c'
+  const archiveHash = 'a'.repeat(64)
+  const reference = 'protected-evidence-reference'
+  const environment = {
+    MARKETHUB_OWNER_CONFIRMED_PROJECT_REF: projectReference,
+    MARKETPLACE_DATABASE_HOST: host,
+    MARKETHUB_BACKUP_IDENTITY: backupIdentity,
+    MARKETHUB_BACKUP_COMPLETED_AT: backupCompletedAt,
+    MARKETHUB_BACKUP_STORAGE_REFERENCE: 'protected-archive-path',
+    BACKUP_RESTORE_VERIFIED: 'true',
+    MARKETHUB_RESTORE_REHEARSAL_REFERENCE: reference,
+    MARKETHUB_RESTORE_COMPLETED_AT: restoreCompletedAt,
+    MARKETHUB_RECOVERY_VERIFICATION_REFERENCE: reference,
+  } as NodeJS.ProcessEnv
+  const backup = checksumReport({
+    status: 'BACKUP_VERIFIED',
+    backupId: backupIdentity,
+    completedAt: backupCompletedAt,
+    databaseIdentity: { projectReference, database: 'postgres', endpointHost: host },
+    archive: { path: 'protected-archive-path', sizeBytes: 123, sha256: archiveHash },
+    archiveVerification: { pgRestoreListPassed: true },
+  })
+  const recovery = checksumReport({
+    status: 'verified',
+    restoreVerified: true,
+    BACKUP_RESTORE_VERIFIED: true,
+    backupIdentity,
+    completedAt: restoreCompletedAt,
+    reportReference: reference,
+    archive: { sha256: archiveHash },
+    productionIdentity: { projectReference, database: 'postgres' },
+    restoreIdentity: { projectReference: restoreProjectReference, database: 'postgres' },
+  })
+  assert.equal(verifyBackupRecoveryEvidence(backup, recovery, environment), true)
+  assert.equal(verifyBackupRecoveryEvidence(backup, { ...recovery, restoreVerified: false }, environment), false)
+  assert.equal(verifyBackupRecoveryEvidence(backup, { ...recovery, restoreIdentity: { projectReference, database: 'postgres' } }, environment), false)
+  assert.equal(verifyBackupRecoveryEvidence(backup, recovery, { ...environment, BACKUP_RESTORE_VERIFIED: 'false' }), false)
 })

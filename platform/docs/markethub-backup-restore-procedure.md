@@ -1,6 +1,6 @@
 # MarketHub Backup and Restore Procedure
 
-**State:** No backup or restore verification has been performed. Do not mark the backup gate complete based on a dump file existing.
+**State (2026-12-12):** The existing full-database archive and manifest were independently checked: target identity matches project `qpfrobbaqblamgrbhjup`, database `postgres`, and host `aws-0-eu-west-1.pooler.supabase.com`; current SHA-256 matches `04e01260bb333c120ef644aceb9c6c63eeca12483de3fddb16a3744d8bedab14`; PostgreSQL 19 `pg_restore --list` succeeds with 1,277 TOC entries. Backup ID `7bf1458c-7649-4e76-b219-f8faf79e704c` remains **BACKUP VERIFIED — RESTORE PENDING**. No isolated restore has been performed. Do not set `BACKUP_RESTORE_VERIFIED=true` until the restore rehearsal succeeds.
 
 ## Repository backup tools
 
@@ -9,6 +9,17 @@ From the repository root on Windows, use the secure prompts. The URL is never pl
 ```powershell
 npm run db:postgres:backup:windows
 npm run db:postgres:recovery:windows -- -Archive "C:\Protected\MarketHub-Backups\markethub-shared-postgres.dump"
+```
+
+The Windows backup wrapper now creates a full-database archive by default. To re-verify an existing archive and produce a checksummed evidence copy without contacting Supabase:
+
+```powershell
+node scripts/verify-markethub-backup-evidence.mjs `
+	--manifest "C:\Protected\MarketHub-Backups\backup-manifest.json" `
+	--archive "C:\Protected\MarketHub-Backups\markethub-shared-postgres.dump" `
+	--project-ref <owner-confirmed-project-ref> `
+	--host <owner-confirmed-supabase-host> `
+	--expected-sha256 <expected-64-character-sha256>
 ```
 
 For read-only diagnostics without the secure prompt, set only the protected environment variable and run:

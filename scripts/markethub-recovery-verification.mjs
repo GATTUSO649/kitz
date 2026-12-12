@@ -1,4 +1,5 @@
 import 'dotenv/config'
+import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
@@ -63,6 +64,20 @@ function serviceValue(value, label) {
   const text = String(value)
   if (/[\r\n]/.test(text)) throw new Error(`${label} contains a newline and cannot be placed in a libpq service file.`)
   return text.replaceAll('\\', '\\\\')
+}
+
+export function restoreVerificationPassed({ mismatches, missingSequences, missingFunctions, managedSchemasChanged, restoreIdentityMatches }) {
+  return Array.isArray(mismatches) && mismatches.length === 0
+    && Array.isArray(missingSequences) && missingSequences.length === 0
+    && Array.isArray(missingFunctions) && missingFunctions.length === 0
+    && managedSchemasChanged === false
+    && restoreIdentityMatches === true
+}
+
+export function addRecoveryReportChecksum(report) {
+  delete report.reportChecksum
+  report.reportChecksum = createHash('sha256').update(JSON.stringify(report)).digest('hex')
+  return report
 }
 
 async function main() {
@@ -183,17 +198,30 @@ async function main() {
   }
   const productionIdentity = parseIdentity(sourceIdentityResult.stdout)
   const restoreIdentity = parseIdentity(restoreIdentityResult.stdout)
+  productionIdentity.projectReference = sourceProject
+  restoreIdentity.projectReference = restoreProject
   if (productionIdentity.role) validateBackupRoleName(productionIdentity.role)
   if (restoreIdentity.role) validateBackupRoleName(restoreIdentity.role)
   validateRestoreTarget(restoreIdentity, productionIdentity)
 
   const sha256 = await sha256File(archivePath)
   let manifestSha256 = null
+  let backupIdentity = null
   const manifestPath = path.join(path.dirname(archivePath), 'backup-manifest.json')
   try {
     const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'))
     manifestSha256 = manifest?.archive?.sha256 ?? null
+    backupIdentity = manifest?.backupId ?? null
+    if (manifest.status !== 'BACKUP_VERIFIED'
+      || manifest.databaseIdentity?.projectReference !== sourceProject
+      || manifest.databaseIdentity?.database !== sourceDatabase
+      || manifest.databaseIdentity?.endpointHost?.toLowerCase() !== sourceUrl.hostname.toLowerCase()
+      || manifest.archive?.sizeBytes !== archiveStat.size
+      || !Number.isFinite(Date.parse(manifest.completedAt))) {
+      throw new Error('Backup manifest status, identity, size, or completion time does not match the selected archive and source.')
+    }
   } catch {}
+  if (!manifestSha256 || !backupIdentity) throw new Error('A verified backup-manifest.json with backup identity and archive checksum is required for restore rehearsal.')
   const expectedSha256 = argument('--expected-sha256')
   validateArchiveSha256(sha256, manifestSha256, expectedSha256)
 
@@ -232,15 +260,18 @@ async function main() {
     const report = {
       status: 'failed',
       completedAt: new Date().toISOString(),
+      backupIdentity,
       archive: { path: archivePath, sizeBytes: archiveStat.size, sha256 },
       productionIdentity,
       restoreIdentity,
       restoreExitCode: restore.exitCode,
       restoreSignal: restore.signal,
       failureReason: redactPostgresSecrets(restore.stderr, process.env),
-      BACKUP_RESTORE_VERIFIED: 'NO',
+      BACKUP_RESTORE_VERIFIED: false,
     }
     const reportPath = path.join(outputDirectory, `recovery-verification-${new Date().toISOString().replace(/[:.]/g, '-')}.json`)
+    report.reportReference = reportPath
+    addRecoveryReportChecksum(report)
     await fs.writeFile(reportPath, `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600 })
     throw new Error(`Restore rehearsal failed. Report: ${reportPath}`)
   }
@@ -287,14 +318,17 @@ async function main() {
     && finalRestoreIdentity.role
     && finalRestoreIdentity.role === restoreIdentity.role
 
-  const restoreVerified = mismatches.length === 0
-    && missingSequences.length === 0
-    && missingFunctions.length === 0
-    && !managedSchemasChanged
-    && Boolean(restoreIdentityMatches)
+  const restoreVerified = restoreVerificationPassed({
+    mismatches,
+    missingSequences,
+    missingFunctions,
+    managedSchemasChanged,
+    restoreIdentityMatches: Boolean(restoreIdentityMatches),
+  })
   const report = {
     status: restoreVerified ? 'verified' : 'failed',
     completedAt: new Date().toISOString(),
+    backupIdentity,
     archive: { path: archivePath, sizeBytes: archiveStat.size, sha256 },
     productionIdentity,
     restoreIdentity,
@@ -313,9 +347,11 @@ async function main() {
     selectiveRestoreEntryCount: restorePlan.includedEntryCount,
     monitoringEvents: { sourceCount: sourceCounts['public.monitoring_events'] ?? null, restoredCount: restoredCounts['public.monitoring_events'] ?? null },
     restoreVerified,
-    BACKUP_RESTORE_VERIFIED: 'NO',
+    BACKUP_RESTORE_VERIFIED: restoreVerified,
   }
   const reportPath = path.join(outputDirectory, `recovery-verification-${new Date().toISOString().replace(/[:.]/g, '-')}.json`)
+  report.reportReference = reportPath
+  addRecoveryReportChecksum(report)
   await fs.writeFile(reportPath, `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600 })
 
   if (!restoreVerified) throw new Error(`Recovery verification failed. Row mismatches: ${mismatches.length}; missing sequences: ${missingSequences.length}; missing functions: ${missingFunctions.length}; managed schemas changed: ${managedSchemasChanged}; identity mismatch: ${!restoreIdentityMatches}. Report: ${reportPath}`)

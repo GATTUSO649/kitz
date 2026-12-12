@@ -28,6 +28,100 @@ export function migrationControlPaths(moduleUrl: string = import.meta.url) {
   }
 }
 
+function checksumMatches(report: Record<string, unknown>) {
+  const checksum = report.reportChecksum
+  if (typeof checksum !== 'string' || !/^[a-f0-9]{64}$/i.test(checksum)) return false
+  const { reportChecksum: _reportChecksum, ...payload } = report
+  return createHash('sha256').update(JSON.stringify(payload)).digest('hex') === checksum
+}
+
+function recentEvidenceTimestamp(value: unknown, now: number, maxAgeMs = 24 * 60 * 60_000) {
+  if (typeof value !== 'string') return false
+  const timestamp = Date.parse(value)
+  return Number.isFinite(timestamp) && timestamp <= now + 5 * 60_000 && now - timestamp <= maxAgeMs
+}
+
+export function verifyLiveReconciliationReport(report: unknown, expectedProject: string | undefined, now = Date.now()) {
+  if (!report || typeof report !== 'object' || Array.isArray(report)) return false
+  const evidence = report as Record<string, unknown>
+  const checks = Array.isArray(evidence.checks) ? evidence.checks as Array<{ name?: string; status?: string }> : []
+  const requiredChecks = [
+    'project, database, schema, and host identity', 'read-only database preflight', 'TLS certificate verification',
+    'preflight role privileges', 'runtime role privileges', 'migrator role privileges', 'schema-owner privileges',
+    'Marketplace schema inventory', 'RLS enabled, forced status, and policies', 'unexpected PUBLIC grants', 'migration ledger consistency',
+  ]
+  return evidence.readOnly === true
+    && evidence.liveEvidenceAvailable === true
+    && evidence.projectReference === expectedProject
+    && evidence.targetHost === process.env.MARKETPLACE_DATABASE_HOST
+    && evidence.targetDatabase === 'postgres'
+    && evidence.targetSchema === 'marketplace'
+    && recentEvidenceTimestamp(evidence.reportDateUtc, now)
+    && checksumMatches(evidence)
+    && requiredChecks.every((name) => checks.some((check) => check.name === name && check.status === 'passed'))
+}
+
+export function verifyDatabasePreflightReport(report: unknown, expectedProject: string | undefined, now = Date.now()) {
+  if (!report || typeof report !== 'object' || Array.isArray(report)) return false
+  const evidence = report as Record<string, unknown>
+  const target = evidence.target as Record<string, unknown> | undefined
+  const nested = evidence.preflight as Record<string, unknown> | undefined
+  return evidence.status === 'passed'
+    && evidence.readOnly === true
+    && Array.isArray(evidence.issues) && evidence.issues.length === 0
+    && target?.projectRef === expectedProject
+    && target?.databaseName === 'postgres'
+    && target?.schema === 'marketplace'
+    && target?.host === process.env.MARKETPLACE_DATABASE_HOST
+    && recentEvidenceTimestamp(evidence.checkedAt, now)
+    && checksumMatches(evidence)
+    && nested?.identity !== undefined
+    && nested?.migrationRole !== undefined
+    && nested?.schemaOwner !== undefined
+    && nested?.schemaInventory !== undefined
+}
+
+export function verifyBackupRecoveryEvidence(backup: unknown, recovery: unknown, environment: NodeJS.ProcessEnv = process.env, expectedProject: string | undefined = environment.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF?.trim().toLowerCase(), expectedHost: string | undefined = environment.MARKETPLACE_DATABASE_HOST?.trim().toLowerCase(), now = Date.now()) {
+  if (!backup || typeof backup !== 'object' || Array.isArray(backup) || !recovery || typeof recovery !== 'object' || Array.isArray(recovery)) return false
+  const backupReport = backup as Record<string, any>
+  const recoveryReport = recovery as Record<string, any>
+  const archive = backupReport.archive
+  const recoveryArchive = recoveryReport.archive
+  const backupStorageReference = environment.MARKETHUB_BACKUP_STORAGE_REFERENCE?.trim()
+  const recoveryReference = recoveryReport.reportReference
+  const backupIdentity = environment.MARKETHUB_BACKUP_IDENTITY?.trim()
+  const backupCompletedAt = environment.MARKETHUB_BACKUP_COMPLETED_AT?.trim()
+  const restoreCompletedAt = environment.MARKETHUB_RESTORE_COMPLETED_AT?.trim()
+  return checksumMatches(backupReport)
+    && checksumMatches(recoveryReport)
+    && backupReport.status === 'BACKUP_VERIFIED'
+    && backupReport.backupId === backupIdentity
+    && backupReport.completedAt === backupCompletedAt
+    && recentEvidenceTimestamp(backupCompletedAt, now, 7 * 24 * 60 * 60_000)
+    && backupReport.databaseIdentity?.projectReference === expectedProject
+    && backupReport.databaseIdentity?.database === 'postgres'
+    && backupReport.databaseIdentity?.endpointHost?.toLowerCase() === expectedHost
+    && Number.isSafeInteger(archive?.sizeBytes) && archive.sizeBytes > 0
+    && /^[a-f0-9]{64}$/i.test(archive?.sha256 ?? '')
+    && archive?.path === backupStorageReference
+    && backupReport.archiveVerification?.pgRestoreListPassed === true
+    && environment.BACKUP_RESTORE_VERIFIED === 'true'
+    && recoveryReport.status === 'verified'
+    && recoveryReport.restoreVerified === true
+    && recoveryReport.BACKUP_RESTORE_VERIFIED === true
+    && recoveryReport.backupIdentity === backupIdentity
+    && recoveryArchive?.sha256?.toLowerCase() === archive.sha256.toLowerCase()
+    && recoveryReport.productionIdentity?.projectReference === expectedProject
+    && recoveryReport.productionIdentity?.database === 'postgres'
+    && recoveryReport.restoreIdentity?.projectReference
+    && recoveryReport.restoreIdentity.projectReference !== expectedProject
+    && recoveryReport.restoreIdentity.database === 'postgres'
+    && recoveryReport.completedAt === restoreCompletedAt
+    && recentEvidenceTimestamp(restoreCompletedAt, now, 30 * 24 * 60 * 60_000)
+    && recoveryReference === environment.MARKETHUB_RESTORE_REHEARSAL_REFERENCE?.trim()
+    && recoveryReference === environment.MARKETHUB_RECOVERY_VERIFICATION_REFERENCE?.trim()
+}
+
 export function migrationAffectedTables(sql: string) {
   return [...new Set([...sql.matchAll(/"?marketplace"?\s*\.\s*"?([a-z0-9_]+)"?/gi)]
     .map((match) => match[1])
@@ -225,14 +319,24 @@ async function getLiveReconciliation() {
     const report = JSON.parse(await readFile(reportPath, 'utf8')) as {
       status?: string
       liveEvidenceAvailable?: boolean
+      readOnly?: boolean
+      reportDateUtc?: string
+      reportChecksum?: string
+      projectReference?: string | null
+      targetDatabase?: string
+      targetSchema?: string
+      checks?: Array<{ name?: string; status?: string }>
       reason?: string
       unresolvedLiveEvidence?: string[]
     }
+    const verified = verifyLiveReconciliationReport(report, process.env.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF?.trim().toLowerCase())
     return {
-      status: typeof report.status === 'string' ? report.status : 'BLOCKED - LIVE EVIDENCE UNAVAILABLE',
-      liveEvidenceAvailable: report.liveEvidenceAvailable === true,
-      reason: typeof report.reason === 'string' ? report.reason : 'Live reconciliation evidence was not established.',
-      unresolvedLiveEvidence: Array.isArray(report.unresolvedLiveEvidence) ? report.unresolvedLiveEvidence : [],
+      status: verified ? 'PASSED - LIVE RECONCILIATION VERIFIED' : 'BLOCKED - LIVE EVIDENCE UNAVAILABLE',
+      liveEvidenceAvailable: verified,
+      reason: verified ? 'Fresh, checksummed read-only evidence matches the confirmed production target.' : 'Live reconciliation evidence is missing, stale, altered, mismatched, or incomplete.',
+      unresolvedLiveEvidence: verified ? [] : Array.isArray(report.unresolvedLiveEvidence) && report.unresolvedLiveEvidence.length
+        ? report.unresolvedLiveEvidence
+        : ['report integrity, freshness, target identity, or required live checks'],
     }
   } catch {
     return {
@@ -244,10 +348,34 @@ async function getLiveReconciliation() {
   }
 }
 
+async function getBackupRecoveryEvidence() {
+  const backupPath = process.env.MARKETPLACE_BACKUP_REPORT_PATH?.trim()
+  const recoveryPath = process.env.MARKETPLACE_RECOVERY_REPORT_PATH?.trim()
+  if (!backupPath || !recoveryPath) {
+    return { verified: false, detail: 'Mounted backup manifest and restore verification report paths are required.' }
+  }
+  try {
+    const [backup, recovery] = await Promise.all([
+      readFile(backupPath, 'utf8').then(JSON.parse),
+      readFile(recoveryPath, 'utf8').then(JSON.parse),
+    ])
+    const verified = verifyBackupRecoveryEvidence(backup, recovery)
+    return {
+      verified,
+      detail: verified
+        ? 'Checksummed backup and isolated restore reports match the confirmed project, archive, timestamps, and references.'
+        : 'Backup or restore report is missing, stale, altered, mismatched, or not confirmed verified.',
+    }
+  } catch {
+    return { verified: false, detail: 'Backup or restore evidence report could not be read.' }
+  }
+}
+
 async function migrationOverview() {
   const manifest = await getManifest()
   const targetIdentity = projectIdentity()
   const liveReconciliation = await getLiveReconciliation()
+  const backupRecoveryEvidence = await getBackupRecoveryEvidence()
   const items = []
   for (const entry of manifest.migrations) {
     const filename = entry.file.split('/').at(-1) ?? entry.file
@@ -274,26 +402,16 @@ async function migrationOverview() {
     if (preflightReportPath) {
       try {
         const reportText = await readFile(preflightReportPath, 'utf8')
-        const report = JSON.parse(reportText) as { status?: string; readOnly?: boolean; issues?: string[]; target?: { projectRef?: string; schema?: string } }
-        if (report.status === 'passed' && report.readOnly === true && !report.issues?.length && report.target?.schema === 'marketplace' && report.target?.projectRef === targetIdentity.replace(/^supabase:/, '')) {
+        const report = JSON.parse(reportText) as { status?: string; readOnly?: boolean; issues?: string[]; target?: { projectRef?: string; databaseName?: string; schema?: string; host?: string }; [key: string]: unknown }
+        if (verifyDatabasePreflightReport(report, targetIdentity.replace(/^supabase:/, ''))) {
           preflightStatus = 'passed'; preflightDetail = 'Read-only preflight report passed.'
         } else { preflightStatus = 'blocked'; preflightDetail = 'Preflight report is missing, stale, or failed.' }
       } catch { preflightStatus = 'blocked'; preflightDetail = 'Preflight report could not be read.' }
     }
 
-    const backupVerified = process.env.BACKUP_RESTORE_VERIFIED === 'YES' || process.env.BACKUP_RESTORE_VERIFIED === 'true'
-    const backupIdentity = process.env.MARKETHUB_BACKUP_IDENTITY?.trim()
-    const backupCompletedAt = process.env.MARKETHUB_BACKUP_COMPLETED_AT?.trim()
-    const backupStorageReference = process.env.MARKETHUB_BACKUP_STORAGE_REFERENCE?.trim()
-    const restoreRehearsalReference = process.env.MARKETHUB_RESTORE_REHEARSAL_REFERENCE?.trim()
-    const restoreCompletedAt = process.env.MARKETHUB_RESTORE_COMPLETED_AT?.trim()
-    const recoveryVerificationReference = process.env.MARKETHUB_RECOVERY_VERIFICATION_REFERENCE?.trim()
-    const backupEvidenceComplete = backupVerified && backupIdentity && backupCompletedAt && backupStorageReference
-    const restoreEvidenceComplete = restoreRehearsalReference && restoreCompletedAt && recoveryVerificationReference
-    const backupStatus: MigrationGateStatus = backupEvidenceComplete && restoreEvidenceComplete ? 'passed' : 'awaiting'
-    const backupDetail = backupStatus === 'passed'
-      ? 'Backup identity, completion, storage, restore rehearsal, and recovery evidence are recorded.'
-      : 'Backup identity, completion timestamp, storage reference, restore rehearsal, restore timestamp, and recovery verification are required.'
+    const backupStatus: MigrationGateStatus = backupRecoveryEvidence.verified ? 'passed' : 'awaiting'
+    const restoreStatus: MigrationGateStatus = backupRecoveryEvidence.verified ? 'passed' : 'awaiting'
+    const backupDetail = backupRecoveryEvidence.detail
 
     items.push({
       migrationId: entry.id,
@@ -321,7 +439,7 @@ async function migrationOverview() {
         { name: 'RLS and role verification', status: preflightStatus, detail: preflightDetail },
         { name: 'Manifest checksum', status: validationStatus, detail: validationDetail },
         { name: 'Backup and recovery evidence', status: backupStatus, detail: backupDetail },
-        { name: 'Restore rehearsal', status: restoreEvidenceComplete ? 'passed' : 'awaiting', detail: restoreEvidenceComplete ? 'Isolated restore and recovery evidence are recorded.' : 'Isolated restore rehearsal and recovery verification references are required.' },
+        { name: 'Restore rehearsal', status: restoreStatus, detail: backupRecoveryEvidence.detail },
         { name: 'GitHub approval', status: 'awaiting', detail: 'Authorized protected-environment reviewer approval is required for staging or production.' },
         { name: 'Manifest approval', status: validationStatus === 'passed' && entry.approvalStatus === 'approved' && entry.approvalReference ? 'passed' : 'awaiting', detail: entry.approvalStatus === 'approved' && entry.approvalReference ? 'Manifest registration is approved.' : 'Manifest review and explicit approval reference are pending.' },
         { name: 'Destructive/permission approval', status: !destructive && !permissionChanging ? 'passed' : entry.destructiveApproval?.status === 'approved' && entry.destructiveApproval?.reference ? 'passed' : 'awaiting', detail: destructive ? 'Separate owner approval is required for destructive/data operations.' : permissionChanging ? 'Separate owner approval is required for runtime permission changes.' : 'No separate hazardous-operation approval is required.' },

@@ -32,7 +32,7 @@ try {
 
   Push-Location (Split-Path -Parent $PSScriptRoot)
   try {
-    npm run db:postgres:backup -- --backup-mode application-only --output-dir $OutputDirectory
+    npm run db:postgres:backup -- --backup-mode full-database --output-dir $OutputDirectory
     if ($LASTEXITCODE -ne 0) { throw "Backup command failed with exit code $LASTEXITCODE." }
   }
   finally {
