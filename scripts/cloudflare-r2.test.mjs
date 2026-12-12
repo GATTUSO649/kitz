@@ -16,6 +16,12 @@ const project = 'qpfrobbaqblamgrbhjup'
 const backupId = '7bf1458c-7649-4e76-b219-f8faf79e704c'
 const recoveryId = '8cf1458c-7649-4e76-b219-f8faf79e704d'
 
+function checksumReport(report) {
+  delete report.reportChecksum
+  report.reportChecksum = createHash('sha256').update(JSON.stringify(report)).digest('hex')
+  return report
+}
+
 function validEnv(overrides = {}) {
   return {
     MARKETHUB_R2_ACCOUNT_ID: 'test-account',
@@ -163,6 +169,7 @@ test('R2 backup download verifies identity, size and SHA-256', async () => {
       databaseIdentity: { projectReference: project },
       archive: { sha256: sha, sizeBytes: archive.length },
     }
+    checksumReport(manifest)
     const keys = buildR2BackupKeys(project, backupId)
     const client = new MockR2Client({ objects: { [keys.manifest]: JSON.stringify(manifest), [keys.archive]: archive } })
     const store = new CloudflareR2Store({ config: normalizeR2Config(validEnv()), client })
@@ -170,7 +177,8 @@ test('R2 backup download verifies identity, size and SHA-256', async () => {
     assert.equal(downloaded.sha256, sha)
     assert.equal((await readFile(downloaded.archivePath)).toString(), 'verified-r2-content')
 
-    const mismatchClient = new MockR2Client({ objects: { [keys.manifest]: JSON.stringify({ ...manifest, archive: { ...manifest.archive, sha256: '0'.repeat(64) } }), [keys.archive]: archive } })
+    const mismatchedManifest = checksumReport({ ...manifest, archive: { ...manifest.archive, sha256: '0'.repeat(64) } })
+    const mismatchClient = new MockR2Client({ objects: { [keys.manifest]: JSON.stringify(mismatchedManifest), [keys.archive]: archive } })
     const mismatchStore = new CloudflareR2Store({ config: normalizeR2Config(validEnv()), client: mismatchClient })
     await assert.rejects(mismatchStore.downloadBackup({ projectReference: project, backupIdentity: backupId, destinationDirectory: path.join(directory, 'mismatch') }), /checksum mismatch/)
   } finally {
@@ -188,7 +196,7 @@ test('R2 missing backup and recovery objects fail closed with object-specific di
 
   const missingArchiveStore = new CloudflareR2Store({
     config: normalizeR2Config(validEnv()),
-    client: new MockR2Client({ objects: { [`backups/${project}/${backupId}/backup-manifest.json`]: JSON.stringify({ backupId, databaseIdentity: { projectReference: project }, archive: { sha256: '0'.repeat(64), sizeBytes: 1 } }) } }),
+    client: new MockR2Client({ objects: { [`backups/${project}/${backupId}/backup-manifest.json`]: JSON.stringify(checksumReport({ backupId, status: 'BACKUP_VERIFIED', databaseIdentity: { projectReference: project }, archive: { sha256: '0'.repeat(64), sizeBytes: 1 } })) } }),
   })
   const missingDirectory = await mkdtemp(path.join(os.tmpdir(), 'r2-missing-'))
   try {

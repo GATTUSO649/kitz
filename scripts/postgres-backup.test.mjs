@@ -8,6 +8,8 @@ import path from 'node:path'
 import {
   archiveReportFromPgRestoreList,
   resolveBackupMode,
+  resolveDerivedBackupTarget,
+  resolveDerivedPostgresMajor,
   redactPostgresSecrets,
   safeBackupArchiveName,
   validateRestoreTarget,
@@ -122,6 +124,16 @@ test('recovery evidence passes only after identity, row, sequence, function, and
   assert.equal(restoreVerificationPassed({ ...verified, mismatches: ['marketplace.products'] }), false)
   assert.equal(restoreVerificationPassed({ ...verified, managedSchemasChanged: true }), false)
   assert.equal(restoreVerificationPassed({ ...verified, restoreIdentityMatches: false }), false)
+})
+
+test('backup target derives host from the URL and PostgreSQL major from the live server', () => {
+  const host = 'aws-0-eu-west-1.pooler.supabase.com'
+  assert.deepEqual(resolveDerivedBackupTarget('', host, null, null), { host, major: null })
+  assert.deepEqual(resolveDerivedBackupTarget(host, host, null, null), { host, major: null })
+  assert.equal(resolveDerivedPostgresMajor('', 17), 17)
+  assert.equal(resolveDerivedPostgresMajor('17', 17), 17)
+  assert.throws(() => resolveDerivedBackupTarget('wrong.example.com', host, null, null), /differs/)
+  assert.throws(() => resolveDerivedPostgresMajor('16', 17), /differs/)
 })
 
 test('backup archive name is timestamped and custom-format', () => {

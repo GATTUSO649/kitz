@@ -122,7 +122,7 @@ jobs:
 
           if [ -n "$MARKETPLACE_BACKUP_DATABASE_URL" ]; then
             backup_dir="$RUNNER_TEMP/markethub-preflight/generated-backup"
-            node scripts/markethub-postgres-backup.mjs --backup-mode full-database --r2-upload true --output-dir "$backup_dir"
+            node ../scripts/markethub-postgres-backup.mjs --backup-mode full-database --r2-upload true --output-dir "$backup_dir"
             manifest=$(find "$backup_dir" -name backup-manifest.json -type f -print -quit)
             test -n "$manifest"
             archive=$(node -e "const fs=require('node:fs');const m=JSON.parse(fs.readFileSync(process.argv[1],'utf8'));process.stdout.write(m.archive?.path||'')" "$manifest")
@@ -131,11 +131,14 @@ jobs:
             test -n "$backup_id"
             echo "MARKETHUB_BACKUP_IDENTITY=$backup_id" >> "$GITHUB_ENV"
             echo "backup_id=$backup_id" >> "$GITHUB_OUTPUT"
-            cp "$manifest" "$evidence_dir/backup-manifest.json"
-            cp "$archive" "$evidence_dir/archive.dump"
+
+            node ../scripts/r2-backup-evidence.mjs download-backup --project "$MARKETHUB_OWNER_CONFIRMED_PROJECT_REF" --backup-id "$backup_id" --output-dir "$evidence_dir/r2-verified"
+
+            cp "$evidence_dir/r2-verified/backup-manifest.json" "$evidence_dir/backup-manifest.json"
+            cp "$evidence_dir/r2-verified/archive.dump" "$evidence_dir/archive.dump"
             printf '%s' "$evidence_dir/archive.dump" > "$evidence_dir/archive-path.txt"
           elif [ -n "$MARKETHUB_BACKUP_IDENTITY" ]; then
-            node scripts/r2-backup-evidence.mjs download-backup --project "$MARKETHUB_OWNER_CONFIRMED_PROJECT_REF" --backup-id "$MARKETHUB_BACKUP_IDENTITY" --output-dir "$evidence_dir/r2-backup"
+            node ../scripts/r2-backup-evidence.mjs download-backup --project "$MARKETHUB_OWNER_CONFIRMED_PROJECT_REF" --backup-id "$MARKETHUB_BACKUP_IDENTITY" --output-dir "$evidence_dir/r2-backup"
             cp "$evidence_dir/r2-backup/backup-manifest.json" "$evidence_dir/backup-manifest.json"
             cp "$evidence_dir/r2-backup/archive.dump" "$evidence_dir/archive.dump"
             printf '%s' "$evidence_dir/archive.dump" > "$evidence_dir/archive-path.txt"
@@ -151,16 +154,19 @@ jobs:
         shell: bash
         run: |
           evidence_dir="$RUNNER_TEMP/markethub-preflight/evidence"
-          backup_id="${MARKETHUB_BACKUP_IDENTITY:-${{ steps.backup-evidence.outputs.backup_id }}}"
+          backup_id=""
+          if [ -f "$evidence_dir/backup-manifest.json" ]; then
+            backup_id=$(node -e "const fs=require('node:fs');process.stdout.write(JSON.parse(fs.readFileSync(process.argv[1],'utf8')).backupId||'')" "$evidence_dir/backup-manifest.json")
+          fi
 
           if [ -n "$MARKETPLACE_RESTORE_DATABASE_URL" ] && [ -n "$MARKETPLACE_RESTORE_PROJECT_REF" ] && [ -n "$MARKETHUB_OWNER_CONFIRMED_RESTORE_PROJECT_REF" ] && [ -n "$MARKETPLACE_RESTORE_DATABASE_HOST" ] && [ -n "$MARKETHUB_OWNER_CONFIRMED_RESTORE_DATABASE_HOST" ] && [ -f "$evidence_dir/archive.dump" ]; then
             manifest="$evidence_dir/backup-manifest.json"
-            node scripts/markethub-recovery-verification.mjs --archive "$evidence_dir/archive.dump" --r2-upload true --output-dir "$evidence_dir"
+            node ../scripts/markethub-recovery-verification.mjs --archive "$evidence_dir/archive.dump" --r2-upload true --output-dir "$evidence_dir"
             report=$(find "$evidence_dir" -name 'recovery-verification-*.json' -type f -print | sort | tail -n 1)
             test -n "$report"
             cp "$report" "$evidence_dir/recovery-verification.json"
           elif [ -n "$backup_id" ]; then
-            node scripts/r2-backup-evidence.mjs download-latest-recovery --project "$MARKETHUB_OWNER_CONFIRMED_PROJECT_REF" --backup-id "$backup_id" --output "$evidence_dir/recovery-verification.json" || true
+            node ../scripts/r2-backup-evidence.mjs download-latest-recovery --project "$MARKETHUB_OWNER_CONFIRMED_PROJECT_REF" --backup-id "$backup_id" --output "$evidence_dir/recovery-verification.json" || true
           fi
 
           if [ ! -f "$evidence_dir/recovery-verification.json" ]; then
@@ -314,7 +320,9 @@ jobs:
             backup_archive="$MARKETHUB_BACKUP_STORAGE_REFERENCE"
           fi
 
-          args=(--environment-report "$RUNNER_TEMP/markethub-preflight/environment-validation.json" --reconciliation "$RUNNER_TEMP/markethub-preflight/live-reconciliation.json" --output "$RUNNER_TEMP/markethub-preflight/production-readiness.json" --markdown "$RUNNER_TEMP/markethub-preflight/production-readiness.md" --backup-id "${MARKETHUB_BACKUP_IDENTITY:-}")
+          staged_backup_id=""
+          if [ -f "$backup_manifest" ]; then staged_backup_id=$(node -e "const fs=require('node:fs');process.stdout.write(JSON.parse(fs.readFileSync(process.argv[1],'utf8')).backupId||'')" "$backup_manifest"); fi
+          args=(--environment-report "$RUNNER_TEMP/markethub-preflight/environment-validation.json" --reconciliation "$RUNNER_TEMP/markethub-preflight/live-reconciliation.json" --output "$RUNNER_TEMP/markethub-preflight/production-readiness.json" --markdown "$RUNNER_TEMP/markethub-preflight/production-readiness.md" --backup-id "$staged_backup_id" --project-ref "$MARKETHUB_OWNER_CONFIRMED_PROJECT_REF" --host "$MARKETPLACE_DATABASE_HOST")
           if [ -f "$backup_manifest" ]; then args+=(--backup-manifest "$backup_manifest"); fi
           if [ -f "$recovery_report" ]; then args+=(--recovery-report "$recovery_report"); fi
           if [ -n "$backup_archive" ]; then args+=(--backup-archive "$backup_archive"); fi

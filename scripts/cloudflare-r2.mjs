@@ -73,6 +73,12 @@ export function buildR2RecoveryKey(projectReference, backupIdentity, recoveryIde
   return `recovery/${projectReference.trim().toLowerCase()}/${backupIdentity.trim().toLowerCase()}/${recoveryIdentity.trim().toLowerCase()}/recovery-verification.json`
 }
 
+export function verifyR2ReportChecksum(report) {
+  if (!/^[a-f0-9]{64}$/i.test(report?.reportChecksum ?? '')) return false
+  const { reportChecksum, ...payload } = report
+  return createHash('sha256').update(JSON.stringify(payload)).digest('hex') === reportChecksum
+}
+
 export function buildR2RecoveryPrefix(projectReference, backupIdentity) {
   if (!isSafeProjectReference(projectReference)) throw new Error('R2 recovery project reference is invalid.')
   if (!isSafeBackupIdentity(backupIdentity)) throw new Error('R2 backup identity is invalid.')
@@ -179,6 +185,8 @@ export class CloudflareR2Store {
     if (manifest?.databaseIdentity?.projectReference?.toLowerCase() !== projectReference.toLowerCase()) {
       throw new Error('R2 backup manifest project mismatch.')
     }
+    if (manifest?.status !== 'BACKUP_VERIFIED') throw new Error('R2 backup manifest is not BACKUP_VERIFIED.')
+    if (!verifyR2ReportChecksum(manifest)) throw new Error('R2 backup manifest checksum mismatch.')
     await fsp.writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, { mode: 0o600, flag: 'wx' })
 
     const sha256 = await this.downloadFile(keys.archive, archivePath)
@@ -205,7 +213,15 @@ export class CloudflareR2Store {
   }
 
   async downloadFile(key, destinationPath) {
-    const response = await this.client.send(new GetObjectCommand({ Bucket: this.config.bucket, Key: key }))
+    let response
+    try {
+      response = await this.client.send(new GetObjectCommand({ Bucket: this.config.bucket, Key: key }))
+    } catch (error) {
+      if (error?.$metadata?.httpStatusCode === 404 || error?.name === 'NoSuchKey' || error?.name === 'NotFound') {
+        throw new Error(`R2 object not found: ${key}`)
+      }
+      throw error
+    }
     if (!response.Body) throw new Error(`R2 object is missing: ${key}`)
     await fsp.mkdir(path.dirname(destinationPath), { recursive: true, mode: 0o700 })
     const hash = createHash('sha256')
@@ -250,7 +266,12 @@ export class CloudflareR2Store {
     const objects = (response.Contents ?? []).filter((item) => item.Key?.endsWith('/recovery-verification.json'))
       .sort((a, b) => String(b.LastModified ?? '').localeCompare(String(a.LastModified ?? '')))
     if (!objects.length) return null
-    return this.downloadJson(objects[0].Key)
+    const report = await this.downloadJson(objects[0].Key)
+    if (report?.backupIdentity !== backupIdentity) throw new Error('R2 recovery report backup identity mismatch.')
+    if (report?.productionIdentity?.projectReference?.toLowerCase() !== projectReference.toLowerCase()) throw new Error('R2 recovery report project mismatch.')
+    if (report?.status !== 'verified' || report?.restoreVerified !== true || report?.BACKUP_RESTORE_VERIFIED !== true) throw new Error('R2 recovery report is not verified.')
+    if (!verifyR2ReportChecksum(report)) throw new Error('R2 recovery report checksum mismatch.')
+    return report
   }
 }
 

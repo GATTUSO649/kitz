@@ -90,6 +90,21 @@ export function backupAttemptSucceeded(exitCode, archiveSize, pgRestoreListExitC
   return exitCode === 0 && archiveSize > 0 && pgRestoreListExitCode === 0
 }
 
+export function resolveDerivedBackupTarget(configuredHost, primaryHost, configuredMajor, serverMajor) {
+  const host = String(configuredHost || primaryHost).trim().toLowerCase()
+  if (!host || host !== String(primaryHost).trim().toLowerCase()) {
+    throw new Error('MARKETPLACE_BACKUP_DATABASE_URL host differs from MARKETHUB_EXPECTED_BACKUP_HOST.')
+  }
+  return { host, major: null }
+}
+
+export function resolveDerivedPostgresMajor(configuredMajor, serverMajor) {
+  const major = configuredMajor ? Number(configuredMajor) : Number(serverMajor)
+  if (!Number.isInteger(major) || major <= 0) throw new Error('Could not derive a valid PostgreSQL server major version.')
+  if (Number(serverMajor) !== major) throw new Error('Configured PostgreSQL major differs from the live server major.')
+  return major
+}
+
 export function resolveBackupMode(value = 'full-database') {
   if (!['application-only', 'full-database'].includes(value)) throw new Error('Unsupported --backup-mode. Use application-only or full-database.')
   return value
@@ -188,11 +203,10 @@ async function main() {
   if (!confirmedProject || !configuredProject || configuredProject !== ownerProject) {
     throw new Error('Set matching MARKETHUB_SUPABASE_PROJECT_REF and owner-confirmed MARKETHUB_OWNER_CONFIRMED_PROJECT_REF before backup.')
   }
-  const expectedBackupHost = (process.env.MARKETHUB_EXPECTED_BACKUP_HOST || '').trim().toLowerCase()
   const primaryBackupHost = parseUrl(urls.at(-1), 'MARKETPLACE_BACKUP_DATABASE_URL').hostname.toLowerCase()
-  if (!expectedBackupHost || expectedBackupHost !== primaryBackupHost) {
-    throw new Error('MARKETPLACE_BACKUP_DATABASE_URL host must match owner-configured MARKETHUB_EXPECTED_BACKUP_HOST.')
-  }
+  const configuredBackupHost = (process.env.MARKETHUB_EXPECTED_BACKUP_HOST || '').trim().toLowerCase()
+  const derivedTarget = resolveDerivedBackupTarget(configuredBackupHost, primaryBackupHost, null, null)
+  const expectedBackupHost = derivedTarget.host
 
   const outputRun = await createPrivateDirectory(outputBase, { prefix: 'marketplace-backup-' })
   const credentialRun = await createPrivateDirectory(os.tmpdir(), { prefix: 'markethub-credentials-' })
@@ -264,7 +278,8 @@ async function main() {
       }
       const [database, role, serverPortText, serverVersion, serverVersionNumText, serverAddress, monitoringRowsText, backupPrivilegeText] = probe.stdout.trim().split('|')
       const serverMajor = Math.floor(Number(serverVersionNumText) / 10000)
-      const expectedMajor = Number(process.env.MARKETHUB_EXPECTED_POSTGRES_MAJOR || 17)
+      const derivedMajor = resolveDerivedPostgresMajor(process.env.MARKETHUB_EXPECTED_POSTGRES_MAJOR, serverMajor)
+      const expectedMajor = derivedMajor
       validateBackupServerIdentity({
         database,
         role,

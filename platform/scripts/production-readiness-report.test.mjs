@@ -65,6 +65,17 @@ test('readiness error diagnostics redact database URLs and PEM secrets', () => {
   assert.match(detail, /REDACTED DATABASE URL|REDACTED PEM/)
 })
 
+test('preflight workflow creates a fresh backup before considering stale R2 backup IDs', async () => {
+  const workflow = await readFile(new URL('../../.github/workflows/markethub-preflight.yml', import.meta.url), 'utf8')
+  const backupBranch = workflow.indexOf('if [ -n "$MARKETPLACE_BACKUP_DATABASE_URL" ]')
+  const staleIdBranch = workflow.indexOf('elif [ -n "$MARKETHUB_BACKUP_IDENTITY" ]')
+  assert.ok(backupBranch >= 0 && staleIdBranch > backupBranch)
+  assert.match(workflow, /node \.\.\/scripts\/markethub-postgres-backup\.mjs/)
+  assert.match(workflow, /r2-verified\/archive\.dump/)
+  assert.match(workflow, /staged_backup_id=.*backupId/)
+  assert.doesNotMatch(workflow, /node scripts\/markethub-postgres-backup\.mjs/)
+})
+
 test('preflight workflow creates or retrieves backup and performs or retrieves recovery evidence', async () => {
   const workflow = await readFile(new URL('../../.github/workflows/markethub-preflight.yml', import.meta.url), 'utf8')
   assert.match(workflow, /Create or retrieve verified R2 backup evidence/)
