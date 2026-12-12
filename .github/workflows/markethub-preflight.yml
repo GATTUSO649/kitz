@@ -63,6 +63,9 @@ jobs:
           cache: npm
           cache-dependency-path: platform/package-lock.json
 
+      - name: Install repository dependencies
+        run: npm ci --include=dev
+
       - name: Install MarketHub dependencies
         run: npm ci --include=dev
         working-directory: platform

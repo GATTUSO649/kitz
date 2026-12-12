@@ -49,7 +49,14 @@ test('preflight workflow stages actual backup and recovery evidence without dire
   assert.match(workflow, /secrets\.MARKETHUB_R2_ACCESS_KEY_ID/)
   assert.match(workflow, /secrets\.MARKETHUB_R2_SECRET_ACCESS_KEY/)
   assert.match(workflow, /::add-mask::\$MARKETHUB_R2_ACCESS_KEY_ID/)
+  assert.match(workflow, /Install repository dependencies/)
   assert.doesNotMatch(workflow, /MARKETPLACE_BACKUP_DIRECT_DATABASE_URL/)
+})
+
+test('production readiness module does not eagerly require the R2 SDK', async () => {
+  const source = await readFile(new URL('./write-production-readiness-report.mjs', import.meta.url), 'utf8')
+  assert.doesNotMatch(source, /^import .*cloudflare-r2/m)
+  assert.match(source, /await import\(['"]\.\.\/\.\.\/scripts\/cloudflare-r2\.mjs['"]\)/)
 })
 
 test('readiness report never passes without actual backup and restore evidence', async () => {

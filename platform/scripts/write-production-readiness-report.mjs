@@ -3,7 +3,6 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
 import { pathToFileURL } from 'node:url'
-import { CloudflareR2Store, normalizeR2Config } from '../../scripts/cloudflare-r2.mjs'
 import { verifyLiveReconciliationChecksum } from './write-live-reconciliation-report.mjs'
 
 function argument(name) {
@@ -149,6 +148,7 @@ async function main() {
 
   const r2AnyConfigured = ['MARKETHUB_R2_ACCOUNT_ID','MARKETHUB_R2_BUCKET','MARKETHUB_R2_REGION','MARKETHUB_R2_ENDPOINT','MARKETHUB_R2_ACCESS_KEY_ID','MARKETHUB_R2_SECRET_ACCESS_KEY'].some((name) => process.env[name]?.trim())
   if (!backupManifest && r2AnyConfigured) {
+    const { CloudflareR2Store, normalizeR2Config } = await import('../../scripts/cloudflare-r2.mjs')
     const r2Config = normalizeR2Config(process.env)
     const r2Store = new CloudflareR2Store({ config: r2Config })
     const projectReference = (argument('--project-ref') || process.env.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF || '').trim().toLowerCase()
