@@ -7,6 +7,8 @@ import { spawnSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import {
   buildSelectiveRestoreList,
+  isRestoreRequiredSupabaseHelper,
+  isSupabaseManagedFunctionSignature,
   resolveRestoreConnectionTarget,
   SUPABASE_MANAGED_SCHEMAS,
   validateArchiveSha256,
@@ -68,12 +70,122 @@ function serviceValue(value, label) {
   return text.replaceAll('\\', '\\\\')
 }
 
-export function restoreVerificationPassed({ mismatches, missingSequences, missingFunctions, managedSchemasChanged, restoreIdentityMatches }) {
+export function restoreVerificationPassed({ mismatches, missingSequences, missingFunctions, managedSchemasChanged, restoreIdentityMatches, roleIssues = [] }) {
   return Array.isArray(mismatches) && mismatches.length === 0
     && Array.isArray(missingSequences) && missingSequences.length === 0
     && Array.isArray(missingFunctions) && missingFunctions.length === 0
+    && Array.isArray(roleIssues) && roleIssues.length === 0
     && managedSchemasChanged === false
     && restoreIdentityMatches === true
+}
+
+const requiredRestoreRoles = ['admin_runtime', 'kitz_runtime']
+
+function postgresBoolean(value) {
+  return value === true || value === 't' || value === 'true'
+}
+
+export function verifyRestoreRuntimeRoles(rows, { requirePrivileges = true } = {}) {
+  const issues = []
+  const byName = new Map((rows ?? []).map((row) => [row.role_name, row]))
+  for (const roleName of requiredRestoreRoles) {
+    const role = byName.get(roleName)
+    if (!role || !postgresBoolean(role.role_exists)) {
+      issues.push(`Required isolated restore role ${roleName} does not exist.`)
+      continue
+    }
+    if (postgresBoolean(role.can_login)) issues.push(`Isolated restore role ${roleName} must be NOLOGIN.`)
+    for (const attribute of ['superuser', 'create_database', 'create_role', 'replication', 'bypass_rls', 'inherited_elevation', 'public_create', 'marketplace_create']) {
+      if (postgresBoolean(role[attribute])) issues.push(`Isolated restore role ${roleName} has disallowed ${attribute.replaceAll('_', ' ')} privileges.`)
+    }
+    if (Number(role.owned_application_objects ?? 0) > 0) issues.push(`Isolated restore role ${roleName} owns application objects.`)
+    if (requirePrivileges && !postgresBoolean(role.public_usage)) issues.push(`Isolated restore role ${roleName} lacks USAGE on public.`)
+    if (requirePrivileges && !postgresBoolean(role.required_privileges)) issues.push(`Isolated restore role ${roleName} lacks its required minimum table or sequence privileges.`)
+  }
+  return issues
+}
+
+export function restoreIdentityMatchesExpected({ initial, final, expectedDatabase, expectedProjectReference }) {
+  return Boolean(initial && final
+    && initial.database === expectedDatabase
+    && final.database === expectedDatabase
+    && initial.host && final.host === initial.host
+    && initial.role && final.role === initial.role
+    && initial.projectReference === expectedProjectReference
+    && final.projectReference === expectedProjectReference)
+}
+
+const restoreRoleInspectionQuery = `
+WITH RECURSIVE required(role_name) AS (
+  VALUES ('admin_runtime'::name), ('kitz_runtime'::name)
+), memberships(member_oid, role_oid) AS (
+  SELECT member, roleid FROM pg_auth_members
+  UNION
+  SELECT memberships.member_oid, parent.roleid
+  FROM memberships
+  JOIN pg_auth_members AS parent ON parent.member = memberships.role_oid
+)
+SELECT required.role_name::text AS role_name,
+       role.oid IS NOT NULL AS role_exists,
+       COALESCE(role.rolcanlogin, false) AS can_login,
+       COALESCE(role.rolsuper, false) AS superuser,
+       COALESCE(role.rolcreatedb, false) AS create_database,
+       COALESCE(role.rolcreaterole, false) AS create_role,
+       COALESCE(role.rolreplication, false) AS replication,
+       COALESCE(role.rolbypassrls, false) AS bypass_rls,
+       CASE WHEN role.oid IS NULL OR NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'public') THEN false
+            ELSE has_schema_privilege(role.oid, 'public', 'USAGE') END AS public_usage,
+       CASE WHEN role.oid IS NULL OR NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'public') THEN false
+            ELSE has_schema_privilege(role.oid, 'public', 'CREATE') END AS public_create,
+       CASE WHEN role.oid IS NULL OR NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'marketplace') THEN false
+            ELSE has_schema_privilege(role.oid, 'marketplace', 'CREATE') END AS marketplace_create,
+       EXISTS (
+         SELECT 1 FROM memberships
+         JOIN pg_roles AS inherited ON inherited.oid = memberships.role_oid
+         WHERE memberships.member_oid = role.oid
+           AND (inherited.rolsuper OR inherited.rolcreatedb OR inherited.rolcreaterole
+             OR inherited.rolreplication OR inherited.rolbypassrls)
+       ) AS inherited_elevation,
+       (SELECT count(*)::integer FROM pg_class AS relation
+         JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+         WHERE namespace.nspname IN ('public', 'marketplace') AND relation.relowner = role.oid) AS owned_application_objects,
+       CASE
+         WHEN role.rolname = 'admin_runtime'
+           THEN CASE WHEN to_regclass('public.admin_users') IS NULL
+             OR to_regclass('public.admin_sessions') IS NULL
+             OR to_regclass('public.admin_login_attempts') IS NULL
+             OR to_regclass('public.admin_login_attempts_id_seq') IS NULL THEN false
+             ELSE has_table_privilege(role.oid, 'public.admin_users', 'SELECT')
+               AND has_table_privilege(role.oid, 'public.admin_sessions', 'SELECT')
+               AND has_any_column_privilege(role.oid, 'public.admin_login_attempts', 'INSERT')
+               AND has_sequence_privilege(role.oid, 'public.admin_login_attempts_id_seq', 'USAGE')
+             END
+         WHEN role.rolname = 'kitz_runtime'
+           THEN CASE WHEN to_regclass('public.monitoring_events') IS NULL
+             OR to_regclass('public.monitoring_events_id_seq') IS NULL THEN false
+             ELSE has_table_privilege(role.oid, 'public.monitoring_events', 'SELECT')
+               AND has_table_privilege(role.oid, 'public.monitoring_events', 'INSERT')
+               AND has_table_privilege(role.oid, 'public.monitoring_events', 'UPDATE')
+               AND has_table_privilege(role.oid, 'public.monitoring_events', 'DELETE')
+               AND has_sequence_privilege(role.oid, 'public.monitoring_events_id_seq', 'USAGE')
+             END
+         ELSE false
+       END AS required_privileges
+FROM required
+LEFT JOIN pg_roles AS role ON role.rolname = required.role_name
+ORDER BY required.role_name
+`
+
+function parseRoleInspection(text) {
+  const columns = ['role_name', 'role_exists', 'can_login', 'superuser', 'create_database', 'create_role', 'replication', 'bypass_rls', 'public_usage', 'public_create', 'marketplace_create', 'inherited_elevation', 'owned_application_objects', 'required_privileges']
+  return String(text ?? '').trim().split(/\r?\n/).filter(Boolean).map((line) => {
+    const values = line.split('|')
+    return Object.fromEntries(columns.map((column, index) => [column, index === 12 ? Number(values[index]) : values[index]]))
+  })
+}
+
+function normalizedFunctionSignature(signature) {
+  return String(signature ?? '').trim().toLowerCase().replace(/^public\./, '').replace(/\s+/g, '')
 }
 
 export function addRecoveryReportChecksum(report) {
@@ -242,7 +354,16 @@ async function main() {
   restoreIdentity.projectReference = restoreProject
   if (productionIdentity.role) validateBackupRoleName(productionIdentity.role)
   if (restoreIdentity.role) validateBackupRoleName(restoreIdentity.role)
+  if (productionIdentity.database !== sourceDatabase || restoreIdentity.database !== restoreDatabase) {
+    throw new Error('Connected database identity does not match the configured source or isolated restore database.')
+  }
   validateRestoreTarget(restoreIdentity, productionIdentity)
+
+  const initialRoleInspection = runCommand(psqlTool, [`--dbname=service=${restoreService}`, '--set=ON_ERROR_STOP=1', '--tuples-only', '--no-align', '--field-separator=|', `--command=${restoreRoleInspectionQuery}`], baseEnv)
+  if (initialRoleInspection.exitCode !== 0) throw new Error('Could not inspect required roles on the isolated restore project.')
+  const initialRoleRows = parseRoleInspection(initialRoleInspection.stdout)
+  const initialRoleIssues = verifyRestoreRuntimeRoles(initialRoleRows, { requirePrivileges: false })
+  if (initialRoleIssues.length) throw new Error(`Isolated restore role validation failed: ${initialRoleIssues.join(' ')}`)
 
   const sha256 = await sha256File(archivePath)
   let manifestSha256 = null
@@ -275,6 +396,13 @@ async function main() {
   const sourceSequences = sequenceInventoryResult.stdout.trim().split(/\r?\n/).filter(Boolean).map((row) => row.replace('|', '.'))
   const sourceFunctions = functionInventoryResult.stdout.trim().split(/\r?\n/).filter(Boolean).map((row) => row.split('|').slice(1).join('|'))
 
+  const targetFunctionInventoryBefore = runCommand(psqlTool, [`--dbname=service=${restoreService}`, '--set=ON_ERROR_STOP=1', '--tuples-only', '--no-align', '--field-separator=|', "--command=SELECT n.nspname || '|' || p.oid::regprocedure::text FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname IN ('public','marketplace') ORDER BY n.nspname,p.oid::regprocedure::text"], baseEnv)
+  if (targetFunctionInventoryBefore.exitCode !== 0) throw new Error('Could not inspect existing isolated restore functions.')
+  const targetFunctionsBefore = targetFunctionInventoryBefore.stdout.trim().split(/\r?\n/).filter(Boolean).map((row) => row.split('|').slice(1).join('|'))
+  const targetFunctionsBeforeNormalized = new Set(targetFunctionsBefore.map(normalizedFunctionSignature))
+  const functionsToRestore = sourceFunctions.filter((signature) => !isSupabaseManagedFunctionSignature(signature)
+    || (isRestoreRequiredSupabaseHelper(signature) && !targetFunctionsBeforeNormalized.has(normalizedFunctionSignature(signature))))
+
   const existingTargetTables = []
   for (const table of sourceTables) {
     const existing = runCommand(psqlTool, [`--dbname=service=${restoreService}`, '--set=ON_ERROR_STOP=1', '--tuples-only', '--no-align', `--command=SELECT to_regclass('${table}') IS NOT NULL`], baseEnv)
@@ -290,7 +418,7 @@ async function main() {
 
   const restorePlan = buildSelectiveRestoreList(archiveList.stdout, {
     applicationSchemas: ['public', 'marketplace'],
-    applicationFunctions: sourceFunctions,
+    applicationFunctions: functionsToRestore,
   })
   const restoreListPath = path.join(credentialRun.directory, 'restore.allowlist.txt')
   await writePrivateFile(restoreListPath, restorePlan.listText)
@@ -304,6 +432,8 @@ async function main() {
       archive: { path: archivePath, sizeBytes: archiveStat.size, sha256 },
       productionIdentity,
       restoreIdentity,
+      restoreRuntimeRoles: initialRoleRows,
+      roleIssues: initialRoleIssues,
       restoreExitCode: restore.exitCode,
       restoreSignal: restore.signal,
       failureReason: redactPostgresSecrets(restore.stderr, process.env),
@@ -347,7 +477,16 @@ async function main() {
   const targetFunctions = targetFunctionResult.exitCode === 0
     ? targetFunctionResult.stdout.trim().split(/\r?\n/).filter(Boolean).map((row) => row.split('|').slice(1).join('|'))
     : []
-  const missingFunctions = sourceFunctions.filter((signature) => !targetFunctions.includes(signature))
+  const functionsRequiredAfterRestore = sourceFunctions.filter((signature) => !isSupabaseManagedFunctionSignature(signature)
+    || isRestoreRequiredSupabaseHelper(signature))
+  const targetFunctionSignatures = new Set(targetFunctions.map(normalizedFunctionSignature))
+  const missingFunctions = functionsRequiredAfterRestore.filter((signature) => !targetFunctionSignatures.has(normalizedFunctionSignature(signature)))
+
+  const finalRoleInspection = runCommand(psqlTool, [`--dbname=service=${restoreService}`, '--set=ON_ERROR_STOP=1', '--tuples-only', '--no-align', '--field-separator=|', `--command=${restoreRoleInspectionQuery}`], baseEnv)
+  const restoreRuntimeRoles = finalRoleInspection.exitCode === 0 ? parseRoleInspection(finalRoleInspection.stdout) : []
+  const roleIssues = finalRoleInspection.exitCode === 0
+    ? verifyRestoreRuntimeRoles(restoreRuntimeRoles)
+    : ['Could not verify required isolated restore roles and privileges after restore.']
 
   const managedAfterResult = runCommand(psqlTool, [`--dbname=service=${restoreService}`, '--set=ON_ERROR_STOP=1', '--tuples-only', '--no-align', '--field-separator=|', `--command=SELECT n.nspname || '|' || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname = ANY(ARRAY['${SUPABASE_MANAGED_SCHEMAS.join("','")}']) AND c.relkind IN ('r','p','v','m','S') ORDER BY n.nspname,c.relname`], baseEnv)
   const managedAfter = managedAfterResult.exitCode === 0 ? managedAfterResult.stdout.trim() : null
@@ -355,15 +494,19 @@ async function main() {
 
   const finalRestoreIdentityResult = runCommand(psqlTool, [`--dbname=service=${restoreService}`, '--set=ON_ERROR_STOP=1', '--tuples-only', '--no-align', '--field-separator=|', `--command=${identityQuery}`], baseEnv)
   const finalRestoreIdentity = finalRestoreIdentityResult.exitCode === 0 ? parseIdentity(finalRestoreIdentityResult.stdout) : null
-  const restoreIdentityMatches = finalRestoreIdentity
-    && finalRestoreIdentity.database === restoreDatabase
-    && finalRestoreIdentity.role
-    && finalRestoreIdentity.role === restoreIdentity.role
+  if (finalRestoreIdentity) finalRestoreIdentity.projectReference = restoreProject
+  const restoreIdentityMatches = restoreIdentityMatchesExpected({
+    initial: restoreIdentity,
+    final: finalRestoreIdentity,
+    expectedDatabase: restoreDatabase,
+    expectedProjectReference: confirmedRestoreProject,
+  })
 
   const restoreVerified = restoreVerificationPassed({
     mismatches,
     missingSequences,
     missingFunctions,
+    roleIssues,
     managedSchemasChanged,
     restoreIdentityMatches: Boolean(restoreIdentityMatches),
   })
@@ -382,6 +525,8 @@ async function main() {
     sourceTableCount: sourceTables.length,
     missingSequences,
     missingFunctions,
+    restoreRuntimeRoles,
+    roleIssues,
     managedSchemasChanged,
     managedSchemaInventoryBefore: managedBefore,
     managedSchemaInventoryAfter: managedAfter,

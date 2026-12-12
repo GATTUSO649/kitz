@@ -41,9 +41,10 @@ import {
   validateRestoreTargetHasNoApplicationTables,
   validateRestoreTargetIdentity,
   resolveRestoreConnectionTarget,
+  isRestoreRequiredSupabaseHelper,
   isSupabaseManagedFunctionSignature,
 } from './postgres-recovery-policy.mjs'
-import { restoreVerificationPassed } from './markethub-recovery-verification.mjs'
+import { restoreIdentityMatchesExpected, restoreVerificationPassed, verifyRestoreRuntimeRoles } from './markethub-recovery-verification.mjs'
 
 const caFile = path.resolve('certs/markethub-supabase-ca.pem')
 
@@ -92,12 +93,28 @@ test('selective restore allowlist excludes Supabase managed schemas and includes
 5077; 2606 18462 CONSTRAINT public monitoring_events monitoring_events_pkey postgres
 5071; 1259 18465 INDEX public monitoring_events_occurred_idx postgres
 559; 1255 16540 FUNCTION public rls_auto_enable() postgres
+560; 1255 16541 FUNCTION public grant_pg_net_access() postgres
 `
   const plan = buildSelectiveRestoreList(listing)
   assert.match(plan.listText, /TABLE DATA public monitoring_events/)
   assert.match(plan.listText, /TABLE marketplace marketplace_products/)
-  assert.doesNotMatch(plan.listText, /SCHEMA - auth|FUNCTION public rls_auto_enable/)
+  assert.doesNotMatch(plan.listText, /SCHEMA - auth|FUNCTION public rls_auto_enable|FUNCTION public grant_pg_net_access/)
   assert.equal(isSupabaseManagedFunctionSignature('public.rls_auto_enable()'), true)
+})
+
+test('selective restore includes only the explicitly required rls_auto_enable helper', () => {
+  const listing = `5846; 0 18074 TABLE DATA public monitoring_events postgres
+5934; 0 19340 TABLE DATA marketplace marketplace_products postgres
+559; 1255 16540 FUNCTION public rls_auto_enable() postgres
+560; 1255 16541 FUNCTION public grant_pg_net_access() postgres
+`
+  for (const signature of ['rls_auto_enable()', 'public.rls_auto_enable()']) {
+    assert.equal(isRestoreRequiredSupabaseHelper(signature), true)
+    const plan = buildSelectiveRestoreList(listing, { applicationFunctions: [signature, 'public.grant_pg_net_access()'] })
+    assert.match(plan.listText, /FUNCTION public rls_auto_enable/)
+    assert.doesNotMatch(plan.listText, /FUNCTION public grant_pg_net_access/)
+  }
+  assert.equal(isRestoreRequiredSupabaseHelper('public.grant_pg_net_access()'), false)
 })
 
 test('restore direct host resolves to pooler connection with project-qualified username', () => {
@@ -159,6 +176,51 @@ test('recovery evidence passes only after identity, row, sequence, function, and
   assert.equal(restoreVerificationPassed({ ...verified, mismatches: ['marketplace.products'] }), false)
   assert.equal(restoreVerificationPassed({ ...verified, managedSchemasChanged: true }), false)
   assert.equal(restoreVerificationPassed({ ...verified, restoreIdentityMatches: false }), false)
+  assert.equal(restoreVerificationPassed({ ...verified, roleIssues: ['kitz_runtime is unsafe'] }), false)
+})
+
+test('isolated restore roles must exist as NOLOGIN, non-elevated roles with minimum runtime grants', () => {
+  const role = (role_name) => ({
+    role_name,
+    role_exists: 't',
+    can_login: 'f',
+    superuser: 'f',
+    create_database: 'f',
+    create_role: 'f',
+    replication: 'f',
+    bypass_rls: 'f',
+    public_usage: 't',
+    public_create: 'f',
+    marketplace_create: 'f',
+    inherited_elevation: 'f',
+    owned_application_objects: '0',
+    required_privileges: 't',
+  })
+  const safeRoles = [role('admin_runtime'), role('kitz_runtime')]
+  assert.deepEqual(verifyRestoreRuntimeRoles(safeRoles, { requirePrivileges: false }), [])
+  assert.deepEqual(verifyRestoreRuntimeRoles(safeRoles), [])
+
+  const unsafeRoles = [
+    { ...role('admin_runtime'), can_login: 't', create_role: 't' },
+    { ...role('kitz_runtime'), required_privileges: 'f', inherited_elevation: 't' },
+  ]
+  const issues = verifyRestoreRuntimeRoles(unsafeRoles)
+  assert.ok(issues.some((issue) => /admin_runtime must be NOLOGIN/.test(issue)))
+  assert.ok(issues.some((issue) => /admin_runtime has disallowed create role/.test(issue)))
+  assert.ok(issues.some((issue) => /kitz_runtime lacks its required minimum/.test(issue)))
+  assert.ok(issues.some((issue) => /kitz_runtime has disallowed inherited elevation/.test(issue)))
+  assert.ok(verifyRestoreRuntimeRoles([role('admin_runtime')]).some((issue) => /kitz_runtime does not exist/.test(issue)))
+})
+
+test('final restore identity must match the initial isolated connection and expected project', () => {
+  const initial = { database: 'postgres', host: '2001:db8::1', role: 'postgres', projectReference: 'restoreproject123' }
+  const final = { ...initial }
+  const expected = { initial, final, expectedDatabase: 'postgres', expectedProjectReference: 'restoreproject123' }
+  assert.equal(restoreIdentityMatchesExpected(expected), true)
+  assert.equal(restoreIdentityMatchesExpected({ ...expected, final: { ...final, host: '2001:db8::2' } }), false)
+  assert.equal(restoreIdentityMatchesExpected({ ...expected, final: { ...final, role: 'admin_runtime' } }), false)
+  assert.equal(restoreIdentityMatchesExpected({ ...expected, final: { ...final, database: 'template1' } }), false)
+  assert.equal(restoreIdentityMatchesExpected({ ...expected, expectedProjectReference: 'productionproject' }), false)
 })
 
 test('backup target derives host from the URL and PostgreSQL major from the live server', () => {

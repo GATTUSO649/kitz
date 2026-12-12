@@ -34,6 +34,10 @@ export function isSupabaseManagedFunctionSignature(signature) {
   return SUPABASE_MANAGED_FUNCTION_NAMES.some((name) => text.includes(name))
 }
 
+export function isRestoreRequiredSupabaseHelper(signature) {
+  return /^(?:public\.)?rls_auto_enable\(\)$/i.test(String(signature ?? '').trim())
+}
+
 export function classifyArchiveSchemas(schemaNames) {
   const unique = [...new Set((schemaNames ?? []).map((name) => String(name).trim()).filter(Boolean))]
   const managedSet = new Set(SUPABASE_MANAGED_SCHEMAS)
@@ -105,7 +109,12 @@ export function buildSelectiveRestoreList(listing, {
     if (/\bSCHEMA\b/.test(body)) continue
 
     if (/\bFUNCTION\s+/.test(body)) {
-      if (functionSet.size && [...functionSet].some((signature) => !isSupabaseManagedFunctionSignature(signature) && body.includes(signature))) lines.push(line)
+      if (functionSet.size && [...functionSet].some((signature) => {
+        const requiredRlsHelper = isRestoreRequiredSupabaseHelper(signature)
+        const signatureMatches = body.includes(signature)
+          || (requiredRlsHelper && /\bFUNCTION\s+public\s+rls_auto_enable\s*\(\s*\)/i.test(body))
+        return signatureMatches && (!isSupabaseManagedFunctionSignature(signature) || requiredRlsHelper)
+      })) lines.push(line)
       continue
     }
 
