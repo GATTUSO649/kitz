@@ -218,7 +218,13 @@ export function createMarketplaceAdminLoginHandler(
       response.setHeader('Cache-Control', 'no-store')
       response.json({ data: { id: marketplaceAdminId, kitzAdminId: centralAdmin.id, email: centralAdmin.email, role: centralAdmin.role, permissions: marketplacePermissions(centralAdmin.permissions), expiresAt: expiresAt.toISOString() } })
     } catch (error) {
-      next(error)
+      response.setHeader('Cache-Control', 'no-store')
+      response.status(503).json({
+        error: {
+          code: 'MARKETPLACE_ADMIN_SYNC_UNAVAILABLE',
+          message: 'Marketplace administrator synchronization is temporarily unavailable.',
+        },
+      })
     }
   }
 }
