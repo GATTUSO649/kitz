@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import {
   buildSelectiveRestoreList,
+  resolveRestoreConnectionTarget,
   SUPABASE_MANAGED_SCHEMAS,
   validateArchiveSha256,
   validateRestoreTargetIdentity,
@@ -162,6 +163,11 @@ async function main() {
   }
   const sourceDatabase = decodeURIComponent(sourceUrl.pathname.replace(/^\//, '') || 'postgres')
   const restoreDatabase = decodeURIComponent(restoreUrl.pathname.replace(/^\//, '') || 'postgres')
+  const restoreConnection = resolveRestoreConnectionTarget({
+    restoreUrl,
+    confirmedRestoreHost: confirmedRestoreHost,
+    poolerHost: process.env.MARKETPLACE_RESTORE_POOLER_HOST || process.env.MARKETPLACE_DATABASE_HOST,
+  })
   if (sourceDatabase !== 'postgres') throw new Error('Backup source database must be postgres.')
   const productionService = 'markethub-recovery-source'
   const restoreService = 'markethub-isolated-restore'
@@ -180,10 +186,10 @@ async function main() {
     'connect_timeout=30',
     '',
     `[${restoreService}]`,
-    `host=${serviceValue(restoreUrl.hostname, 'Restore host')}`,
+    `host=${serviceValue(restoreConnection.connectionHost, 'Restore host')}`,
     `port=${restorePort}`,
     `dbname=${serviceValue(restoreDatabase, 'Restore database')}`,
-    `user=${serviceValue(decodeURIComponent(restoreUrl.username), 'Restore login')}`,
+    `user=${serviceValue(restoreConnection.connectionUsername, 'Restore login')}`,
     `sslmode=${tls.sslMode}`,
     `sslrootcert=${rootCertSetting}`,
     'connect_timeout=30',
@@ -191,7 +197,7 @@ async function main() {
   ].join('\n')
   const passConfig = [
     `${sourceUrl.hostname}:${sourcePort}:${sourceDatabase}:${decodeURIComponent(sourceUrl.username)}:${escapePgpass(decodeURIComponent(sourceUrl.password))}`,
-    `${restoreUrl.hostname}:${restorePort}:${restoreDatabase}:${decodeURIComponent(restoreUrl.username)}:${escapePgpass(decodeURIComponent(restoreUrl.password))}`,
+    `${restoreConnection.connectionHost}:${restorePort}:${restoreDatabase}:${restoreConnection.connectionUsername}:${escapePgpass(decodeURIComponent(restoreConnection.connectionUrl.password))}`,
     '',
   ].join('\n')
   await writePrivateFile(serviceFile, serviceConfig)

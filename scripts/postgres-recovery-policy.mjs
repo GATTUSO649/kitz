@@ -159,6 +159,31 @@ export function validateRestoreTargetIdentity({
   return true
 }
 
+export function resolveRestoreConnectionTarget({ restoreUrl, confirmedRestoreHost, poolerHost }) {
+  if (!(restoreUrl instanceof URL)) throw new Error('Restore URL is required.')
+  const directHost = restoreUrl.hostname.toLowerCase()
+  const expectedDirectHost = String(confirmedRestoreHost ?? '').trim().toLowerCase()
+  if (expectedDirectHost && directHost !== expectedDirectHost) throw new Error('Restore URL host differs from the owner-confirmed direct host.')
+
+  const projectRef = /^db\.([a-z0-9-]+)\.supabase\.co$/i.exec(directHost)?.[1]
+    || /^[a-z_][a-z0-9_]*\.([a-z0-9-]+)$/i.exec(decodeURIComponent(restoreUrl.username))?.[1]
+  if (!projectRef) throw new Error('Restore URL project reference could not be resolved.')
+
+  const pooler = String(poolerHost ?? '').trim().toLowerCase()
+  if (!pooler) {
+    if (!directHost.endsWith('.pooler.supabase.com')) throw new Error('Direct restore hosts are unreachable in GitHub runners; configure an approved restore pooler host.')
+    return { connectionUrl: restoreUrl, connectionHost: directHost, connectionUsername: decodeURIComponent(restoreUrl.username), projectRef }
+  }
+  if (!/^([a-z0-9-]+\.)?pooler\.supabase\.com$/i.test(pooler)) throw new Error('MARKETPLACE_RESTORE_POOLER_HOST is not a Supabase pooler host.')
+
+  const connectionUrl = new URL(restoreUrl.toString())
+  connectionUrl.hostname = pooler
+  const username = decodeURIComponent(connectionUrl.username)
+  const poolerUsername = username.includes('.') ? username : `postgres.${projectRef}`
+  connectionUrl.username = poolerUsername
+  return { connectionUrl, connectionHost: pooler, connectionUsername: poolerUsername, projectRef }
+}
+
 export function validateRestoreTargetHasNoApplicationTables(existingApplicationTables) {
   const existing = [...new Set((existingApplicationTables ?? []).map((table) => String(table).trim()).filter(Boolean))]
   if (existing.length) throw new Error(`Refusing restore because isolated target already contain application tables: ${existing.join(', ')}.`)

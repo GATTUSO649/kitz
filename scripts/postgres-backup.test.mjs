@@ -40,6 +40,7 @@ import {
   validateArchiveSha256,
   validateRestoreTargetHasNoApplicationTables,
   validateRestoreTargetIdentity,
+  resolveRestoreConnectionTarget,
   isSupabaseManagedFunctionSignature,
 } from './postgres-recovery-policy.mjs'
 import { restoreVerificationPassed } from './markethub-recovery-verification.mjs'
@@ -97,6 +98,25 @@ test('selective restore allowlist excludes Supabase managed schemas and includes
   assert.match(plan.listText, /TABLE marketplace marketplace_products/)
   assert.doesNotMatch(plan.listText, /SCHEMA - auth|FUNCTION public rls_auto_enable/)
   assert.equal(isSupabaseManagedFunctionSignature('public.rls_auto_enable()'), true)
+})
+
+test('restore direct host resolves to pooler connection with project-qualified username', () => {
+  const directUrl = new URL('postgresql://postgres:password@db.restoreproject123.supabase.co:5432/postgres')
+  const resolved = resolveRestoreConnectionTarget({
+    restoreUrl: directUrl,
+    confirmedRestoreHost: 'db.restoreproject123.supabase.co',
+    poolerHost: 'aws-0-eu-west-1.pooler.supabase.com',
+  })
+  assert.equal(resolved.connectionHost, 'aws-0-eu-west-1.pooler.supabase.com')
+  assert.equal(resolved.connectionUsername, 'postgres.restoreproject123')
+  assert.equal(resolved.projectRef, 'restoreproject123')
+  assert.equal(resolved.connectionUrl.hostname, 'aws-0-eu-west-1.pooler.supabase.com')
+})
+
+test('restore pooler resolution rejects mismatched direct host and external pooler', () => {
+  const directUrl = new URL('postgresql://postgres:password@db.restoreproject123.supabase.co:5432/postgres')
+  assert.throws(() => resolveRestoreConnectionTarget({ restoreUrl: directUrl, confirmedRestoreHost: 'db.otherproject123.supabase.co', poolerHost: 'aws-0-eu-west-1.pooler.supabase.com' }), /differs/)
+  assert.throws(() => resolveRestoreConnectionTarget({ restoreUrl: directUrl, confirmedRestoreHost: 'db.restoreproject123.supabase.co', poolerHost: 'db.restoreproject123.supabase.co' }), /not a Supabase pooler/)
 })
 
 test('separate restore project accepts postgres database and rejects production', () => {
