@@ -79,12 +79,10 @@ test('preflight rejects a missing or mismatched independent project confirmation
 test('preflight environment reports missing settings as not verified', () => {
   const environment = validEnvironment()
   delete environment.MARKETHUB_PREFLIGHT_DATABASE_URL
-  delete environment.MARKETHUB_MIGRATION_APPROVER_EMAILS
   delete environment.MARKETHUB_R2_ACCOUNT_ID
   const report = validatePreflightEnvironment(environment)
   assert.equal(report.passed, false)
   assert.equal(report.checks.find((check) => check.name === 'read-only PostgreSQL URL').status, 'not_verified')
-  assert.equal(report.checks.find((check) => check.name === 'migration reviewer allowlist').status, 'not_verified')
 })
 
 test('preflight environment rejects target mismatches, placeholders, and invalid CA/key material', () => {

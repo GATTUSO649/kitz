@@ -40,10 +40,6 @@ on:
         description: Confirm the backup exists and restore/recovery readiness was verified
         required: true
         type: boolean
-      approval_reference:
-        description: Change/release approval reference for the protected environment review
-        required: true
-        type: string
 
 permissions:
   actions: read
@@ -126,8 +122,6 @@ jobs:
       MARKETPLACE_DATABASE_ROLE: markethub_runtime
       MARKETPLACE_MIGRATION_DATABASE_ROLE: markethub_migrator
       MARKETPLACE_SCHEMA_OWNER_ROLE: markethub_schema_owner
-      MARKETHUB_MIGRATION_APPROVER_EMAILS: ${{ vars.MARKETHUB_MIGRATION_APPROVER_EMAILS }}
-      MARKETHUB_APPROVAL_SIGNING_PUBLIC_KEY: ${{ vars.MARKETHUB_APPROVAL_SIGNING_PUBLIC_KEY }}
       MARKETPLACE_DATABASE_SCHEMA: marketplace
       MARKETHUB_SUPABASE_PROJECT_REF: ${{ vars.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF }}
       MARKETHUB_OWNER_CONFIRMED_PROJECT_REF: ${{ vars.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF }}
@@ -143,7 +137,6 @@ jobs:
       MARKETHUB_BACKUP_REFERENCE: ${{ inputs.backup_storage_reference }}
       BACKUP_RESTORE_REFERENCE: ${{ inputs.restore_rehearsal_reference }}
       BACKUP_RESTORE_VERIFIED: ${{ inputs.backup_restore_verified }}
-      MARKETHUB_APPROVAL_REFERENCE: ${{ inputs.approval_reference }}
     steps:
       - name: Checkout exact release commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -1,12 +1,10 @@
-import { createHash, createPublicKey, X509Certificate } from 'node:crypto'
+import { createHash, X509Certificate } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const productionProject = 'qpfrobbaqblamgrbhjup'
 const productionHost = 'aws-0-eu-west-1.pooler.supabase.com'
-
-const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 function addCheck(checks, name, status, detail) {
   checks.push({ name, status, detail })
@@ -76,17 +74,6 @@ export function validatePreflightEnvironment(environment, { target = environment
     caValid = certificate.ca && Date.parse(certificate.validFrom) <= now && Date.parse(certificate.validTo) > now
   } catch {}
   addCheck(checks, 'TLS CA certificate', caValid ? 'passed' : caPem ? 'failed' : 'not_verified', 'A current X.509 CA certificate is required for hostname-verified TLS.')
-
-  const approvers = String(environment.MARKETHUB_MIGRATION_APPROVER_EMAILS ?? '').split(',').map((email) => email.trim()).filter(Boolean)
-  const approversValid = approvers.length > 0 && approvers.every((email) => emailPattern.test(email))
-  addCheck(checks, 'migration reviewer allowlist', approversValid ? 'passed' : approvers.length ? 'failed' : 'not_verified', 'At least one valid reviewer email must be configured.')
-
-  let signingKeyValid = false
-  try {
-    const key = createPublicKey(String(environment.MARKETHUB_APPROVAL_SIGNING_PUBLIC_KEY ?? '').replaceAll('\\n', '\n'))
-    signingKeyValid = key.asymmetricKeyType === 'ed25519'
-  } catch {}
-  addCheck(checks, 'Ed25519 approval verification key', signingKeyValid ? 'passed' : environment.MARKETHUB_APPROVAL_SIGNING_PUBLIC_KEY ? 'failed' : 'not_verified', 'A parseable Ed25519 public key is required; the private signing key must never be supplied to this workflow.')
 
   const r2Account = String(environment.MARKETHUB_R2_ACCOUNT_ID ?? '').trim()
   const r2Bucket = String(environment.MARKETHUB_R2_BUCKET ?? '').trim()

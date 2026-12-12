@@ -31,6 +31,7 @@
     "db:supabase:status": "npx supabase status",
     "db:supabase:list": "npx supabase migration list",
     "db:supabase:dry-run": "npx supabase db push --dry-run",
+    "db:supabase:push": "npx supabase db push",
     "db:supabase:check": "node server/scripts/check-supabase-connection.mjs",
     "db:kitz-permissions:verify": "node server/scripts/verify-kitz-runtime-permissions.mjs",
     "db:supabase:verify-post-migration": "node server/scripts/verify-supabase-post-migration.mjs",

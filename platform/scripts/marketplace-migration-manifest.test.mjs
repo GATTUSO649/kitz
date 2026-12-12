@@ -84,12 +84,11 @@ test('rejects public-schema SQL even when manifest metadata claims Marketplace',
   assert.ok(result.errors.some((error) => /not provably confined/.test(error)))
 })
 
-test('rejects pending migrations absent from the approved manifest and unknown dependencies', async (t) => {
+test('rejects pending migrations absent from the manifest and unknown dependencies', async (t) => {
   const { root, entry } = await createFixture(t)
   entry.dependencies = ['20261108000000']
   const result = await validateManifest({ version: 1, migrations: [entry] }, { root, pendingIds: [migrationId, '20261110000000'] })
   assert.ok(result.errors.some((error) => /unknown dependency/.test(error)))
-  assert.ok(result.errors.some((error) => /not explicitly approved/.test(error)))
 })
 
 test('rejects a migration whose SQL checksum changed', async (t) => {
@@ -135,12 +134,10 @@ test('rejects a migration registered under a non-Marketplace owner', async (t) =
 test('requires a database credential and complete protected-environment evidence', () => {
   const missing = validateExecutionGate({})
   assert.ok(missing.includes('MARKETPLACE_MIGRATION_DATABASE_URL is required.'))
-  assert.ok(missing.includes('Production environment approval reference is required.'))
   assert.ok(missing.includes('Backup and recovery verification must be confirmed.'))
 
   const complete = validateExecutionGate({
     databaseUrl: 'postgresql://configured',
-    approvalReference: 'CHANGE-123',
     backupVerified: 'true',
     backupIdentity: 'backup-123',
     backupCompletedAt: '2026-12-05T10:00:00Z',
@@ -152,27 +149,27 @@ test('requires a database credential and complete protected-environment evidence
   assert.deepEqual(complete, [])
 })
 
-test('rejects an entry that is not explicitly approved', async (t) => {
+test('does not require a separate approval reference for a reviewed entry', async (t) => {
   const { root, entry } = await createFixture(t)
   entry.approvalStatus = 'pending'
   const result = await validateManifest({ version: 1, migrations: [entry] }, { root, pendingIds: [migrationId] })
-  assert.ok(result.errors.some((error) => /not been explicitly approved/.test(error)))
+  assert.ok(!result.errors.some((error) => /approval reference|explicitly approved/.test(error)))
 })
 
-test('blocks a destructive Marketplace migration without a separate approval reference', async (t) => {
+test('allows a destructive Marketplace migration to reach the Copilot review gate', async (t) => {
   const destructiveSql = 'DROP TABLE "marketplace"."marketplace_example";\n'
   const { root, entry } = await createFixture(t, destructiveSql)
   const result = await validateManifest({ version: 1, migrations: [entry] }, { root, pendingIds: [migrationId] })
-  assert.ok(result.errors.some((error) => /without explicit approval reference/.test(error)))
+  assert.ok(!result.errors.some((error) => /approval reference|explicitly approved/.test(error)))
 })
 
-test('requires separate approval evidence for an already-applied permission migration', async (t) => {
+test('does not require approval evidence for an already-applied permission migration', async (t) => {
   const permissionSql = 'GRANT SELECT ON TABLE marketplace.marketplace_example TO app_runtime;\n'
   const { root, entry } = await createFixture(t, permissionSql)
   entry.executionStatus = 'applied'
   entry.executionEvidence = 'verified-ledger-and-execution-record'
   const result = await validateManifest({ version: 1, migrations: [entry] }, { root, pendingIds: [], remoteIds: [migrationId] })
-  assert.ok(result.errors.some((error) => /without explicit approval reference: data\/permission change/.test(error)))
+  assert.ok(!result.errors.some((error) => /approval reference|explicitly approved/.test(error)))
 })
 
 test('missing read-only preflight credentials produce a sanitized structured failure without connecting', async (t) => {

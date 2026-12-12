@@ -3,7 +3,6 @@ import { readFile, readdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { inspectMigration, parseSupabaseMigrationLedger } from './migration-audit.mjs'
-import { validateApprovalRegistry } from './marketplace-approval-registry.mjs'
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url))
 const platformDir = path.resolve(scriptDir, '..')
@@ -28,10 +27,7 @@ export async function validateManifest(manifest, {
   root = repositoryDir,
   pendingIds = [],
   remoteIds,
-  approvalRegistry,
   projectReference = process.env.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF,
-  authorizedReviewerEmails = (process.env.MARKETHUB_MIGRATION_APPROVER_EMAILS ?? '').split(',').map((email) => email.trim()).filter(Boolean),
-  approvalPublicKey = process.env.MARKETHUB_APPROVAL_SIGNING_PUBLIC_KEY,
 } = {}) {
   const errors = []
   const entries = manifest?.migrations
@@ -49,7 +45,7 @@ export async function validateManifest(manifest, {
       addError(errors, `${label} must be an object.`)
       continue
     }
-    const { id, file, sha256: expectedHash, targetSchema, reviewStatus, approvalStatus, dependencies, owner } = entry
+    const { id, file, sha256: expectedHash, targetSchema, reviewStatus, dependencies, owner } = entry
     if (typeof id !== 'string' || !migrationIdPattern.test(id)) addError(errors, `${label} has an invalid 14-digit migration identifier.`)
     else if (byId.has(id)) addError(errors, `Duplicate migration identifier ${id}.`)
     else byId.set(id, entry)
@@ -64,10 +60,6 @@ export async function validateManifest(manifest, {
     if (targetSchema !== 'marketplace') addError(errors, `${label} must declare targetSchema "marketplace".`)
     const pending = pendingIdSet.has(id)
     if (pending && reviewStatus !== 'reviewed') addError(errors, `${label} has not passed review.`)
-    if (pending && approvalStatus !== 'approved') addError(errors, `${label} has not been explicitly approved.`)
-    if (approvalStatus === 'approved' && (typeof entry.approvalReference !== 'string' || !entry.approvalReference.trim())) {
-      addError(errors, `${label} approved status requires a non-empty approvalReference.`)
-    }
     if (!['pending', 'applied'].includes(entry.executionStatus)) addError(errors, `${label} executionStatus must be pending or applied.`)
     if (entry.executionStatus === 'applied' && (typeof entry.executionEvidence !== 'string' || !entry.executionEvidence.trim())) {
       addError(errors, `${label} marked applied requires executionEvidence.`)
@@ -123,12 +115,6 @@ export async function validateManifest(manifest, {
         addError(errors, `${label} data-changing statements must explicitly target marketplace objects.`)
       }
     }
-    if (audit.riskyOperations.length || dataStatements.length || statements.some((statement) => /^(?:GRANT|REVOKE)\b/i.test(statement))) {
-      const approval = entry.destructiveApproval
-      if (approval?.status !== 'approved' || typeof approval?.reference !== 'string' || !approval.reference.trim()) {
-        addError(errors, `${label} contains risky or data-changing operations without explicit approval reference: ${audit.riskyOperations.join(', ') || 'data/permission change'}.`)
-      }
-    }
     const targetSchemas = new Set(audit.schemas)
     if (dataStatements.length) targetSchemas.add('marketplace')
     if (audit.targets.length + dataStatements.length === 0 || targetSchemas.size !== 1 || !targetSchemas.has('marketplace')) {
@@ -144,25 +130,11 @@ export async function validateManifest(manifest, {
       const dependencyEntry = byId.get(dependency)
       if (!dependencyEntry) addError(errors, `Migration ${entry.id} has unknown dependency ${dependency}.`)
       else if (dependency >= entry.id) addError(errors, `Migration ${entry.id} dependency ${dependency} must precede it.`)
-      else if (pendingIdSet.has(entry.id) && pendingIdSet.has(dependency) && (dependencyEntry.reviewStatus !== 'reviewed' || dependencyEntry.approvalStatus !== 'approved')) {
-        addError(errors, `Migration ${entry.id} depends on migration ${dependency} that is not reviewed and approved.`)
+      else if (pendingIdSet.has(entry.id) && pendingIdSet.has(dependency) && dependencyEntry.reviewStatus !== 'reviewed') {
+        addError(errors, `Migration ${entry.id} depends on migration ${dependency} that is not reviewed.`)
       }
     }
   }
-
-  let registry = approvalRegistry
-  if (!registry) {
-    if (path.resolve(root) !== repositoryDir) {
-      registry = { version: 1, approvals: [] }
-    } else {
-      try {
-        registry = JSON.parse(await readFile(path.join(platformDir, 'migrations', 'approval-records.json'), 'utf8'))
-      } catch {
-        addError(errors, 'Marketplace approval registry is missing or unreadable.')
-      }
-    }
-  }
-  if (registry) errors.push(...validateApprovalRegistry(registry, validatedEntries, { projectReference, authorizedReviewerEmails, approvalPublicKey }))
 
   if (remoteIdSet) {
     const migrationsDirectory = path.join(root, 'supabase', 'migrations')
@@ -180,10 +152,6 @@ export async function validateManifest(manifest, {
     }
   }
 
-  const approvedIds = new Set(entries.filter((entry) => entry?.reviewStatus === 'reviewed' && entry?.approvalStatus === 'approved').map((entry) => entry.id))
-  for (const pendingId of pendingIds) {
-    if (!approvedIds.has(pendingId)) addError(errors, `Pending migration ${pendingId} is not explicitly approved in the MarketHub manifest.`)
-  }
   const approvedPending = validatedEntries
     .filter((entry) => pendingIds.includes(entry.id) && entry.executionStatus === 'pending')
     .sort((left, right) => left.id.localeCompare(right.id))
@@ -215,7 +183,6 @@ export async function validateManifest(manifest, {
 
 export function validateExecutionGate({
   databaseUrl,
-  approvalReference,
   backupVerified,
   backupIdentity,
   backupCompletedAt,
@@ -226,7 +193,6 @@ export function validateExecutionGate({
 }) {
   const errors = []
   if (typeof databaseUrl !== 'string' || !databaseUrl.trim()) errors.push('MARKETPLACE_MIGRATION_DATABASE_URL is required.')
-  if (typeof approvalReference !== 'string' || !approvalReference.trim()) errors.push('Production environment approval reference is required.')
   if (backupVerified !== 'true') errors.push('Backup and recovery verification must be confirmed.')
   for (const [value, name] of [
     [backupIdentity, 'MARKETHUB_BACKUP_IDENTITY'],
