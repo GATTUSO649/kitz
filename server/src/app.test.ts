@@ -24,7 +24,7 @@ process.env.LOG_LEVEL = 'silent'
 const { app, checkDatabaseReadiness } = await import('./app.js')
 await import('./modules/public-seo.test.js')
 const { biometricLockoutStatus, isBiometricChallengeConsumable, webAuthnRelyingParty } = await import('./modules/admin/biometrics.js')
-const { pool, adminPool, assertNonElevatedRuntimeUrl, postgresRoleFromUrl } = await import('./config/database.js')
+const { pool, adminPool, assertNonElevatedRuntimeUrl, assertAdminRuntimeUrl, postgresRoleFromUrl } = await import('./config/database.js')
 const { inspectDatabaseError } = await import('./config/database-diagnostics.js')
 const { resolveDatabaseUrl, isAllowedClientOrigin } = await import('./config/env.js')
 const { areSameDatabaseTarget, databaseTargetIdentity } = await import('./config/database-target.js')
@@ -62,6 +62,10 @@ test('production runtime identities cannot map to the elevated postgres role', (
   assert.throws(() => assertNonElevatedRuntimeUrl(elevatedUrl, 'ADMIN_DATABASE_URL', 'production'), /postgres is not allowed/)
   assert.doesNotThrow(() => assertNonElevatedRuntimeUrl(restrictedUrl, 'DATABASE_URL', 'production'))
   assert.throws(() => assertNonElevatedRuntimeUrl(elevatedUrl, 'DATABASE_URL', 'development'), /postgres is not allowed/)
+  const wrongAdminUrl = new URL('postgresql://kitz_runtime:secret@db.example.supabase.co:5432/postgres')
+  const adminUrl = new URL('postgresql://admin_runtime:secret@db.example.supabase.co:5432/postgres')
+  assert.throws(() => assertAdminRuntimeUrl(wrongAdminUrl, 'production'), /admin_runtime/)
+  assert.doesNotThrow(() => assertAdminRuntimeUrl(adminUrl, 'production'))
 })
 
 after(async () => {

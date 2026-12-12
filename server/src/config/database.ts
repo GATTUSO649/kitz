@@ -52,8 +52,17 @@ export function assertNonElevatedRuntimeUrl(connectionUrl: URL, connectionName: 
   }
 }
 
+export function assertAdminRuntimeUrl(connectionUrl: URL, nodeEnvironment = process.env.NODE_ENV) {
+  if (nodeEnvironment === 'production' && postgresRoleFromUrl(connectionUrl) !== 'admin_runtime') {
+    throw new Error('ADMIN_DATABASE_URL must authenticate as admin_runtime in production.')
+  }
+}
+
 if (connectionUrl) assertNonElevatedRuntimeUrl(connectionUrl, 'DATABASE_URL')
-if (adminConnectionUrl) assertNonElevatedRuntimeUrl(adminConnectionUrl, 'ADMIN_DATABASE_URL')
+if (adminConnectionUrl) {
+  assertNonElevatedRuntimeUrl(adminConnectionUrl, 'ADMIN_DATABASE_URL')
+  assertAdminRuntimeUrl(adminConnectionUrl)
+}
 
 export function kitzPostgresSslOptions(configuration = env) {
   return createPostgresSslOptions({

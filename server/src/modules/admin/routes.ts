@@ -1599,7 +1599,9 @@ adminRouter.post('/it/operations-session', operationsBridgeRateLimiter, async (r
   if (!actor || !adminDb) return response.status(503).json({ error: { code: 'IT_ACCESS_UNAVAILABLE', message: 'IT access is unavailable.' } })
   const token = randomBytes(32).toString('base64url')
   const now = new Date()
-  const result = await adminDb.transaction(async (transaction) => {
+  let result
+  try {
+    result = await adminDb.transaction(async (transaction) => {
     const [source] = await transaction.select({
       sessionId: adminSessions.id,
       expiresAt: adminSessions.expiresAt,
@@ -1689,7 +1691,11 @@ adminRouter.post('/it/operations-session', operationsBridgeRateLimiter, async (r
     })
     await transaction.insert(adminAuditLogs).values({ adminUserId: actor.id, action: 'operations.session.issued', targetType: 'operations_session', targetId: String(operationsUser.id) })
     return { status: 200 as const, operationsUserId: operationsUser.id, email: source.email, fullName: source.fullName, role: operationsRole, expiresAt }
-  })
+    })
+  } catch (error) {
+    request.log?.error({ requestId: String(request.id), operation: 'operations.session.exchange', errorType: error instanceof Error ? error.name : 'unknown' }, 'Operations session exchange database failure')
+    return response.status(503).json({ error: { code: 'IT_ACCESS_DATABASE_ERROR', message: 'Operations access is temporarily unavailable.' } })
+  }
 
   if (result.status !== 200) return response.status(result.status).json({ error: { code: result.code, message: result.status === 409 ? 'A separate Operations account already uses this email. Contact support to link the verified administrator account.' : 'Sign in with an active, verified IT Admin or Super Admin account.' } })
   response.cookie('kc_ops_session', token, {
