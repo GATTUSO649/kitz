@@ -220,7 +220,11 @@ async function main() {
   const identityQuery = `SELECT current_database() AS database, inet_server_addr()::text AS host, current_user AS role_name`
   const sourceIdentityResult = runCommand(psqlTool, [`--dbname=service=${productionService}`, '--set=ON_ERROR_STOP=1', '--tuples-only', '--no-align', '--field-separator=|', `--command=${identityQuery}`], baseEnv)
   const restoreIdentityResult = runCommand(psqlTool, [`--dbname=service=${restoreService}`, '--set=ON_ERROR_STOP=1', '--tuples-only', '--no-align', '--field-separator=|', `--command=${identityQuery}`], baseEnv)
-  if (sourceIdentityResult.exitCode !== 0 || restoreIdentityResult.exitCode !== 0) throw new Error('Could not verify source or restore database identity.')
+  if (sourceIdentityResult.exitCode !== 0 || restoreIdentityResult.exitCode !== 0) {
+    const sourceDetail = redactPostgresSecrets(sourceIdentityResult.stderr, process.env)
+    const restoreDetail = redactPostgresSecrets(restoreIdentityResult.stderr, process.env)
+    throw new Error(`Could not verify source or restore database identity. source=${sourceDetail || 'no stderr'}; restore=${restoreDetail || 'no stderr'}`)
+  }
 
   const parseIdentity = (text) => {
     const parts = text.trim().split('|')

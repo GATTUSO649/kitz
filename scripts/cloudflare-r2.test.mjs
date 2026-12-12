@@ -17,6 +17,17 @@ const backupId = '7bf1458c-7649-4e76-b219-f8faf79e704c'
 const recoveryId = '8cf1458c-7649-4e76-b219-f8faf79e704d'
 
 function checksumReport(report) {
+  if (report.status === 'BACKUP_VERIFIED' && report.archive?.sha256 && report.archive?.sizeBytes && !report.evidenceVerification) {
+    report.evidenceVerification = {
+      checkedAt: '2026-12-12T00:00:00.000Z',
+      status: 'verified',
+      actualArchiveSizeBytes: report.archive.sizeBytes,
+      actualArchiveSha256: report.archive.sha256,
+      pgRestoreListExitCode: 0,
+      pgRestoreTocEntries: 1,
+      checks: [{ name: 'R2 test evidence', status: 'passed', detail: 'Fixture archive was verified.' }],
+    }
+  }
   delete report.reportChecksum
   report.reportChecksum = createHash('sha256').update(JSON.stringify(report)).digest('hex')
   return report
@@ -180,7 +191,7 @@ test('R2 backup download verifies identity, size and SHA-256', async () => {
     const mismatchedManifest = checksumReport({ ...manifest, archive: { ...manifest.archive, sha256: '0'.repeat(64) } })
     const mismatchClient = new MockR2Client({ objects: { [keys.manifest]: JSON.stringify(mismatchedManifest), [keys.archive]: archive } })
     const mismatchStore = new CloudflareR2Store({ config: normalizeR2Config(validEnv()), client: mismatchClient })
-    await assert.rejects(mismatchStore.downloadBackup({ projectReference: project, backupIdentity: backupId, destinationDirectory: path.join(directory, 'mismatch') }), /checksum mismatch/)
+    await assert.rejects(mismatchStore.downloadBackup({ projectReference: project, backupIdentity: backupId, destinationDirectory: path.join(directory, 'mismatch') }), /checksum mismatch|SHA-256 mismatch/)
   } finally {
     await rm(directory, { recursive: true, force: true })
   }

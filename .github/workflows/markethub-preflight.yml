@@ -94,8 +94,8 @@ jobs:
           echo "::add-mask::$MARKETHUB_R2_ACCESS_KEY_ID"
           echo "::add-mask::$MARKETHUB_R2_SECRET_ACCESS_KEY"
           echo "::add-mask::$MARKETPLACE_BACKUP_DATABASE_URL"
-          echo "::add-mask::$MARKETPLACE_BACKUP_DIRECT_DATABASE_URL"
-          echo "::add-mask::$MARKETPLACE_RESTORE_DATABASE_URL"
+          if [ -n "$MARKETPLACE_BACKUP_DIRECT_DATABASE_URL" ]; then echo "::add-mask::$MARKETPLACE_BACKUP_DIRECT_DATABASE_URL"; fi
+          if [ -n "$MARKETPLACE_RESTORE_DATABASE_URL" ]; then echo "::add-mask::$MARKETPLACE_RESTORE_DATABASE_URL"; fi
 
       - name: Install PostgreSQL 17 client tools
         if: ${{ env.MARKETPLACE_BACKUP_DATABASE_URL != '' || env.MARKETPLACE_RESTORE_DATABASE_URL != '' || vars.MARKETHUB_BACKUP_IDENTITY != '' }}

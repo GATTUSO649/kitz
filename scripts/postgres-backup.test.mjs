@@ -46,6 +46,13 @@ import { restoreVerificationPassed } from './markethub-recovery-verification.mjs
 
 const caFile = path.resolve('certs/markethub-supabase-ca.pem')
 
+test('R2 success metadata requires manifest evidence verification and actual archive identity', () => {
+  const source = fs.readFileSync(new URL('./cloudflare-r2.mjs', import.meta.url), 'utf8')
+  assert.ok(source.includes("manifest.evidenceVerification ="))
+  assert.ok(source.includes("actualArchiveSizeBytes") && source.includes("actualArchiveSha256"))
+  assert.ok(source.includes("lacks verified evidence metadata"))
+})
+
 test('successful backup writes its final manifest exactly once after R2 metadata', () => {
   const source = fs.readFileSync(new URL('./markethub-postgres-backup.mjs', import.meta.url), 'utf8')
   const reportStart = source.indexOf('const report = {', source.indexOf('archiveContents ='))

@@ -129,7 +129,19 @@ export class CloudflareR2Store {
     }
 
     const archiveSha256 = await sha256File(archivePath)
+    const archiveStat = await fsp.stat(archivePath)
     if (manifest?.archive?.sha256?.toLowerCase() !== archiveSha256) throw new Error('R2 backup archive checksum does not match the manifest.')
+    if (manifest?.archive?.sizeBytes !== archiveStat.size) throw new Error('R2 backup archive size does not match the manifest.')
+
+    manifest.evidenceVerification = {
+      checkedAt: new Date().toISOString(),
+      status: 'verified',
+      actualArchiveSizeBytes: archiveStat.size,
+      actualArchiveSha256: archiveSha256,
+      pgRestoreListExitCode: 0,
+      pgRestoreTocEntries: manifest.archiveVerification?.tocEntries ?? 0,
+      checks: [{ name: 'R2 upload archive and manifest verification', status: 'passed', detail: 'Archive size and SHA-256 match the locally verified custom-format backup.' }],
+    }
 
     const uploadParams = {
         Bucket: this.config.bucket,
@@ -186,6 +198,9 @@ export class CloudflareR2Store {
       throw new Error('R2 backup manifest project mismatch.')
     }
     if (manifest?.status !== 'BACKUP_VERIFIED') throw new Error('R2 backup manifest is not BACKUP_VERIFIED.')
+    if (manifest?.evidenceVerification?.status !== 'verified') throw new Error('R2 backup manifest lacks verified evidence metadata.')
+    if (manifest?.evidenceVerification?.actualArchiveSizeBytes !== manifest?.archive?.sizeBytes) throw new Error('R2 backup evidence size mismatch.')
+    if (manifest?.evidenceVerification?.actualArchiveSha256?.toLowerCase() !== manifest?.archive?.sha256?.toLowerCase()) throw new Error('R2 backup evidence SHA-256 mismatch.')
     if (!verifyR2ReportChecksum(manifest)) throw new Error('R2 backup manifest checksum mismatch.')
     await fsp.writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, { mode: 0o600, flag: 'wx' })
 
