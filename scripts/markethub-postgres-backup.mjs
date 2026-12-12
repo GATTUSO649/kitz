@@ -427,8 +427,6 @@ async function main() {
           restoreRehearsal: { performed: false, verified: false },
         }
         addBackupReportChecksum(report)
-        await writePrivateFile(finalManifestPath, `${JSON.stringify(report, null, 2)}\n`)
-        manifestWritten = true
 
         const r2Configured = ['MARKETHUB_R2_ACCOUNT_ID','MARKETHUB_R2_BUCKET','MARKETHUB_R2_REGION','MARKETHUB_R2_ENDPOINT','MARKETHUB_R2_ACCESS_KEY_ID','MARKETHUB_R2_SECRET_ACCESS_KEY'].some((name) => process.env[name]?.trim())
         if (r2UploadRequested || r2Configured) {
@@ -441,10 +439,10 @@ async function main() {
             manifest: report,
           })
           addBackupReportChecksum(report)
-          await writePrivateFile(finalManifestPath, `${JSON.stringify(report, null, 2)}\n`)
           process.stdout.write(`R2 verified backup uploaded. Archive key: ${r2Upload.archive}\n`)
           process.stdout.write(`R2 verified manifest uploaded. Manifest key: ${r2Upload.manifest}\n`)
         }
+        await writePrivateFile(finalManifestPath, `${JSON.stringify(report, null, 2)}\n`)
         manifestWritten = true
         process.stdout.write(JSON.stringify(report, null, 2) + '\n')
         return

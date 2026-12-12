@@ -46,6 +46,14 @@ import { restoreVerificationPassed } from './markethub-recovery-verification.mjs
 
 const caFile = path.resolve('certs/markethub-supabase-ca.pem')
 
+test('successful backup writes its final manifest exactly once after R2 metadata', () => {
+  const source = fs.readFileSync(new URL('./markethub-postgres-backup.mjs', import.meta.url), 'utf8')
+  const reportStart = source.indexOf('const report = {', source.indexOf('archiveContents ='))
+  const successSlice = source.slice(reportStart, source.indexOf('const errorText =', reportStart))
+  assert.equal((successSlice.match(/writePrivateFile\(finalManifestPath/g) ?? []).length, 1)
+  assert.ok(successSlice.indexOf('uploadVerifiedBackup') < successSlice.indexOf('writePrivateFile(finalManifestPath'))
+})
+
 test('application-only backup selects public and marketplace schemas', () => {
   const args = buildPgDumpArguments('application-only', ['public', 'marketplace'])
   assert.ok(args.includes('--schema=public'))
