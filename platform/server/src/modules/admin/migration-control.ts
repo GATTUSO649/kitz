@@ -185,6 +185,37 @@ type ApprovalState = {
 
 function emptyState(): ApprovalState { return { approvalRecords: [], challenges: {} } }
 
+export function migrationEvidenceBlockers(report: Record<string, unknown> | null | undefined, fallback: string): string {
+  if (!report) return fallback
+  const details = [
+    ...(Array.isArray(report.errors) ? report.errors : []),
+    ...(Array.isArray(report.issues) ? report.issues : []),
+    ...(Array.isArray(report.failedChecks) ? report.failedChecks : []),
+    ...(Array.isArray(report.checks) ? report.checks.filter((check) => check && typeof check === 'object' && (check as { status?: unknown }).status !== 'passed') : []),
+  ].map((item) => {
+    if (typeof item === 'string') return item
+    if (!item || typeof item !== 'object') return ''
+    const check = item as { name?: unknown; detail?: unknown; message?: unknown; category?: unknown }
+    const text = [check.name, check.detail ?? check.message, check.category ? `(${String(check.category)})` : undefined]
+      .filter((part): part is string => typeof part === 'string' && part.trim().length > 0)
+      .join(': ')
+    return text
+  })
+  if (typeof report.failureReason === 'string') details.push(report.failureReason)
+  if (Array.isArray(report.missingFunctions) && report.missingFunctions.length) details.push(`Missing functions: ${report.missingFunctions.join(', ')}.`)
+  if (Array.isArray(report.roleIssues)) details.push(...report.roleIssues)
+  if (report.restoreVerified === false && !details.length) details.push('Restore verification did not pass.')
+
+  const sanitized = [...new Set(details.map((detail) => String(detail).trim()).filter(Boolean))]
+    .map((detail) => detail
+      .replace(/-----BEGIN [^-]+-----[\s\S]*?-----END [^-]+-----/g, '[REDACTED CERTIFICATE]')
+      .replace(/\bpostgres(?:ql)?:\/\/[^\s"'<>]+/gi, '[REDACTED DATABASE URL]')
+      .replace(/((?:password|passwd|token|access[_-]?key|secret)\s*[=:]\s*)[^\s,;]+/gi, '$1[REDACTED]')
+      .replace(/\bBearer\s+[^\s"'<>]+/gi, 'Bearer [REDACTED]'))
+    .slice(0, 8)
+  return sanitized.length ? sanitized.join(' ') : fallback
+}
+
 function canonicalApprovalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalApprovalJson).join(',')}]`
   if (value && typeof value === 'object') {
@@ -326,16 +357,19 @@ async function getLiveReconciliation() {
       targetDatabase?: string
       targetSchema?: string
       checks?: Array<{ name?: string; status?: string }>
+      failedChecks?: Array<{ name?: string; detail?: string; status?: string }>
       reason?: string
       unresolvedLiveEvidence?: string[]
     }
     const verified = verifyLiveReconciliationReport(report, process.env.MARKETHUB_OWNER_CONFIRMED_PROJECT_REF?.trim().toLowerCase())
+    const unresolved = Array.isArray(report.unresolvedLiveEvidence) ? report.unresolvedLiveEvidence : []
+    const reason = migrationEvidenceBlockers(report, 'Live reconciliation evidence is missing, stale, altered, mismatched, or incomplete.')
     return {
       status: verified ? 'PASSED - LIVE RECONCILIATION VERIFIED' : 'BLOCKED - LIVE EVIDENCE UNAVAILABLE',
       liveEvidenceAvailable: verified,
-      reason: verified ? 'Fresh, checksummed read-only evidence matches the confirmed production target.' : 'Live reconciliation evidence is missing, stale, altered, mismatched, or incomplete.',
-      unresolvedLiveEvidence: verified ? [] : Array.isArray(report.unresolvedLiveEvidence) && report.unresolvedLiveEvidence.length
-        ? report.unresolvedLiveEvidence
+      reason: verified ? 'Fresh, checksummed read-only evidence matches the confirmed production target.' : `${reason}${unresolved.length ? ` Unresolved: ${unresolved.join(', ')}.` : ''}`,
+      unresolvedLiveEvidence: verified ? [] : unresolved.length
+        ? unresolved
         : ['report integrity, freshness, target identity, or required live checks'],
     }
   } catch {
@@ -364,7 +398,7 @@ async function getBackupRecoveryEvidence() {
       verified,
       detail: verified
         ? 'Checksummed backup and isolated restore reports match the confirmed project, archive, timestamps, and references.'
-        : 'Backup or restore report is missing, stale, altered, mismatched, or not confirmed verified.',
+        : `${migrationEvidenceBlockers(backup, 'Backup evidence did not pass verification.')} ${migrationEvidenceBlockers(recovery, 'Restore evidence did not pass verification.')}`,
     }
   } catch {
     return { verified: false, detail: 'Backup or restore evidence report could not be read.' }
@@ -402,10 +436,10 @@ async function migrationOverview() {
     if (preflightReportPath) {
       try {
         const reportText = await readFile(preflightReportPath, 'utf8')
-        const report = JSON.parse(reportText) as { status?: string; readOnly?: boolean; issues?: string[]; target?: { projectRef?: string; databaseName?: string; schema?: string; host?: string }; [key: string]: unknown }
+        const report = JSON.parse(reportText) as { status?: string; readOnly?: boolean; issues?: string[]; errors?: string[]; target?: { projectRef?: string; databaseName?: string; schema?: string; host?: string }; [key: string]: unknown }
         if (verifyDatabasePreflightReport(report, targetIdentity.replace(/^supabase:/, ''))) {
           preflightStatus = 'passed'; preflightDetail = 'Read-only preflight report passed.'
-        } else { preflightStatus = 'blocked'; preflightDetail = 'Preflight report is missing, stale, or failed.' }
+        } else { preflightStatus = 'blocked'; preflightDetail = migrationEvidenceBlockers(report, 'Preflight report is missing, stale, or failed.') }
       } catch { preflightStatus = 'blocked'; preflightDetail = 'Preflight report could not be read.' }
     }
 

@@ -3,12 +3,31 @@ import { createHash } from 'node:crypto'
 import test from 'node:test'
 import { access, readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { isMigrationApprovalExpired, migrationAffectedTables, migrationApprovalMatches, migrationApprovalScope, migrationChecksum, migrationControlPaths, migrationExecutionLockBlocks, migrationOwnerGatesPassed, migrationRisk, verifyBackupRecoveryEvidence, verifyDatabasePreflightReport, verifyLiveReconciliationReport } from './migration-control.js'
+import { isMigrationApprovalExpired, migrationAffectedTables, migrationApprovalMatches, migrationApprovalScope, migrationChecksum, migrationControlPaths, migrationEvidenceBlockers, migrationExecutionLockBlocks, migrationOwnerGatesPassed, migrationRisk, verifyBackupRecoveryEvidence, verifyDatabasePreflightReport, verifyLiveReconciliationReport } from './migration-control.js'
 
 function checksumReport<T extends Record<string, unknown>>(report: T) {
   const reportChecksum = createHash('sha256').update(JSON.stringify(report)).digest('hex')
   return { ...report, reportChecksum }
 }
+
+test('Super Admin gate details show actionable sanitized evidence failures', () => {
+  const detail = migrationEvidenceBlockers({
+    checks: [
+      { name: 'PostgreSQL connection', status: 'failed', detail: 'TLS certificate verification failed.' },
+      { name: 'Database URL', status: 'failed', detail: 'postgresql://user:db-secret@example.test/postgres token=private-token' },
+      { name: 'CA value', status: 'failed', detail: '-----BEGIN CERTIFICATE-----private-certificate-----END CERTIFICATE-----' },
+    ],
+  }, 'Generic gate failure.')
+  assert.match(detail, /PostgreSQL connection: TLS certificate verification failed/)
+  assert.match(detail, /\[REDACTED DATABASE URL\]/)
+  assert.match(detail, /token=\[REDACTED\]/)
+  assert.match(detail, /\[REDACTED CERTIFICATE\]/)
+  assert.doesNotMatch(detail, /db-secret|private-token|private-certificate/)
+})
+
+test('Super Admin gate details use a safe fallback when a report has no diagnostics', () => {
+  assert.equal(migrationEvidenceBlockers({ checks: [] }, 'Evidence unavailable.'), 'Evidence unavailable.')
+})
 
 test('migration dashboard resolves the repository artifacts from source and compiled module layouts', async () => {
   const sourcePaths = migrationControlPaths(import.meta.url)
