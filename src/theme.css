@@ -347,6 +347,7 @@ select option {
 }
 
 .checkout-total,
+.public-storefront .cart-page-lines .cart-line,
 .cart-page-lines .cart-line,
 .account-order {
   border-color: var(--dark-border);

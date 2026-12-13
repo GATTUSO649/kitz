@@ -46,6 +46,7 @@ app.use(helmet({
       formAction: ["'self'"],
       frameAncestors: ["'self'"],
       imgSrc: ["'self'", 'data:', 'https:'],
+      connectSrc: ["'self'", ...(marketHubFrameOrigin ? [marketHubFrameOrigin] : [])],
       frameSrc: ["'self'", ...(marketHubFrameOrigin ? [marketHubFrameOrigin] : []), 'https://maps.google.com', 'https://www.google.com'],
     },
   },

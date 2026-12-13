@@ -275,8 +275,14 @@ operationsRouter.post('/login', operationsLoginLimiter, async (request, response
   if (!adminDb) return operationsUnavailable(response)
   const input = loginSchema.safeParse(request.body)
   if (!input.success) return response.status(400).json({ error: { code: 'INVALID_OPERATIONS_LOGIN', message: 'Enter a valid operations email and password.' } })
-  const [user] = await adminDb.select({ id: operationsUsers.id, email: operationsUsers.email, fullName: operationsUsers.fullName, role: operationsUsers.role, passwordHash: operationsUsers.passwordHash, adminUserId: operationsUsers.adminUserId, disabledAt: operationsUsers.disabledAt })
-    .from(operationsUsers).where(eq(operationsUsers.email, input.data.email)).limit(1)
+  let user
+  try {
+    ;[user] = await adminDb.select({ id: operationsUsers.id, email: operationsUsers.email, fullName: operationsUsers.fullName, role: operationsUsers.role, passwordHash: operationsUsers.passwordHash, adminUserId: operationsUsers.adminUserId, disabledAt: operationsUsers.disabledAt })
+      .from(operationsUsers).where(eq(operationsUsers.email, input.data.email)).limit(1)
+  } catch (error) {
+    request.log?.error({ requestId: String(request.id), operation: 'operations.login.database', errorType: error instanceof Error ? error.name : 'unknown' }, 'Operations login database query failed')
+    return response.status(503).json({ error: { code: 'OPERATIONS_DATABASE_UNAVAILABLE', message: 'Operations sign in is temporarily unavailable.' } })
+  }
   const passwordMatches = await verifyPassword(input.data.password, user?.passwordHash ?? undefined)
   if (!user || user.adminUserId !== null || user.disabledAt || !passwordMatches) {
     response.status(401).json({ error: { code: 'INVALID_OPERATIONS_CREDENTIALS', message: 'The operations email or password is incorrect.' } })

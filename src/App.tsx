@@ -1,7 +1,7 @@
-import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Fragment, lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowDown, ArrowRight, Grid2X2, Menu, Search, ShieldCheck, ShoppingBag, Smartphone, Star, Truck, UserRound, X } from 'lucide-react'
+import { ArrowDown, ArrowRight, ChevronDown, Filter, Grid2X2, Heart, List, Menu, Search, ShieldCheck, ShoppingBag, ShoppingCart, Smartphone, Star, Truck, UserRound, X } from 'lucide-react'
 import { z } from 'zod'
 import './App.css'
 import './checkout.css'
@@ -13,22 +13,21 @@ import './public-theme.css'
 import './admin-theme.css'
 import './customer-portal-theme.css'
 import './kitculture-visual-theme.css'
-import './customer-portal-redesign.css'
 import './site-images.css'
 import type { BuyNowCheckoutDetails, ShopProduct, ShopPurchaseSelection, ShopVariant } from './pages/ShopPages'
+import { ProductCategoryLine } from './components/ProductCategoryLine'
 import { GoogleMapView } from './components/GoogleMapView'
 import { KenyanPhoneInput } from './components/KenyanPhoneInput'
-import { KitProductCard } from './components/KitProductCard'
+import { KitRating } from './components/KitRating'
 import { CustomerPortalLayout } from './layouts/CustomerPortalLayout'
 import { AuthLayout } from './layouts/AuthLayout'
 import { DelayedBrandLoader } from './components/BrandLoader'
 import { useNotifications, userFacingErrorMessage } from './components/notification-api'
 import { StoreImage } from './components/StoreImage'
-import { leagueLogoUrl } from './footballLogos'
 import { SiteContentValue } from './components/SiteImages'
+import { WhatsAppProductLink } from './components/WhatsAppProductLink'
 import { useStoreWhatsAppNumber } from './components/whatsapp-product'
 import { PaymentWaitState } from './components/PaymentWaitState'
-import { setKitzPageMetadata } from './seo'
 
 const AdminRoute = lazy(() => import('./pages/AdminPages').then((module) => ({ default: module.AdminRoute })))
 const AdminAccessPage = lazy(() => import('./pages/AdminAccessPage').then((module) => ({ default: module.AdminAccessPage })))
@@ -53,7 +52,6 @@ type Product = {
   id: number
   name: string
   slug: string
-  season?: string | null
   description: string
   price: string
   salePrice?: string | null
@@ -79,7 +77,8 @@ type HomepageSlide = {
   ctaLabel: string
   destinationUrl: string
 }
-type HomepageLeague = { id: number; name: string; slug: string; country: string; countryCode: string; season: string }
+type HomepageTeam = { id: number; name: string; slug: string; productCount: number }
+type HomepageLeague = { id: number; name: string; slug: string; country: string; countryCode: string; season: string; teams: (HomepageTeam & { leagueId: number; sortOrder: number })[] }
 type HomepageData = { slides: HomepageSlide[]; leagues: HomepageLeague[] }
 type CartLine = { productId: number; variantId?: number; name: string; price: number; imageUrl: string | null; size: string; stock: number; quantity: number }
 type AccountUser = { id: number; email: string; fullName: string; phone: string | null }
@@ -91,6 +90,29 @@ type CustomerOrder = { orderNumber: string; status: string; paymentMethod: 'pay_
 
 const money = new Intl.NumberFormat('en-KE', { style: 'currency', currency: 'KES', maximumFractionDigits: 0 })
 const currentYear = new Date().getFullYear()
+const homepageTrendingClubBadges: Record<string, number> = {
+  arsenal: 57,
+  liverpool: 64,
+  'manchester-city': 65,
+  'manchester-united': 66,
+  chelsea: 61,
+  'tottenham-hotspur': 73,
+  'real-madrid': 86,
+  barcelona: 81,
+  'atletico-madrid': 78,
+  'bayern-munich': 5,
+  'borussia-dortmund': 4,
+  'bayer-leverkusen': 3,
+  'rb-leipzig': 721,
+  'paris-saint-germain': 524,
+  marseille: 516,
+  inter: 108,
+  juventus: 109,
+  milan: 98,
+  napoli: 113,
+  roma: 100,
+}
+const homepageTrendingClubOrder = new Map(Object.keys(homepageTrendingClubBadges).map((slug, index) => [slug, index]))
 const registrationSchema = z.object({ fullName: z.string().trim().min(2, 'Enter your name.'), email: z.string().trim().email('Enter a valid email address.'), password: z.string().min(14, 'Use at least 14 characters.').refine((value) => new TextEncoder().encode(value).length <= 72, 'Use a password no longer than 72 UTF-8 bytes.'), passwordConfirmation: z.string().min(1, 'Confirm your password.'), marketingConsent: z.preprocess((value) => value === 'on', z.boolean()) }).refine((values) => values.password === values.passwordConfirmation, { message: 'Passwords do not match.', path: ['passwordConfirmation'] })
 const signInSchema = z.object({ email: z.string().trim().email('Enter a valid email address.'), password: z.string().min(1, 'Enter your password.') })
 
@@ -131,21 +153,23 @@ function CheckoutPaymentOptions({ paymentMethod, onPaymentMethodChange, mpesaOpt
   </fieldset>
 }
 
-function HomepageProductSection({ title, kicker, products, error, onAdd, onSave, whatsappNumber, portalMode = false, showAll = false, id, categoryImageUrl, shopAllHref, shopAllLabel }: {
+function HomepageProductSection({ title, kicker, products, error, onAdd, onSave, whatsappNumber, portalMode = false, showAll = false, showBuyButton = false, id, categoryImageUrl, shopAllHref, shopAllLabel }: {
   title: string
   kicker: string
   products: Product[]
   error?: string
-  onAdd: (product: Product, variant: Variant) => void
+  onAdd: (product: Product) => void
   onSave: (productId: number) => void
   whatsappNumber: string
   portalMode?: boolean
   showAll?: boolean
+  showBuyButton?: boolean
   id?: string
   categoryImageUrl?: string | null
   shopAllHref?: string
   shopAllLabel?: string
 }) {
+  const productPath = (slug: string) => portalMode ? `/account/marketplace/products/${slug}` : `/products/${slug}`
   const marketplacePath = portalMode ? '/account/marketplace' : '/shop'
   const isCategoryGroup = categoryImageUrl !== undefined
   const sectionClass = `home-product-section page-width${portalMode ? ' portal-featured-kits' : ''}${isCategoryGroup ? ' home-category-group' : ''}`
@@ -153,7 +177,19 @@ function HomepageProductSection({ title, kicker, products, error, onAdd, onSave,
   if (!products.length) return null
   return <section id={id} className={sectionClass}>
     <div className="section-heading"><div className={isCategoryGroup ? 'homepage-category-heading' : undefined}>{categoryImageUrl && <span className="homepage-category-image"><StoreImage src={categoryImageUrl} alt="" width={64} height={64} /></span>}<div><div className="eyebrow"><span className="eyebrow-line" />{kicker}</div><h2>{title}</h2></div></div><Link className="text-link" to={shopAllHref ?? marketplacePath}>{shopAllLabel ?? (isCategoryGroup ? 'View category' : 'Shop all')} <ArrowRight size={15} /></Link></div>
-    <div className="product-grid">{(showAll ? products : products.slice(0, 4)).map((product) => <KitProductCard key={product.id} product={product} onAdd={onAdd} onSave={onSave} whatsappNumber={whatsappNumber} portalMode={portalMode} />)}</div>
+    <div className="product-grid">{(showAll ? products : products.slice(0, 4)).map((product) => {
+      const inStock = product.variants.some((variant) => variant.stock > 0)
+      return <article className="product-card" key={product.id}>
+        <div className="product-media"><Link className="shop-product-link" to={productPath(product.slug)} aria-label={`View ${product.name}`}>{product.imageUrl ? <StoreImage src={product.imageUrl} alt={product.name} width={640} height={800} /> : <div className="product-image-empty"><span>KC</span><small>IMAGE TO BE ADDED</small></div>}</Link>
+          {(product.salePrice || product.trending) && <span className={`product-tag${product.salePrice ? ' product-tag-sale' : ''}`}>{product.salePrice ? 'SALE' : 'TRENDING'}</span>}
+          <button className="product-favourite" type="button" aria-label={`Save ${product.name} to your wishlist`} onClick={() => onSave(product.id)}><Heart size={14} /></button>
+        </div>
+        <div className={`product-info${portalMode ? ' portal-kit-info' : ''}`}><div><ProductCategoryLine team={product.team?.name} league={product.league?.name} jerseyCategory={product.jerseyCategory?.name} category={portalMode ? undefined : product.category?.name} fallback="KitCulture" /><h3><Link to={productPath(product.slug)}>{product.name}</Link></h3></div><span className="product-price">{product.salePrice ? <><del>{money.format(Number(product.price))}</del><strong className="sale-price">{money.format(Number(product.salePrice))}</strong></> : money.format(Number(product.price))}</span>{portalMode && <KitRating productId={product.id} productName={product.name} rating={product.ratingAverage} count={product.reviewCount} />}</div>
+        {!portalMode && <KitRating productId={product.id} productName={product.name} rating={product.ratingAverage} count={product.reviewCount} />}
+        <div className="product-meta"><div className="product-sizes">{product.variants.length ? product.variants.map((variant) => <span className={!variant.stock ? 'is-sold-out' : ''} key={variant.id}>{variant.size}</span>) : <span>Unavailable</span>}</div><span className={inStock ? 'stock-label' : 'stock-label sold-out'}>{inStock ? 'In stock' : 'Out of stock'}</span></div>
+        {inStock ? <div className={`product-card-actions${portalMode ? '' : ' public-product-card-actions'}`}><button className="quick-add" type="button" onClick={() => onAdd(product)}><ShoppingCart size={13} />Add to Cart</button>{(showBuyButton || !portalMode) && <Link className={portalMode ? 'product-card-buy' : 'product-card-buy public-product-card-shop'} state={{ openBuyFlow: true }} to={productPath(product.slug)}>Buy</Link>}{whatsappNumber && <WhatsAppProductLink phone={whatsappNumber} product={product} />}</div> : <div className="product-card-actions public-product-card-actions"><Link className="quick-add quick-add-preview" to={productPath(product.slug)}><ShoppingCart size={13} />View kit</Link>{whatsappNumber && <WhatsAppProductLink phone={whatsappNumber} product={product} />}</div>}
+      </article>
+    })}</div>
   </section>
 }
 
@@ -185,6 +221,7 @@ function CustomerDashboardKits({ products, error, onAdd, onSave, whatsappNumber 
     whatsappNumber={whatsappNumber}
     portalMode
     showAll
+    showBuyButton
   />)}</div>
 }
 
@@ -217,35 +254,11 @@ function App() {
   })
   const cultureLogo = storeBrandingQuery.data?.logoUrl ?? fallbackCultureLogo
   const pagePath = location.pathname
-  useEffect(() => {
-    const privateRoute = /^\/(?:admin|sales-admin|super-admin|finance-admin|inventory-admin|marketing-admin|content-admin|laundry-admin|it-admin|operations|account|access)(?:\/|$)/.test(pagePath)
-      || /^\/(?:login|signup|forgot-password|reset-password|verify-email|cart|checkout)(?:\/|$)/.test(pagePath)
-    const categorySlug = /^\/categories\/([^/]+)\/?$/.exec(pagePath)?.[1]
-    const productSlug = /^\/products\/([^/]+)\/?$/.exec(pagePath)?.[1]
-    const categoryName = categorySlug?.split('-').map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(' ')
-    const title = pagePath === '/' ? 'Football Jerseys and Kits | Kitz Kenya'
-      : pagePath === '/shop' ? 'Shop Football Jerseys | Kitz Kenya'
-        : pagePath === '/marketplace' ? 'Browse Football Clubs and Kits | Kitz Kenya'
-          : pagePath === '/new-arrivals' ? 'New Football Kit Arrivals | Kitz Kenya'
-            : categoryName ? `${categoryName} Jerseys | Kitz Kenya`
-              : productSlug ? `${productSlug.split('-').map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(' ')} | Kitz Kenya`
-                : privateRoute ? 'Private Account | Kitz Kenya' : 'Page Not Found | Kitz Kenya'
-    const description = pagePath === '/' ? 'Shop football jerseys, club kits and national team shirts from Kitz in Kenya.'
-      : pagePath === '/shop' ? 'Browse available football jerseys and kits, with club collections, sizes and new arrivals.'
-        : pagePath === '/marketplace' ? 'Explore football clubs, leagues and available kits at Kitz Kenya.'
-          : pagePath === '/new-arrivals' ? 'See recently added football jerseys and kits available from Kitz Kenya.'
-            : categoryName ? `Browse ${categoryName.toLowerCase()} football jerseys and kits available from Kitz Kenya.`
-              : productSlug ? 'View product details, sizes and availability from Kitz Kenya.'
-                : 'Kitz Kenya football jerseys and marketplace.'
-    const categoryQuery = new URLSearchParams(location.search).get('category')
-    const canonicalPath = `${pagePath}${categoryQuery && pagePath === '/shop' ? `?category=${encodeURIComponent(categoryQuery)}` : ''}`
-    setKitzPageMetadata({ title, description, path: canonicalPath, indexable: !privateRoute && (pagePath === '/' || pagePath === '/shop' || pagePath === '/marketplace' || pagePath === '/new-arrivals' || Boolean(categorySlug)) })
-  }, [pagePath, location.search])
   const isOperationsPage = pagePath === '/operations'
   const isItAdminPage = /^\/it-admin(?:\/|$)/.test(pagePath)
   const isSuperAdminPage = pagePath.startsWith('/super-admin')
   const roleAdminPage = /^\/((finance|inventory|marketing|content)-admin|laundry-admin)(\/|$)/.test(pagePath)
-  const isAdminPage = /^\/(?:admin|sales-admin|access\/admin)(?:\/|$)/.test(pagePath)
+  const isAdminPage = /^\/(?:admin|sales-admin)(?:\/|$)/.test(pagePath)
   const isHomePage = pagePath === '/'
   const isShopPage = pagePath === '/shop' || pagePath === '/new-arrivals' || pagePath.startsWith('/categories/')
   const isMarketplacePage = pagePath === '/marketplace' || /^\/marketplace\/teams\/[^/]+\/[^/]+$/.test(pagePath)
@@ -272,7 +285,11 @@ function App() {
   })
   const [buyNowItems, setBuyNowItems] = useState<CartLine[] | null>(null)
   const [query, setQuery] = useState('')
-  const [activeLeagueSlug, setActiveLeagueSlug] = useState('')
+  const [activeCategory, setActiveCategory] = useState('All kits')
+  const [homeListingTab, setHomeListingTab] = useState<'all' | 'featured' | 'recent'>('all')
+  const [homeListView, setHomeListView] = useState(false)
+  const [activeSlideIndex, setActiveSlideIndex] = useState(0)
+  const [showAllTrendingTeams, setShowAllTrendingTeams] = useState(false)
   const [recentlyViewedSlugs, setRecentlyViewedSlugs] = useState<string[]>(() => {
     try {
       const value = JSON.parse(localStorage.getItem('kitculture-recently-viewed') ?? '[]')
@@ -350,6 +367,21 @@ function App() {
     enabled: (pagePath === '/account' || pagePath === '/account/dashboard') && Boolean(accountUser),
     queryFn: ({ signal }) => loadAllCatalogProducts(signal),
   })
+  const homepageSlides = homepageQuery.data?.slides ?? []
+  const heroProducts = (newArrivalsQuery.data ?? []).flatMap((product) => {
+    const imageUrl = product.imageUrl ?? product.images?.find((image) => image.isPrimary)?.imageUrl ?? product.images?.[0]?.imageUrl
+    return imageUrl ? [{ ...product, imageUrl }] : []
+  })
+  const activeSlide = homepageSlides.length ? homepageSlides[activeSlideIndex % homepageSlides.length] : undefined
+  const activeHeroProduct = !activeSlide && heroProducts.length ? heroProducts[activeSlideIndex % heroProducts.length] : undefined
+  const heroSlideCount = activeSlide ? homepageSlides.length : heroProducts.length
+  useEffect(() => {
+    if (heroSlideCount < 2 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const interval = window.setInterval(() => {
+      setActiveSlideIndex((index) => (index + 1) % heroSlideCount)
+    }, activeHeroProduct ? 5000 : Math.max(2, activeSlide?.displayDurationSeconds ?? 5) * 1000)
+    return () => window.clearInterval(interval)
+  }, [activeHeroProduct, activeSlide?.displayDurationSeconds, activeSlideIndex, heroSlideCount])
   const { data: deliveryZones = [], isPending: zonesLoading, isError: zonesFailed, error: zonesError } = useQuery({
     queryKey: ['delivery-zones'],
     enabled: checkoutOpen || isCheckoutPage,
@@ -475,20 +507,32 @@ function App() {
     const normalizedQuery = query.trim().toLowerCase()
     return products.filter((product) => {
       const matchesQuery = !normalizedQuery || `${product.name} ${product.description} ${product.category?.name ?? ''} ${product.team?.name ?? ''} ${product.league?.name ?? ''} ${product.jerseyCategory?.name ?? ''}`.toLowerCase().includes(normalizedQuery)
-      return matchesQuery
+      const matchesCategory = activeCategory === 'All kits'
+        || [product.category?.name, product.jerseyCategory?.name, product.league?.name].some((name) => name?.toLowerCase() === activeCategory.toLowerCase())
+      return matchesQuery && matchesCategory
     })
-  }, [products, query])
+  }, [products, query, activeCategory])
   const homepageJerseyCategories = products.reduce<{ slug: string; name: string; imageUrl: string | null }[]>((items, product) => {
     const category = product.jerseyCategory
     if (category && !items.some((item) => item.slug === category.slug)) items.push({ slug: category.slug, name: category.name, imageUrl: product.imageUrl })
     return items
   }, []).slice(0, 8)
-  const availableHomeLeagues = homepageQuery.data?.leagues ?? []
-  const activeHomeLeague = availableHomeLeagues.find((league) => league.slug === activeLeagueSlug)
-  const allHomeFeaturedProducts = visibleProducts
-  const homeFeaturedProducts = activeLeagueSlug
-    ? allHomeFeaturedProducts.filter((product) => product.league?.slug === activeLeagueSlug)
-    : allHomeFeaturedProducts
+  const homeCategoryOptions = [...new Set(products.flatMap((product) => [product.category?.name, product.jerseyCategory?.name, product.league?.name]).filter((name): name is string => Boolean(name)))].sort((left, right) => left.localeCompare(right))
+  const productTeams = products.reduce<HomepageTeam[]>((teams, product) => {
+    if (product.team && !teams.some((team) => team.id === product.team?.id)) teams.push({ ...product.team, productCount: products.filter((item) => item.team?.id === product.team?.id).length })
+    return teams
+  }, [])
+  const directoryTeams = homepageQuery.data?.leagues.flatMap((league) => league.teams) ?? []
+  const homepageTeams = (directoryTeams.length ? directoryTeams : productTeams)
+    .filter((team) => homepageTrendingClubOrder.has(team.slug))
+    .sort((left, right) => (homepageTrendingClubOrder.get(left.slug) ?? 0) - (homepageTrendingClubOrder.get(right.slug) ?? 0))
+  const homeFeaturedProducts = query.trim() || activeCategory !== 'All kits'
+    ? visibleProducts
+    : homeListingTab === 'featured'
+      ? products.filter((product) => product.featured)
+      : homeListingTab === 'recent'
+        ? newArrivalsQuery.data ?? []
+        : visibleProducts
 
   const itemCount = cart.reduce((total, line) => total + line.quantity, 0)
   const subtotal = cart.reduce((total, line) => total + line.price * line.quantity, 0)
@@ -678,10 +722,10 @@ function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       })
-      const result = await response.json() as { data?: { user?: AccountUser; emailVerified?: boolean; registrationRequested?: boolean }; error?: { message: string } }
+      const result = await response.json() as { data?: { user: AccountUser; emailVerified: boolean }; error?: { message: string } }
+      if (!response.ok || !result.data) throw new Error(result.error?.message ?? 'Account request failed.')
       if (activeAuthMode === 'register') {
-        if (!response.ok || !result.data?.registrationRequested) throw new Error(result.error?.message ?? 'Account request failed.')
-        const email = encodeURIComponent(payload.email)
+        const email = encodeURIComponent(result.data.user.email)
         const returnTo = safeCustomerReturnTo(new URLSearchParams(location.search).get('returnTo'))
         const next = new URLSearchParams({ registered: '1', email })
         if (returnTo) next.set('returnTo', returnTo)
@@ -689,7 +733,6 @@ function App() {
         navigate(`/login?${next.toString()}`, { replace: true })
         return
       }
-      if (!response.ok || !result.data?.user) throw new Error(result.error?.message ?? 'Account request failed.')
       setAccountUser(result.data.user)
       notify('Welcome back! You\'re now signed in.', 'success')
       const returnTo = safeCustomerReturnTo(new URLSearchParams(location.search).get('returnTo'))
@@ -845,7 +888,7 @@ function App() {
     }
   }
 
-  if (pagePath === '/admin/access' || pagePath === '/access/admin') return <Suspense fallback={null}><AdminAccessPage /></Suspense>
+  if (pagePath === '/admin/access') return <Suspense fallback={null}><AdminAccessPage /></Suspense>
   if (pagePath === '/admin/activate') return <Suspense fallback={null}><AdminActivationPage /></Suspense>
   if (isSuperAdminPage) {
     const isSuperAdminAuthRoute = ['/super-admin/signup', '/super-admin/login', '/super-admin/verify', '/super-admin/fingerprint-verification', '/super-admin/fingerprint-enrollment'].includes(pagePath)
@@ -950,12 +993,12 @@ function App() {
 
       <div className={isHomePage || isShopPage ? 'store-header-stack is-home' : 'store-header-stack'}>
         {!isHomePage && !isShopPage && <div className="announcement">Machakos, this is your matchday uniform <span>Dispatch begins in Machakos</span></div>}
-        <header className={`site-header${mobileOpen ? ' is-menu-open' : ''}`}>
+        <header className="site-header">
         <Link className="wordmark" to="/" aria-label="MATRIX home"><img src={cultureLogo} alt="MATRIX" /></Link>
         <nav className={mobileOpen ? 'main-nav is-open' : 'main-nav'} aria-label="Main navigation">
           <Link to="/" aria-current={isHomePage ? 'page' : undefined} onClick={() => setMobileOpen(false)}>Home</Link>
-          <Link to="/marketplace" aria-current={isMarketplacePage ? 'page' : undefined} onClick={() => setMobileOpen(false)}>Clubs</Link>
           <Link to="/shop" aria-current={pagePath === '/shop' ? 'page' : undefined} onClick={() => setMobileOpen(false)}>All Jerseys</Link>
+          <Link to="/marketplace" aria-current={isMarketplacePage ? 'page' : undefined} onClick={() => setMobileOpen(false)}>Clubs</Link>
           <Link to="/categories/national-team-kits" aria-current={pagePath === '/categories/national-team-kits' ? 'page' : undefined} onClick={() => setMobileOpen(false)}>National Teams</Link>
           <Link to="/new-arrivals" aria-current={pagePath === '/new-arrivals' ? 'page' : undefined} onClick={() => setMobileOpen(false)}>New Arrivals</Link>
         </nav>
@@ -975,38 +1018,89 @@ function App() {
             <div className="eyebrow">MACHAKOS FINDS, BETTER DAYS</div>
             <h1>Football Jersey<br /><em>Store</em></h1>
             <p>Find your club colours, national team shirts and matchday essentials.</p>
-            <form className="matrix-hero-search" role="search" onSubmit={(event) => { event.preventDefault(); document.getElementById('home-products')?.scrollIntoView({ behavior: 'smooth' }) }}>
+            <form className="matrix-hero-search" role="search" onSubmit={(event) => { event.preventDefault(); setHomeListingTab('all'); document.getElementById('home-products')?.scrollIntoView({ behavior: 'smooth' }) }}>
               <Search size={18} aria-hidden="true" />
-              <input aria-label="Search jerseys, teams, or leagues" placeholder="Search jerseys, teams, or leagues..." value={query} onChange={(event) => setQuery(event.target.value)} />
+              <input aria-label="Search jerseys, teams, or leagues" placeholder="Search jerseys, teams, or leagues..." value={query} onChange={(event) => { setQuery(event.target.value); setHomeListingTab('all') }} />
               <button type="submit">Search</button>
             </form>
           </div>
-          <div className="hero-image" aria-label="Football jerseys">
-            <img className="hero-stadium-photo" src="/kitz-jersey-hero.png" alt="Football jerseys" width={1200} height={900} loading="eager" decoding="async" fetchPriority="high" />
+          <div className="hero-image hero-slide-image" aria-label="Football jerseys">
+            {activeSlide?.imageUrl ? <img key={activeSlide.id} className="hero-slide-photo" src={activeSlide.imageUrl} alt={activeSlide.title} width={1200} height={900} loading="eager" decoding="async" fetchPriority="high" /> : activeHeroProduct?.imageUrl ? <StoreImage key={activeHeroProduct.id} className="hero-slide-photo hero-kit-photo" src={activeHeroProduct.imageUrl} alt={activeHeroProduct.name} width={1200} height={900} priority /> : <img className="hero-slide-photo hero-stadium-photo" src="/kitz-jersey-hero.png" alt="Football jerseys" width={1200} height={900} loading="eager" decoding="async" fetchPriority="high" />}
             <div className="hero-image-shade" />
+            {heroSlideCount > 1 && <div className="hero-slide-controls"><button type="button" aria-label="Previous jersey image" onClick={() => setActiveSlideIndex((index) => (index - 1 + heroSlideCount) % heroSlideCount)}>←</button><span>{activeSlideIndex + 1} / {heroSlideCount}</span><button type="button" aria-label="Next jersey image" onClick={() => setActiveSlideIndex((index) => (index + 1) % heroSlideCount)}>→</button></div>}
           </div>
         </section>
 
-        <section className="home-league-filter page-width" aria-label="Filter kits by league">
-          <div className="home-league-filter-scroll" role="group" aria-label="Football leagues">
-            <button type="button" className={`home-league-filter-button${activeLeagueSlug ? '' : ' is-active'}`} aria-pressed={!activeLeagueSlug} onClick={() => setActiveLeagueSlug('')}><Grid2X2 size={14} /><span>All Teams</span></button>
-            {availableHomeLeagues.map((league) => {
-              const logo = leagueLogoUrl(league.slug)
-              return <button type="button" className={`home-league-filter-button${activeLeagueSlug === league.slug ? ' is-active' : ''}`} key={league.id} aria-pressed={activeLeagueSlug === league.slug} onClick={() => setActiveLeagueSlug(league.slug)}>
-                {logo ? <img src={logo} alt="" loading="lazy" onError={(event) => { event.currentTarget.hidden = true }} /> : <span className="home-league-filter-fallback">{league.countryCode}</span>}
-                <span>{league.name}</span>
-              </button>
-            })}
-          </div>
+        <section className="category-select-section" aria-label="Browse jersey categories">
+          <label htmlFor="home-category-select">Category</label>
+          <select id="home-category-select" value={activeCategory} onChange={(event) => { setActiveCategory(event.target.value); setHomeListingTab('all') }}>
+            <option value="All kits">All jerseys</option>
+            {homeCategoryOptions.map((category) => <option key={category} value={category}>{category}</option>)}
+          </select>
         </section>
 
         <section className="matrix-kitz-listing-layout" id="home-products" aria-label="Football jersey listings">
           <div className="matrix-kitz-listing-main">
+            <header className="section-title"><span aria-hidden="true" /><h2>{query.trim() ? 'Search Results' : activeCategory === 'All kits' ? 'All Jerseys' : activeCategory}</h2></header>
+            <div className="marketplace-tabs" role="tablist" aria-label="Jersey collection">
+              <button type="button" role="tab" aria-selected={homeListingTab === 'all'} onClick={() => setHomeListingTab('all')}>All</button>
+              <button type="button" role="tab" aria-selected={homeListingTab === 'featured'} onClick={() => setHomeListingTab('featured')}>Featured</button>
+              <button type="button" role="tab" aria-selected={homeListingTab === 'recent'} onClick={() => setHomeListingTab('recent')}>Recently Published</button>
+            </div>
+            <div className="matrix-kitz-listing-tools">
+              <Link className="matrix-kitz-filter-link" to="/shop"><Filter size={14} /> Filters</Link>
+              <span>{loading ? 'Loading jerseys…' : `${homeFeaturedProducts.length} ${homeFeaturedProducts.length === 1 ? 'jersey' : 'jerseys'}`}</span>
+              <div className="matrix-kitz-view-toggle" role="group" aria-label="Product layout">
+                <button type="button" aria-label="Grid view" aria-pressed={!homeListView} onClick={() => setHomeListView(false)}><Grid2X2 size={15} /></button>
+                <button type="button" aria-label="List view" aria-pressed={homeListView} onClick={() => setHomeListView(true)}><List size={15} /></button>
+              </div>
+            </div>
             {catalogueError ? <div className="catalogue-state error-state"><strong>Jerseys are unavailable.</strong><span>Live catalogue information could not be loaded.</span></div>
               : loading ? <div className="matrix-kitz-empty-state" role="status">Loading jerseys…</div>
-                : homeFeaturedProducts.length ? <div className="product-grid">{homeFeaturedProducts.slice(0, 12).map((product) => <KitProductCard key={product.id} product={product} onAdd={(selectedProduct, variant) => addToCart(selectedProduct, variant)} onSave={(productId) => void saveToWishlist(productId)} whatsappNumber={whatsappNumber} />)}</div> : <div className="matrix-kitz-empty-state"><strong>No jerseys found.</strong><span>{activeHomeLeague ? `No kits are available in ${activeHomeLeague.name} yet.` : 'Try another team, league or jersey category.'}</span></div>}
+                : homeFeaturedProducts.length ? <div className={`product-grid${homeListView ? ' is-list-view' : ''}`}>{homeFeaturedProducts.slice(0, 12).map((product, index) => {
+                  const inStock = product.variants.some((variant) => variant.stock > 0)
+                  return <article className="product-card" key={product.id}>
+                    <div className="product-media"><Link className="shop-product-link" to={`/products/${product.slug}`} aria-label={`View ${product.name}`}><StoreImage src={product.imageUrl} alt={product.name} width={640} height={480} loading={index < 4 ? 'eager' : 'lazy'} /></Link>{product.salePrice && <span className="product-tag product-tag-sale">SALE</span>}</div>
+                    <div className="product-info"><div><ProductCategoryLine team={product.team?.name} league={product.league?.name} jerseyCategory={product.jerseyCategory?.name} category={product.category?.name} fallback="Football jersey" /><h3><Link to={`/products/${product.slug}`}>{product.name}</Link></h3></div><span className="product-price">{product.salePrice ? <><del>{money.format(Number(product.price))}</del><strong className="sale-price">{money.format(Number(product.salePrice))}</strong></> : money.format(Number(product.price))}</span></div>
+                    <div className="product-meta"><div className="product-sizes">{product.variants.slice(0, 6).map((variant) => <span className={!variant.stock ? 'is-sold-out' : ''} key={variant.id}>{variant.size}</span>)}</div><span className={inStock ? 'stock-label' : 'stock-label sold-out'}>{inStock ? 'In stock' : 'Out of stock'}</span></div>
+                    <div className="product-card-actions public-product-card-actions"><button className="quick-add" type="button" disabled={!inStock} onClick={() => addToCart(product)}><ShoppingCart size={13} />{inStock ? 'Add to Cart' : 'Out of stock'}</button><Link className="product-card-buy public-product-card-shop" to={`/products/${product.slug}`}>View Jersey</Link></div>
+                  </article>
+                })}</div> : <div className="matrix-kitz-empty-state"><strong>No jerseys found.</strong><span>Try another team, league or jersey category.</span></div>}
+          </div>
+          <aside className="how-panel" aria-labelledby="kitz-how-title">
+            <h2 id="kitz-how-title">How It Works?</h2>
+            <ol><li><b>1</b><span><strong>Explore Jerseys</strong><small>Browse clubs and national teams.</small></span></li><li><b>2</b><span><strong>Select Your Size</strong><small>Check available sizes and stock.</small></span></li><li><b>3</b><span><strong>Checkout Securely</strong><small>Pay by M-Pesa or on delivery.</small></span></li></ol>
+            <Link to="/shop">Shop All Jerseys <ArrowRight size={15} /></Link>
+          </aside>
+        </section>
+
+        <section className="home-clubs page-width" aria-label="Trending teams">
+          <div className="home-clubs-card">
+          <div className="home-section-heading"><div><div className="eyebrow">Trending Teams</div><h2>Shop Your Favourite Clubs</h2></div><Link className="home-view-all" to="/marketplace">View All Teams <ArrowRight size={15} /></Link></div>
+          <div className={`home-club-grid${showAllTrendingTeams ? ' is-expanded' : ''}`} id="trending-club-grid">{homepageTeams.map((team, index) => {
+            const badgeId = homepageTrendingClubBadges[team.slug]
+            const extraClasses = `${index >= 8 ? ' is-extra-desktop' : ''}${index >= 4 ? ' is-extra-tablet' : ''}${index >= 2 ? ' is-extra-mobile' : ''}`
+            const expandButton = (placement: string) => <button key={placement} className={`home-club-expand home-club-expand-${placement}${showAllTrendingTeams ? ' is-expanded' : ''}`} type="button" aria-expanded={showAllTrendingTeams} aria-controls="trending-club-grid" onClick={() => setShowAllTrendingTeams((expanded) => !expanded)}>{showAllTrendingTeams ? 'See less' : 'See more'} <ChevronDown size={15} /></button>
+            return <Fragment key={team.id}>
+              <Link className={`home-club-card${extraClasses}`} to={`/marketplace?team=${encodeURIComponent(team.slug)}`}>
+                <span className="home-club-image"><img src={`https://crests.football-data.org/${badgeId}.png`} alt="" loading="lazy" onError={(event) => { event.currentTarget.hidden = true }} /></span>
+                <strong>{team.name}</strong><small>{team.productCount} products</small><span className="home-club-link">View Collection <ArrowRight size={13} /></span>
+              </Link>
+              {index === 1 && homepageTeams.length > 2 && expandButton('mobile')}
+              {index === 3 && homepageTeams.length > 4 && expandButton('tablet')}
+              {index === 7 && homepageTeams.length > 8 && expandButton('desktop')}
+            </Fragment>
+          })}</div>
           </div>
         </section>
+
+        {(homepageQuery.data?.leagues.length ?? 0) > 0 && <section className="home-league-groups page-width" aria-label="Shop by league and team">
+          <div className="section-heading"><div><div className="eyebrow"><span className="eyebrow-line" /> Find your side</div><h2>Leagues. <em>Legacies.</em></h2></div><Link className="text-link" to="/marketplace">Open marketplace <ArrowRight size={15} /></Link></div>
+          <div className="home-league-grid">{homepageQuery.data?.leagues.map((league) => <article className="home-league-card" key={league.id}>
+            <Link className="home-league-title" to={`/marketplace?league=${encodeURIComponent(league.slug)}`}><span className="marketplace-country">{league.countryCode}</span><span><strong>{league.name}</strong><small>{league.country} · {league.season}</small></span><ArrowRight size={16} /></Link>
+            <div className="home-league-teams">{league.teams.slice(0, 8).map((team) => <Link key={team.id} to={`/marketplace?league=${encodeURIComponent(league.slug)}&team=${encodeURIComponent(team.slug)}`}>{team.name}<small>{team.productCount}</small></Link>)}{league.teams.length > 8 && <Link to={`/marketplace?league=${encodeURIComponent(league.slug)}`}>+{league.teams.length - 8} more teams</Link>}</div>
+          </article>)}</div>
+        </section>}
 
         <section className="home-categories page-width">
           <div className="home-section-heading"><div><div className="eyebrow">Shop by Category</div><h2>Find the Perfect Jersey</h2></div></div>
@@ -1026,8 +1120,8 @@ function App() {
           <div><Star size={28} /><span><strong>Football Culture</strong><small>More than just jerseys</small></span></div>
         </section>
         </div>}
-        {isShopPage && <Suspense fallback={null}><ShopPage key={pagePath} onSave={(productId) => void saveToWishlist(productId)} onAdd={(product, variant) => addToCart(product, variant)} /></Suspense>}
-        {isMarketplacePage && <Suspense fallback={null}><MarketplacePage onSave={(productId) => void saveToWishlist(productId)} onAdd={(product, variant) => addToCart(product, variant)} /></Suspense>}
+        {isShopPage && <Suspense fallback={null}><ShopPage key={pagePath} onSave={(productId) => void saveToWishlist(productId)} onAdd={(product) => addToCart(product)} /></Suspense>}
+        {isMarketplacePage && <Suspense fallback={null}><MarketplacePage onSave={(productId) => void saveToWishlist(productId)} onAdd={(product) => addToCart(product)} /></Suspense>}
         {isProductPage && <Suspense fallback={null}><ProductPage onAdd={addToCart} onBuyNow={buyNow} accountUser={accountUser} onSave={(productId) => void saveToWishlist(productId)} /></Suspense>}
         {isCartPage && <section className="standalone-page page-width cart-page"><Link to="/shop" className="standalone-back"><ArrowDown size={14} /> Continue shopping</Link><h1>Your matchday bag</h1>
           {cart.length === 0 ? <div className="catalogue-state"><strong>Your bag is empty.</strong><span>Browse the team catalogue and find your colours.</span><Link className="button button-green" to="/shop">Shop teams <ArrowRight size={15} /></Link></div> : <><div className="cart-page-lines">{cart.map((line) => <article className="cart-line" key={`${line.productId}-${line.size}`}>{line.imageUrl ? <StoreImage src={line.imageUrl} alt="" width={120} height={150} /> : <div className="cart-image-placeholder">KC</div>}<div className="cart-line-info"><strong>{line.name}</strong><span>Size {line.size}</span><span>{money.format(line.price)}</span><div className="quantity-control"><button type="button" aria-label={`Remove one ${line.name}`} onClick={() => updateQuantity(line.productId, line.size, line.quantity - 1)}>−</button><span>{line.quantity}</span><button type="button" aria-label={`Add one ${line.name}`} onClick={() => updateQuantity(line.productId, line.size, line.quantity + 1)}>+</button></div></div><button className="remove-line" type="button" onClick={() => updateQuantity(line.productId, line.size, 0)}>Remove</button></article>)}</div><div className="cart-page-total"><span>Subtotal (delivery calculated at checkout)</span><strong>{money.format(subtotal)}</strong><Link to="/checkout" className="button button-green">Continue to checkout <ArrowRight size={15} /></Link></div></>}
