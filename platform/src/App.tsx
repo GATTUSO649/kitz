@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { marketplaceFetch, marketplaceUnavailableEvent } from './api'
 import { SiteContentParagraphs, SiteContentValue, SiteImage, usePlatformSiteContent, type SiteContentOverrides } from './SiteImages'
+import { marketplaceEmptyState } from './marketplace-landing-content'
 import { SellListingPage, SubmissionStatusPage } from './SellListingPage'
 import { MarketplaceAdminPage } from './MarketplaceAdmin'
 import { SellerForgotPasswordPage, SellerLoginPage, SellerPortalPage, SellerResetPasswordPage, SellerSignupPage, SellerVerifyPage } from './SellerPortal'
@@ -177,7 +178,7 @@ function ProductResults({ search, category, filterQuery, page, view, onPageChang
 
   if (loading) return <div className={`listing-grid ${view === 'list' ? 'list-view' : ''}`} aria-label="Loading listings">{Array.from({ length: 4 }, (_, index) => <div className="listing-skeleton" key={index} />)}</div>
   if (error) return <div className="catalogue-message" role="alert"><strong>Listings are unavailable.</strong><span>{error}</span><button type="button" onClick={() => setRetry((value) => value + 1)}>Retry</button></div>
-  if (!listings.length) return <div className="catalogue-message"><strong>No listings found.</strong><span>Try a different search or category.</span></div>
+  if (!listings.length) return <div className="catalogue-message"><strong>{marketplaceEmptyState.title}</strong><span>{marketplaceEmptyState.description}</span></div>
   return <>
     <div className={`listing-grid ${view === 'list' ? 'list-view' : ''}`}>{listings.map((listing, index) => <article className="listing-card" key={listing.reference}>
       <Link to={`/marketplace/products/${encodeURIComponent(listing.slug)}`} className="listing-image">

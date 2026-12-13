@@ -404,7 +404,7 @@
 .portal-shell .portal-featured-kits .product-grid,
 .portal-shell .portal-marketplace-page .product-grid,
 .portal-shell .portal-product-page .product-recommend-section .product-grid,
-.portal-shell .portal-wishlist-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.portal-shell .portal-wishlist-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .portal-shell .portal-featured-kits .product-card,
 .portal-shell .portal-marketplace-page .product-card,
 .portal-shell .portal-product-page .product-recommend-section .product-card,
@@ -745,8 +745,22 @@
 .portal-shell .portal-sidebar nav a.active { background: #e6f0ff; color: #0d4da2; box-shadow: inset 4px 0 #0d4da2; }
 .portal-shell .portal-topbar { border-bottom: 1px solid #dfe8e2; background: #fff; color: #10271e; box-shadow: 0 5px 18px rgba(7, 22, 49, 0.08); }
 .portal-shell .portal-main { background: #f5f8f6; }
+.portal-shell .portal-dashboard-kits .portal-featured-kits { width: 100%; max-width: none; margin: 0; padding: 14px 0; border: 0; background: transparent; box-shadow: none; }
+.portal-shell .portal-dashboard-kits .portal-featured-kits .section-heading h2 { color: #102a45; }
+.portal-shell .portal-dashboard-kits .portal-featured-kits .product-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.portal-shell .portal-dashboard-kits .portal-featured-kits .kitz-kit-card,
+.portal-shell .portal-marketplace-page .kitz-kit-card,
+.portal-shell .portal-product-page .product-recommend-section .kitz-kit-card { background: #fff; color: #142a45; }
+.portal-shell .kitz-kit-card .kit-card-team-copy strong,
+.portal-shell .kitz-kit-card .kit-card-name,
+.portal-shell .kitz-kit-card .kit-card-size-picker > strong { color: #142a45; }
+.portal-shell .kitz-kit-card .kit-card-team-copy small { color: #536174; }
+.portal-shell .kitz-kit-card .kit-card-price-row > strong { color: #0a2c5a; }
+.portal-shell .kitz-kit-card .kit-card-price-row del { color: #64748b; }
+.portal-shell .kitz-kit-card { max-width: none; }
 
 @media (max-width: 1100px) {
+  .portal-shell .portal-dashboard-kits .portal-featured-kits .product-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .portal-shell .portal-featured-kits .product-grid,
   .portal-shell .portal-marketplace-page .product-grid,
   .portal-shell .portal-product-page .product-recommend-section .product-grid,
@@ -770,6 +784,7 @@
   .portal-shell .portal-marketplace-page .product-grid,
   .portal-shell .portal-product-page .product-recommend-section .product-grid,
   .portal-shell .portal-wishlist-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  .portal-shell .portal-dashboard-kits .portal-featured-kits .product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
   .auth-layout.auth-layout { flex-direction: column; }
   .auth-layout > .auth-content { min-height: 0; padding: 20px 14px 52px; }
   .auth-layout .auth-content-inner { width: min(100%, 540px); }

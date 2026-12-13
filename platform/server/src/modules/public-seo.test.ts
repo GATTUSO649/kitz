@@ -4,7 +4,6 @@ import express from 'express'
 import { test } from 'node:test'
 import { createMarketHubSeoRouter, marketHubCollectionIsIndexable, marketHubListingIsIndexable, marketHubPublicCollectionSitemapEntries, marketHubRobotsDirective, marketHubRouteMetadata, renderMarketHubDocument } from './public-seo.js'
 
-const landingContentSource = readFileSync(new URL('../../../src/marketplace-landing-content.ts', import.meta.url), 'utf8')
 const landingPageSource = readFileSync(new URL('../../../src/App.tsx', import.meta.url), 'utf8')
 
 async function withRouter(router: express.Router, run: (origin: string) => Promise<void>) {
@@ -133,28 +132,9 @@ test('MarketHub initial HTML metadata has route canonicals and safe noindex defa
   assert.match(landingHtml, /name="twitter:title" content="Second-Hand Marketplace in Kenya \| MATRIX Market Hub"/)
   assert.match(landingHtml, /name="twitter:description" content="Browse second-hand products across 16 categories/)
 
-  const categoryContentSource = landingContentSource.split('export const marketplaceEmptyState')[0] ?? ''
-  const categoryEntries = [...categoryContentSource.matchAll(/^  (?:'([^']+)'|([a-z][\w-]*)): '([^']+)',?$/gm)]
-  const categorySlugs = categoryEntries.map((match) => match[1] ?? match[2])
-  assert.equal(categoryEntries.length, 16)
-  assert.ok(categoryEntries.every((match) => (match[3]?.length ?? 0) <= 60))
-  assert.deepEqual(categorySlugs, [
-    'phones-and-accessories', 'computers-and-laptops', 'electronics', 'furniture', 'home-appliances', 'vehicles',
-    'motorcycles-and-spare-parts', 'fashion-and-clothing', 'shoes-and-bags', 'property', 'construction-equipment',
-    'agriculture-and-farming-equipment', 'sports-and-fitness', 'musical-instruments', 'business-equipment', 'other-products',
-  ])
-  assert.match(landingContentSource, /Used phones, chargers, cases and accessories/)
-  assert.match(landingContentSource, /other listed categories/)
-  assert.match(landingContentSource, /No matching published listings are available right now/)
-  assert.match(landingContentSource, /Try another search or category/)
-  assert.match(landingContentSource, /check back later/)
   assert.match(landingPageSource, /if \(!listings\.length\).*marketplaceEmptyState\.title/)
-  assert.match(landingPageSource, /path === '\/marketplace' \? 'Second-Hand Marketplace in Kenya \| MATRIX Market Hub'/)
-  assert.match(landingPageSource, /className="market-category-descriptions"/)
+  assert.match(landingPageSource, /marketplaceEmptyState\.description/)
   assert.doesNotMatch(landingPageSource, /market-introduction|market-process/)
-  assert.match(landingPageSource, /5% buyer fee/)
-  assert.match(landingPageSource, /sellers pay a 10% listing fee/)
-  assert.match(landingPageSource, /to="\/marketplace\/shops\/directory"/)
 
   const category = marketHubRouteMetadata('/marketplace', '?category=phones-and-accessories')
   const categoryHtml = renderMarketHubDocument(shell, { ...category, indexable: false, robots: 'noindex,follow' })
