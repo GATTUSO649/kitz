@@ -175,7 +175,7 @@ const adminLoginHandler = async (request: Request, response: Response, allowedRo
     response.status(401).json({ error: { code: 'INVALID_CREDENTIALS', message: invalidAdminCredentialsMessage } })
     return
   }
-  let accountStatus = admin.status
+  let accountStatus: string = admin.status
   if (isVerifiedPendingMarketplaceAdmin(admin)) {
     accountStatus = await adminDb.transaction(async (transaction) => {
       const [current] = await transaction.select({ status: adminUsers.status, emailVerifiedAt: adminUsers.emailVerifiedAt })
