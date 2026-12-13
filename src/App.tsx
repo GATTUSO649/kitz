@@ -1,7 +1,7 @@
-import { Fragment, lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowDown, ArrowRight, ChevronDown, Filter, Grid2X2, Heart, List, Menu, Search, ShieldCheck, ShoppingBag, ShoppingCart, Smartphone, Star, Truck, UserRound, X } from 'lucide-react'
+import { ArrowDown, ArrowRight, Filter, Grid2X2, List, Menu, Search, ShieldCheck, ShoppingBag, ShoppingCart, Smartphone, Star, Truck, UserRound, X } from 'lucide-react'
 import { z } from 'zod'
 import './App.css'
 import './checkout.css'
@@ -16,18 +16,18 @@ import './kitculture-visual-theme.css'
 import './site-images.css'
 import type { BuyNowCheckoutDetails, ShopProduct, ShopPurchaseSelection, ShopVariant } from './pages/ShopPages'
 import { ProductCategoryLine } from './components/ProductCategoryLine'
+import { KitProductCard } from './components/KitProductCard'
 import { GoogleMapView } from './components/GoogleMapView'
 import { KenyanPhoneInput } from './components/KenyanPhoneInput'
-import { KitRating } from './components/KitRating'
 import { CustomerPortalLayout } from './layouts/CustomerPortalLayout'
 import { AuthLayout } from './layouts/AuthLayout'
 import { DelayedBrandLoader } from './components/BrandLoader'
 import { useNotifications, userFacingErrorMessage } from './components/notification-api'
 import { StoreImage } from './components/StoreImage'
 import { SiteContentValue } from './components/SiteImages'
-import { WhatsAppProductLink } from './components/WhatsAppProductLink'
 import { useStoreWhatsAppNumber } from './components/whatsapp-product'
 import { PaymentWaitState } from './components/PaymentWaitState'
+import { leagueLogoUrl } from './footballLogos'
 
 const AdminRoute = lazy(() => import('./pages/AdminPages').then((module) => ({ default: module.AdminRoute })))
 const AdminAccessPage = lazy(() => import('./pages/AdminAccessPage').then((module) => ({ default: module.AdminAccessPage })))
@@ -90,29 +90,6 @@ type CustomerOrder = { orderNumber: string; status: string; paymentMethod: 'pay_
 
 const money = new Intl.NumberFormat('en-KE', { style: 'currency', currency: 'KES', maximumFractionDigits: 0 })
 const currentYear = new Date().getFullYear()
-const homepageTrendingClubBadges: Record<string, number> = {
-  arsenal: 57,
-  liverpool: 64,
-  'manchester-city': 65,
-  'manchester-united': 66,
-  chelsea: 61,
-  'tottenham-hotspur': 73,
-  'real-madrid': 86,
-  barcelona: 81,
-  'atletico-madrid': 78,
-  'bayern-munich': 5,
-  'borussia-dortmund': 4,
-  'bayer-leverkusen': 3,
-  'rb-leipzig': 721,
-  'paris-saint-germain': 524,
-  marseille: 516,
-  inter: 108,
-  juventus: 109,
-  milan: 98,
-  napoli: 113,
-  roma: 100,
-}
-const homepageTrendingClubOrder = new Map(Object.keys(homepageTrendingClubBadges).map((slug, index) => [slug, index]))
 const registrationSchema = z.object({ fullName: z.string().trim().min(2, 'Enter your name.'), email: z.string().trim().email('Enter a valid email address.'), password: z.string().min(14, 'Use at least 14 characters.').refine((value) => new TextEncoder().encode(value).length <= 72, 'Use a password no longer than 72 UTF-8 bytes.'), passwordConfirmation: z.string().min(1, 'Confirm your password.'), marketingConsent: z.preprocess((value) => value === 'on', z.boolean()) }).refine((values) => values.password === values.passwordConfirmation, { message: 'Passwords do not match.', path: ['passwordConfirmation'] })
 const signInSchema = z.object({ email: z.string().trim().email('Enter a valid email address.'), password: z.string().min(1, 'Enter your password.') })
 
@@ -153,75 +130,63 @@ function CheckoutPaymentOptions({ paymentMethod, onPaymentMethodChange, mpesaOpt
   </fieldset>
 }
 
-function HomepageProductSection({ title, kicker, products, error, onAdd, onSave, whatsappNumber, portalMode = false, showAll = false, showBuyButton = false, id, categoryImageUrl, shopAllHref, shopAllLabel }: {
+function HomepageProductSection({ title, kicker, products, error, onAdd, onSave, whatsappNumber, portalMode = false, showAll = false, id, categoryImageUrl, sectionLeague, shopAllHref, shopAllLabel }: {
   title: string
   kicker: string
   products: Product[]
   error?: string
-  onAdd: (product: Product) => void
+  onAdd: (product: Product, variant?: Variant) => void
   onSave: (productId: number) => void
   whatsappNumber: string
   portalMode?: boolean
   showAll?: boolean
-  showBuyButton?: boolean
   id?: string
   categoryImageUrl?: string | null
+  sectionLeague?: { slug: string }
   shopAllHref?: string
   shopAllLabel?: string
 }) {
-  const productPath = (slug: string) => portalMode ? `/account/marketplace/products/${slug}` : `/products/${slug}`
   const marketplacePath = portalMode ? '/account/marketplace' : '/shop'
   const isCategoryGroup = categoryImageUrl !== undefined
+  const sectionLogo = sectionLeague ? leagueLogoUrl(sectionLeague.slug) : null
   const sectionClass = `home-product-section page-width${portalMode ? ' portal-featured-kits' : ''}${isCategoryGroup ? ' home-category-group' : ''}`
   if (error) return <section className={sectionClass}><div className="catalogue-state error-state"><strong>{title} are unavailable.</strong><span>{error}</span></div></section>
   if (!products.length) return null
   return <section id={id} className={sectionClass}>
-    <div className="section-heading"><div className={isCategoryGroup ? 'homepage-category-heading' : undefined}>{categoryImageUrl && <span className="homepage-category-image"><StoreImage src={categoryImageUrl} alt="" width={64} height={64} /></span>}<div><div className="eyebrow"><span className="eyebrow-line" />{kicker}</div><h2>{title}</h2></div></div><Link className="text-link" to={shopAllHref ?? marketplacePath}>{shopAllLabel ?? (isCategoryGroup ? 'View category' : 'Shop all')} <ArrowRight size={15} /></Link></div>
-    <div className="product-grid">{(showAll ? products : products.slice(0, 4)).map((product) => {
-      const inStock = product.variants.some((variant) => variant.stock > 0)
-      return <article className="product-card" key={product.id}>
-        <div className="product-media"><Link className="shop-product-link" to={productPath(product.slug)} aria-label={`View ${product.name}`}>{product.imageUrl ? <StoreImage src={product.imageUrl} alt={product.name} width={640} height={800} /> : <div className="product-image-empty"><span>KC</span><small>IMAGE TO BE ADDED</small></div>}</Link>
-          {(product.salePrice || product.trending) && <span className={`product-tag${product.salePrice ? ' product-tag-sale' : ''}`}>{product.salePrice ? 'SALE' : 'TRENDING'}</span>}
-          <button className="product-favourite" type="button" aria-label={`Save ${product.name} to your wishlist`} onClick={() => onSave(product.id)}><Heart size={14} /></button>
-        </div>
-        <div className={`product-info${portalMode ? ' portal-kit-info' : ''}`}><div><ProductCategoryLine team={product.team?.name} league={product.league?.name} jerseyCategory={product.jerseyCategory?.name} category={portalMode ? undefined : product.category?.name} fallback="KitCulture" /><h3><Link to={productPath(product.slug)}>{product.name}</Link></h3></div><span className="product-price">{product.salePrice ? <><del>{money.format(Number(product.price))}</del><strong className="sale-price">{money.format(Number(product.salePrice))}</strong></> : money.format(Number(product.price))}</span>{portalMode && <KitRating productId={product.id} productName={product.name} rating={product.ratingAverage} count={product.reviewCount} />}</div>
-        {!portalMode && <KitRating productId={product.id} productName={product.name} rating={product.ratingAverage} count={product.reviewCount} />}
-        <div className="product-meta"><div className="product-sizes">{product.variants.length ? product.variants.map((variant) => <span className={!variant.stock ? 'is-sold-out' : ''} key={variant.id}>{variant.size}</span>) : <span>Unavailable</span>}</div><span className={inStock ? 'stock-label' : 'stock-label sold-out'}>{inStock ? 'In stock' : 'Out of stock'}</span></div>
-        {inStock ? <div className={`product-card-actions${portalMode ? '' : ' public-product-card-actions'}`}><button className="quick-add" type="button" onClick={() => onAdd(product)}><ShoppingCart size={13} />Add to Cart</button>{(showBuyButton || !portalMode) && <Link className={portalMode ? 'product-card-buy' : 'product-card-buy public-product-card-shop'} state={{ openBuyFlow: true }} to={productPath(product.slug)}>Buy</Link>}{whatsappNumber && <WhatsAppProductLink phone={whatsappNumber} product={product} />}</div> : <div className="product-card-actions public-product-card-actions"><Link className="quick-add quick-add-preview" to={productPath(product.slug)}><ShoppingCart size={13} />View kit</Link>{whatsappNumber && <WhatsAppProductLink phone={whatsappNumber} product={product} />}</div>}
-      </article>
-    })}</div>
+    <div className="section-heading"><div className={`${isCategoryGroup ? 'homepage-category-heading ' : ''}${sectionLogo ? 'homepage-league-heading' : ''}`}>{sectionLogo && <img className="homepage-league-image" src={sectionLogo} alt="" loading="lazy" onError={(event) => { event.currentTarget.hidden = true }} />}{categoryImageUrl && <span className="homepage-category-image"><StoreImage src={categoryImageUrl} alt="" width={64} height={64} /></span>}<div><div className="eyebrow"><span className="eyebrow-line" />{kicker}</div><h2>{title}</h2></div></div><Link className="text-link" to={shopAllHref ?? marketplacePath}>{shopAllLabel ?? (isCategoryGroup ? 'View category' : 'Shop all')} <ArrowRight size={15} /></Link></div>
+    <div className="product-grid">{(showAll ? products : products.slice(0, 4)).map((product) => <KitProductCard key={product.id} product={product} onAdd={onAdd} onSave={onSave} whatsappNumber={whatsappNumber} portalMode={portalMode} />)}</div>
   </section>
 }
 
 function CustomerDashboardKits({ products, error, onAdd, onSave, whatsappNumber }: {
   products: Product[]
   error?: string
-  onAdd: (product: Product) => void
+  onAdd: (product: Product, variant?: Variant) => void
   onSave: (productId: number) => void
   whatsappNumber: string
 }) {
   if (error) return <section className="portal-dashboard-kits"><div className="catalogue-state error-state"><strong>Kits are unavailable.</strong><span>{error}</span></div></section>
   if (!products.length) return <section className="portal-dashboard-kits"><div className="catalogue-state"><strong>No kits are listed yet.</strong><span>New collections will appear here when they are available.</span><Link className="button button-green" to="/account/marketplace">Browse marketplace <ArrowRight size={15} /></Link></div></section>
 
-  const categories = new Map<string, Product[]>()
+  const leagues = new Map<string, { name: string; slug?: string; country?: string; products: Product[] }>()
   for (const product of products) {
-    const category = product.category?.name ?? 'Other kits'
-    const categoryProducts = categories.get(category) ?? []
-    categoryProducts.push(product)
-    categories.set(category, categoryProducts)
+    const key = product.league?.slug ?? `other:${product.category?.name ?? 'Other kits'}`
+    const group: { name: string; slug?: string; country?: string; products: Product[] } = leagues.get(key) ?? { name: product.league?.name ?? product.category?.name ?? 'Other kits', slug: product.league?.slug, country: product.league?.country, products: [] }
+    group.products.push(product)
+    leagues.set(key, group)
   }
 
-  return <div className="portal-dashboard-kits">{[...categories.entries()].sort(([left], [right]) => left.localeCompare(right)).map(([category, categoryProducts]) => <HomepageProductSection
-    key={category}
-    title={category}
-    kicker="KIT COLLECTION"
-    products={categoryProducts}
+  return <div className="portal-dashboard-kits">{[...leagues.entries()].sort(([, left], [, right]) => left.name.localeCompare(right.name)).map(([key, group]) => <HomepageProductSection
+    key={key}
+    title={group.name}
+    kicker={group.country ?? 'OTHER KITS'}
+    products={group.products}
     onAdd={onAdd}
     onSave={onSave}
     whatsappNumber={whatsappNumber}
     portalMode
+    sectionLeague={group.slug ? { slug: group.slug } : undefined}
     showAll
-    showBuyButton
   />)}</div>
 }
 
@@ -289,7 +254,6 @@ function App() {
   const [homeListingTab, setHomeListingTab] = useState<'all' | 'featured' | 'recent'>('all')
   const [homeListView, setHomeListView] = useState(false)
   const [activeSlideIndex, setActiveSlideIndex] = useState(0)
-  const [showAllTrendingTeams, setShowAllTrendingTeams] = useState(false)
   const [recentlyViewedSlugs, setRecentlyViewedSlugs] = useState<string[]>(() => {
     try {
       const value = JSON.parse(localStorage.getItem('kitculture-recently-viewed') ?? '[]')
@@ -518,14 +482,6 @@ function App() {
     return items
   }, []).slice(0, 8)
   const homeCategoryOptions = [...new Set(products.flatMap((product) => [product.category?.name, product.jerseyCategory?.name, product.league?.name]).filter((name): name is string => Boolean(name)))].sort((left, right) => left.localeCompare(right))
-  const productTeams = products.reduce<HomepageTeam[]>((teams, product) => {
-    if (product.team && !teams.some((team) => team.id === product.team?.id)) teams.push({ ...product.team, productCount: products.filter((item) => item.team?.id === product.team?.id).length })
-    return teams
-  }, [])
-  const directoryTeams = homepageQuery.data?.leagues.flatMap((league) => league.teams) ?? []
-  const homepageTeams = (directoryTeams.length ? directoryTeams : productTeams)
-    .filter((team) => homepageTrendingClubOrder.has(team.slug))
-    .sort((left, right) => (homepageTrendingClubOrder.get(left.slug) ?? 0) - (homepageTrendingClubOrder.get(right.slug) ?? 0))
   const homeFeaturedProducts = query.trim() || activeCategory !== 'All kits'
     ? visibleProducts
     : homeListingTab === 'featured'
@@ -1074,30 +1030,10 @@ function App() {
           </aside>
         </section>
 
-        <section className="home-clubs page-width" aria-label="Trending teams">
-          <div className="home-clubs-card">
-          <div className="home-section-heading"><div><div className="eyebrow">Trending Teams</div><h2>Shop Your Favourite Clubs</h2></div><Link className="home-view-all" to="/marketplace">View All Teams <ArrowRight size={15} /></Link></div>
-          <div className={`home-club-grid${showAllTrendingTeams ? ' is-expanded' : ''}`} id="trending-club-grid">{homepageTeams.map((team, index) => {
-            const badgeId = homepageTrendingClubBadges[team.slug]
-            const extraClasses = `${index >= 8 ? ' is-extra-desktop' : ''}${index >= 4 ? ' is-extra-tablet' : ''}${index >= 2 ? ' is-extra-mobile' : ''}`
-            const expandButton = (placement: string) => <button key={placement} className={`home-club-expand home-club-expand-${placement}${showAllTrendingTeams ? ' is-expanded' : ''}`} type="button" aria-expanded={showAllTrendingTeams} aria-controls="trending-club-grid" onClick={() => setShowAllTrendingTeams((expanded) => !expanded)}>{showAllTrendingTeams ? 'See less' : 'See more'} <ChevronDown size={15} /></button>
-            return <Fragment key={team.id}>
-              <Link className={`home-club-card${extraClasses}`} to={`/marketplace?team=${encodeURIComponent(team.slug)}`}>
-                <span className="home-club-image"><img src={`https://crests.football-data.org/${badgeId}.png`} alt="" loading="lazy" onError={(event) => { event.currentTarget.hidden = true }} /></span>
-                <strong>{team.name}</strong><small>{team.productCount} products</small><span className="home-club-link">View Collection <ArrowRight size={13} /></span>
-              </Link>
-              {index === 1 && homepageTeams.length > 2 && expandButton('mobile')}
-              {index === 3 && homepageTeams.length > 4 && expandButton('tablet')}
-              {index === 7 && homepageTeams.length > 8 && expandButton('desktop')}
-            </Fragment>
-          })}</div>
-          </div>
-        </section>
-
         {(homepageQuery.data?.leagues.length ?? 0) > 0 && <section className="home-league-groups page-width" aria-label="Shop by league and team">
           <div className="section-heading"><div><div className="eyebrow"><span className="eyebrow-line" /> Find your side</div><h2>Leagues. <em>Legacies.</em></h2></div><Link className="text-link" to="/marketplace">Open marketplace <ArrowRight size={15} /></Link></div>
           <div className="home-league-grid">{homepageQuery.data?.leagues.map((league) => <article className="home-league-card" key={league.id}>
-            <Link className="home-league-title" to={`/marketplace?league=${encodeURIComponent(league.slug)}`}><span className="marketplace-country">{league.countryCode}</span><span><strong>{league.name}</strong><small>{league.country} · {league.season}</small></span><ArrowRight size={16} /></Link>
+            <Link className="home-league-title" to={`/marketplace?league=${encodeURIComponent(league.slug)}`}><span className="home-league-logo">{leagueLogoUrl(league.slug) && <img src={leagueLogoUrl(league.slug)!} alt="" loading="lazy" onError={(event) => { event.currentTarget.hidden = true }} />}<small>{league.countryCode}</small></span><span><strong>{league.name}</strong><small>{league.country} · {league.season}</small></span><ArrowRight size={16} /></Link>
             <div className="home-league-teams">{league.teams.slice(0, 8).map((team) => <Link key={team.id} to={`/marketplace?league=${encodeURIComponent(league.slug)}&team=${encodeURIComponent(team.slug)}`}>{team.name}<small>{team.productCount}</small></Link>)}{league.teams.length > 8 && <Link to={`/marketplace?league=${encodeURIComponent(league.slug)}`}>+{league.teams.length - 8} more teams</Link>}</div>
           </article>)}</div>
         </section>}
@@ -1121,7 +1057,7 @@ function App() {
         </section>
         </div>}
         {isShopPage && <Suspense fallback={null}><ShopPage key={pagePath} onSave={(productId) => void saveToWishlist(productId)} onAdd={(product) => addToCart(product)} /></Suspense>}
-        {isMarketplacePage && <Suspense fallback={null}><MarketplacePage onSave={(productId) => void saveToWishlist(productId)} onAdd={(product) => addToCart(product)} /></Suspense>}
+        {isMarketplacePage && <Suspense fallback={null}><MarketplacePage onSave={(productId) => void saveToWishlist(productId)} onAdd={(product, variant) => addToCart(product, variant)} /></Suspense>}
         {isProductPage && <Suspense fallback={null}><ProductPage onAdd={addToCart} onBuyNow={buyNow} accountUser={accountUser} onSave={(productId) => void saveToWishlist(productId)} /></Suspense>}
         {isCartPage && <section className="standalone-page page-width cart-page"><Link to="/shop" className="standalone-back"><ArrowDown size={14} /> Continue shopping</Link><h1>Your matchday bag</h1>
           {cart.length === 0 ? <div className="catalogue-state"><strong>Your bag is empty.</strong><span>Browse the team catalogue and find your colours.</span><Link className="button button-green" to="/shop">Shop teams <ArrowRight size={15} /></Link></div> : <><div className="cart-page-lines">{cart.map((line) => <article className="cart-line" key={`${line.productId}-${line.size}`}>{line.imageUrl ? <StoreImage src={line.imageUrl} alt="" width={120} height={150} /> : <div className="cart-image-placeholder">KC</div>}<div className="cart-line-info"><strong>{line.name}</strong><span>Size {line.size}</span><span>{money.format(line.price)}</span><div className="quantity-control"><button type="button" aria-label={`Remove one ${line.name}`} onClick={() => updateQuantity(line.productId, line.size, line.quantity - 1)}>−</button><span>{line.quantity}</span><button type="button" aria-label={`Add one ${line.name}`} onClick={() => updateQuantity(line.productId, line.size, line.quantity + 1)}>+</button></div></div><button className="remove-line" type="button" onClick={() => updateQuantity(line.productId, line.size, 0)}>Remove</button></article>)}</div><div className="cart-page-total"><span>Subtotal (delivery calculated at checkout)</span><strong>{money.format(subtotal)}</strong><Link to="/checkout" className="button button-green">Continue to checkout <ArrowRight size={15} /></Link></div></>}

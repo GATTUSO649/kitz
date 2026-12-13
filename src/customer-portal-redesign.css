@@ -505,17 +505,7 @@
 .portal-shell .kitz-kit-card .product-favourite:hover { color: #d71935; }
 .portal-shell .kitz-kit-card .kit-card-body { display: grid; gap: 7px; padding: 10px; }
 .portal-shell .kitz-kit-card .kit-card-identity { display: flex; min-width: 0; align-items: center; gap: 8px; }
-.portal-shell .kitz-kit-card .kit-card-club-mark {
-  position: relative;
-  display: grid;
-  width: 34px;
-  height: 38px;
-  flex: 0 0 34px;
-  place-items: center;
-  color: #1556a0;
-}
-.portal-shell .kitz-kit-card .kit-card-club-mark img { width: 34px; height: 38px; object-fit: contain; }
-.portal-shell .kitz-kit-card .kit-card-club-mark small { position: absolute; font-size: 8px; font-weight: 800; }
+.portal-shell .kitz-kit-card .kit-card-league-logo { width: 34px; height: 34px; flex: 0 0 34px; object-fit: contain; }
 .portal-shell .kitz-kit-card .kit-card-team-copy { display: grid; min-width: 0; gap: 1px; }
 .portal-shell .kitz-kit-card .kit-card-team-copy strong {
   overflow: hidden;

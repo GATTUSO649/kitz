@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useState, type FormEvent, type MouseEvent } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Filter, Grid2X2, Heart, List, MapPin, Maximize2, MessageCircle, Search, ShoppingCart, Smartphone, Star, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Filter, Grid2X2, List, MapPin, Maximize2, MessageCircle, Search, Smartphone, Star, X } from 'lucide-react'
 import { GoogleMapView } from '../components/GoogleMapView'
 import { KenyanPhoneInput } from '../components/KenyanPhoneInput'
-import { KitRating } from '../components/KitRating'
-import { ProductCategoryLine } from '../components/ProductCategoryLine'
+import { KitProductCard } from '../components/KitProductCard'
 import { StoreImage } from '../components/StoreImage'
-import { WhatsAppProductLink } from '../components/WhatsAppProductLink'
+import { leagueLogoUrl } from '../footballLogos'
 import { useStoreWhatsAppNumber } from '../components/whatsapp-product'
 import { userFacingErrorMessage } from '../components/notification-api'
 import { PaymentWaitState } from '../components/PaymentWaitState'
@@ -110,32 +109,15 @@ async function readAllProducts(path: string): Promise<ShopProduct[]> {
   }
 }
 
-function ProductsGrid({ products, onSave, onAdd, portalMode = false, whatsappNumber, listView = false }: { products: ShopProduct[]; onSave: (productId: number) => void; onAdd?: (product: ShopProduct) => void; portalMode?: boolean; whatsappNumber: string; listView?: boolean }) {
-  const productPath = (slug: string) => portalMode ? `/account/marketplace/products/${slug}` : `/products/${slug}`
+function ProductsGrid({ products, onSave, onAdd, portalMode = false, whatsappNumber, listView = false }: { products: ShopProduct[]; onSave: (productId: number) => void; onAdd?: (product: ShopProduct, variant: ShopVariant) => void; portalMode?: boolean; whatsappNumber: string; listView?: boolean }) {
   if (!products.length) return <div className="catalogue-state"><strong>No jerseys match these filters.</strong><span>Try another team, collection or price range.</span></div>
-  return <div className={`product-grid${listView ? ' is-list-view' : ''}`}>{products.map((product) => {
-    const stock = product.variants.reduce((total, variant) => total + variant.stock, 0)
-    return <article className="product-card" key={product.id}>
-      <div className="product-media"><Link className="shop-product-link" to={productPath(product.slug)} aria-label={`View ${product.name}`}>{product.imageUrl ? <StoreImage src={product.imageUrl} alt={product.name} width={640} height={800} /> : <div className="product-image-empty"><span>KC</span><small>IMAGE NOT PROVIDED</small></div>}</Link>
-        {(product.salePrice || product.featured || product.trending) && <span className={`product-tag${product.salePrice ? ' product-tag-sale' : ''}`}>{product.salePrice ? 'SALE' : product.trending ? 'TRENDING' : 'FEATURED'}</span>}
-        <button className="product-favourite" type="button" aria-label={`Save ${product.name} to your wishlist`} onClick={() => onSave(product.id)}><Heart size={14} /></button>
-      </div>
-      <div className="product-info"><div><ProductCategoryLine team={product.team?.name} league={product.league?.name} jerseyCategory={product.jerseyCategory?.name} category={product.category?.name} fallback="Football kit" /><h3><Link to={productPath(product.slug)}>{product.name}</Link></h3></div><span className="product-price">{product.salePrice ? <><del>{money.format(Number(product.price))}</del><strong className="sale-price">{money.format(Number(product.salePrice))}</strong></> : money.format(Number(product.price))}</span></div>
-      {!portalMode && <KitRating productId={product.id} productName={product.name} rating={product.ratingAverage} count={product.reviewCount} />}
-      <div className="product-meta"><div className="product-sizes">{product.variants.length ? product.variants.map((variant) => <span className={!variant.stock ? 'is-sold-out' : ''} key={variant.id}>{variant.size}</span>) : <span>Sizes unavailable</span>}</div><span className={stock > 0 ? 'stock-label' : 'stock-label sold-out'}>{stock > 0 ? 'In stock' : 'Out of stock'}</span></div>
-      <div className="product-card-actions public-product-card-actions">{portalMode
-        ? <Link className="quick-add quick-add-preview" to={productPath(product.slug)} state={{ openBuyFlow: true }}>Buy</Link>
-        : <><button className="quick-add" type="button" disabled={!stock || !onAdd} onClick={() => onAdd?.(product)}><ShoppingCart size={13} />Add to Cart</button><Link className="product-card-buy public-product-card-shop" to={productPath(product.slug)} state={{ openBuyFlow: true }}>Buy</Link></>}
-        {whatsappNumber && <WhatsAppProductLink phone={whatsappNumber} product={product} />}
-      </div>
-    </article>
-  })}</div>
+  return <div className={`product-grid${listView ? ' is-list-view' : ''}`}>{products.map((product) => <KitProductCard key={product.id} product={product} onSave={onSave} onAdd={(selectedProduct, variant) => onAdd?.(selectedProduct, variant)} portalMode={portalMode} whatsappNumber={whatsappNumber} />)}</div>
 }
 
 function ProductGridSkeleton({ label = 'Loading jerseys' }: { label?: string }) {
   return <div className="product-grid" role="status" aria-label={label}>{Array.from({ length: 6 }, (_, index) => <div className="product-skeleton" key={index}><div /><span /><span /></div>)}</div>
 }
-export function MarketplacePage({ onSave, onAdd, portalMode = false }: { onSave: (productId: number) => void; onAdd?: (product: ShopProduct) => void; portalMode?: boolean }) {
+export function MarketplacePage({ onSave, onAdd, portalMode = false }: { onSave: (productId: number) => void; onAdd?: (product: ShopProduct, variant: ShopVariant) => void; portalMode?: boolean }) {
   const whatsappNumber = useStoreWhatsAppNumber()
   const navigate = useNavigate()
   const { pathname } = useLocation()
@@ -213,6 +195,7 @@ export function MarketplacePage({ onSave, onAdd, portalMode = false }: { onSave:
       <div className="hero-copy"><div className="hero-eyebrow">THE WORLD OF FOOTBALL</div><h1>Football <em>Jersey Store</em></h1><p>Choose a league, club, jersey style or collection to find the kit you want.</p><form className="matrix-hero-search" onSubmit={(event) => { event.preventDefault(); updateFilters({ q: search.trim() }) }}><Search size={18} /><input aria-label="Search football jerseys" placeholder="Search for clubs, leagues or jerseys..." value={search} onChange={(event) => setSearch(event.target.value)} /><button type="submit">Search</button></form></div><div className="hero-image hero-kit-image" aria-hidden="true" /></section>}
     <div className="eyebrow"><span className="eyebrow-line" /> The world of football</div>
     <div className="shop-page-title"><h1>{selectedTeam?.name ?? 'Find your kit'}</h1><p>{selectedTeam ? `Browse ${selectedTeam.name} kits, choose a jersey style, and find your size.` : 'Choose a league, club, jersey style or collection to find the kit you want.'}</p></div>
+    {!directoryQuery.isPending && !directoryQuery.isError && <nav className="marketplace-league-shortcuts" aria-label="Browse kits by league"><button type="button" className={!leagueSlug ? 'is-selected' : ''} aria-pressed={!leagueSlug} onClick={() => updateFilters({ league: '', team: '' })}>All leagues</button>{leagues.map((league) => <button type="button" className={leagueSlug === league.slug ? 'is-selected' : ''} aria-pressed={leagueSlug === league.slug} key={league.id} onClick={() => updateFilters({ league: league.slug, team: '' })}><span className="marketplace-league-shortcut-logo">{leagueLogoUrl(league.slug) && <img src={leagueLogoUrl(league.slug)!} alt="" loading="lazy" onError={(event) => { event.currentTarget.hidden = true }} />}<small>{league.countryCode}</small></span><span>{league.name}</span></button>)}</nav>}
     {directoryQuery.isPending || categoriesQuery.isPending ? <div className="catalogue-state"><strong>Loading leagues, teams, and kit collections…</strong></div>
       : directoryQuery.isError || categoriesQuery.isError ? <div className="catalogue-state error-state"><strong>Marketplace unavailable</strong><span>{directoryQuery.error?.message ?? categoriesQuery.error?.message}</span></div>
         : <>

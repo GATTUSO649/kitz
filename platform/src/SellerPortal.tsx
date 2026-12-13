@@ -172,16 +172,22 @@ export function SellerLoginPage({ shopOwner = false }: { shopOwner?: boolean } =
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
+  const [loginErrorCode, setLoginErrorCode] = useState('')
+  const [verificationBusy, setVerificationBusy] = useState(false)
+  const [verificationMessage, setVerificationMessage] = useState('')
   const [busy, setBusy] = useState(false)
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setBusy(true)
     setError('')
+    setLoginErrorCode('')
+    setVerificationMessage('')
     try {
       const loginEndpoint = shopOwner ? '/api/v1/marketplace/rental-seller/login' : `${sellerApi}/login`
-      const response = await marketplaceFetch(loginEndpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) })
+      const response = await fetch(loginEndpoint, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email.trim().toLowerCase(), password }) })
       if (!response.ok) {
         const failure = await getErrorDetails(response, 'Sign in failed.')
+        setLoginErrorCode(failure.code ?? '')
         if (!shopOwner && failure.code === 'RENTAL_SELLER_LOGIN_REQUIRED') {
           navigate('/marketplace/shop-owner/login', { replace: true })
           return
@@ -190,14 +196,28 @@ export function SellerLoginPage({ shopOwner = false }: { shopOwner?: boolean } =
       }
       navigate(shopOwner ? '/marketplace/shop-owner' : '/marketplace/seller', { replace: true })
     } catch (issue) {
-      setError(issue instanceof Error ? issue.message : 'Sign in failed. Please check your details and try again.')
+      setError(issue instanceof TypeError ? 'Could not reach the seller sign-in service. Check your connection and try again.' : issue instanceof Error ? issue.message : 'Sign in failed. Please check your details and try again.')
     } finally {
       setBusy(false)
+    }
+  }
+  async function resendVerificationEmail() {
+    setVerificationBusy(true)
+    setVerificationMessage('')
+    try {
+      const response = await fetch(`${sellerApi}/verification/request`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email.trim().toLowerCase() }) })
+      if (!response.ok) throw new Error('Verification email could not be requested.')
+      setVerificationMessage('If this address belongs to a pending seller account, a verification link will be sent.')
+    } catch {
+      setVerificationMessage('The verification request could not be completed. Please try again later.')
+    } finally {
+      setVerificationBusy(false)
     }
   }
   return <div className="seller-auth-page"><SellerAuthBrand /><main className="seller-auth-main"><Link to="/marketplace" className="back-link"><ArrowLeft size={15} /> Marketplace</Link><section className="seller-auth-card">
     <span className="seller-eyebrow">{shopOwner ? 'SHOP SELLER ACCOUNT' : 'SELLER ACCOUNT'}</span><h1>{shopOwner ? 'Manage your shop' : 'Welcome back'}</h1><p>{shopOwner ? 'Sign in with the account created for your approved shop rental.' : 'Sign in to manage your products and browse the marketplace.'}</p>
     {error && <div className="seller-error" role="alert"><CircleAlert size={16} />{error}</div>}
+    {!shopOwner && loginErrorCode === 'SELLER_EMAIL_UNVERIFIED' && <div className="seller-verification-resend"><button className="seller-primary-button" type="button" disabled={verificationBusy || !email.trim()} onClick={() => void resendVerificationEmail()}>{verificationBusy ? 'Requesting…' : 'Resend verification email'}</button>{verificationMessage && <p role="status">{verificationMessage}</p>}</div>}
     <form className="seller-account-form" onSubmit={submit}><label>Email address<input required type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} /></label><label>Password<span className="seller-auth-password"><input required type={showPassword ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} /><button type="button" className="seller-auth-password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword((shown) => !shown)}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></span></label><button className="seller-primary-button" disabled={busy}>{busy ? 'Signing in…' : <>Sign in <ArrowRight size={16} /></>}</button></form>
     <p className="seller-auth-reset-link"><Link to="/marketplace/seller/forgot-password">Forgot password?</Link></p>
     {shopOwner ? <p className="seller-auth-switch">Need a rented shop? <Link to="/marketplace/shops/rent">Apply for a shop</Link></p> : <><p className="seller-auth-switch">New to selling? <Link to="/marketplace/seller/signup">Create seller account</Link></p><p className="seller-auth-switch">Rental seller? <Link to="/marketplace/shop-owner/login">Sign in to your assigned shop</Link></p></>}

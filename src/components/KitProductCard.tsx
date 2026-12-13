@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Heart, ShoppingCart, Zap } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { leagueLogoUrl, teamCrestUrl } from '../footballLogos'
+import { leagueLogoUrl } from '../footballLogos'
 import { KitRating } from './KitRating'
 import { StoreImage } from './StoreImage'
 import { WhatsAppProductLink } from './WhatsAppProductLink'
@@ -45,14 +45,12 @@ export function KitProductCard<Product extends KitProductCardProduct>({ product,
   const currentPrice = Number(selectedVariant?.price ?? salePrice ?? product.price)
   const discount = salePrice !== null && basePrice > 0 ? Math.round((1 - salePrice / basePrice) * 100) : 0
   const teamName = product.team?.name ?? 'Football kit'
-  const teamMonogram = teamName.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]).join('').toUpperCase() || 'FC'
   const leagueName = product.league?.name ?? product.jerseyCategory?.name ?? product.category?.name ?? 'Matchday collection'
   const jerseyName = product.jerseyCategory?.name ?? ''
   const jerseyType = /kit|jersey/i.test(jerseyName) ? jerseyName : `${jerseyName ? `${jerseyName} ` : ''}Kit`
   const displayName = product.name.trim().toLowerCase() === teamName.trim().toLowerCase()
     ? `${teamName} ${jerseyType}${product.season ? ` ${product.season} Season` : ''}`
     : product.name
-  const teamLogo = product.team?.logoUrl ?? teamCrestUrl(product.team?.slug)
   const leagueLogo = product.league?.logoUrl ?? leagueLogoUrl(product.league?.slug)
   const orderedVariants = [...product.variants].sort((left, right) => {
     const leftOrder = sizeOrder.indexOf(left.size.toUpperCase())
@@ -71,9 +69,8 @@ export function KitProductCard<Product extends KitProductCardProduct>({ product,
     </div>
     <div className="kit-card-body">
       <div className="kit-card-identity">
-        <span className={`kit-card-club-mark${teamLogo ? '' : ' is-fallback'}`} aria-hidden="true">{teamLogo ? <><img src={teamLogo} alt="" loading="lazy" onError={(event) => { event.currentTarget.hidden = true; event.currentTarget.parentElement?.classList.add('is-fallback') }} /><small>{teamMonogram}</small></> : <small>{teamMonogram}</small>}</span>
-        <span className="kit-card-identity-divider" aria-hidden="true" />
-        <span className="kit-card-team-copy"><strong>{teamName}</strong><small>{leagueLogo && <img src={leagueLogo} alt="" loading="lazy" onError={(event) => { event.currentTarget.hidden = true }} />}{leagueName}</small></span>
+        {leagueLogo && <img className="kit-card-league-logo" src={leagueLogo} alt="" loading="lazy" onError={(event) => { event.currentTarget.hidden = true }} />}
+        <span className="kit-card-team-copy"><strong>{teamName}</strong><small>{leagueName}</small></span>
       </div>
       <Link className="kit-card-name" to={productPath}>{displayName}</Link>
       <div className="kit-card-price-review">
