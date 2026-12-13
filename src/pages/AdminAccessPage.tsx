@@ -37,9 +37,7 @@ function AccessCard({ portal }: { portal: typeof portals[number] }) {
 }
 
 export function AdminAccessPage() {
-  const location = useLocation()
-  const approvalPending = new URLSearchParams(location.search).get('status') === 'approval-pending'
-  return <main className="admin-access-page"><section className="admin-access-frame"><header className="admin-access-hero"><div><img className="admin-access-logo" src="/matrix-logo.png" alt="MATRIX" /><span className="access-eyebrow">ADMINISTRATION</span><h1>Administrator Portals</h1><p>{approvalPending ? 'Email verified. Your MarketHub administrator access is waiting for Super Admin approval.' : 'Access your dedicated administration portal below.'}</p></div><div className="access-hero-art" aria-hidden="true"><ShoppingCart size={78} /></div><em>Together for a better<br />shopping experience</em></header><div className="access-grid">{portals.map((portal) => <AccessCard key={portal.title} portal={portal} />)}</div><p className="access-footer">New administrators should use the activation link in their invitation email.</p></section></main>
+  return <main className="admin-access-page"><section className="admin-access-frame"><header className="admin-access-hero"><div><img className="admin-access-logo" src="/matrix-logo.png" alt="MATRIX" /><span className="access-eyebrow">ADMINISTRATION</span><h1>Administrator Portals</h1><p>Access your dedicated administration portal below.</p></div><div className="access-hero-art" aria-hidden="true"><ShoppingCart size={78} /></div><em>Together for a better<br />shopping experience</em></header><div className="access-grid">{portals.map((portal) => <AccessCard key={portal.title} portal={portal} />)}</div><p className="access-footer">New administrators should use the activation link in their invitation email.</p></section></main>
 }
 
 export function AdminActivationPage() {

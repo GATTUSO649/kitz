@@ -142,13 +142,13 @@ async function apiPage<T>(url: string): Promise<{ data: T; pagination?: AdminPay
   return { data: payload.data, pagination: payload.pagination }
 }
 
-const adminVerificationRequests = new Map<string, Promise<{ loginPath: string; approvalPending: boolean }>>()
+const adminVerificationRequests = new Map<string, Promise<{ loginPath: string }>>()
 
-function verifyAdminToken(token: string): Promise<{ loginPath: string; approvalPending: boolean }> {
+function verifyAdminToken(token: string): Promise<{ loginPath: string }> {
   const existingRequest = adminVerificationRequests.get(token)
   if (existingRequest) return existingRequest
 
-  const request = api<{ loginPath: string; approvalPending: boolean }>('/api/v1/admin/verify', {
+  const request = api<{ loginPath: string }>('/api/v1/admin/verify', {
     method: 'POST',
     body: JSON.stringify({ token }),
   })
@@ -360,13 +360,12 @@ export function AdminVerifyPage() {
     if (!token) return
     let active = true
     const request = invitation
-      ? api<{ loginPath: string; approvalPending?: boolean }>('/api/v1/admin/verify-invitation', { method: 'POST', body: JSON.stringify({ token }) })
+      ? api<{ loginPath: string }>('/api/v1/admin/verify-invitation', { method: 'POST', body: JSON.stringify({ token }) })
       : verifyAdminToken(token)
-    void request.then(({ loginPath, approvalPending }) => {
+    void request.then(({ loginPath }) => {
       if (!active) return
       const destination = new URL(loginPath, window.location.origin)
-      if (approvalPending) destination.searchParams.set('status', 'approval-pending')
-      else destination.searchParams.set('verified', '1')
+      destination.searchParams.set('verified', '1')
       navigate(`${destination.pathname}${destination.search}`, { replace: true })
     }).catch((issue: unknown) => {
       if (active) setError(issue instanceof Error ? issue.message : 'Administrator verification failed.')

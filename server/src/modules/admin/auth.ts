@@ -7,7 +7,7 @@ import { adminDb } from '../../config/database.js'
 import { verifyPassword } from '../../config/password-policy.js'
 import { adminSessionAbsoluteLifetimeMs, adminSessionIdleTimeoutMs, nextSessionExpiry } from '../../config/session-policy.js'
 import { adminAuditLogs, adminInvitations, adminLoginAttempts, adminSessions, adminUsers, adminVerificationTokens } from '../../database/admin-schema.js'
-import { administratorLoginPath, administratorPortal, marketplaceAdministratorRoles, requiredAdministratorRole } from './administration.js'
+import { administratorLoginPath, administratorPortal, isVerifiedPendingMarketplaceAdmin, requiredAdministratorRole } from './administration.js'
 import { authenticatedAdmin } from '../../middleware/authenticate.js'
 import { authenticateAdmin } from '../../middleware/authenticate.js'
 
@@ -93,8 +93,7 @@ adminAuthRouter.post('/verify', async (request, response) => {
         gt(adminVerificationTokens.expiresAt, now),
       )).limit(1).for('update')
     if (!record) return null
-    const approvalPending = Boolean(record.role && marketplaceAdministratorRoles.has(record.role))
-    if (record.consumedAt) return record.emailVerifiedAt ? { loginPath: administratorLoginPath(record.role), approvalPending } : null
+    if (record.consumedAt) return record.emailVerifiedAt ? { loginPath: administratorLoginPath(record.role) } : null
     if (['rejected', 'suspended', 'disabled'].includes(record.status)) return null
     const consumed = await transaction.update(adminVerificationTokens).set({ consumedAt: now })
       .where(and(
@@ -103,10 +102,9 @@ adminAuthRouter.post('/verify', async (request, response) => {
         isNull(adminVerificationTokens.consumedAt),
       )).returning({ id: adminVerificationTokens.id })
     if (consumed.length !== 1) return null
-    const nextStatus = record.role && marketplaceAdministratorRoles.has(record.role) ? 'pending' : 'active'
-    await transaction.update(adminUsers).set({ emailVerifiedAt: now, status: nextStatus })
+    await transaction.update(adminUsers).set({ emailVerifiedAt: now, status: 'active' })
       .where(eq(adminUsers.id, record.adminUserId))
-    return { loginPath: administratorLoginPath(record.role), approvalPending }
+    return { loginPath: administratorLoginPath(record.role) }
   })
   if (!verification) {
     response.status(400).json({ error: { code: 'INVALID_TOKEN', message: 'The verification link is invalid, expired, or already used.' } })
@@ -177,7 +175,19 @@ const adminLoginHandler = async (request: Request, response: Response, allowedRo
     response.status(401).json({ error: { code: 'INVALID_CREDENTIALS', message: invalidAdminCredentialsMessage } })
     return
   }
-  if (admin.status !== 'active' || !admin.emailVerifiedAt) {
+  let accountStatus = admin.status
+  if (isVerifiedPendingMarketplaceAdmin(admin)) {
+    accountStatus = await adminDb.transaction(async (transaction) => {
+      const [current] = await transaction.select({ status: adminUsers.status, emailVerifiedAt: adminUsers.emailVerifiedAt })
+        .from(adminUsers).where(eq(adminUsers.id, admin.id)).for('update').limit(1)
+      if (current?.status === 'active') return 'active'
+      if (current?.status !== 'pending' || !current.emailVerifiedAt) return current?.status ?? admin.status
+      await transaction.update(adminUsers).set({ status: 'active' }).where(eq(adminUsers.id, admin.id))
+      await transaction.insert(adminAuditLogs).values({ adminUserId: admin.id, action: 'administrator.email_verified', targetType: 'admin_user', targetId: String(admin.id) })
+      return 'active'
+    })
+  }
+  if (accountStatus !== 'active' || !admin.emailVerifiedAt) {
     await adminDb.insert(adminLoginAttempts).values({ identity: normalizedIdentity, adminUserId: admin.id, success: false, failureCode: 'ACCOUNT_NOT_ACTIVE' })
     response.status(403).json({ error: { code: 'EMAIL_NOT_VERIFIED', message: 'Verify and activate the administrator account before signing in.' } })
     return

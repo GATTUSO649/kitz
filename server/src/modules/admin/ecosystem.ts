@@ -115,30 +115,15 @@ adminEcosystemRouter.post('/marketplace/authenticate', marketplaceAuthentication
 
   let accountStatus = admin.status
   if (isVerifiedPendingMarketplaceAdmin(admin)) {
-    const [verifiedInvitation] = await adminDb.select({ id: adminInvitations.id }).from(adminInvitations)
-      .where(and(
-        eq(adminInvitations.adminUserId, admin.id),
-        eq(adminInvitations.email, admin.email),
-        eq(adminInvitations.role, admin.role!),
-        isNotNull(adminInvitations.consumedAt),
-      )).orderBy(desc(adminInvitations.createdAt)).limit(1)
-    if (verifiedInvitation) {
-      const activated = await adminDb.transaction(async (transaction) => {
-        const [current] = await transaction.select({ status: adminUsers.status, emailVerifiedAt: adminUsers.emailVerifiedAt })
-          .from(adminUsers).where(eq(adminUsers.id, admin.id)).for('update').limit(1)
-        if (current?.status === 'active') return true
-        if (current?.status !== 'pending' || !current.emailVerifiedAt) return false
-        await transaction.update(adminUsers).set({ status: 'active', suspendedAt: null, suspendedReason: null }).where(eq(adminUsers.id, admin.id))
-        await transaction.insert(adminAuditLogs).values({ adminUserId: admin.id, action: 'administrator.email_verified', targetType: 'admin_user', targetId: String(admin.id) })
-        return true
-      })
-      if (activated) accountStatus = 'active'
-    }
-  }
-
-  if (accountStatus === 'pending' && isVerifiedPendingMarketplaceAdmin(admin)) {
-    await adminDb.insert(adminLoginAttempts).values({ identity: input.data.email, adminUserId: admin.id, success: false, failureCode: 'MARKETPLACE_ADMIN_APPROVAL_PENDING' })
-    return response.status(403).json({ error: { code: 'MARKETPLACE_ADMIN_APPROVAL_PENDING', message: 'Email verified. Your MarketHub administrator access is waiting for Super Admin approval.' } })
+    accountStatus = await adminDb.transaction(async (transaction) => {
+      const [current] = await transaction.select({ status: adminUsers.status, emailVerifiedAt: adminUsers.emailVerifiedAt })
+        .from(adminUsers).where(eq(adminUsers.id, admin.id)).for('update').limit(1)
+      if (current?.status === 'active') return 'active'
+      if (current?.status !== 'pending' || !current.emailVerifiedAt) return current?.status ?? admin.status
+      await transaction.update(adminUsers).set({ status: 'active', suspendedAt: null, suspendedReason: null }).where(eq(adminUsers.id, admin.id))
+      await transaction.insert(adminAuditLogs).values({ adminUserId: admin.id, action: 'administrator.email_verified', targetType: 'admin_user', targetId: String(admin.id) })
+      return 'active'
+    })
   }
   if (accountStatus !== 'active' || !admin.emailVerifiedAt) {
     await adminDb.insert(adminLoginAttempts).values({ identity: input.data.email, adminUserId: admin.id, success: false, failureCode: 'MARKETPLACE_AUTH_REJECTED' })
