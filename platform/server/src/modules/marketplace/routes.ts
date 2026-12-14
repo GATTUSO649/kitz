@@ -91,7 +91,7 @@ marketplaceRouter.get('/products', productSearchLimiter, async (request, respons
     return
   }
   try {
-    const conditions = [eq(marketplaceProducts.status, 'published'), gt(marketplaceProducts.expiresAt, new Date()), isNull(marketplaceProducts.shopId)]
+    const conditions = [eq(marketplaceProducts.status, 'published'), gt(marketplaceProducts.expiresAt, new Date()), or(isNull(marketplaceProducts.shopId), eq(marketplaceShops.status, 'active'))!]
     if (filters.q) conditions.push(or(ilike(marketplaceProducts.title, `%${filters.q}%`), ilike(marketplaceProducts.description, `%${filters.q}%`))!)
     if (filters.category) conditions.push(eq(marketplaceCategories.slug, filters.category))
     if (filters.shop) conditions.push(eq(marketplaceShops.slug, filters.shop))

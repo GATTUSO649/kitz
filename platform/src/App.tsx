@@ -90,6 +90,12 @@ type MarketplaceCounty = { code: string; name: string }
 type FooterSocialLinks = { facebookUrl: string | null; xUrl: string | null; youtubeUrl: string | null; whatsappUrl: string | null; whatsappPhone: string | null; contactEmail: string | null; contactPhone: string | null }
 type CatalogueFilters = { county: string; subcounty: string; town: string; condition: string; minPrice: string; maxPrice: string; publishedAfter: string; publishedBefore: string; negotiable: string; sort: string; featured: string; subcategory: string; shop: string }
 
+function listingDetailsPath(listing: Listing) {
+  return listing.shopSlug
+    ? `/shops/${encodeURIComponent(listing.shopSlug)}/products/${encodeURIComponent(listing.slug)}`
+    : `/marketplace/products/${encodeURIComponent(listing.slug)}`
+}
+
 const defaultLaundrySettings: LaundryPageSettings = {
   title: 'Laundry & Dry Cleaning',
   subtitle: 'Reliable washing, pickup, and delivery for busy households and professionals.',
@@ -186,12 +192,14 @@ function ProductResults({ search, category, filterQuery, page, view, onPageChang
   if (!listings.length) return <div className="catalogue-message"><strong>{marketplaceEmptyState.title}</strong><span>{marketplaceEmptyState.description}</span></div>
   return <>
     <div className={`listing-grid ${view === 'list' ? 'list-view' : ''}`}>{listings.map((listing, index) => <article className="listing-card" key={listing.reference}>
-      <Link to={`/marketplace/products/${encodeURIComponent(listing.slug)}`} className="listing-image">
+      <Link to={listingDetailsPath(listing)} className="listing-image">
         {listing.imageUrl ? <img src={listing.imageUrl} alt={listing.title} loading={index < 4 ? 'eager' : 'lazy'} decoding="async" fetchPriority={index === 0 ? 'high' : 'auto'} width="640" height="480" /> : <span aria-label="No product image">No image</span>}
         {listing.featured && <b>Featured</b>}
       </Link>
-      <div className="listing-info"><small><MapPin size={11} /> {listing.town}, {listing.county}</small><Link to={`/marketplace/products/${encodeURIComponent(listing.slug)}`}><strong>{listing.title}</strong></Link>{listing.shopName && listing.shopSlug && <Link to={`/marketplace/shops/${encodeURIComponent(listing.shopSlug)}`}><small>{listing.shopName}</small></Link>}<div><b>KSh {new Intl.NumberFormat('en-KE').format(listing.priceKes)}</b><span>{listing.negotiable ? 'Negotiable' : listing.condition.replaceAll('_', ' ')}</span></div></div>
-      <Link className="listing-whatsapp-cta" to={`/marketplace/products/${encodeURIComponent(listing.slug)}?intent=whatsapp`} aria-label={`Pay contact fee to reach the seller of ${listing.title} on WhatsApp`}><FaWhatsapp size={15} /> WhatsApp seller</Link>
+      <div className="listing-info"><small><MapPin size={11} /> {listing.town}, {listing.county}</small><Link to={listingDetailsPath(listing)}><strong>{listing.title}</strong></Link>{listing.shopName && listing.shopSlug && <Link to={`/shops/${encodeURIComponent(listing.shopSlug)}`}><small>{listing.shopName}</small></Link>}<div><b>KSh {new Intl.NumberFormat('en-KE').format(listing.priceKes)}</b><span>{listing.negotiable ? 'Negotiable' : listing.condition.replaceAll('_', ' ')}</span></div></div>
+      {listing.shopSlug
+        ? <Link className="listing-whatsapp-cta" to={listingDetailsPath(listing)} aria-label={`View ${listing.title} at ${listing.shopName ?? 'the shop'}`}><Store size={15} /> View at shop</Link>
+        : <Link className="listing-whatsapp-cta" to={`/marketplace/products/${encodeURIComponent(listing.slug)}?intent=whatsapp`} aria-label={`Pay contact fee to reach the seller of ${listing.title} on WhatsApp`}><FaWhatsapp size={15} /> WhatsApp seller</Link>}
     </article>)}</div>
     {pagination && pagination.total > pagination.limit && <nav className="catalogue-pagination" aria-label="Product pages"><button type="button" disabled={pagination.page <= 1} onClick={() => onPageChange(pagination.page - 1)}>Previous</button><span>Page {pagination.page} · {pagination.total} listings</span><button type="button" disabled={!pagination.hasMore} onClick={() => onPageChange(pagination.page + 1)}>Next</button></nav>}
   </>
@@ -1296,8 +1304,8 @@ function MarketplaceHome() {
         <div className="market-hero-photo" aria-hidden="true" />
         <div className="market-hero-copy">
           <span className="hero-eyebrow"><Sparkles size={14} /> MACHAKOS FINDS, BETTER DAYS</span>
-          <h1>Second-Hand<br /><em>Marketplace</em></h1>
-          <p>Discover, advertise and connect with buyers and sellers of quality second-hand products.</p>
+          <h1>Discover<br /><em>Products</em></h1>
+          <p>Browse second-hand listings and products from active rental shops across Kenya.</p>
           <form className="market-search" onSubmit={submitSearch}><label className="sr-only" htmlFor="market-search-input">Search products</label><Search size={18} /><input id="market-search-input" value={searchText} onChange={(event) => setSearchDraft({ query: search, value: event.target.value })} placeholder="Search for products..." /><button type="submit">Search</button></form>
         </div>
         <div className="hero-burst">Great<br />Deals!</div>
@@ -1335,7 +1343,7 @@ function MarketplaceHome() {
           </form>
           <ProductResults search={search} category={category} filterQuery={filterQuery} page={page} view={view} onPageChange={(nextPage) => setQuery({ page: String(nextPage) })} />
         </div>
-        <aside id="how-it-works" className="how-panel"><h2>How It Works?</h2><ol><li><b>1</b><span><strong>Browse Products</strong><small>Search and find what you need.</small></span></li><li><b>2</b><span><strong>Unlock Contact</strong><small>Pay a small fee to access seller details.</small></span></li><li><b>3</b><span><strong>Connect</strong><small>Get in touch with the seller and close the deal.</small></span></li></ol><Link to="/marketplace/seller/login">Start Selling <ArrowRight size={15} /></Link></aside>
+        <aside id="how-it-works" className="how-panel"><h2>How It Works?</h2><ol><li><b>1</b><span><strong>Browse Products</strong><small>Search second-hand and shop listings.</small></span></li><li><b>2</b><span><strong>Open Product</strong><small>See the seller details or visit its shop page.</small></span></li><li><b>3</b><span><strong>Connect</strong><small>Contact the seller or browse more from the shop.</small></span></li></ol><Link to="/marketplace/seller/login">Start Selling <ArrowRight size={15} /></Link></aside>
       </section>
       <section id="locations" className="market-trust"><span><ShieldCheck /><b>Secure &amp; Trusted</b><small>Your safety comes first</small></span><span><Zap /><b>Fast &amp; Easy</b><small>List or find items quickly</small></span><span><MapPin /><b>Across Kenya</b><small>From Machakos to all counties</small></span><span><BadgeCheck /><b>Direct Connections</b><small>Connect with confidence</small></span></section>
     </main>
