@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useState, type FormEvent } from 'react'
 import { Activity, ArrowLeft, ArrowRight, BadgeCheck, BarChart3, Bell, Box, CalendarDays, Check, ChevronDown, CircleAlert, CircleHelp, Clock3, Eye, EyeOff, LayoutDashboard, Leaf, ListChecks, LogOut, MapPin, Megaphone, Menu, MessageSquareText, Pencil, Plus, Search, Settings, ShieldCheck, ShoppingBag, Store, Tag, Trash2, UserRound, WalletCards, X } from 'lucide-react'
 import { marketplaceFetch } from './api'
 import { SiteImage } from './SiteImages'
+import { MatrixLoginLogoBand } from './components/MatrixLoginLogoBand'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 
 type County = { code: string; name: string }
@@ -146,7 +147,8 @@ export function SellerSignupPage() {
     }
   }
 
-  return <div className="seller-auth-page"><SellerAuthBrand /><main className="seller-auth-main">
+  return <div className="seller-auth-page seller-signup-page"><main className="seller-auth-main matrix-login-card">
+    <MatrixLoginLogoBand src="/images/matrix-logo-optimized.png" />
     <Link to="/marketplace" className="back-link"><ArrowLeft size={15} /> Marketplace</Link>
     {pendingEmail ? <section className="seller-auth-card seller-verified-state"><span className="seller-auth-icon"><BadgeCheck /></span><span className="seller-eyebrow">ONE MORE STEP</span><h1>Check your email</h1><p>If this address can be used to create a seller account, a verification link will be sent. If you already have an account, sign in.</p><button className="seller-primary-button" type="button" disabled={verificationBusy} onClick={() => void requestVerificationEmail()}>{verificationBusy ? 'Requesting…' : 'Request verification email'}</button>{verificationMessage && <p role="status">{verificationMessage}</p>}<Link className="seller-primary-button" to="/marketplace/seller/login">Continue to sign in <ArrowRight size={16} /></Link></section> : <section className="seller-auth-card">
       <span className="seller-eyebrow">SELLER ACCOUNT</span><h1>Create your account</h1><p>Verify your email to manage your listings in one place.</p>

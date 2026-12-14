@@ -165,7 +165,6 @@ export function createMarketplaceAdminLoginHandler(
           activationRequired: true,
           activationToken: authentication.activationToken,
           roleNumber: authentication.roleNumber,
-          email: authentication.email,
         } })
         return
       }
@@ -210,7 +209,7 @@ export function createMarketplaceAdminLoginHandler(
       })
       response.setHeader('Set-Cookie', sessionCookie(token, expiresAt))
       response.setHeader('Cache-Control', 'no-store')
-      response.json({ data: { id: marketplaceAdminId, kitzAdminId: centralAdmin.id, email: centralAdmin.email, role: centralAdmin.role, permissions: marketplacePermissions(centralAdmin.permissions), expiresAt: expiresAt.toISOString() } })
+      response.json({ data: { id: marketplaceAdminId, kitzAdminId: centralAdmin.id, role: centralAdmin.role, permissions: marketplacePermissions(centralAdmin.permissions), expiresAt: expiresAt.toISOString() } })
     } catch (error) {
       response.setHeader('Cache-Control', 'no-store')
       response.status(503).json({

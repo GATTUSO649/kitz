@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowDown, ArrowRight, Filter, Grid2X2, List, Menu, Search, ShieldCheck, ShoppingBag, ShoppingCart, Smartphone, Star, Truck, UserRound, X } from 'lucide-react'
+import { ArrowDown, ArrowRight, Filter, Grid2X2, List, Menu, Search, ShieldCheck, ShoppingBag, Smartphone, Star, Truck, UserRound, X } from 'lucide-react'
 import { z } from 'zod'
 import './App.css'
 import './checkout.css'
@@ -15,7 +15,6 @@ import './customer-portal-theme.css'
 import './kitculture-visual-theme.css'
 import './site-images.css'
 import type { BuyNowCheckoutDetails, ShopProduct, ShopPurchaseSelection, ShopVariant } from './pages/ShopPages'
-import { ProductCategoryLine } from './components/ProductCategoryLine'
 import { KitProductCard } from './components/KitProductCard'
 import { GoogleMapView } from './components/GoogleMapView'
 import { KenyanPhoneInput } from './components/KenyanPhoneInput'
@@ -24,7 +23,6 @@ import { AuthLayout } from './layouts/AuthLayout'
 import { DelayedBrandLoader } from './components/BrandLoader'
 import { useNotifications, userFacingErrorMessage } from './components/notification-api'
 import { StoreImage } from './components/StoreImage'
-import { SiteContentValue } from './components/SiteImages'
 import { useStoreWhatsAppNumber } from './components/whatsapp-product'
 import { PaymentWaitState } from './components/PaymentWaitState'
 import { leagueLogoUrl } from './footballLogos'
@@ -90,7 +88,7 @@ type CustomerOrder = { orderNumber: string; status: string; paymentMethod: 'pay_
 
 const money = new Intl.NumberFormat('en-KE', { style: 'currency', currency: 'KES', maximumFractionDigits: 0 })
 const currentYear = new Date().getFullYear()
-const registrationSchema = z.object({ fullName: z.string().trim().min(2, 'Enter your name.'), email: z.string().trim().email('Enter a valid email address.'), password: z.string().min(14, 'Use at least 14 characters.').refine((value) => new TextEncoder().encode(value).length <= 72, 'Use a password no longer than 72 UTF-8 bytes.'), passwordConfirmation: z.string().min(1, 'Confirm your password.'), marketingConsent: z.preprocess((value) => value === 'on', z.boolean()) }).refine((values) => values.password === values.passwordConfirmation, { message: 'Passwords do not match.', path: ['passwordConfirmation'] })
+const registrationSchema = z.object({ fullName: z.string().trim().min(2, 'Enter your name.'), email: z.string().trim().email('Enter a valid email address.'), password: z.string().min(14, 'Use at least 14 characters.').refine((value) => new TextEncoder().encode(value).length <= 72, 'Use a password no longer than 72 UTF-8 bytes.'), passwordConfirmation: z.string().min(1, 'Confirm your password.'), acceptedTerms: z.preprocess((value) => value === 'on', z.boolean()).refine((value) => value, { message: 'Accept the Terms and Conditions.' }) }).refine((values) => values.password === values.passwordConfirmation, { message: 'Passwords do not match.', path: ['passwordConfirmation'] })
 const signInSchema = z.object({ email: z.string().trim().email('Enter a valid email address.'), password: z.string().min(1, 'Enter your password.') })
 
 async function loadHomepageProducts(path: string, signal?: AbortSignal) {
@@ -277,13 +275,8 @@ function App() {
   const [authChecked, setAuthChecked] = useState(false)
   const [sessionExpired, setSessionExpired] = useState(false)
   const [authError, setAuthError] = useState('')
-  const [authFieldErrors, setAuthFieldErrors] = useState<Partial<Record<'fullName' | 'email' | 'password' | 'passwordConfirmation', string>>>({})
+  const [authFieldErrors, setAuthFieldErrors] = useState<Partial<Record<'fullName' | 'email' | 'password' | 'passwordConfirmation' | 'acceptedTerms', string>>>({})
   const [authBusy, setAuthBusy] = useState(false)
-  const [introVisible, setIntroVisible] = useState(() => {
-    if (typeof window === 'undefined') return false
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    return !reduced && !sessionStorage.getItem('kitculture-intro-seen')
-  })
   const activeAuthMode = pagePath === '/signup' ? 'register' : 'login'
 
   const { data: products = [], isPending: loading, isError: catalogueError } = useQuery({
@@ -419,11 +412,6 @@ function App() {
     return () => controller.abort()
   }, [isOperationsPage, notify])
   useEffect(() => {
-    if (!introVisible) return
-    const timer = window.setTimeout(() => dismissIntro(), 4000)
-    return () => window.clearTimeout(timer)
-  }, [introVisible])
-  useEffect(() => {
     if (isCheckoutPage && authChecked && !accountUser) {
       const returnTo = isAccountCheckoutRoute ? '/account/checkout' : '/checkout'
       navigate(`/login?returnTo=${encodeURIComponent(returnTo)}`, { replace: true })
@@ -453,11 +441,6 @@ function App() {
       navigate(safeCustomerReturnTo(new URLSearchParams(location.search).get('returnTo')) ?? '/account/dashboard', { replace: true })
     }
   }, [isLoginPage, authChecked, accountUser, location.search, navigate])
-  function dismissIntro() {
-    sessionStorage.setItem('kitculture-intro-seen', 'true')
-    setIntroVisible(false)
-  }
-
   const visibleProducts = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase()
     return products.filter((product) => {
@@ -467,12 +450,7 @@ function App() {
       return matchesQuery && matchesCategory
     })
   }, [products, query, activeCategory])
-  const homepageJerseyCategories = products.reduce<{ slug: string; name: string; imageUrl: string | null }[]>((items, product) => {
-    const category = product.jerseyCategory
-    if (category && !items.some((item) => item.slug === category.slug)) items.push({ slug: category.slug, name: category.name, imageUrl: product.imageUrl })
-    return items
-  }, []).slice(0, 8)
-  const homeCategoryOptions = [...new Set(products.flatMap((product) => [product.category?.name, product.jerseyCategory?.name, product.league?.name]).filter((name): name is string => Boolean(name)))].sort((left, right) => left.localeCompare(right))
+  const homeCategoryOptions = (homepageQuery.data?.leagues ?? []).map((league) => league.name).sort((left, right) => left.localeCompare(right))
   const homeFeaturedProducts = query.trim() || activeCategory !== 'All kits'
     ? visibleProducts
     : homeListingTab === 'featured'
@@ -631,10 +609,10 @@ function App() {
     const form = new FormData(event.currentTarget)
     const raw = Object.fromEntries(form.entries())
     const showValidationErrors = (issues: { path: PropertyKey[]; message: string }[]) => {
-      const fieldErrors: Partial<Record<'fullName' | 'email' | 'password' | 'passwordConfirmation', string>> = {}
+      const fieldErrors: Partial<Record<'fullName' | 'email' | 'password' | 'passwordConfirmation' | 'acceptedTerms', string>> = {}
       for (const issue of issues) {
         const field = issue.path[0]
-        if (typeof field === 'string' && ['fullName', 'email', 'password', 'passwordConfirmation'].includes(field)) {
+        if (typeof field === 'string' && ['fullName', 'email', 'password', 'passwordConfirmation', 'acceptedTerms'].includes(field)) {
           fieldErrors[field as keyof typeof fieldErrors] ??= issue.message
         }
       }
@@ -645,14 +623,14 @@ function App() {
         if (control instanceof HTMLElement) control.focus()
       }
     }
-    let payload: { email: string; password: string; fullName?: string; marketingConsent?: boolean }
+    let payload: { email: string; password: string; fullName?: string; acceptedTerms?: boolean }
     if (activeAuthMode === 'register') {
       const parsed = registrationSchema.safeParse(raw)
       if (!parsed.success) {
         showValidationErrors(parsed.error.issues)
         return
       }
-      payload = { email: parsed.data.email, password: parsed.data.password, fullName: parsed.data.fullName, marketingConsent: parsed.data.marketingConsent }
+      payload = { email: parsed.data.email, password: parsed.data.password, fullName: parsed.data.fullName, acceptedTerms: parsed.data.acceptedTerms }
     } else {
       const parsed = signInSchema.safeParse(raw)
       if (!parsed.success) {
@@ -669,18 +647,23 @@ function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       })
-      const result = await response.json() as { data?: { user: AccountUser; emailVerified: boolean }; error?: { message: string } }
+      const result = await response.json() as { data?: { authenticated?: boolean; user?: AccountUser; registrationRequested?: boolean; emailVerified?: boolean }; error?: { message: string } }
       if (!response.ok || !result.data) throw new Error(result.error?.message ?? 'Account request failed.')
       if (activeAuthMode === 'register') {
-        const email = encodeURIComponent(result.data.user.email)
+        if (!result.data.registrationRequested) throw new Error('Account registration could not be completed.')
+        const email = encodeURIComponent(payload.email)
         const returnTo = safeCustomerReturnTo(new URLSearchParams(location.search).get('returnTo'))
-        const next = new URLSearchParams({ registered: '1', email })
+        const next = new URLSearchParams({ email })
         if (returnTo) next.set('returnTo', returnTo)
         submittedForm.reset()
-        navigate(`/login?${next.toString()}`, { replace: true })
+        navigate(`/verify-email?${next.toString()}`, { replace: true })
         return
       }
-      setAccountUser(result.data.user)
+      if (!result.data.authenticated) throw new Error('Account sign-in could not be completed.')
+      const sessionResponse = await fetch('/api/v1/auth/me')
+      const sessionResult = await sessionResponse.json() as { data?: { user: AccountUser } }
+      if (!sessionResponse.ok || !sessionResult.data?.user) throw new Error('Account sign-in could not be completed.')
+      setAccountUser(sessionResult.data.user)
       notify('Welcome back! You\'re now signed in.', 'success')
       const returnTo = safeCustomerReturnTo(new URLSearchParams(location.search).get('returnTo'))
       if (returnTo) navigate(returnTo, { replace: true })
@@ -692,7 +675,7 @@ function App() {
     }
   }
 
-  function clearAuthFieldError(field: 'fullName' | 'email' | 'password' | 'passwordConfirmation') {
+  function clearAuthFieldError(field: 'fullName' | 'email' | 'password' | 'passwordConfirmation' | 'acceptedTerms') {
     setAuthFieldErrors((current) => ({ ...current, [field]: undefined }))
     setAuthError('')
   }
@@ -931,13 +914,6 @@ function App() {
 
   return (
     <div className={`public-storefront matrix-marketplace matrix-marketplace-kitz${isHomePage ? ' is-home' : ''}`}>
-      {introVisible && <div className="brand-intro" aria-label="MATRIX introduction">
-        <div className="intro-identity">
-          <img className="intro-logo" src={cultureLogo} alt="MATRIX" />
-          <p className="intro-tagline">Wear Your Colours. Live the Culture.</p>
-        </div>
-      </div>}
-
       <div className={isHomePage || isShopPage ? 'store-header-stack is-home' : 'store-header-stack'}>
         {!isHomePage && !isShopPage && <div className="announcement">Machakos, this is your matchday uniform <span>Dispatch begins in Machakos</span></div>}
         <header className="site-header">
@@ -950,7 +926,7 @@ function App() {
           <Link to="/new-arrivals" aria-current={pagePath === '/new-arrivals' ? 'page' : undefined} onClick={() => setMobileOpen(false)}>New Arrivals</Link>
         </nav>
         <div className="header-actions">
-          <Link className="matrix-header-account" to={accountUser ? '/account' : '/login'} aria-label={accountUser ? `Account for ${accountUser.fullName}` : 'Sign in or create an account'}><UserRound size={15} />Account</Link>
+          <Link className="matrix-header-account" to={accountUser ? '/account' : '/login'} aria-label={accountUser ? `Account for ${accountUser.fullName}` : 'Sign in or create an account'}><UserRound size={15} />{accountUser ? 'Account' : 'Login'}</Link>
           <Link className="matrix-header-cart" to="/cart" aria-label={`Open shopping bag, ${itemCount} items`}><ShoppingBag size={15} />Cart <span className="bag-count">{itemCount}</span></Link>
           <button className="icon-button mobile-menu-button" type="button" aria-label={mobileOpen ? 'Close menu' : 'Open menu'} onClick={() => setMobileOpen(!mobileOpen)}>{mobileOpen ? <X /> : <Menu />}</button>
         </div>
@@ -1003,21 +979,8 @@ function App() {
             </div>
             {catalogueError ? <div className="catalogue-state error-state"><strong>Jerseys are unavailable.</strong><span>Live catalogue information could not be loaded.</span></div>
               : loading ? <div className="matrix-kitz-empty-state" role="status">Loading jerseys…</div>
-                : homeFeaturedProducts.length ? <div className={`product-grid${homeListView ? ' is-list-view' : ''}`}>{homeFeaturedProducts.slice(0, 12).map((product, index) => {
-                  const inStock = product.variants.some((variant) => variant.stock > 0)
-                  return <article className="product-card" key={product.id}>
-                    <div className="product-media"><Link className="shop-product-link" to={`/products/${product.slug}`} aria-label={`View ${product.name}`}><StoreImage src={product.imageUrl} alt={product.name} width={640} height={480} loading={index < 4 ? 'eager' : 'lazy'} /></Link>{product.salePrice && <span className="product-tag product-tag-sale">SALE</span>}</div>
-                    <div className="product-info"><div><ProductCategoryLine team={product.team?.name} league={product.league?.name} jerseyCategory={product.jerseyCategory?.name} category={product.category?.name} fallback="Football jersey" /><h3><Link to={`/products/${product.slug}`}>{product.name}</Link></h3></div><span className="product-price">{product.salePrice ? <><del>{money.format(Number(product.price))}</del><strong className="sale-price">{money.format(Number(product.salePrice))}</strong></> : money.format(Number(product.price))}</span></div>
-                    <div className="product-meta"><div className="product-sizes">{product.variants.slice(0, 6).map((variant) => <span className={!variant.stock ? 'is-sold-out' : ''} key={variant.id}>{variant.size}</span>)}</div><span className={inStock ? 'stock-label' : 'stock-label sold-out'}>{inStock ? 'In stock' : 'Out of stock'}</span></div>
-                    <div className="product-card-actions public-product-card-actions"><button className="quick-add" type="button" disabled={!inStock} onClick={() => addToCart(product)}><ShoppingCart size={13} />{inStock ? 'Add to Cart' : 'Out of stock'}</button><Link className="product-card-buy public-product-card-shop" to={`/products/${product.slug}`}>View Jersey</Link></div>
-                  </article>
-                })}</div> : <div className="matrix-kitz-empty-state"><strong>No jerseys found.</strong><span>Try another team, league or jersey category.</span></div>}
+                : homeFeaturedProducts.length ? <div className={`product-grid${homeListView ? ' is-list-view' : ''}`}>{homeFeaturedProducts.slice(0, 12).map((product) => <KitProductCard key={product.id} product={product} onSave={(productId) => void saveToWishlist(productId)} onAdd={(selectedProduct, variant) => addToCart(selectedProduct, variant)} whatsappNumber={whatsappNumber} />)}</div> : <div className="matrix-kitz-empty-state"><strong>No jerseys found.</strong><span>Try another team, league or jersey category.</span></div>}
           </div>
-          <aside className="how-panel" aria-labelledby="kitz-how-title">
-            <h2 id="kitz-how-title">How It Works?</h2>
-            <ol><li><b>1</b><span><strong>Explore Jerseys</strong><small>Browse clubs and national teams.</small></span></li><li><b>2</b><span><strong>Select Your Size</strong><small>Check available sizes and stock.</small></span></li><li><b>3</b><span><strong>Checkout Securely</strong><small>Pay by M-Pesa or on delivery.</small></span></li></ol>
-            <Link to="/shop">Shop All Jerseys <ArrowRight size={15} /></Link>
-          </aside>
         </section>
 
         {(homepageQuery.data?.leagues.length ?? 0) > 0 && <section className="home-league-groups page-width" aria-label="Shop by league and team">
@@ -1027,11 +990,6 @@ function App() {
             <div className="home-league-teams">{league.teams.slice(0, 8).map((team) => <Link key={team.id} to={`/marketplace?league=${encodeURIComponent(league.slug)}&team=${encodeURIComponent(team.slug)}`}>{team.name}<small>{team.productCount}</small></Link>)}{league.teams.length > 8 && <Link to={`/marketplace?league=${encodeURIComponent(league.slug)}`}>+{league.teams.length - 8} more teams</Link>}</div>
           </article>)}</div>
         </section>}
-
-        <section className="home-categories page-width">
-          <div className="home-section-heading"><div><div className="eyebrow">Shop by Category</div><h2>Find the Perfect Jersey</h2></div></div>
-          <div className="home-category-groups">{homepageJerseyCategories.map((category) => <HomepageProductSection key={category.slug} title={category.name} kicker="KIT COLLECTION" products={products.filter((product) => product.jerseyCategory?.slug === category.slug).slice(0, 6)} onAdd={addToCart} onSave={(productId) => void saveToWishlist(productId)} whatsappNumber={whatsappNumber} categoryImageUrl={category.imageUrl} shopAllHref={`/shop?category=${encodeURIComponent(category.slug)}`} showAll />)}</div>
-        </section>
 
         <HomepageProductSection id="new-arrivals" title="Latest Jerseys. Fresh Style." kicker="New Arrivals" products={(newArrivalsQuery.data ?? []).slice(0, 6)} error={newArrivalsQuery.isError ? newArrivalsQuery.error.message : undefined} onAdd={addToCart} onSave={(productId) => void saveToWishlist(productId)} whatsappNumber={whatsappNumber} shopAllHref="/new-arrivals" shopAllLabel="View all arrivals" showAll />
 
@@ -1073,12 +1031,11 @@ function App() {
         {isNotFoundPage && <section className="standalone-page page-width"><div className="catalogue-state"><strong>That page is not in our lineup.</strong><span>Check the address or head back to the shop.</span><Link className="button button-green" to="/shop">Browse teams <ArrowRight size={15} /></Link></div></section>}
       </main>
 
-      <footer className="site-footer" id="contact"><div className="footer-top">
-        <div className="footer-brand"><Link className="wordmark footer-wordmark" to="/" aria-label="MATRIX home"><img src={cultureLogo} alt="MATRIX" /></Link><p><SiteContentValue field="kitzFooterDescription" fallback="Your one-stop shop for authentic football jerseys. From the global giants to local favourites, we bring the colours you live in." /></p></div>
-        <nav className="footer-links" aria-label="Shop links"><strong>Shop</strong><Link to="/shop">All Jerseys</Link><Link to="/marketplace">Club Jerseys</Link><Link to="/categories/national-team-kits">National Teams</Link><Link to="/new-arrivals">New Arrivals</Link></nav>
-        <nav className="footer-links" aria-label="Customer links"><strong>Customer Support</strong><Link to="/account/orders">My Orders</Link><Link to="/account/profile">My Account</Link><Link to="/cart">Shopping Bag</Link><Link to="/login">Sign In</Link></nav>
-        <nav className="footer-links" aria-label="KitCulture links"><strong>About KitCulture</strong><Link to="/marketplace">Our Marketplace</Link><Link to="/shop">Football Culture</Link><span>Machakos, Kenya</span></nav>
-      </div><div className="footer-bottom"><span><SiteContentValue field="kitzFooterCopyright" fallback={`© ${currentYear} KitCulture. All rights reserved.`} /></span><div><span>Powered by KitCulture</span></div></div></footer>
+      <footer className="site-footer matrix-marketplace-footer" id="contact">
+        <Link className="wordmark footer-wordmark" to="/" aria-label="MATRIX home"><img src={cultureLogo} alt="MATRIX" /></Link>
+        <span className="matrix-marketplace-footer-links"><a href="https://matrixx.co.ke/privacy">Privacy</a><a href="https://matrixx.co.ke/terms">Terms</a></span>
+        <small>© {currentYear} MATRIX. All rights reserved.</small>
+      </footer>
 
       {cartOpen && <div className="drawer-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setCartOpen(false) }}><aside className="cart-drawer" aria-label={checkoutOpen ? 'Checkout' : 'Shopping bag'} aria-modal="true" role="dialog">
         <div className="drawer-heading"><div><span className="eyebrow">{checkoutOpen ? 'DELIVERY DETAILS' : 'YOUR LINEUP'}</span><h2>{checkoutOpen ? 'Where to?' : <>Matchday bag <span>({itemCount})</span></>}</h2></div><button className="icon-button" type="button" aria-label="Close bag" onClick={() => { setCartOpen(false); setCheckoutOpen(false) }}><X /></button></div>

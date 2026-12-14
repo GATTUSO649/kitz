@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react'
-import { ArrowLeft } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 export function AuthBrandPanel({ audience = 'customer' }: { audience?: 'customer' | 'admin' }) {
@@ -15,10 +14,9 @@ export function AuthLayout({ children }: { children: ReactNode }) {
   return <main className="auth-layout">
     <section className="auth-content">
       <div className="auth-content-inner">
-        <Link className="auth-return-link" to="/"><ArrowLeft size={16} /> <span>Back to the shop</span></Link>
         {children}
       </div>
-      <span className="auth-legal">© 2026 KitCulture · Your account, kept secure.</span>
+      <span className="auth-legal">© 2026 MATRIX · Your account, kept secure.</span>
     </section>
   </main>
 }

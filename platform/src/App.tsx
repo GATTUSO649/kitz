@@ -15,7 +15,6 @@ import { RentalProductCreatePage } from './RentalProductCreatePage'
 import { RentalApplicationPage } from './RentalApplicationPage'
 
 const kitzOrigin = import.meta.env.VITE_KITZ_ORIGIN || 'https://kitz.onrender.com'
-const matrixIntroStorageKey = 'matrix-intro-seen'
 const laundrySettingsStorageKey = 'laundry-page-settings'
 const laundryBookingsStorageKey = 'laundry-bookings'
 const formatKes = (value: number) => `KSh ${new Intl.NumberFormat('en-KE').format(value)}`
@@ -1029,32 +1028,11 @@ function MarketplaceProductPage() {
   </div>
 }
 
-function MatrixIntro({ exiting }: { exiting: boolean }) {
-  return <div className={`matrix-intro${exiting ? ' is-exiting' : ''}`} role="dialog" aria-modal="true" aria-label="MATRIX introduction">
-    <div className="matrix-intro-content">
-      <span className="matrix-intro-eyebrow">KITCULTURE + MATRIX</span>
-      <div className="matrix-intro-logo-wrap">
-        <SiteImage className="matrix-intro-monogram" slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="" aria-hidden="true" />
-        <SiteImage className="matrix-intro-full-logo" slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" />
-      </div>
-      <p className="matrix-intro-tagline">Shop <i /> Connect <i /> Trade</p>
-      <div className="matrix-intro-statement">
-        <h1>ONE DESTINATION. TWO WORLDS.</h1>
-        <p>Discover football culture and second-hand finds with Matrix.</p>
-      </div>
-    </div>
-  </div>
-}
 
 function LandingPage() {
   const siteContent = usePlatformSiteContent()
   const [footerSocial, setFooterSocial] = useState<FooterSocialLinks>({ facebookUrl: null, xUrl: null, youtubeUrl: null, whatsappUrl: null, whatsappPhone: null, contactEmail: null, contactPhone: null })
   const publicFooterSocial = resolveFooterSocial(siteContent, footerSocial)
-  const [introActive, setIntroActive] = useState(() => {
-    if (typeof window === 'undefined' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false
-    try { return window.sessionStorage.getItem(matrixIntroStorageKey) !== 'true' } catch { return false }
-  })
-  const [introExiting, setIntroExiting] = useState(false)
   useEffect(() => {
     const controller = new AbortController()
     marketplaceFetch('/api/v1/marketplace/settings/footer-social-links', { signal: controller.signal })
@@ -1066,21 +1044,8 @@ function LandingPage() {
       .catch(() => undefined)
     return () => controller.abort()
   }, [])
-  useEffect(() => {
-    if (!introActive) return
-    try { window.sessionStorage.setItem(matrixIntroStorageKey, 'true') } catch { /* session storage is optional */ }
-    setIntroExiting(false)
-    const duration = 5999
-    const exitTimer = window.setTimeout(() => setIntroExiting(true), duration - 550)
-    const finishTimer = window.setTimeout(() => setIntroActive(false), duration)
-    return () => {
-      window.clearTimeout(exitTimer)
-      window.clearTimeout(finishTimer)
-    }
-  }, [introActive])
-
   return <div className="platform-shell landing-shell">
-    <header className="platform-header" inert={introActive} aria-hidden={introActive}>
+    <header className="platform-header">
       <Link to="/" className="brand-lockup" aria-label="MATRIX home">
         <SiteImage slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" />
       </Link>
@@ -1092,7 +1057,7 @@ function LandingPage() {
       </nav>
     </header>
 
-    <main id="home" className="landing-main" inert={introActive} aria-hidden={introActive}>
+    <main id="home" className="landing-main">
       <div className="landscape-backdrop" aria-hidden="true" />
       <section className="landing-intro" aria-labelledby="landing-title">
         <p className="intro-kicker">YOUR NEXT GREAT FIND STARTS HERE</p>
@@ -1136,7 +1101,7 @@ function LandingPage() {
             <span className="destination-tag"><Store size={14} /> Shops</span>
             <h2><em>Shops</em></h2>
             <p>Discover active businesses and browse products from online shops.</p>
-            <Link className="destination-button blue-button" to="/shops">
+            <Link className="destination-button blue-button" to="/rental-shop">
               Explore Shops <ArrowRight size={17} />
             </Link>
           </div>
@@ -1166,7 +1131,7 @@ function LandingPage() {
       </section>
     </main>
 
-    <footer id="about" className="landing-footer" inert={introActive} aria-hidden={introActive}>
+    <footer id="about" className="landing-footer">
       <Link to="/" className="footer-brand" aria-label="MATRIX home"><SiteImage slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" /></Link>
       <p><i />Two Amazing Shopping Experiences.<br />One Powerful Platform.<i /></p>
       <div className="footer-right">
@@ -1181,7 +1146,6 @@ function LandingPage() {
         <div className="footer-meta"><img className="kenya-flag" src="/images/kenya-flag.svg" alt="Flag of Kenya" /><span>Kenya</span></div>
       </div>
     </footer>
-    {introActive && <MatrixIntro exiting={introExiting} />}
   </div>
 }
 

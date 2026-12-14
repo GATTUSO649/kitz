@@ -1586,7 +1586,7 @@ details.faq-card {
 .rental-application-categories > div { max-height: 190px; overflow: auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
 .rental-application-categories label, .rental-application-check { display: flex !important; align-items: center; gap: 7px; color: #385441; font-size: 10px; }
 .rental-application-categories input, .rental-application-check input { width: 15px !important; height: 15px; flex: 0 0 auto; accent-color: #0d4da2; }
-.seller-auth-page > .seller-auth-card.rental-application-card { width: min(940px, 100%); max-height: calc(100svh - 120px); overflow-y: auto; padding: 28px clamp(22px, 3vw, 36px); }
+.seller-auth-page > .seller-auth-card.rental-application-card { width: min(940px, 100%); max-height: none; overflow: visible; padding: 28px clamp(22px, 3vw, 36px); }
 .rental-application-card > h1 { margin: 4px 0 6px; font-size: 27px; }
 .rental-application-card > p { max-width: 700px; margin: 0 0 16px; line-height: 1.5; }
 .rental-application-steps { margin: 0 0 18px; padding: 0 0 12px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; border-bottom: 1px solid #e2e8ee; list-style: none; }
@@ -2073,6 +2073,7 @@ details.faq-card {
 .seller-auth-brand::before, .admin-login-brand::before { content: ''; display: block; width: 168px; height: 50px; flex: 0 0 auto; border-radius: 4px; background: #071f3d url('/images/matrix-logo-optimized.png') center / contain no-repeat; }
 .seller-auth-brand > svg, .seller-auth-brand strong, .admin-login-brand > svg, .admin-login-brand strong { display: none; }
 .seller-auth-main { position: relative; isolation: isolate; width: min(480px, 100%); max-height: calc(100vh - 48px); overflow-y: auto; margin: 0; padding: 32px; border: 1px solid #dfe6e9; border-radius: 16px; background: #fff; box-shadow: 0 12px 32px #102d351c; }
+.seller-signup-page .seller-auth-main { max-height: none; overflow: visible; padding-top: 86px; }
 .seller-auth-page > .seller-auth-card { position: relative; isolation: isolate; width: min(480px, 100%); min-width: 0; margin: 0; padding: 30px clamp(20px, 4vw, 34px); overflow: hidden; border: 1px solid #dfe6e9; border-radius: 12px; background: #fff; box-shadow: 0 12px 32px #102d3524; }
 .seller-auth-card-brand { margin: 0 auto 18px; display: flex; justify-content: center; }
 .seller-auth-card-brand img { display: block; width: min(180px, 72%); height: 46px; padding: 4px 10px; border-radius: 4px; background: #071f3d; object-fit: contain; }

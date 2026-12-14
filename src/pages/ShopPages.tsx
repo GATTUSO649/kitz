@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent, type MouseEvent } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Filter, Grid2X2, List, MapPin, Maximize2, MessageCircle, Search, Smartphone, Star, X } from 'lucide-react'
+import { ArrowRight, ChevronLeft, ChevronRight, Filter, Grid2X2, List, MapPin, MessageCircle, Search, Smartphone, Star, X } from 'lucide-react'
 import { GoogleMapView } from '../components/GoogleMapView'
 import { KenyanPhoneInput } from '../components/KenyanPhoneInput'
 import { KitProductCard } from '../components/KitProductCard'
@@ -210,10 +210,6 @@ export function MarketplacePage({ onSave, onAdd, portalMode = false }: { onSave:
               <button className="button button-green marketplace-filter-submit" type="submit"><Search size={15} /> Find kits</button>
             </form>
           </section>
-          <section className="marketplace-collections" aria-label="Browse collections">
-            <div className="marketplace-collections-heading"><div><span className="eyebrow">Curated for matchday</span><h2>Shop by collection</h2></div></div>
-            <div className="marketplace-collection-options"><button type="button" className={!collectionSlug ? 'is-selected' : ''} aria-pressed={!collectionSlug} onClick={() => updateFilters({ category: '' })}>All kits</button>{categories.map((category) => <button type="button" className={collectionSlug === category.slug ? 'is-selected' : ''} aria-pressed={collectionSlug === category.slug} key={category.id} onClick={() => updateFilters({ category: category.slug })}>{category.name}<ArrowRight size={13} /></button>)}</div>
-          </section>
           {!hasFilters && <div className="marketplace-discovery">
             <section className="marketplace-discovery-section"><div className="marketplace-results-heading"><div><span className="eyebrow">Picked for you</span><h2>Featured kits</h2></div></div>{featuredQuery.isPending ? <ProductGridSkeleton label="Loading featured kits" /> : featuredQuery.isError ? <div className="catalogue-state error-state"><strong>Featured kits are unavailable</strong><span>{featuredQuery.error.message}</span></div> : <ProductsGrid products={featuredQuery.data ?? []} onSave={onSave} onAdd={onAdd} portalMode={portalMode} whatsappNumber={whatsappNumber} />}</section>
             <section className="marketplace-discovery-section"><div className="marketplace-results-heading"><div><span className="eyebrow">Popular right now</span><h2>Trending kits</h2></div></div>{trendingQuery.isPending ? <ProductGridSkeleton label="Loading trending kits" /> : trendingQuery.isError ? <div className="catalogue-state error-state"><strong>Trending kits are unavailable</strong><span>{trendingQuery.error.message}</span></div> : <ProductsGrid products={trendingQuery.data ?? []} onSave={onSave} onAdd={onAdd} portalMode={portalMode} whatsappNumber={whatsappNumber} />}</section>
@@ -377,11 +373,6 @@ export function ShopPage({ onSave, onAdd }: { onSave: (productId: number) => voi
         </div>}
         {resultsPending ? <ProductGridSkeleton label="Loading teams and kits" /> : resultsError ? <div className="catalogue-state error-state"><strong>Catalogue unavailable</strong><span>{resultsError.message}. Please try again shortly.</span></div> : routeCategory && !selectedCategory ? <div className="catalogue-state"><strong>We could not find that team or collection.</strong><span>Browse all available teams instead.</span><Link to="/shop">View all teams <ArrowRight size={15} /></Link></div> : <><p className="catalogue-results">{visible.length} {visible.length === 1 ? 'jersey' : 'jerseys'}</p><div className="shop-category-groups">{categoryGroups.map((group) => <section className="shop-category-group" key={group.slug ?? group.name}><header><div><span>COLLECTION</span><h2>{group.name}</h2></div>{group.slug && !isNewArrivalsPage && <Link to={`/categories/${group.slug}`}>Shop collection <ArrowRight size={14} /></Link>}</header><ProductsGrid products={group.products} onSave={onSave} onAdd={onAdd} whatsappNumber={whatsappNumber} listView={listView} /></section>)}{categoryGroups.length === 0 && <ProductsGrid products={visible} onSave={onSave} onAdd={onAdd} whatsappNumber={whatsappNumber} listView={listView} />}</div>{visibleLimit < visible.length && <div className="catalogue-load-more"><button type="button" className="button button-green" onClick={() => setVisibleLimit((limit) => limit + 24)}>Load more kits <ArrowRight size={15} /></button></div>}</>}
       </div>
-      <aside className="how-panel" aria-labelledby="shop-how-title">
-        <h2 id="shop-how-title">How It Works?</h2>
-        <ol><li><b>1</b><span><strong>Explore Jerseys</strong><small>Browse clubs and national teams.</small></span></li><li><b>2</b><span><strong>Select Your Size</strong><small>Check available sizes and stock.</small></span></li><li><b>3</b><span><strong>Checkout Securely</strong><small>Pay by M-Pesa or on delivery.</small></span></li></ol>
-        <Link to="/cart">Shop All Jerseys <ArrowRight size={15} /></Link>
-      </aside>
     </section>
   </section>
 }
@@ -754,7 +745,6 @@ export function ProductPage({ onAdd, onBuyNow, onSave, accountUser, portalMode =
   }
 
   return <section className={`shop-section page-width product-page${portalMode ? ' portal-product-page' : ''}`}>
-    <Link className="product-back" to={portalMode ? '/account/marketplace' : '/shop'}><ArrowLeft size={16} /> {portalMode ? 'Back to Marketplace' : 'Back to all teams'}</Link>
     <nav className="product-section-nav" aria-label="Product page sections">{[
       ['product-section', 'Product'],
       ['product-reviews', 'Reviews'],
@@ -762,7 +752,7 @@ export function ProductPage({ onAdd, onBuyNow, onSave, accountUser, portalMode =
       ['product-recommend', 'Recommend'],
     ].map(([id, label]) => <a key={id} href={`#${id}`} aria-current={activeSection === id ? 'location' : undefined} className={activeSection === id ? 'is-active' : ''} onClick={(event) => jumpToSection(event, id)}>{label}</a>)}</nav>
     <div className="product-detail" id="product-section">
-      <div><div className="product-detail-image">{imageUrl ? <button type="button" className="product-image-zoom" onClick={() => setZoomOpen(true)} aria-label={`Enlarge ${selectedImage?.altText ?? product.name}`}><StoreImage src={imageUrl} alt={selectedImage?.altText ?? product.name} width={900} height={1125} priority sizes="(max-width: 760px) 90vw, 48vw" /><span><Maximize2 size={16} /> Enlarge</span></button> : <div className="product-image-empty"><span>KC</span><small>IMAGE NOT PROVIDED</small></div>}</div>
+      <div><div className="product-detail-image">{imageUrl ? <button type="button" className="product-image-zoom" onClick={() => setZoomOpen(true)} aria-label={`Enlarge ${selectedImage?.altText ?? product.name}`}><StoreImage src={imageUrl} alt={selectedImage?.altText ?? product.name} width={900} height={1125} priority sizes="(max-width: 760px) 90vw, 48vw" /></button> : <div className="product-image-empty"><span>KC</span><small>IMAGE NOT PROVIDED</small></div>}</div>
         {(product.images?.length ?? 0) > 1 && <div className="product-gallery-thumbnails" aria-label="Product images">{product.images?.map((image) => <button type="button" key={image.id} className={(selectedImage?.id ?? null) === image.id ? 'active' : ''} aria-label={`View ${image.altText}`} aria-pressed={(selectedImage?.id ?? null) === image.id} onClick={() => setImageId(image.id)}><StoreImage src={image.imageUrl} alt="" width={96} height={120} /></button>)}</div>}
         {!portalMode && <section className="product-size-card" aria-labelledby="product-size-title"><h2 id="product-size-title">Choose sizes</h2><div className="product-size-list">{product.variants.map((variant) => {
           const quantity = selectedQuantities[variant.id] ?? 0

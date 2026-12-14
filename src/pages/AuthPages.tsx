@@ -18,8 +18,8 @@ export function CustomerAuthForm({
   mode: 'login' | 'register'
   busy: boolean
   error: string
-  fieldErrors: Partial<Record<'fullName' | 'email' | 'password' | 'passwordConfirmation', string>>
-  onFieldChange: (field: 'fullName' | 'email' | 'password' | 'passwordConfirmation') => void
+  fieldErrors: Partial<Record<'fullName' | 'email' | 'password' | 'passwordConfirmation' | 'acceptedTerms', string>>
+  onFieldChange: (field: 'fullName' | 'email' | 'password' | 'passwordConfirmation' | 'acceptedTerms') => void
   registered: boolean
   sessionExpired: boolean
   email: string
@@ -29,6 +29,7 @@ export function CustomerAuthForm({
   const navigate = useNavigate()
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmation, setShowConfirmation] = useState(false)
+  const [acceptedTerms, setAcceptedTerms] = useState(false)
   const [transitionPhase, setTransitionPhase] = useState<'cover' | 'reveal' | null>(null)
   const isRegister = mode === 'register'
   const authQuery = returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : ''
@@ -59,14 +60,14 @@ export function CustomerAuthForm({
     {sessionExpired && !isRegister && <p className="auth-feedback" role="status">Your session has expired. Please sign in again to continue.</p>}
     {registered && !isRegister && <p className="auth-feedback success" role="status">If this address can be registered, continue with the sign-in or verification steps provided. If you already have an account, use password reset.</p>}
     {isRegister && <label>Full name<input autoComplete="name" name="fullName" required minLength={2} maxLength={160} aria-invalid={Boolean(fieldErrors.fullName)} aria-describedby={fieldErrors.fullName ? 'auth-full-name-error' : undefined} onChange={() => onFieldChange('fullName')} />{fieldErrors.fullName && <small className="auth-field-error" id="auth-full-name-error">{fieldErrors.fullName}</small>}</label>}
-    {isRegister && <label className="auth-marketing-consent"><input name="marketingConsent" type="checkbox" /><span>Send me occasional KitCulture offers and product updates. I can unsubscribe in account settings.</span></label>}
     <label>Email address<input autoComplete="email" name="email" type="email" required maxLength={254} defaultValue={email} aria-invalid={Boolean(fieldErrors.email)} aria-describedby={fieldErrors.email ? 'auth-email-error' : undefined} onChange={() => onFieldChange('email')} />{fieldErrors.email && <small className="auth-field-error" id="auth-email-error">{fieldErrors.email}</small>}</label>
     <label className="auth-password-field">Password<span className="auth-password-control"><input autoComplete={isRegister ? 'new-password' : 'current-password'} name="password" type={showPassword ? 'text' : 'password'} required minLength={isRegister ? 8 : 1} maxLength={128} aria-invalid={Boolean(fieldErrors.password)} aria-describedby={fieldErrors.password ? 'auth-password-error' : undefined} onChange={() => onFieldChange('password')} /><button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword((visible) => !visible)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></span>{fieldErrors.password && <small className="auth-field-error" id="auth-password-error">{fieldErrors.password}</small>}</label>
     {!isRegister && <div className="auth-forgot-row"><Link to="/forgot-password">Forgot password?</Link></div>}
     {isRegister && <label className="auth-password-field">Confirm password<span className="auth-password-control"><input autoComplete="new-password" name="passwordConfirmation" type={showConfirmation ? 'text' : 'password'} required minLength={8} maxLength={128} aria-invalid={Boolean(fieldErrors.passwordConfirmation)} aria-describedby={fieldErrors.passwordConfirmation ? 'auth-password-confirmation-error' : undefined} onChange={() => onFieldChange('passwordConfirmation')} /><button type="button" aria-label={showConfirmation ? 'Hide confirmation password' : 'Show confirmation password'} aria-pressed={showConfirmation} onClick={() => setShowConfirmation((visible) => !visible)}>{showConfirmation ? <EyeOff size={17} /> : <Eye size={17} />}</button></span>{fieldErrors.passwordConfirmation && <small className="auth-field-error" id="auth-password-confirmation-error">{fieldErrors.passwordConfirmation}</small>}</label>}
+    {isRegister && <label className="auth-terms-consent"><input name="acceptedTerms" type="checkbox" required checked={acceptedTerms} aria-invalid={Boolean(fieldErrors.acceptedTerms)} aria-describedby={fieldErrors.acceptedTerms ? 'auth-accepted-terms-error' : undefined} onChange={(event) => { setAcceptedTerms(event.target.checked); onFieldChange('acceptedTerms') }} /><span>I agree to the <Link to="/terms">Terms and Conditions</Link> and <Link to="/privacy">Privacy Statement</Link>.</span>{fieldErrors.acceptedTerms && <small className="auth-field-error" id="auth-accepted-terms-error">{fieldErrors.acceptedTerms}</small>}</label>}
     {error && <p className="auth-feedback" role="alert">{error}</p>}
     <button className="button button-green auth-submit" type="submit" disabled={busy}>{busy ? 'Please wait…' : isRegister ? 'Create account' : 'Sign in'} <ArrowRight size={16} /></button>
-    <p className="auth-switch">{isRegister ? 'Already have an account?' : 'New to KitCulture?'} <Link to={targetModePath} onClick={switchMode}>{isRegister ? 'Sign in' : 'Create account'}</Link></p>
+    <p className="auth-switch">{isRegister ? 'Already have an account?' : 'New to MATRIX?'} <Link to={targetModePath} onClick={switchMode}>{isRegister ? 'Sign in' : 'Create account'}</Link></p>
     </div>
   </form>
 }
@@ -78,6 +79,7 @@ export function CustomerAuthInfoPage({ kind }: { kind: 'forgot' | 'reset' | 'ver
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const token = searchParams.get('token') ?? ''
+  const email = searchParams.get('email') ?? ''
 
   async function submitForgotPassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -139,6 +141,29 @@ export function CustomerAuthInfoPage({ kind }: { kind: 'forgot' | 'reset' | 'ver
     }
   }
 
+  async function requestVerificationEmail() {
+    if (!email) {
+      setError('The registration email address is missing.')
+      return
+    }
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      const response = await fetch('/api/v1/auth/request-verification', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      })
+      if (!response.ok) throw new Error('The verification email could not be requested.')
+      setNotice('If this address belongs to a pending account, a verification link will be sent.')
+    } catch (caughtError) {
+      setError(caughtError instanceof Error ? caughtError.message : 'The verification email could not be requested.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function handleVerifyEmail() {
     if (!token) {
       setError('This verification link is missing a token.')
@@ -194,12 +219,13 @@ export function CustomerAuthInfoPage({ kind }: { kind: 'forgot' | 'reset' | 'ver
     </section>
   }
 
-  return <section className="auth-card auth-info-card">
-    <img className="auth-card-logo" src="/matrix-full-logo.png" alt="MATRIX" />
+  return <section className="auth-card auth-info-card matrix-login-card">
+    <MatrixLoginLogoBand />
     <span className="auth-kicker">EMAIL VERIFICATION</span>
-    <h1>{notice ? 'Email verified.' : 'Verify your email.'}</h1>
-    <p className="auth-description">{notice || 'Use the secure link in your email to confirm your account and continue using the customer portal.'}</p>
-    {!notice && <button className="button button-green auth-submit" type="button" onClick={handleVerifyEmail} disabled={busy}>{busy ? 'Verifying…' : 'Verify email'}</button>}
+    <h1>{notice ? (token ? 'Email verified.' : 'Check your email.') : token ? 'Verify your email.' : 'Check your email.'}</h1>
+    <p className="auth-description">{notice || (token ? 'Use the secure link in your email to confirm your account and continue using the customer portal.' : 'A verification link was sent when your account was created. Open it to verify your email before signing in.')}</p>
+    {!notice && token && <button className="button button-green auth-submit" type="button" onClick={handleVerifyEmail} disabled={busy}>{busy ? 'Verifying…' : 'Verify email'}</button>}
+    {!token && <button className="button button-green auth-submit" type="button" onClick={() => void requestVerificationEmail()} disabled={busy || !email}>{busy ? 'Requesting…' : 'Resend verification email'}</button>}
     {error && <p className="auth-feedback" role="alert">{error}</p>}
     <Link className="button button-secondary auth-submit" to="/login">Back to sign in <ArrowRight size={16} /></Link>
   </section>

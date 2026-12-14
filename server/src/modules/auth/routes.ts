@@ -180,7 +180,7 @@ authRouter.post('/login', async (request, response) => {
     return
   }
   if (env.EMAIL_VERIFICATION_REQUIRED && !user.emailVerifiedAt) {
-    response.status(403).json({ error: { code: 'EMAIL_NOT_VERIFIED', message: 'Verify your email address before signing in.' } })
+    response.status(401).json({ error: { code: 'INVALID_CREDENTIALS', message: 'The email address or password is incorrect. Please try again.' } })
     return
   }
 
@@ -193,7 +193,7 @@ authRouter.post('/login', async (request, response) => {
     createdAt,
   })
   setSessionCookie(response, token)
-  response.json({ data: { user: { id: user.id, email: user.email, fullName: user.fullName, phone: user.phone }, emailVerified: Boolean(user.emailVerifiedAt) } })
+  response.json({ data: { authenticated: true, emailVerified: Boolean(user.emailVerifiedAt) } })
 })
 
 authRouter.post('/request-verification', async (request, response) => {

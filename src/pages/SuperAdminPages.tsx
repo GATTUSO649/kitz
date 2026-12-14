@@ -30,8 +30,8 @@ function SuperAdminAuthLayout({ eyebrow, title, description, variant, children }
       <div className="sa-auth-aside-copy"><span>ADMINISTRATOR ACCESS</span><h2>One platform.<br />Controlled access.</h2><p>Restricted tools for governing KitCulture administrators and business systems.</p></div>
       <small className="sa-auth-footer">KITCULTURE · SUPER ADMIN</small>
     </aside>
-    <section className="sa-auth-stage"><div className={`sa-auth-card${variant === 'login' ? ' matrix-login-card' : ''}`} key={variant}>
-      {variant === 'login' && <MatrixLoginLogoBand />}
+    <section className="sa-auth-stage"><div className="sa-auth-card matrix-login-card" key={variant}>
+      <MatrixLoginLogoBand />
       <span className="sa-auth-eyebrow">{eyebrow}</span><h1>{title}</h1>{description && <p className="sa-auth-description">{description}</p>}
       {children}
     </div></section>
@@ -49,6 +49,10 @@ export function SuperAdminSignupPage() {
     setError('')
     setDeliveryMessage('')
     const form = new FormData(event.currentTarget)
+    if (form.get('acceptedTerms') !== 'on') {
+      setError('Accept the Terms and Conditions before initializing the account.')
+      return
+    }
     if (String(form.get('password')) !== String(form.get('confirmPassword'))) {
       setError('Passwords do not match.')
       return
@@ -80,6 +84,7 @@ export function SuperAdminSignupPage() {
       <label>Full name<input name="fullName" required minLength={2} maxLength={160} autoComplete="name" /></label>
       <label>Email address<input name="email" type="email" required maxLength={254} autoComplete="email" /></label>
       <div className="sa-auth-form-row"><label>Password<input name="password" type="password" autoComplete="new-password" required minLength={14} maxLength={128} /></label><label>Confirm password<input name="confirmPassword" type="password" autoComplete="new-password" required minLength={14} maxLength={128} /></label></div>
+      <label className="sa-auth-terms"><input name="acceptedTerms" type="checkbox" required /><span>I agree to the <a href="https://matrixx.co.ke/terms" target="_blank" rel="noreferrer">Terms and Conditions</a> and <a href="https://matrixx.co.ke/privacy" target="_blank" rel="noreferrer">Privacy Statement</a>.</span></label>
       <label>Bootstrap secret key<input name="secretKey" type="password" autoComplete="off" required minLength={32} maxLength={512} /></label>
       {error && <p className="sa-auth-error" role="alert">{error}</p>}
       <button className="sa-auth-submit" type="submit" disabled={busy}>{busy ? 'Initializing account…' : 'Initialize Super Administrator'}</button>
