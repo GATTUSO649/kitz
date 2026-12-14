@@ -3,7 +3,7 @@ import { Activity, ArrowRight, BadgeDollarSign, Box, Check, ChevronDown, CircleA
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { marketplaceFetch } from './api'
 import { SiteImage } from './SiteImages'
-import { MatrixLoginLogoBand } from '../../src/components/MatrixLoginLogoBand'
+import { MatrixLoginLogoBand } from './components/MatrixLoginLogoBand'
 
 type AdminUser = { id: string; email: string; role: string; permissions: string[] }
 type Listing = { reference: string; title: string; status: string; priceKes: number; category: string; county: string; town: string }
