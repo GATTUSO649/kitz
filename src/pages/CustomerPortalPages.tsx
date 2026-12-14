@@ -432,7 +432,7 @@ export function CustomerPortalOverview({
   const pendingOrders = orders.filter((order) => order.status === 'pending_payment').length
   const delivered = orders.filter((order) => order.status === 'delivered').length
   return <div className="customer-portal-content">
-    <PortalHeader kicker="KITCULTURE CUSTOMER PORTAL" title={`Welcome, ${user.fullName.split(/\s+/)[0]}.`} description="Your account, orders, and matchday favourites, all in one place." />
+    <PortalHeader kicker="MATRIX CUSTOMER PORTAL" title={`Welcome, ${user.fullName.split(/\s+/)[0]}.`} description="Your account, orders, and matchday favourites, all in one place." />
     {(ordersError || summaryError) && <div className="portal-query-error" role="alert"><span>{ordersError ?? summaryError}</span><button type="button" onClick={onRetry}>Retry</button></div>}
     <div className="portal-metrics" aria-label="Account summary">
       {ordersLoading ? Array.from({ length: 4 }, (_, index) => <div className="portal-metric portal-metric-skeleton" key={index} aria-hidden="true"><span /><strong /><small /></div>) : <>
@@ -787,7 +787,7 @@ export function CustomerPortalPage({ path, user, onProfileUpdate }: { path: stri
             : 'Customer account'
 
   return <div className="customer-portal-content">
-        <PortalHeader kicker="KITCULTURE CUSTOMER PORTAL" title={pageTitle} description="Your account, your details, and your matchday orders." />
+        <PortalHeader kicker="MATRIX CUSTOMER PORTAL" title={pageTitle} description="Your account, your details, and your matchday orders." />
         <AccountMessage error={error} message={message} />
 
         {path === '/account/profile' && (profileQuery.isPending ? <div className="portal-form-skeleton" aria-label="Loading your profile"><span /><span /><span /></div>
@@ -849,7 +849,7 @@ export function CustomerPortalPage({ path, user, onProfileUpdate }: { path: stri
                 {orderTrackingQuery.isPending ? <p className="portal-inline-state">Loading delivery locations…</p>
                   : orderTrackingQuery.isError || !orderTrackingQuery.data ? <p className="portal-inline-state error-state" role="alert">{orderTrackingQuery.error?.message ?? 'Delivery tracking could not be loaded.'}</p>
                     : <>
-                      <p className="portal-note">The map refreshes automatically. Courier location appears when the KitCulture team shares an update in your chat.</p>
+                      <p className="portal-note">The map refreshes automatically. Courier location appears when the MATRIX team shares an update in your chat.</p>
                       {orderTrackingQuery.data.courier && orderTrackingQuery.data.courier.latitude !== null && orderTrackingQuery.data.courier.longitude !== null
                         ? <GoogleMapView
                           latitude={orderTrackingQuery.data.courier.latitude}
@@ -903,13 +903,13 @@ export function CustomerPortalPage({ path, user, onProfileUpdate }: { path: stri
                     <button type="button" className="portal-retry-link" disabled={notificationBusy} onClick={() => void updateNotification(`/api/v1/account/notifications/${notification.id}`, 'DELETE')}>Dismiss</button>
                   </div>
                 </article>)}</div>
-                  : <div className="catalogue-state"><strong>{notificationsUnreadOnly ? 'You are all caught up.' : 'No notifications yet.'}</strong><span>{notificationsUnreadOnly ? 'New updates will appear here.' : 'Order confirmations and KitCulture announcements will appear here.'}</span></div>
+                  : <div className="catalogue-state"><strong>{notificationsUnreadOnly ? 'You are all caught up.' : 'No notifications yet.'}</strong><span>{notificationsUnreadOnly ? 'New updates will appear here.' : 'Order confirmations and MATRIX announcements will appear here.'}</span></div>
               })()}
         </section>}
         {path === '/account/support' && <>
           <form className="portal-form portal-support-form" onSubmit={(event) => void submitSupportRequest(event)}>
             <h2>How can we help?</h2>
-            <p className="portal-note">Start a conversation with the KitCulture team. Reply here, share a location pin, and receive delivery updates in the same chat.</p>
+            <p className="portal-note">Start a conversation with the MATRIX team. Reply here, share a location pin, and receive delivery updates in the same chat.</p>
             <label>Topic<select name="category" required defaultValue="order"><option value="order">Order</option><option value="payment">Payment</option><option value="delivery">Delivery</option><option value="product">Product</option><option value="account">Account</option><option value="other">Other</option></select></label>
             <label>Related order (optional)<select name="orderNumber" defaultValue=""><option value="">No related order</option>{(supportOrdersQuery.data ?? []).map((order) => <option key={order.orderNumber} value={order.orderNumber}>{order.orderNumber} · {order.status.replaceAll('_', ' ')}</option>)}</select></label>
             {supportOrdersQuery.isError && <p className="portal-inline-state">Your order references could not be loaded: {supportOrdersQuery.error.message}. You can still submit a general request.</p>}
@@ -929,6 +929,6 @@ export function CustomerPortalPage({ path, user, onProfileUpdate }: { path: stri
                   : <div className="catalogue-state"><strong>No support requests yet.</strong><span>Use the form above whenever you need help.</span></div>}
           </section>
         </>}
-        {path === '/account/settings' && <><section className="portal-panel portal-settings-links"><Link to="/account/profile"><UserRound size={18} /><span><strong>Personal information</strong><small>Manage your name and phone number.</small></span><ArrowRight size={15} /></Link><Link to="/account/security"><LockKeyhole size={18} /><span><strong>Password & security</strong><small>Update your password and secure your account.</small></span><ArrowRight size={15} /></Link><Link to="/account/addresses"><MapPin size={18} /><span><strong>Delivery addresses</strong><small>Manage saved delivery locations.</small></span><ArrowRight size={15} /></Link></section><section className="portal-panel"><div className="portal-section-heading"><div><span className="admin-kicker">EMAIL PREFERENCES</span><h2>KitCulture offers</h2></div></div>{marketingPreferenceQuery.isPending ? <div className="catalogue-state">Loading preferences...</div> : marketingPreferenceQuery.isError ? <div className="catalogue-state error-state">Email preferences are unavailable.</div> : <form className="portal-form" onSubmit={(event) => void updateMarketingPreference(event)}><label className="portal-checkbox"><input type="checkbox" name="consented" defaultChecked={marketingPreferenceQuery.data?.consented ?? false} key={String(marketingPreferenceQuery.dataUpdatedAt)} /> Send me occasional KitCulture offers and product updates.</label><small>Only verified, opted-in addresses receive marketing email. You can turn this off at any time.</small><button className="button button-green" type="submit" disabled={busy}>{busy ? 'Saving...' : 'Save email preferences'} <ArrowRight size={15} /></button></form>}</section></>}
+        {path === '/account/settings' && <><section className="portal-panel portal-settings-links"><Link to="/account/profile"><UserRound size={18} /><span><strong>Personal information</strong><small>Manage your name and phone number.</small></span><ArrowRight size={15} /></Link><Link to="/account/security"><LockKeyhole size={18} /><span><strong>Password & security</strong><small>Update your password and secure your account.</small></span><ArrowRight size={15} /></Link><Link to="/account/addresses"><MapPin size={18} /><span><strong>Delivery addresses</strong><small>Manage saved delivery locations.</small></span><ArrowRight size={15} /></Link></section><section className="portal-panel"><div className="portal-section-heading"><div><span className="admin-kicker">EMAIL PREFERENCES</span><h2>MATRIX offers</h2></div></div>{marketingPreferenceQuery.isPending ? <div className="catalogue-state">Loading preferences...</div> : marketingPreferenceQuery.isError ? <div className="catalogue-state error-state">Email preferences are unavailable.</div> : <form className="portal-form" onSubmit={(event) => void updateMarketingPreference(event)}><label className="portal-checkbox"><input type="checkbox" name="consented" defaultChecked={marketingPreferenceQuery.data?.consented ?? false} key={String(marketingPreferenceQuery.dataUpdatedAt)} /> Send me occasional MATRIX offers and product updates.</label><small>Only verified, opted-in addresses receive marketing email. You can turn this off at any time.</small><button className="button button-green" type="submit" disabled={busy}>{busy ? 'Saving...' : 'Save email preferences'} <ArrowRight size={15} /></button></form>}</section></>}
   </div>
 }

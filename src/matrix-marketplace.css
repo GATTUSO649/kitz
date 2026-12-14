@@ -629,8 +629,8 @@
   .matrix-marketplace-kitz .how-panel { grid-row: 2; margin-top: 0; }
 }
 @media (max-width: 390px) {
-  .matrix-marketplace-kitz .matrix-header-account { width: 34px; padding: 0; overflow: hidden; font-size: 0; }
-  .matrix-marketplace-kitz .matrix-header-account svg { flex: 0 0 15px; }
+  .matrix-marketplace-kitz .matrix-header-account { width: auto; padding: 0 8px; overflow: visible; font-size: 10px; }
+  .matrix-marketplace-kitz .matrix-header-account svg { display: none; }
   .matrix-marketplace-kitz .matrix-header-cart { padding-inline: 8px; }
   .matrix-marketplace-kitz .matrix-kitz-listing-tools { gap: 6px; }
   .matrix-marketplace-kitz .matrix-kitz-listing-main > .product-grid.is-list-view .product-card { grid-template-columns: 100px minmax(0,1fr); }
@@ -660,3 +660,5 @@
   .matrix-marketplace-kitz .mobile-menu-button { display: none !important; }
   .matrix-marketplace-kitz .matrix-marketplace-footer { flex-wrap: wrap; justify-content: center; text-align: center; }
 }
+
+.public-storefront:not(.is-home) .cart-page .catalogue-state > span { color: #fff !important; }

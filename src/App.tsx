@@ -13,6 +13,7 @@ import './public-theme.css'
 import './admin-theme.css'
 import './customer-portal-theme.css'
 import './kitculture-visual-theme.css'
+import './customer-portal-redesign.css'
 import './site-images.css'
 import type { BuyNowCheckoutDetails, ShopProduct, ShopPurchaseSelection, ShopVariant } from './pages/ShopPages'
 import { KitProductCard } from './components/KitProductCard'
@@ -249,14 +250,6 @@ function App() {
   const [query, setQuery] = useState('')
   const [activeCategory, setActiveCategory] = useState('All kits')
   const [homeListView, setHomeListView] = useState(false)
-  const [recentlyViewedSlugs, setRecentlyViewedSlugs] = useState<string[]>(() => {
-    try {
-      const value = JSON.parse(localStorage.getItem('kitculture-recently-viewed') ?? '[]')
-      return Array.isArray(value) ? value.filter((slug): slug is string => typeof slug === 'string').slice(0, 8) : []
-    } catch {
-      return []
-    }
-  })
   const [cartOpen, setCartOpen] = useState(false)
   const [checkoutOpen, setCheckoutOpen] = useState(false)
   const [checkoutBusy, setCheckoutBusy] = useState(false)
@@ -301,15 +294,6 @@ function App() {
     queryKey: ['products', 'best-sellers'],
     enabled: isHomePage,
     queryFn: ({ signal }) => loadHomepageProducts('/api/v1/products/best-sellers?limit=6', signal),
-  })
-  const recentlyViewedQuery = useQuery({
-    queryKey: ['products', 'recently-viewed', recentlyViewedSlugs],
-    enabled: isHomePage && recentlyViewedSlugs.length > 0,
-    queryFn: async ({ signal }) => {
-      const catalogue = await loadAllCatalogProducts(signal)
-      const positions = new Map(recentlyViewedSlugs.map((slug, index) => [slug, index]))
-      return catalogue.filter((product) => positions.has(product.slug)).sort((left, right) => positions.get(left.slug)! - positions.get(right.slug)!).slice(0, 6)
-    },
   })
   const portalDashboardKitsQuery = useQuery({
     queryKey: ['portal-dashboard-kits'],
@@ -375,15 +359,6 @@ function App() {
   })
 
   useEffect(() => { localStorage.setItem('kitculture-cart', JSON.stringify(cart)) }, [cart])
-  useEffect(() => {
-    if (!isHomePage) return
-    try {
-      const value = JSON.parse(localStorage.getItem('kitculture-recently-viewed') ?? '[]')
-      setRecentlyViewedSlugs(Array.isArray(value) ? value.filter((slug): slug is string => typeof slug === 'string').slice(0, 8) : [])
-    } catch {
-      setRecentlyViewedSlugs([])
-    }
-  }, [isHomePage])
   useEffect(() => {
     if (isOperationsPage) return
     const controller = new AbortController()
@@ -902,7 +877,6 @@ function App() {
   return (
     <div className={`public-storefront matrix-marketplace matrix-marketplace-kitz${isHomePage ? ' is-home' : ''}`}>
       <div className={isHomePage || isShopPage ? 'store-header-stack is-home' : 'store-header-stack'}>
-        {!isHomePage && !isShopPage && <div className="announcement">Machakos, this is your matchday uniform <span>Dispatch begins in Machakos</span></div>}
         <header className="site-header">
         <Link className="wordmark" to="/" aria-label="MATRIX home"><img src={cultureLogo} alt="MATRIX" /></Link>
         <nav className={mobileOpen ? 'main-nav is-open' : 'main-nav'} aria-label="Main navigation">
@@ -974,8 +948,6 @@ function App() {
 
         <HomepageProductSection id="best-sellers" title="The Matchday Best Sellers" kicker="Most ordered" products={(bestSellersQuery.data ?? []).slice(0, 6)} error={bestSellersQuery.isError ? bestSellersQuery.error.message : undefined} onAdd={addToCart} onSave={(productId) => void saveToWishlist(productId)} whatsappNumber={whatsappNumber} shopAllHref="/shop" shopAllLabel="Shop all kits" showAll />
 
-        {(recentlyViewedQuery.data?.length ?? 0) > 0 && <HomepageProductSection id="recently-viewed" title="Recently Viewed" kicker="Continue exploring" products={recentlyViewedQuery.data?.slice(0, 6) ?? []} onAdd={addToCart} onSave={(productId) => void saveToWishlist(productId)} whatsappNumber={whatsappNumber} shopAllHref="/shop" shopAllLabel="Browse all kits" showAll />}
-
         <section className="home-service-strip" aria-label="Shopping benefits">
           <div><Truck size={28} /><span><strong>Convenient Delivery</strong><small>Machakos Town &amp; beyond</small></span></div>
           <div><ShieldCheck size={28} /><span><strong>Secure Shopping</strong><small>Your data is protected</small></span></div>
@@ -986,7 +958,7 @@ function App() {
         {isShopPage && <Suspense fallback={null}><ShopPage key={pagePath} onSave={(productId) => void saveToWishlist(productId)} onAdd={(product) => addToCart(product)} /></Suspense>}
         {isMarketplacePage && <Suspense fallback={null}><MarketplacePage onSave={(productId) => void saveToWishlist(productId)} onAdd={(product, variant) => addToCart(product, variant)} /></Suspense>}
         {isProductPage && <Suspense fallback={null}><ProductPage onAdd={addToCart} onBuyNow={buyNow} accountUser={accountUser} onSave={(productId) => void saveToWishlist(productId)} /></Suspense>}
-        {isCartPage && <section className="standalone-page page-width cart-page"><Link to="/shop" className="standalone-back"><ArrowDown size={14} /> Continue shopping</Link><h1>Your matchday bag</h1>
+        {isCartPage && <section className="standalone-page page-width cart-page"><Link to="/shop" className="standalone-back"><ArrowDown size={14} /> Continue shopping</Link>
           {cart.length === 0 ? <div className="catalogue-state"><strong>Your bag is empty.</strong><span>Browse the team catalogue and find your colours.</span><Link className="button button-green" to="/shop">Shop teams <ArrowRight size={15} /></Link></div> : <><div className="cart-page-lines">{cart.map((line) => <article className="cart-line" key={`${line.productId}-${line.size}`}>{line.imageUrl ? <StoreImage src={line.imageUrl} alt="" width={120} height={150} /> : <div className="cart-image-placeholder">KC</div>}<div className="cart-line-info"><strong>{line.name}</strong><span>Size {line.size}</span><span>{money.format(line.price)}</span><div className="quantity-control"><button type="button" aria-label={`Remove one ${line.name}`} onClick={() => updateQuantity(line.productId, line.size, line.quantity - 1)}>−</button><span>{line.quantity}</span><button type="button" aria-label={`Add one ${line.name}`} onClick={() => updateQuantity(line.productId, line.size, line.quantity + 1)}>+</button></div></div><button className="remove-line" type="button" onClick={() => updateQuantity(line.productId, line.size, 0)}>Remove</button></article>)}</div><div className="cart-page-total"><span>Subtotal (delivery calculated at checkout)</span><strong>{money.format(subtotal)}</strong><Link to="/checkout" className="button button-green">Continue to checkout <ArrowRight size={15} /></Link></div></>}
         </section>}
         {isCheckoutPage && <section className="standalone-page page-width checkout-page"><Link to="/cart" className="standalone-back">← Back to your bag</Link><h1>Delivery details</h1>
