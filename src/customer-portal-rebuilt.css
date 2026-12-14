@@ -736,8 +736,85 @@
   .portal-shell .portal-wishlist-grid { grid-template-columns: repeat(3, minmax(0,1fr)); }
 }
 
+/* Shared header and desktop sidebar */
+.portal-shell .portal-sidebar-collapse {
+  position: absolute;
+  top: 24px;
+  right: -14px;
+  z-index: 31;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #dfe7ed;
+  border-radius: 50%;
+  background: #fff;
+  color: #10243d;
+  box-shadow: 0 4px 12px rgba(16,36,61,.14);
+  cursor: pointer;
+}
+.portal-shell .portal-header-search {
+  width: min(430px,38vw);
+  height: 38px;
+  display: grid;
+  grid-template-columns: 22px minmax(0,1fr) 38px;
+  align-items: center;
+  gap: 2px;
+  margin-right: auto;
+  margin-left: 18px;
+  padding-left: 10px;
+  border: 1px solid #dce5ec;
+  border-radius: 6px;
+  background: #f7f9fb;
+}
+.portal-shell .portal-header-search > svg { color: #7b8b99; }
+.portal-shell .portal-header-search input { min-width: 0; height: 36px; border: 0; outline: 0; background: transparent; color: #1a2a38; font-size: 12px; }
+.portal-shell .portal-header-search input::placeholder { color: #8494a1; }
+.portal-shell .portal-header-search button { width: 38px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 5px; background: #1769aa; color: #fff; cursor: pointer; }
+.portal-shell.is-collapsed { grid-template-columns: 76px minmax(0,1fr); }
+.portal-shell.is-collapsed .portal-sidebar { width: 76px; align-items: center; }
+.portal-shell.is-collapsed .portal-sidebar-brand { width: 52px; min-height: 58px; justify-content: center; padding: 0; }
+.portal-shell.is-collapsed .portal-sidebar-brand img { width: 42px; height: 42px; object-fit: contain; }
+.portal-shell.is-collapsed .portal-sidebar-brand small,
+.portal-shell.is-collapsed .portal-nav-group h2,
+.portal-shell.is-collapsed .portal-nav-group a span,
+.portal-shell.is-collapsed .portal-continue-shopping,
+.portal-shell.is-collapsed .portal-sidebar-identity > span:nth-child(2),
+.portal-shell.is-collapsed .portal-sidebar-identity > button { display: none; }
+.portal-shell.is-collapsed .portal-sidebar nav { width: 52px; }
+.portal-shell.is-collapsed .portal-nav-group a { width: 52px; justify-content: center; padding: 0; }
+.portal-shell.is-collapsed .portal-sidebar-identity { width: 52px; justify-content: center; }
+.portal-shell.is-collapsed .portal-workspace { grid-column: 2; }
+.portal-shell.is-collapsed .portal-topbar { left: 76px; }
+
+/* Compact marketplace category and product presentation */
+.portal-shell .marketplace-league-shortcuts { min-height: 58px; margin: 10px 0 12px; align-items: center; gap: 7px; padding: 4px 2px; border-bottom: 1px solid #e5ebef; }
+.portal-shell .marketplace-league-shortcuts button { min-height: 48px; padding: 5px 9px; border: 1px solid #dfe7ed; border-radius: 7px; background: #fff; color: #526778; box-shadow: 0 2px 8px rgba(16,36,61,.04); }
+.portal-shell .marketplace-league-shortcuts button.is-selected,
+.portal-shell .marketplace-league-shortcuts button:hover { border-color: #1769aa; background: #edf4f9; color: #1769aa; }
+.portal-shell .marketplace-league-shortcut-logo { width: 28px; height: 28px; flex-basis: 28px; }
+.portal-shell .marketplace-filter-panel { border: 1px solid #dfe7ed; border-radius: 8px; background: #fff; box-shadow: 0 3px 12px rgba(16,36,61,.04); }
+
+/* Page-by-page account surfaces */
+.portal-shell .portal-panel,
+.portal-shell .portal-order-detail,
+.portal-shell .portal-support-list,
+.portal-shell .portal-tracking-panel,
+.portal-shell .portal-notifications { padding: 16px; }
+.portal-shell .portal-order-row { min-height: 68px; padding: 11px 12px; }
+.portal-shell .portal-address-card { min-height: 112px; padding: 14px; }
+.portal-shell .portal-support-requests > article { border-left: 3px solid #1769aa; }
+.portal-shell .portal-settings-links > a { min-height: 64px; }
+.portal-shell .portal-notification-list article { min-height: 100px; }
+.portal-shell .portal-chat,
+.portal-shell .portal-direct-chat { min-height: 520px; overflow: hidden; }
+
 @media (max-width: 760px) {
+  .portal-shell .portal-sidebar-collapse { display: none; }
   .portal-shell .portal-topbar-title { display: none; }
+  .portal-shell .portal-header-search { width: auto; flex: 1; max-width: 190px; height: 36px; margin: 0 8px 0 0; grid-template-columns: 18px minmax(0,1fr); }
+  .portal-shell .portal-header-search button { display: none; }
+  .portal-shell .portal-header-search input { height: 34px; font-size: 11px; }
   .portal-shell .portal-topbar-actions { margin-left: auto; }
   .portal-shell .portal-main { padding: 14px 10px 26px; }
   .portal-shell .portal-page-header { min-height: 92px; padding: 14px; }
@@ -759,4 +836,27 @@
   .portal-shell .portal-support-form { max-width: none; padding: 14px; }
   .portal-shell .portal-address-card { align-items: flex-start; }
   .portal-shell .portal-direct-chat { min-height: 620px; }
+  .portal-shell .marketplace-league-shortcuts { width: 100%; height: 48px; min-height: 48px; max-height: 48px; margin: 6px 0 8px; align-items: center; flex-wrap: nowrap; gap: 5px; overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+  .portal-shell .marketplace-league-shortcuts button { min-width: max-content; min-height: 38px; max-height: 38px; flex: 0 0 auto; gap: 5px; padding: 3px 7px; border-radius: 6px; font-size: 9px; }
+  .portal-shell .marketplace-league-shortcut-logo { width: 22px; height: 22px; flex-basis: 22px; }
+  .portal-shell .kitz-kit-card .kit-card-body { min-height: 0; }
+  .portal-shell .kitz-kit-card .kit-card-name { min-height: 2.1em; }
+}
+
+@media (max-width: 420px) {
+  .portal-shell .portal-header-search { max-width: 145px; margin-right: 5px; }
+  .portal-shell .portal-topbar-actions { gap: 5px; }
+  .portal-shell .portal-topbar-actions > a,
+  .portal-shell .portal-account-menu > button { width: 34px; height: 34px; }
+  .portal-shell .portal-topbar-actions .portal-notification-link { display: none; }
+  .portal-shell .portal-metric { min-height: 88px; padding: 10px; }
+  .portal-shell .portal-metric strong { font-size: 21px; }
+  .portal-shell .kitz-kit-card .kit-card-media,
+  .portal-shell .portal-featured-kits .product-media,
+  .portal-shell .portal-marketplace-page .product-media,
+  .portal-shell .portal-product-page .product-recommend-section .product-media,
+  .portal-shell .portal-wishlist-card img { height: 112px; }
+  .portal-shell .kitz-kit-card .kit-card-add,
+  .portal-shell .kitz-kit-card .kit-card-buy,
+  .portal-shell .kitz-kit-card .kit-card-whatsapp .whatsapp-product-link { min-height: 30px; }
 }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronDown, CircleHelp, Heart, Home, LogOut, MapPin, Menu, Package, Settings, ShieldCheck, ShoppingCart, Trophy, UserRound, X } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Bell, ChevronDown, CircleHelp, Heart, Home, LogOut, MapPin, Menu, Package, PanelLeftClose, PanelLeftOpen, Search, Settings, ShieldCheck, ShoppingCart, Trophy, UserRound, X } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
 
 type Customer = { id: number; email: string; fullName: string }
 
@@ -39,8 +39,11 @@ export function CustomerPortalLayout({
   onSessionExpired: () => void
   children: ReactNode
 }) {
+  const navigate = useNavigate()
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
+  const [search, setSearch] = useState('')
   const sessionExpiredHandler = useRef(onSessionExpired)
   useEffect(() => { sessionExpiredHandler.current = onSessionExpired }, [onSessionExpired])
   const initials = user.fullName.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()
@@ -75,9 +78,10 @@ export function CustomerPortalLayout({
     events.forEach((eventName) => window.addEventListener(eventName, renewOnActivity, { passive: true }))
     return () => events.forEach((eventName) => window.removeEventListener(eventName, renewOnActivity))
   }, [user.id])
-  return <div className="portal-shell">
+  return <div className={sidebarCollapsed ? 'portal-shell is-collapsed' : 'portal-shell'}>
     {drawerOpen && <button className="portal-drawer-scrim" type="button" aria-label="Close customer navigation" onClick={() => setDrawerOpen(false)} />}
     <aside className={drawerOpen ? 'portal-sidebar is-open' : 'portal-sidebar'}>
+      <button className="portal-sidebar-collapse" type="button" aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}>{sidebarCollapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}</button>
       <Link to="/account/dashboard" className="portal-sidebar-brand" aria-label="MATRIX customer portal" onClick={() => setDrawerOpen(false)}><img src="/matrix-full-logo.png" alt="MATRIX" /><small>PORTAL</small></Link>
       <nav aria-label="Customer portal">
         {sections.map(({ label, items }) => <section className="portal-nav-group" key={label}>
@@ -97,8 +101,10 @@ export function CustomerPortalLayout({
       <header className="portal-topbar">
         <button type="button" className="portal-menu-toggle" aria-label={drawerOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={drawerOpen} onClick={() => setDrawerOpen((open) => !open)}>{drawerOpen ? <X size={20} /> : <Menu size={20} />}</button>
         <Link to="/account/dashboard" className="portal-topbar-title" aria-label="MATRIX customer portal"><img src="/matrix-full-logo.png" alt="MATRIX" /></Link>
+        <form className="portal-header-search" role="search" onSubmit={(event) => { event.preventDefault(); const query = search.trim(); if (query) navigate(`/account/marketplace?q=${encodeURIComponent(query)}`) }}><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Search products" placeholder="Search for products…" /><button type="submit" aria-label="Search"><Search size={15} /></button></form>
         <div className="portal-topbar-actions">
           <Link to="/account/cart" className="portal-cart-link" aria-label={`Shopping cart, ${itemCount} ${itemCount === 1 ? 'item' : 'items'}`} title="Shopping cart"><ShoppingCart size={17} /><span className="portal-cart-count">{itemCount}</span></Link>
+          <Link to="/account/notifications" className="portal-notification-link" aria-label="Notifications" title="Notifications"><Bell size={17} /></Link>
           <Link to="/account/support" aria-label="Help and support" title="Help and support"><CircleHelp size={17} /></Link>
           <div className="portal-account-menu">
             <button type="button" aria-label="Customer account menu" aria-expanded={accountMenuOpen} onClick={() => setAccountMenuOpen((open) => !open)}><span className="portal-avatar">{initials}</span><ChevronDown size={14} /></button>
