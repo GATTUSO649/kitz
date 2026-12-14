@@ -164,26 +164,13 @@ function CustomerDashboardKits({ products, error, onAdd, onSave, whatsappNumber 
   if (error) return <section className="portal-dashboard-kits"><div className="catalogue-state error-state"><strong>Kits are unavailable.</strong><span>{error}</span></div></section>
   if (!products.length) return <section className="portal-dashboard-kits"><div className="catalogue-state"><strong>No kits are listed yet.</strong><span>New collections will appear here when they are available.</span><Link className="button button-green" to="/account/marketplace">Browse marketplace <ArrowRight size={15} /></Link></div></section>
 
-  const leagues = new Map<string, { name: string; slug?: string; country?: string; products: Product[] }>()
-  for (const product of products) {
-    const key = product.league?.slug ?? `other:${product.category?.name ?? 'Other kits'}`
-    const group: { name: string; slug?: string; country?: string; products: Product[] } = leagues.get(key) ?? { name: product.league?.name ?? product.category?.name ?? 'Other kits', slug: product.league?.slug, country: product.league?.country, products: [] }
-    group.products.push(product)
-    leagues.set(key, group)
-  }
-
-  return <div className="portal-dashboard-kits">{[...leagues.entries()].sort(([, left], [, right]) => left.name.localeCompare(right.name)).map(([key, group]) => <HomepageProductSection
-    key={key}
-    title={group.name}
-    kicker={group.country ?? 'OTHER KITS'}
-    products={group.products}
-    onAdd={onAdd}
-    onSave={onSave}
-    whatsappNumber={whatsappNumber}
-    portalMode
-    sectionLeague={group.slug ? { slug: group.slug } : undefined}
-    showAll
-  />)}</div>
+  return <section className="portal-dashboard-kits portal-featured-kits">
+    <div className="section-heading">
+      <div><div className="eyebrow"><span className="eyebrow-line" />MATCHDAY PICKS</div><h2>Football kits</h2></div>
+      <Link className="text-link" to="/account/marketplace">View marketplace <ArrowRight size={15} /></Link>
+    </div>
+    <div className="product-grid">{products.slice(0, 12).map((product) => <KitProductCard key={product.id} product={product} onAdd={onAdd} onSave={onSave} whatsappNumber={whatsappNumber} portalMode />)}</div>
+  </section>
 }
 
 function safeCustomerReturnTo(value: string | null): string | null {
