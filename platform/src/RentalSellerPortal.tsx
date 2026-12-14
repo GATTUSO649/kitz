@@ -118,7 +118,7 @@ export function RentalSellerPortalPage() {
         if (!active) return
         const status = issue && typeof issue === 'object' && 'status' in issue ? issue.status : null
         if (status === 401) {
-          navigate('/marketplace/shop-owner/login', { replace: true })
+          navigate('/rental-shop/signin', { replace: true })
           return
         }
         setError(issue instanceof Error ? issue.message : 'Rental seller data is unavailable.')
@@ -133,7 +133,7 @@ export function RentalSellerPortalPage() {
     try {
       await marketplaceFetch(`${root}/logout`, { method: 'POST' })
     } finally {
-      navigate('/marketplace/shop-owner/login', { replace: true })
+      navigate('/rental-shop/signin', { replace: true })
     }
   }
 
@@ -197,7 +197,7 @@ export function RentalSellerPortalPage() {
     event.preventDefault()
     if (!seller) return
     const form = new FormData(event.currentTarget)
-    await mutate('/api/v1/marketplace/seller/profile', 'PATCH', {
+    await mutate(`${root}/profile`, 'PATCH', {
       name: form.get('name'),
       phone: form.get('phone'),
       whatsapp: form.get('whatsapp'),
@@ -230,8 +230,8 @@ export function RentalSellerPortalPage() {
 
   return <main className="rental-seller-portal">
     <header className="rental-seller-header">
-      <Link to="/marketplace" className="rental-seller-brand" aria-label="MATRIX Marketplace"><SiteImage slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" /><span>RENTAL SELLER</span></Link>
-      <div className="rental-seller-header-actions"><Link to="/marketplace">Marketplace</Link><button type="button" title="Sign out" aria-label="Sign out" disabled={busy} onClick={() => void signOut()}><LogOut size={17} /></button></div>
+      <Link to="/shops" className="rental-seller-brand" aria-label="MATRIX Rental Shops"><SiteImage slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" /><span>RENTAL SELLER</span></Link>
+      <div className="rental-seller-header-actions"><Link to="/shops">Rental shops</Link><button type="button" title="Sign out" aria-label="Sign out" disabled={busy} onClick={() => void signOut()}><LogOut size={17} /></button></div>
     </header>
     <div className="rental-seller-layout">
       <aside className="rental-seller-sidebar"><span className="rental-seller-section-label">MY BUSINESS</span><nav aria-label="Rental seller portal">{sections.map(({ id, label, icon: Icon }) => <button type="button" key={id} className={section === id ? 'active' : ''} onClick={() => { setSection(id); setEditingProduct(null) }}><Icon size={17} /><span>{label}</span>{id === 'notifications' && unreadCount > 0 && <b>{unreadCount}</b>}</button>)}</nav><div className="rental-seller-sidebar-footer"><ShieldCheck size={16} /><span>Assigned shop access</span></div></aside>

@@ -7,7 +7,7 @@ import { database } from '../../database/connection.js'
 import { marketplaceAuditLogs, marketplaceCategories, marketplaceCounties, marketplaceProductImages, marketplaceProductViews, marketplaceProducts, marketplaceRentalAssignments, marketplaceRentalInvoices, marketplaceRentalMaintenance, marketplaceRentalNotifications, marketplaceRentalPayments, marketplaceRentalTenancies, marketplaceRentalUnits, marketplaceSellerAccounts, marketplaceSellerSessions, marketplaceSellers, marketplaceShops, marketplaceSubcategories } from '../../database/schema.js'
 import { isShareableMarketplaceImageUrl, marketplaceImageDeliveryUrl } from './images.js'
 import { currentSeller, type MarketplaceSellerSession } from './seller-portal.js'
-import { createListingReference, hashSecret, normalizeKenyanPhone } from './security.js'
+import { createListingReference, createListingSlug, hashSecret, normalizeKenyanPhone } from './security.js'
 import { createAccountRateLimiter } from '../../security/distributed-rate-limit.js'
 import { initiateStkPush, DarajaRequestError, DarajaUnavailableError } from '../payments/daraja.js'
 
@@ -187,6 +187,41 @@ rentalSellerRouter.post('/login', rentalLoginLimiter, async (request, response, 
 rentalSellerRouter.get('/session', requireRentalSeller, (_request, response) => {
   response.setHeader('Cache-Control', 'no-store')
   response.json({ data: currentSeller(response) })
+})
+
+rentalSellerRouter.patch('/profile', requireRentalSeller, async (request, response, next) => {
+  const parsed = z.object({
+    name: z.string().trim().min(2).max(120),
+    phone: z.string().trim().max(24),
+    whatsapp: z.string().trim().max(24).optional().or(z.literal('')),
+    countyCode: z.string().regex(/^\d{3}$/),
+    subcounty: z.string().trim().min(2).max(100),
+    town: z.string().trim().min(2).max(100),
+    area: z.string().trim().max(120).optional(),
+  }).strict().safeParse(request.body)
+  if (!parsed.success) return response.status(400).json({ error: { code: 'INVALID_RENTAL_SELLER_PROFILE', message: 'Check your rental seller profile details and try again.' } })
+  if (!database) return unavailable(response)
+  try {
+    const seller = currentSeller(response)
+    const [county] = await database.select({ id: marketplaceCounties.id }).from(marketplaceCounties)
+      .where(and(eq(marketplaceCounties.code, parsed.data.countyCode), eq(marketplaceCounties.active, true))).limit(1)
+    if (!county) return response.status(400).json({ error: { code: 'INVALID_RENTAL_SELLER_LOCATION', message: 'Choose an active county.' } })
+    const [updated] = await database.transaction(async (transaction) => {
+      const rows = await transaction.update(marketplaceSellers).set({
+        name: parsed.data.name,
+        phone: normalizeKenyanPhone(parsed.data.phone),
+        whatsapp: parsed.data.whatsapp ? normalizeKenyanPhone(parsed.data.whatsapp) : null,
+        countyId: county.id,
+        subcounty: parsed.data.subcounty,
+        town: parsed.data.town,
+        area: parsed.data.area || null,
+      }).where(and(eq(marketplaceSellers.id, seller.sellerId), eq(marketplaceSellers.accountId, seller.id))).returning({ id: marketplaceSellers.id })
+      if (rows[0]) await transaction.insert(marketplaceAuditLogs).values({ action: 'rental_seller.profile.updated', resourceType: 'marketplace_seller_account', resourceId: seller.id })
+      return rows
+    })
+    if (!updated) return response.status(404).json({ error: { code: 'RENTAL_SELLER_PROFILE_NOT_FOUND', message: 'Rental seller profile could not be found.' } })
+    response.json({ data: { updated: true } })
+  } catch (error) { next(error) }
 })
 
 rentalSellerRouter.post('/logout', async (request, response, next) => {
@@ -436,6 +471,49 @@ rentalSellerRouter.get('/categories', requireRentalSeller, async (_request, resp
       .from(marketplaceCategories).where(eq(marketplaceCategories.active, true)).orderBy(marketplaceCategories.name)
     response.setHeader('Cache-Control', 'no-store')
     response.json({ data: categories })
+  } catch (error) { next(error) }
+})
+
+const createRentalProductSchema = z.object({
+  title: z.string().trim().min(5).max(160),
+  description: z.string().trim().min(30).max(5000),
+  categoryId: z.string().uuid(),
+  condition: z.enum(['new', 'like_new', 'good', 'fair', 'used']),
+  priceKes: z.number().int().positive().max(100_000_000),
+  negotiable: z.boolean(),
+}).strict()
+
+rentalSellerRouter.post('/products', requireRentalSeller, async (request, response, next) => {
+  const parsed = createRentalProductSchema.safeParse(request.body)
+  if (!parsed.success) return response.status(400).json({ error: { code: 'INVALID_RENTAL_PRODUCT', message: 'Check the product details and try again.' } })
+  if (!database) return unavailable(response)
+  try {
+    const seller = currentSeller(response)
+    const [shop] = await database.select({ id: marketplaceShops.id }).from(marketplaceShops)
+      .where(and(eq(marketplaceShops.sellerAccountId, seller.id), eq(marketplaceShops.status, 'active'))).limit(1)
+    if (!shop) return response.status(409).json({ error: { code: 'RENTAL_PUBLIC_SHOP_REQUIRED', message: 'An active rental shop profile is required to add products.' } })
+    const [category] = await database.select({ id: marketplaceCategories.id }).from(marketplaceCategories)
+      .where(and(eq(marketplaceCategories.id, parsed.data.categoryId), eq(marketplaceCategories.active, true))).limit(1)
+    if (!category) return response.status(400).json({ error: { code: 'INVALID_LISTING_CATEGORY', message: 'Choose an active category.' } })
+    const reference = createListingReference()
+    const now = new Date()
+    const expiresAt = new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000)
+    const [product] = await database.transaction(async (transaction) => {
+      const rows = await transaction.insert(marketplaceProducts).values({
+        reference,
+        slug: createListingSlug(parsed.data.title, reference),
+        ...parsed.data,
+        sellerId: seller.sellerId,
+        shopId: shop.id,
+        status: 'published',
+        publishedAt: now,
+        expiresAt,
+      }).returning({ reference: marketplaceProducts.reference, slug: marketplaceProducts.slug })
+      if (rows[0]) await transaction.insert(marketplaceAuditLogs).values({ action: 'rental_seller.product_created', resourceType: 'marketplace_product', resourceId: rows[0].reference, metadata: { sellerAccountId: seller.id, shopId: shop.id } })
+      return rows
+    })
+    if (!product) return response.status(500).json({ error: { code: 'RENTAL_PRODUCT_CREATE_FAILED', message: 'The product could not be added to your rental shop.' } })
+    response.status(201).json({ data: { created: true, reference: product.reference, slug: product.slug } })
   } catch (error) { next(error) }
 })
 
