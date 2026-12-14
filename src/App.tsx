@@ -20,7 +20,6 @@ import { GoogleMapView } from './components/GoogleMapView'
 import { KenyanPhoneInput } from './components/KenyanPhoneInput'
 import { CustomerPortalLayout } from './layouts/CustomerPortalLayout'
 import { AuthLayout } from './layouts/AuthLayout'
-import { DelayedBrandLoader } from './components/BrandLoader'
 import { useNotifications, userFacingErrorMessage } from './components/notification-api'
 import { StoreImage } from './components/StoreImage'
 import { useStoreWhatsAppNumber } from './components/whatsapp-product'
@@ -822,15 +821,15 @@ function App() {
   if (pagePath === '/admin/activate') return <Suspense fallback={null}><AdminActivationPage /></Suspense>
   if (isSuperAdminPage) {
     const isSuperAdminAuthRoute = ['/super-admin/signup', '/super-admin/login', '/super-admin/verify', '/super-admin/fingerprint-verification', '/super-admin/fingerprint-enrollment'].includes(pagePath)
-    return <Suspense fallback={isSuperAdminAuthRoute ? <DelayedBrandLoader label="Loading Super Administrator sign-in" /> : null}>{isSuperAdminAuthRoute ? <SuperAdminRoute /> : <SuperAdminConsole />}</Suspense>
+    return <Suspense fallback={null}>{isSuperAdminAuthRoute ? <SuperAdminRoute /> : <SuperAdminConsole />}</Suspense>
   }
-  if (roleAdminPage) return <Suspense fallback={pagePath.endsWith('/login') ? <DelayedBrandLoader label="Loading administrator sign-in" /> : null}><RolePortalRoute /></Suspense>
-  if (isAdminPage) return <Suspense fallback={pagePath.endsWith('/login') ? <DelayedBrandLoader label="Loading administrator sign-in" /> : null}><AdminRoute /></Suspense>
-  if (isOperationsPage) return <Suspense fallback={<DelayedBrandLoader label="Loading operations sign-in" />}><OperationsRoute /></Suspense>
+  if (roleAdminPage) return <Suspense fallback={null}><RolePortalRoute /></Suspense>
+  if (isAdminPage) return <Suspense fallback={null}><AdminRoute /></Suspense>
+  if (isOperationsPage) return <Suspense fallback={null}><OperationsRoute /></Suspense>
   if (isItAdminPage) return <Navigate to="/operations" replace />
 
   if (isAccountPortalRoute || isCustomerAuthRoute) {
-    if (!authChecked) return <DelayedBrandLoader label="Checking your account" />
+    if (!authChecked) return null
     if (isAccountPortalRoute && (!accountUser || pagePath === '/account' || !isPortalPath)) {
       return <div className="standalone-page auth-checking"><div className="catalogue-state"><strong>{accountUser ? 'Opening your account…' : 'Taking you to sign in…'}</strong></div></div>
     }
@@ -849,7 +848,7 @@ function App() {
           onSubmit={(event) => void submitAuth(event)}
         />
       : <CustomerAuthInfoPage kind={pagePath === '/forgot-password' ? 'forgot' : pagePath === '/reset-password' ? 'reset' : 'verify'} />
-    if (isCustomerAuthRoute) return <AuthLayout><Suspense fallback={<DelayedBrandLoader label="Loading sign-in" />}>{authPage}</Suspense></AuthLayout>
+    if (isCustomerAuthRoute) return <AuthLayout><Suspense fallback={null}>{authPage}</Suspense></AuthLayout>
     if (!accountUser) return null
     const content = pagePath === '/account' || pagePath === '/account/dashboard'
       ? <CustomerPortalOverview
