@@ -1609,6 +1609,16 @@ details.faq-card {
 .rental-application-accept { display: flex !important; align-items: flex-start !important; gap: 8px !important; padding: 10px 12px; border: 1px solid #dfe9e2; border-radius: 5px; background: #f7fbf8; line-height: 1.5; }
 .rental-application-accept input { width: 15px !important; height: 15px; min-height: 15px !important; flex: 0 0 15px; margin-top: 1px; accent-color: #0d4da2; }
 .rental-application-accept a { color: #0d4da2; font-weight: 800; text-decoration: underline; }
+.rental-application-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px; margin-bottom: 16px; padding-bottom: 14px; border-bottom: 1px solid #e2e8ee; }
+.rental-application-brand { min-width: 0; display: flex; align-items: center; gap: 12px; }
+.rental-application-brand img { width: 126px; height: 42px; flex: 0 0 auto; padding: 4px 8px; border-radius: 4px; background: #071f3d; object-fit: contain; }
+.rental-application-brand > div { min-width: 0; }
+.rental-application-brand span { display: block; color: #0d4da2; font-size: 10px; font-weight: 800; letter-spacing: .08em; }
+.rental-application-brand p { margin: 4px 0 0; color: #526357; font-size: 11px; line-height: 1.4; }
+.rental-application-header .rental-shop-back { margin: 0; white-space: nowrap; }
+.rental-application-form-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid #e2e8ee; }
+.rental-application-form-footer > div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; }
+.rental-application-form-footer > div a { color: #0d4da2; font-size: 10px; font-weight: 800; text-decoration: underline; }
 .rental-application-page { flex-direction: column; align-items: center; justify-content: center; }
 .rental-application-page .seller-auth-legal { position: relative; bottom: auto; left: auto; width: 100%; margin: 12px 0 0; display: flex; justify-content: center; gap: 16px; color: #edf5ff; font-size: 10px; }
 @media (max-width: 700px) {
@@ -1627,6 +1637,12 @@ details.faq-card {
 @media (max-width: 760px) {
   .rental-application-page { align-items: center; justify-content: flex-start; padding-top: 82px; }
   .seller-auth-page > .seller-auth-card.rental-application-card { width: 100%; max-height: none; padding: 22px 18px; }
+  .rental-application-header { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .rental-application-brand { align-items: flex-start; }
+  .rental-application-brand img { width: 112px; height: 38px; }
+  .rental-application-header .rental-shop-back { justify-self: start; }
+  .rental-application-form-footer { align-items: flex-start; flex-direction: column; }
+  .rental-application-form-footer > div { justify-content: flex-start; }
   .rental-application-fields { grid-template-columns: minmax(0, 1fr); gap: 11px; }
   .rental-application-fields > .is-wide, .rental-application-fields > .rental-application-categories, .rental-application-fields > .rental-application-accept { grid-column: auto; }
   .rental-application-steps { gap: 5px; }
