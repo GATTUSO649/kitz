@@ -21,7 +21,22 @@ export function SecondHandSellerLoginPage() {
       setError(issue instanceof TypeError ? 'Could not reach the seller sign-in service.' : issue instanceof Error ? issue.message : 'Sign in failed.')
     } finally { setBusy(false) }
   }
-  return <main className="seller-auth-page"><Link to="/marketplace" className="seller-auth-brand" aria-label="Second-Hand Marketplace"><ShoppingBag size={42} /><span><strong>SECOND-HAND MARKETPLACE</strong><small>Seller account</small></span></Link><section className="seller-auth-card"><span className="seller-eyebrow">SECOND-HAND MARKETPLACE SELLER</span><h1>Second-Hand Seller Sign In</h1><p>Sign in to verify and manage your second-hand listings.</p>{error && <div className="seller-error" role="alert"><CircleAlert size={16} />{error}</div>}<form className="seller-account-form" onSubmit={submit}><label>Email address<input required type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} /></label><label>Password<input required type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} /></label><button className="seller-primary-button" disabled={busy}>{busy ? 'Signing in…' : <>Sign in <ArrowRight size={16} /></>}</button></form><p className="seller-auth-switch">New to selling? <Link to="/marketplace/seller/signup">Create a second-hand seller account</Link></p></section><footer className="seller-auth-legal"><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link></footer></main>
+  return <main className="seller-auth-page">
+    <Link to="/marketplace" className="seller-auth-brand" aria-label="Second-Hand Marketplace"><ShoppingBag size={42} /><span><strong>SECOND-HAND MARKETPLACE</strong><small>Seller account</small></span></Link>
+    <section className="seller-auth-card">
+      <span className="seller-eyebrow">SECOND-HAND MARKETPLACE SELLER</span>
+      <h1>Second-Hand Seller Sign In</h1>
+      <p>Sign in to verify and manage your second-hand listings.</p>
+      {error && <div className="seller-error" role="alert"><CircleAlert size={16} />{error}</div>}
+      <form className="seller-account-form" onSubmit={submit}>
+        <label>Email address<input required type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} /></label>
+        <label>Password<input required type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} /></label>
+        <button className="seller-primary-button" disabled={busy}>{busy ? 'Signing in…' : <>Sign in <ArrowRight size={16} /></>}</button>
+      </form>
+      <p className="seller-auth-switch">New to selling? <Link to="/marketplace/seller/signup">Create a second-hand seller account</Link></p>
+      <footer className="seller-auth-legal"><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link></footer>
+    </section>
+  </main>
 }
 
 export function RentalSellerLoginPage() {
