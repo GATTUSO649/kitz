@@ -1,0 +1,324 @@
+.portal-shell {
+  --portal-navy: #10243d;
+  --portal-blue: #1769aa;
+  --portal-blue-strong: #10568f;
+  --portal-sky: #eaf3fb;
+  --portal-canvas: #f2f5f7;
+  --portal-card: #ffffff;
+  --portal-text: #1b2b3a;
+  --portal-muted: #6b7b8a;
+  --portal-line: #dde5ea;
+  --portal-gold: #f4b942;
+  background: var(--portal-canvas);
+  color: var(--portal-text);
+}
+
+.portal-shell .portal-sidebar {
+  border-right: 1px solid #17344f;
+  background: #10243d;
+  color: #fff;
+}
+
+.portal-shell .portal-sidebar-brand {
+  min-height: 72px;
+  border-bottom: 1px solid rgba(255,255,255,.10);
+}
+
+.portal-shell .portal-sidebar-brand small,
+.portal-shell .portal-nav-group h2 {
+  color: #91a8bd;
+}
+
+.portal-shell .portal-nav-group a {
+  min-height: 44px;
+  border: 0;
+  border-radius: 6px;
+  color: #cbd7e3;
+}
+
+.portal-shell .portal-nav-group a svg { color: #91a8bd; }
+.portal-shell .portal-nav-group a:hover {
+  background: #183553;
+  color: #fff;
+}
+.portal-shell .portal-nav-group a.active {
+  border: 0;
+  background: #1769aa;
+  box-shadow: inset 3px 0 var(--portal-gold);
+  color: #fff;
+}
+.portal-shell .portal-nav-group a.active svg { color: #fff; }
+
+.portal-shell .portal-continue-shopping {
+  border: 1px solid rgba(244,185,66,.55);
+  background: transparent;
+  color: #f7ca72;
+}
+.portal-shell .portal-continue-shopping:hover { background: rgba(244,185,66,.10); }
+.portal-shell .portal-sidebar-identity { border-top: 1px solid rgba(255,255,255,.10); }
+.portal-shell .portal-sidebar-identity strong { color: #fff; }
+.portal-shell .portal-sidebar-identity small { color: #9fb0c0; }
+.portal-shell .portal-sidebar-identity > button { color: #d0dae4; }
+.portal-shell .portal-avatar { border: 1px solid #80add1; background: #1769aa; color: #fff; }
+
+.portal-shell .portal-workspace,
+.portal-shell .portal-main {
+  background: var(--portal-canvas);
+  color: var(--portal-text);
+}
+
+.portal-shell .portal-topbar {
+  min-height: 68px;
+  border-bottom: 1px solid var(--portal-line);
+  background: rgba(255,255,255,.96);
+  box-shadow: 0 2px 12px rgba(16,36,61,.05);
+  backdrop-filter: blur(10px);
+}
+.portal-shell .portal-topbar-actions > a,
+.portal-shell .portal-account-menu > button {
+  border: 1px solid var(--portal-line);
+  background: #fff;
+  color: #405368;
+}
+.portal-shell .portal-cart-count { border: 2px solid #fff; background: var(--portal-blue); color: #fff; }
+.portal-shell .portal-account-dropdown {
+  border: 1px solid var(--portal-line);
+  background: #fff;
+  box-shadow: 0 14px 36px rgba(16,36,61,.14);
+}
+.portal-shell .portal-account-dropdown strong,
+.portal-shell .portal-account-dropdown > a,
+.portal-shell .portal-account-dropdown > button { color: var(--portal-text); }
+.portal-shell .portal-account-dropdown small { color: var(--portal-muted); }
+
+.portal-shell .portal-main { padding: 28px 34px 42px; }
+.portal-shell .portal-page-header {
+  min-height: 112px;
+  margin-bottom: 16px;
+  padding: 22px 24px;
+  border: 1px solid var(--portal-line);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 4px 16px rgba(16,36,61,.04);
+}
+.portal-shell .customer-portal-content:has(.portal-metrics) > .portal-page-header {
+  min-height: 180px;
+  align-items: center;
+  border: 0;
+  background:
+    linear-gradient(105deg, rgba(12,34,58,.98) 0%, rgba(16,43,70,.92) 58%, rgba(23,105,170,.68) 100%),
+    url('/kitz-jersey-hero.png') 88% 35% / 50% auto no-repeat;
+  box-shadow: 0 10px 28px rgba(16,36,61,.10);
+}
+.portal-shell .portal-page-header h1,
+.portal-shell .portal-section-heading h2,
+.portal-shell .portal-dashboard-lower h2 { color: var(--portal-navy); }
+.portal-shell .customer-portal-content:has(.portal-metrics) > .portal-page-header h1,
+.portal-shell .customer-portal-content:has(.portal-metrics) > .portal-page-header .standalone-intro { color: #fff; }
+.portal-shell .customer-portal-content:has(.portal-metrics) > .portal-page-header .eyebrow { color: #acd1ef; }
+.portal-shell .portal-page-header .standalone-intro { color: var(--portal-muted); }
+.portal-shell .portal-profile-link {
+  border: 1px solid var(--portal-line);
+  background: #fff;
+  color: var(--portal-navy);
+}
+.portal-shell .customer-portal-content:has(.portal-metrics) > .portal-page-header .portal-profile-link {
+  border-color: var(--portal-gold);
+  background: var(--portal-gold);
+  color: #18304a;
+}
+
+.portal-shell .portal-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0 0 18px; }
+.portal-shell .portal-metric {
+  min-height: 112px;
+  border: 1px solid var(--portal-line);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 4px 16px rgba(16,36,61,.04);
+  transition: border-color .16s ease, box-shadow .16s ease, transform .16s ease;
+}
+.portal-shell .portal-metric:hover {
+  border-color: #b7cad8;
+  box-shadow: 0 9px 22px rgba(16,36,61,.09);
+  transform: translateY(-2px);
+}
+.portal-shell .portal-metric > span,
+.portal-shell .portal-metric small { color: var(--portal-muted); }
+.portal-shell .portal-metric > span svg { color: var(--portal-blue); }
+.portal-shell .portal-metric strong { color: var(--portal-navy); }
+
+.portal-shell .portal-dashboard-kits .portal-featured-kits,
+.portal-shell .portal-panel,
+.portal-shell .portal-cart-panel,
+.portal-shell .portal-wishlist-grid,
+.portal-shell .portal-settings-links,
+.portal-shell .portal-address-card,
+.portal-shell .portal-order-detail,
+.portal-shell .portal-support-requests > article,
+.portal-shell .portal-chat,
+.portal-shell .portal-form,
+.portal-shell .portal-address-form,
+.portal-shell .portal-support-form,
+.portal-shell .portal-tracking-panel,
+.portal-shell .portal-summary-card {
+  border: 1px solid var(--portal-line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--portal-text);
+  box-shadow: 0 4px 16px rgba(16,36,61,.04);
+}
+
+.portal-shell .portal-dashboard-kits .portal-featured-kits {
+  width: 100%;
+  margin: 0 0 16px;
+  padding: 16px;
+  background: #fff;
+}
+.portal-shell .portal-dashboard-kits .portal-featured-kits .section-heading {
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #edf1f4;
+}
+.portal-shell .portal-dashboard-kits .portal-featured-kits .section-heading h2 { color: var(--portal-navy); }
+.portal-shell .portal-dashboard-kits .portal-featured-kits .text-link,
+.portal-shell .portal-section-heading > a,
+.portal-shell .portal-order-actions a,
+.portal-shell .portal-settings-links > a,
+.portal-shell .portal-retry-link { color: var(--portal-blue); }
+.portal-shell .portal-featured-kits .product-grid,
+.portal-shell .portal-marketplace-page .product-grid,
+.portal-shell .portal-product-page .product-recommend-section .product-grid,
+.portal-shell .portal-wishlist-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+
+.portal-shell .kitz-kit-card,
+.portal-shell .portal-featured-kits .product-card,
+.portal-shell .portal-marketplace-page .product-card,
+.portal-shell .portal-product-page .product-recommend-section .product-card,
+.portal-shell .portal-wishlist-card {
+  border: 1px solid var(--portal-line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--portal-text);
+  box-shadow: 0 3px 12px rgba(16,36,61,.05);
+}
+.portal-shell .kitz-kit-card .kit-card-media,
+.portal-shell .portal-featured-kits .product-media,
+.portal-shell .portal-marketplace-page .product-media,
+.portal-shell .portal-product-page .product-recommend-section .product-media,
+.portal-shell .portal-wishlist-card img {
+  background: #eef3f6;
+}
+.portal-shell .kitz-kit-card .kit-card-team-copy strong,
+.portal-shell .portal-featured-kits .product-info h3,
+.portal-shell .portal-featured-kits .product-info h3 a,
+.portal-shell .portal-wishlist-card strong { color: var(--portal-navy); }
+.portal-shell .kitz-kit-card .kit-card-price,
+.portal-shell .portal-featured-kits .product-info .product-price,
+.portal-shell .portal-wishlist-card .product-price { color: var(--portal-blue-strong); }
+.portal-shell .kitz-kit-card .kit-card-buy,
+.portal-shell .portal-featured-kits .product-card-buy,
+.portal-shell .portal-wishlist-card .wishlist-add,
+.portal-shell .portal-row-actions button,
+.portal-shell .portal-form .button,
+.portal-shell .portal-address-form .button,
+.portal-shell .portal-support-form .button {
+  border: 1px solid var(--portal-blue);
+  border-radius: 6px;
+  background: var(--portal-blue);
+  color: #fff;
+}
+
+.portal-shell .portal-order-row,
+.portal-shell .portal-address-card,
+.portal-shell .portal-settings-links,
+.portal-shell .portal-notification-list article,
+.portal-shell .portal-support-requests > article {
+  border-color: var(--portal-line);
+  background: #fff;
+  color: var(--portal-text);
+}
+.portal-shell .portal-order-reference > span,
+.portal-shell .portal-order-date > span,
+.portal-shell .portal-order-payment,
+.portal-shell .portal-address-card span,
+.portal-shell .portal-settings-links small,
+.portal-shell .portal-footer,
+.portal-shell .portal-summary-card > p { color: var(--portal-muted); }
+.portal-shell .portal-status { border-radius: 999px; }
+
+.portal-shell .portal-form input,
+.portal-shell .portal-address-form input,
+.portal-shell .portal-address-form select,
+.portal-shell .portal-support-form textarea,
+.portal-shell .portal-form select,
+.portal-shell .portal-payment-status > label input {
+  border: 1px solid #cbd7df;
+  border-radius: 6px;
+  background: #f8fafb;
+  color: var(--portal-text);
+  color-scheme: light;
+}
+.portal-shell .portal-form input:focus,
+.portal-shell .portal-address-form input:focus,
+.portal-shell .portal-address-form select:focus,
+.portal-shell .portal-support-form textarea:focus,
+.portal-shell .portal-form select:focus,
+.portal-shell .portal-payment-status > label input:focus {
+  border-color: var(--portal-blue);
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(23,105,170,.12);
+  outline: 0;
+}
+
+.portal-shell .portal-footer {
+  border-top: 1px solid var(--portal-line);
+  background: #fff;
+  color: var(--portal-muted);
+}
+.portal-shell .portal-footer a { color: var(--portal-blue); }
+
+.portal-shell .portal-cart-panel,
+.portal-shell .portal-checkout-page .checkout-form,
+.portal-shell .portal-cart-heading,
+.portal-shell .portal-cart-page .portal-cart-heading {
+  color: var(--portal-text);
+}
+.portal-shell .portal-cart-panel { background: #fff; }
+.portal-shell .portal-cart-panel .cart-page-total { border-left-color: var(--portal-line); }
+.portal-shell .portal-cart-line-total { color: var(--portal-navy); }
+.portal-shell .portal-checkout-page .checkout-form label,
+.portal-shell .portal-checkout-page .checkout-form label > span,
+.portal-shell .portal-checkout-page .checkout-disclaimer,
+.portal-shell .portal-checkout-page .checkout-total { color: var(--portal-text); }
+
+@media (max-width: 1100px) {
+  .portal-shell .portal-featured-kits .product-grid,
+  .portal-shell .portal-marketplace-page .product-grid,
+  .portal-shell .portal-product-page .product-recommend-section .product-grid,
+  .portal-shell .portal-wishlist-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+@media (max-width: 760px) {
+  .portal-shell .portal-main { padding: 16px 12px 28px; }
+  .portal-shell .portal-page-header { min-height: 96px; padding: 16px; }
+  .portal-shell .customer-portal-content:has(.portal-metrics) > .portal-page-header {
+    min-height: 150px;
+    padding: 18px;
+    background:
+      linear-gradient(105deg, rgba(12,34,58,.98) 0%, rgba(16,43,70,.92) 70%, rgba(23,105,170,.78) 100%),
+      url('/kitz-jersey-hero.png') 92% 50% / cover no-repeat;
+  }
+  .portal-shell .portal-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .portal-shell .portal-metric { min-height: 96px; padding: 12px; }
+  .portal-shell .portal-featured-kits .product-grid,
+  .portal-shell .portal-marketplace-page .product-grid,
+  .portal-shell .portal-product-page .product-recommend-section .product-grid,
+  .portal-shell .portal-wishlist-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .portal-shell .portal-cart-panel .cart-page-total { border-left: 0; border-top-color: var(--portal-line); }
+}
+
+@media (max-width: 420px) {
+  .portal-shell .portal-main { padding-right: 10px; padding-left: 10px; }
+  .portal-shell .portal-metric { min-height: 88px; padding: 10px; }
+  .portal-shell .portal-metric strong { font-size: 22px; }
+}
