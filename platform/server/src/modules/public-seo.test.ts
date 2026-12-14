@@ -24,8 +24,9 @@ test('MarketHub robots and sitemap use the apex domain and contain public URLs o
   await withRouter(createMarketHubSeoRouter(async () => [
     { path: '/marketplace/products/used-bike', lastModified: '2026-12-02T12:30:00.000Z' },
     { path: '/marketplace?category=home-goods' },
-    { path: '/marketplace/shops/directory' },
-    { path: '/marketplace/shops/local-store', lastModified: '2026-11-20T08:00:00.000Z' },
+    { path: '/rental-shop' },
+    { path: '/shops' },
+    { path: '/shops/local-store', lastModified: '2026-11-20T08:00:00.000Z' },
     { path: '/admin/dashboard' },
     { path: '/marketplace/seller/dashboard' },
   ]), async (origin) => {
@@ -48,8 +49,9 @@ test('MarketHub robots and sitemap use the apex domain and contain public URLs o
     assert.match(xml, /^<\?xml version="1\.0" encoding="UTF-8"\?><urlset[^>]+>/)
     assert.match(xml, /https:\/\/matrixx\.co\.ke\/marketplace\/products\/used-bike/)
     assert.match(xml, /https:\/\/matrixx\.co\.ke\/marketplace\?category=home-goods/)
-    assert.match(xml, /https:\/\/matrixx\.co\.ke\/marketplace\/shops\/directory/)
-    assert.match(xml, /https:\/\/matrixx\.co\.ke\/marketplace\/shops\/local-store/)
+    assert.match(xml, /https:\/\/matrixx\.co\.ke\/rental-shop/)
+    assert.match(xml, /https:\/\/matrixx\.co\.ke\/shops/)
+    assert.match(xml, /https:\/\/matrixx\.co\.ke\/shops\/local-store/)
     assert.match(xml, /<lastmod>2026-12-02T12:30:00\.000Z<\/lastmod>/)
     assert.doesNotMatch(xml, /kitz\.onrender\.com|\/admin\/|\/api\/|\/seller\/|unpublished|phone|email|payment/)
     const locations = [...xml.matchAll(/<loc>(.*?)<\/loc>/g)].map((match) => match[1])
@@ -65,8 +67,9 @@ test('MarketHub sitemap is valid and useful with empty data or a database failur
       assert.equal(response.status, 200)
       assert.match(xml, /<urlset/)
       assert.match(xml, /https:\/\/matrixx\.co\.ke\/marketplace/)
-      assert.match(xml, /https:\/\/matrixx\.co\.ke\/marketplace\/shops\/directory/)
-      assert.doesNotMatch(xml, /\/marketplace\?category=|\/marketplace\/shops\/(?!directory)[^<]+/)
+      assert.match(xml, /https:\/\/matrixx\.co\.ke\/rental-shop/)
+      assert.match(xml, /https:\/\/matrixx\.co\.ke\/shops/)
+      assert.doesNotMatch(xml, /\/marketplace\?category=|\/marketplace\/shops\/|\/shops\/[^<]+/)
       assert.doesNotMatch(xml, /private database details/)
     })
   }
@@ -110,7 +113,7 @@ test('MarketHub sitemap mapping drops empty categories and shops and timestamps 
   assert.deepEqual(entries.map(({ path }) => path), [
     '/marketplace?category=used-books',
     '/marketplace?category=used-books&subcategory=fiction',
-    '/marketplace/shops/bookshop',
+    '/shops/bookshop',
   ])
   assert.ok(entries.every((entry) => entry.lastModified === updatedAt))
 })
@@ -150,6 +153,11 @@ test('MarketHub initial HTML metadata has route canonicals and safe noindex defa
   const directory = marketHubRouteMetadata('/marketplace/shops/directory')
   assert.equal(directory.indexable, true)
   assert.equal(directory.path, '/marketplace/shops/directory')
+  const rentalHome = marketHubRouteMetadata('/rental-shop')
+  assert.equal(rentalHome.indexable, true)
+  assert.equal(rentalHome.title, 'Rental Shop Products in Kenya | MATRIX')
+  const rentalSellerPortal = marketHubRouteMetadata('/rental-shop/seller')
+  assert.equal(rentalSellerPortal.robots, 'noindex,nofollow')
   const privateRoute = marketHubRouteMetadata('/marketplace/seller/login')
   assert.equal(privateRoute.robots, 'noindex,nofollow')
   assert.equal(marketHubRobotsDirective(true), 'index,follow')

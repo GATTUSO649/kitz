@@ -91,7 +91,7 @@ marketplaceRouter.get('/products', productSearchLimiter, async (request, respons
     return
   }
   try {
-    const conditions = [eq(marketplaceProducts.status, 'published'), gt(marketplaceProducts.expiresAt, new Date()), or(isNull(marketplaceProducts.shopId), eq(marketplaceShops.status, 'active'))!]
+    const conditions = [eq(marketplaceProducts.status, 'published'), gt(marketplaceProducts.expiresAt, new Date()), isNull(marketplaceProducts.shopId)]
     if (filters.q) conditions.push(or(ilike(marketplaceProducts.title, `%${filters.q}%`), ilike(marketplaceProducts.description, `%${filters.q}%`))!)
     if (filters.category) conditions.push(eq(marketplaceCategories.slug, filters.category))
     if (filters.shop) conditions.push(eq(marketplaceShops.slug, filters.shop))
@@ -277,6 +277,70 @@ marketplaceRouter.get('/products/:slug/images/:imageIndex/share', productShareIm
   } catch (error) {
     next(error)
   }
+})
+
+const rentalShopProductQuery = z.object({
+  q: z.string().trim().max(120).optional(),
+  category: z.string().trim().max(120).optional(),
+  page: z.coerce.number().int().min(1).max(100_000).default(1),
+  limit: z.coerce.number().int().min(1).max(48).default(24),
+})
+
+marketplaceRouter.get('/rental-shop/products', productSearchLimiter, async (request, response, next) => {
+  const parsed = rentalShopProductQuery.safeParse(request.query)
+  if (!parsed.success) return response.status(400).json({ error: { code: 'INVALID_QUERY', message: 'Rental shop product filters are invalid.' } })
+  if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Rental shop products are temporarily unavailable.' } })
+  try {
+    const { q, category, page, limit } = parsed.data
+    const conditions = [eq(marketplaceProducts.status, 'published'), gt(marketplaceProducts.expiresAt, new Date()), eq(marketplaceShops.status, 'active')]
+    if (q) conditions.push(or(ilike(marketplaceProducts.title, `%${q}%`), ilike(marketplaceProducts.description, `%${q}%`), ilike(marketplaceShops.name, `%${q}%`))!)
+    if (category) conditions.push(eq(marketplaceCategories.slug, category))
+    const where = and(...conditions)
+    const offset = (page - 1) * limit
+    const [products, totalRows, categoryRows] = await Promise.all([
+      database.select({
+        id: marketplaceProducts.id,
+        reference: marketplaceProducts.reference,
+        slug: marketplaceProducts.slug,
+        title: marketplaceProducts.title,
+        description: marketplaceProducts.description,
+        condition: marketplaceProducts.condition,
+        priceKes: marketplaceProducts.priceKes,
+        negotiable: marketplaceProducts.negotiable,
+        featured: marketplaceProducts.featured,
+        publishedAt: marketplaceProducts.publishedAt,
+        category: marketplaceCategories.name,
+        categorySlug: marketplaceCategories.slug,
+        county: marketplaceCounties.name,
+        town: marketplaceSellers.town,
+        shopName: marketplaceShops.name,
+        shopSlug: marketplaceShops.slug,
+      }).from(marketplaceProducts)
+        .innerJoin(marketplaceCategories, eq(marketplaceProducts.categoryId, marketplaceCategories.id))
+        .innerJoin(marketplaceSellers, eq(marketplaceProducts.sellerId, marketplaceSellers.id))
+        .innerJoin(marketplaceCounties, eq(marketplaceSellers.countyId, marketplaceCounties.id))
+        .innerJoin(marketplaceShops, eq(marketplaceProducts.shopId, marketplaceShops.id))
+        .where(where).orderBy(desc(marketplaceProducts.publishedAt)).limit(limit).offset(offset),
+      database.select({ total: count() }).from(marketplaceProducts)
+        .innerJoin(marketplaceCategories, eq(marketplaceProducts.categoryId, marketplaceCategories.id))
+        .innerJoin(marketplaceSellers, eq(marketplaceProducts.sellerId, marketplaceSellers.id))
+        .innerJoin(marketplaceShops, eq(marketplaceProducts.shopId, marketplaceShops.id))
+        .where(where),
+      database.selectDistinct({ name: marketplaceCategories.name }).from(marketplaceProducts)
+        .innerJoin(marketplaceCategories, eq(marketplaceProducts.categoryId, marketplaceCategories.id))
+        .innerJoin(marketplaceShops, eq(marketplaceProducts.shopId, marketplaceShops.id))
+        .where(and(eq(marketplaceProducts.status, 'published'), gt(marketplaceProducts.expiresAt, new Date()), eq(marketplaceShops.status, 'active'), eq(marketplaceCategories.active, true)))
+        .orderBy(asc(marketplaceCategories.name)),
+    ])
+    const images = products.length ? await database.select({ productId: marketplaceProductImages.productId, imageUrl: marketplaceProductImages.imageUrl, isPrimary: marketplaceProductImages.isPrimary, sortOrder: marketplaceProductImages.sortOrder })
+      .from(marketplaceProductImages).where(inArray(marketplaceProductImages.productId, products.map((product) => product.id)))
+      .orderBy(desc(marketplaceProductImages.isPrimary), asc(marketplaceProductImages.sortOrder)) : []
+    const imageByProduct = new Map<string, string>()
+    for (const image of images) if (!imageByProduct.has(image.productId)) imageByProduct.set(image.productId, marketplaceImageDeliveryUrl(image.imageUrl, 640))
+    const total = Number(totalRows[0]?.total ?? 0)
+    response.setHeader('Cache-Control', 'no-store')
+    response.json({ data: products.map(({ id, ...product }) => ({ ...product, imageUrl: imageByProduct.get(id) ?? null })), categories: categoryRows.map(({ name }) => name), pagination: { page, limit, total, hasMore: offset + products.length < total } })
+  } catch (error) { next(error) }
 })
 
 marketplaceRouter.get('/shops', async (_request, response, next) => {

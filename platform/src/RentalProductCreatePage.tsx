@@ -45,7 +45,7 @@ export function RentalProductCreatePage() {
         return
       }
       if (!response.ok || !payload.data?.created) throw new Error(payload.error?.message ?? 'The product could not be added to your rental shop.')
-      navigate('/rental-shop', { replace: true })
+      navigate('/rental-shop/seller', { replace: true })
     } catch (issue) {
       setError(issue instanceof Error ? issue.message : 'The product could not be added to your rental shop.')
     } finally {
@@ -54,9 +54,9 @@ export function RentalProductCreatePage() {
   }
 
   return <main className="seller-auth-page rental-product-create-page">
-    <Link className="rental-product-create-brand" to="/rental-shop"><Store size={23} /><span>MATRIX RENTAL SHOP</span></Link>
+    <Link className="rental-product-create-brand" to="/rental-shop/seller"><Store size={23} /><span>MATRIX RENTAL SHOP</span></Link>
     <section className="rental-product-create-panel">
-      <Link className="rental-shop-back" to="/rental-shop"><ArrowLeft size={15} /> Rental seller portal</Link>
+      <Link className="rental-shop-back" to="/rental-shop/seller"><ArrowLeft size={15} /> Rental seller portal</Link>
       <span className="seller-eyebrow">ASSIGNED RENTAL SHOP</span><h1>Add a shop product</h1><p>Products added here belong only to your assigned rental shop.</p>
       {error && <div className="seller-error" role="alert"><CircleAlert size={16} />{error}</div>}
       {categoryError && <div className="seller-error" role="alert"><CircleAlert size={16} />{categoryError}</div>}

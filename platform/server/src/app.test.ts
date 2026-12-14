@@ -197,6 +197,7 @@ test('marketplace public GET endpoints fail closed without a database', async ()
     '/api/v1/marketplace/settings/footer-social-links',
     '/api/v1/marketplace/categories',
     '/api/v1/marketplace/locations/counties',
+    '/api/v1/marketplace/rental-shop/products',
     '/api/v1/marketplace/products/test-item/images/0/share',
   ]
   const responses = await Promise.all(paths.map((path) => fetch(`${origin}${path}`)))
@@ -300,6 +301,12 @@ test('worker diagnostics are not exposed through the public health endpoint', as
 
 test('catalogue rejects invalid pagination before accessing the database', async () => {
   const response = await fetch(`${origin}/api/v1/marketplace/products?limit=999`)
+  assert.equal(response.status, 400)
+  assert.equal((await response.json()).error.code, 'INVALID_QUERY')
+})
+
+test('rental shop catalogue rejects invalid pagination before accessing the database', async () => {
+  const response = await fetch(`${origin}/api/v1/marketplace/rental-shop/products?limit=999`)
   assert.equal(response.status, 400)
   assert.equal((await response.json()).error.code, 'INVALID_QUERY')
 })

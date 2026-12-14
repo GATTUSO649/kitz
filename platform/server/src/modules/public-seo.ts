@@ -9,7 +9,8 @@ const cacheDurationMs = 15 * 60_000
 const staticPublicPaths = [
   '/',
   '/marketplace',
-  '/marketplace/shops/directory',
+  '/rental-shop',
+  '/shops',
   '/laundry',
   '/laundry/services',
   '/laundry/pricing',
@@ -35,6 +36,11 @@ const robotsText = [
   'Disallow: /marketplace/status',
   'Disallow: /marketplace/shops/activate',
   'Disallow: /marketplace/shops/rent',
+  'Disallow: /rental-shop/signin',
+  'Disallow: /rental-shop/apply',
+  'Disallow: /rental-shop/seller/',
+  'Disallow: /rental-shop/products/new',
+  'Disallow: /shops/activate',
   'Disallow: /api/v1/admin/',
   'Disallow: /api/v1/marketplace/seller',
   'Disallow: /api/v1/marketplace/shop-owner',
@@ -64,7 +70,7 @@ export function renderMarketHubSitemap(entries: SitemapEntry[]) {
   for (const entry of entries) {
     if (!entry.path.startsWith('/') || entry.path.startsWith('//')) continue
     const url = new URL(entry.path, origin)
-    if (url.origin !== origin || /\/(?:admin|api|manage|seller|shop-owner|status|activate|rent|login|signup|forgot-password|reset-password|verify|payments)(?:\/|$)/i.test(url.pathname)) continue
+    if (url.origin !== origin || /\/(?:admin|api|manage|seller|shop-owner|status|activate|rent|apply|login|signin|signup|forgot-password|reset-password|verify|payments)(?:\/|$)/i.test(url.pathname)) continue
     const key = url.toString()
     const previous = unique.get(key)
     if (!previous?.lastModified || entry.lastModified) unique.set(key, entry)
@@ -98,13 +104,18 @@ export function marketHubRouteMetadata(pathname: string, search = '') {
   const category = params.get('category')
   const subcategory = params.get('subcategory')
   const productSlug = /^\/marketplace\/products\/([^/]+)$/.exec(path)?.[1]
-  const shopSlug = /^\/marketplace\/shops\/([^/]+)$/.exec(path)?.[1]
+  const rentalProductSlug = /^\/shops\/[^/]+\/products\/([^/]+)$/.exec(path)?.[1]
+  const rentalShopSlug = /^\/shops\/([^/]+)$/.exec(path)?.[1]
+  const legacyShopSlug = /^\/marketplace\/shops\/([^/]+)$/.exec(path)?.[1]
     && !['directory', 'activate', 'rent'].includes(path.split('/').at(-1) ?? '')
     ? path.split('/').at(-1)
     : undefined
+  const shopSlug = rentalShopSlug ?? legacyShopSlug
   const privateRoute = /^\/(?:admin|manage)(?:\/|$)/.test(path)
     || /^\/marketplace\/(?:seller|shop-owner|sell|status)(?:\/|$)/.test(path)
     || /^\/marketplace\/shops\/(?:activate|rent)(?:\/|$)/.test(path)
+    || /^\/rental-shop\/(?:seller|signin|apply|products\/new)(?:\/|$)/.test(path)
+    || path === '/shops/activate'
     || /^\/laundry\/(?:book|track)(?:\/|$)/.test(path)
   const categoryTitle = (value: string) => value.split('-').filter(Boolean).map((part, index) => {
     const word = part.toLowerCase()
@@ -113,7 +124,9 @@ export function marketHubRouteMetadata(pathname: string, search = '') {
   const title = path === '/' ? 'MATRIX | Shop. Discover. Trade.'
     : path === '/marketplace' && category ? `${subcategory ? `${categoryTitle(subcategory)} | ` : ''}${categoryTitle(category)} | MATRIX Marketplace`
       : path === '/marketplace' ? 'Second-Hand Marketplace in Kenya | MATRIX Market Hub'
-        : path === '/marketplace/shops/directory' ? 'Browse Independent Shops | MATRIX Market Hub'
+        : path === '/rental-shop' ? 'Rental Shop Products in Kenya | MATRIX'
+          : path === '/shops' ? 'Browse Independent Shops | MATRIX'
+            : path === '/marketplace/shops/directory' ? 'Browse Independent Shops | MATRIX Market Hub'
           : path === '/marketplace/shops' ? 'Shop Products | MATRIX Market Hub'
             : path === '/laundry' ? 'Laundry Pickup and Delivery in Machakos | MATRIX'
               : path === '/laundry/services' ? 'Laundry and Dry Cleaning Services | MATRIX'
@@ -125,24 +138,28 @@ export function marketHubRouteMetadata(pathname: string, search = '') {
                           : path === '/laundry/faqs' ? 'Laundry Service FAQs | MATRIX'
                             : path === '/terms' ? 'Terms of Service | MATRIX'
                               : path === '/privacy' ? 'Privacy Policy | MATRIX'
+                                  : rentalProductSlug ? `${categoryTitle(rentalProductSlug)} | MATRIX Rental Shops`
                                 : productSlug ? `${categoryTitle(productSlug)} | MATRIX Market Hub`
-                                  : shopSlug ? `${categoryTitle(shopSlug)} | MATRIX Market Hub`
+                                  : shopSlug ? `${categoryTitle(shopSlug)} | MATRIX Shops`
                                     : 'MATRIX Market Hub'
   const description = path === '/' ? 'Discover MATRIX: a Kenyan platform for second-hand marketplace finds, local shops, laundry services and football kits.'
     : path === '/marketplace' && category ? `Browse ${subcategory ? `${categoryTitle(subcategory)} in ` : ''}${categoryTitle(category)} listings on MATRIX Market Hub in Kenya.`
       : path === '/marketplace' ? 'Browse second-hand products across 16 categories on MATRIX Market Hub in Kenya. Unlock seller contacts with a 5% buyer fee, or publish an item for a 10% seller listing fee.'
-        : path === '/marketplace/shops/directory' ? 'Browse active independent shops and their public storefronts on MATRIX Market Hub.'
+        : path === '/rental-shop' ? 'Browse published products from active MATRIX rental shops across Kenya.'
+          : path === '/shops' ? 'Browse active MATRIX shops and open their public storefronts.'
+            : path === '/marketplace/shops/directory' ? 'Browse active independent shops and their public storefronts on MATRIX Market Hub.'
           : path === '/marketplace/shops' ? 'Browse published products from independent shops on MATRIX Market Hub.'
             : path.startsWith('/laundry') ? 'Explore local laundry pickup, garment care and delivery services from MATRIX in Machakos.'
               : path === '/terms' ? 'Read the terms that apply to MATRIX products and services.'
                 : path === '/privacy' ? 'Learn how MATRIX handles personal information and privacy.'
+                  : rentalProductSlug ? 'View this product from an active MATRIX rental shop.'
                   : productSlug ? 'View this published second-hand listing on MATRIX Market Hub.'
-                    : shopSlug ? `Browse public listings from ${categoryTitle(shopSlug)} on MATRIX Market Hub.`
+                    : shopSlug ? `Browse public products from ${categoryTitle(shopSlug)} on MATRIX Shops.`
                       : 'Discover local second-hand listings, independent shops and services on MATRIX.'
   const onlyCanonicalFilters = [...params.keys()].every((key) => key === 'category' || key === 'subcategory')
   const indexable = !privateRoute && (
     path === '/' || path === '/marketplace' && (!params.size || Boolean(category && onlyCanonicalFilters))
-    || path === '/marketplace/shops/directory'
+    || ['/rental-shop', '/shops', '/marketplace/shops/directory'].includes(path)
     || Boolean(productSlug)
     || ['/laundry', '/laundry/services', '/laundry/pricing', '/laundry/how-it-works', '/laundry/gallery', '/laundry/about', '/laundry/contact', '/laundry/faqs', '/terms', '/privacy'].includes(path)
   )
@@ -312,7 +329,7 @@ export function marketHubPublicCollectionSitemapEntries({
     ...subcategories.filter(({ publicProductCount }) => marketHubCollectionIsIndexable(publicProductCount))
       .map(({ slug, categorySlug, updatedAt }) => ({ path: `/marketplace?category=${encodeURIComponent(categorySlug)}&subcategory=${encodeURIComponent(slug)}`, lastModified: updatedAt })),
     ...shops.filter(({ publicProductCount }) => marketHubCollectionIsIndexable(publicProductCount))
-      .map(({ slug, updatedAt }) => ({ path: `/marketplace/shops/${encodeURIComponent(slug)}`, lastModified: updatedAt })),
+      .map(({ slug, updatedAt }) => ({ path: `/shops/${encodeURIComponent(slug)}`, lastModified: updatedAt })),
   ]
 }
 

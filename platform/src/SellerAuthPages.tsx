@@ -38,7 +38,7 @@ export function RentalSellerLoginPage() {
       const response = await fetch('/api/v1/marketplace/rental-seller/login', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email.trim().toLowerCase(), password }) })
       const payload = await response.json().catch(() => ({})) as { error?: { message?: string } }
       if (!response.ok) throw new Error(payload.error?.message ?? 'Sign in failed. Check your rental seller account details.')
-      navigate('/rental-shop', { replace: true })
+      navigate('/rental-shop/seller', { replace: true })
     } catch (issue) {
       setError(issue instanceof TypeError ? 'Could not reach the rental sign-in service.' : issue instanceof Error ? issue.message : 'Sign in failed.')
     } finally { setBusy(false) }
