@@ -24,6 +24,7 @@ export function SecondHandSellerLoginPage() {
   return <main className="seller-auth-page">
     <Link to="/marketplace" className="seller-auth-brand" aria-label="Second-Hand Marketplace"><ShoppingBag size={42} /><span><strong>SECOND-HAND MARKETPLACE</strong><small>Seller account</small></span></Link>
     <section className="seller-auth-card">
+      <div className="seller-auth-card-brand"><img src="/images/matrix-logo-optimized.png" alt="MATRIX" /></div>
       <span className="seller-eyebrow">SECOND-HAND MARKETPLACE SELLER</span>
       <h1>Second-Hand Seller Sign In</h1>
       <p>Sign in to verify and manage your second-hand listings.</p>
@@ -58,7 +59,23 @@ export function RentalSellerLoginPage() {
       setError(issue instanceof TypeError ? 'Could not reach the rental sign-in service.' : issue instanceof Error ? issue.message : 'Sign in failed.')
     } finally { setBusy(false) }
   }
-  return <main className="seller-auth-page rental-seller-auth-page"><Link to="/" className="seller-auth-brand" aria-label="MATRIX home"><Store size={42} /><span><strong>MATRIX RENTAL SHOPS</strong><small>Rental shop seller access</small></span></Link><section className="seller-auth-card"><span className="seller-eyebrow">RENTAL SHOP ACCOUNT</span><h1>Rental Shop Sign In</h1><p>Sign in to manage the rental shop assigned to you after approval.</p>{error && <div className="seller-error" role="alert"><CircleAlert size={16} />{error}</div>}<form className="seller-account-form" onSubmit={submit}><label>Email address<input required type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} /></label><label>Password<input required type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} /></label><button className="seller-primary-button" disabled={busy}>{busy ? 'Signing in…' : <>Sign in <ArrowRight size={16} /></>}</button></form><p className="seller-auth-switch">New applicant? <Link to="/rental-shop/apply">Apply for a rental shop</Link></p><footer className="seller-auth-legal"><Link to="/rental-shop/privacy">Privacy</Link><Link to="/rental-shop/terms">Terms</Link></footer></section></main>
+  return <main className="seller-auth-page rental-seller-auth-page">
+    <Link to="/" className="seller-auth-brand" aria-label="MATRIX home"><Store size={42} /><span><strong>MATRIX RENTAL SHOPS</strong><small>Rental shop seller access</small></span></Link>
+    <section className="seller-auth-card">
+      <div className="seller-auth-card-brand"><img src="/images/matrix-logo-optimized.png" alt="MATRIX" /></div>
+      <span className="seller-eyebrow">RENTAL SHOP ACCOUNT</span>
+      <h1>Rental Shop Sign In</h1>
+      <p>Sign in to manage the rental shop assigned to you after approval.</p>
+      {error && <div className="seller-error" role="alert"><CircleAlert size={16} />{error}</div>}
+      <form className="seller-account-form" onSubmit={submit}>
+        <label>Email address<input required type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} /></label>
+        <label>Password<input required type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} /></label>
+        <button className="seller-primary-button" disabled={busy}>{busy ? 'Signing in…' : <>Sign in <ArrowRight size={16} /></>}</button>
+      </form>
+      <p className="seller-auth-switch">New applicant? <Link to="/rental-shop/apply">Apply for a rental shop</Link></p>
+      <footer className="seller-auth-legal"><Link to="/rental-shop/privacy">Privacy</Link><Link to="/rental-shop/terms">Terms</Link></footer>
+    </section>
+  </main>
 }
 
 export function RentalShopActivationPage() {

@@ -2025,6 +2025,8 @@ details.faq-card {
 .seller-auth-brand > svg, .seller-auth-brand strong, .admin-login-brand > svg, .admin-login-brand strong { display: none; }
 .seller-auth-main { position: relative; isolation: isolate; width: min(480px, 100%); max-height: calc(100vh - 48px); overflow-y: auto; margin: 0; padding: 32px; border: 1px solid #dfe6e9; border-radius: 16px; background: #fff; box-shadow: 0 12px 32px #102d351c; }
 .seller-auth-page > .seller-auth-card { position: relative; isolation: isolate; width: min(480px, 100%); min-width: 0; margin: 0; padding: 30px clamp(20px, 4vw, 34px); overflow: hidden; border: 1px solid #dfe6e9; border-radius: 12px; background: #fff; box-shadow: 0 12px 32px #102d3524; }
+.seller-auth-card-brand { margin: 0 auto 18px; display: flex; justify-content: center; }
+.seller-auth-card-brand img { display: block; width: min(180px, 72%); height: 46px; padding: 4px 10px; border-radius: 4px; background: #071f3d; object-fit: contain; }
 .seller-auth-main::before, .seller-auth-page > .seller-auth-card::before { content: ''; position: absolute; z-index: 0; right: 16px; bottom: 14px; width: min(190px, 46%); aspect-ratio: 3 / 1; background: url('/images/matrix-logo-optimized.png') center / contain no-repeat; opacity: .085; pointer-events: none; }
 .seller-auth-main > *, .seller-auth-page > .seller-auth-card > * { position: relative; z-index: 1; }
 @media (max-width: 850px) { .seller-auth-page { min-height: 100svh; align-items: flex-start; justify-content: center; padding: 96px 16px 24px; } .seller-auth-main { width: min(480px, 100%); max-height: none; } }
