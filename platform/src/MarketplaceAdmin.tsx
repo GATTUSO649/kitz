@@ -3,6 +3,7 @@ import { Activity, ArrowRight, BadgeDollarSign, Box, Check, ChevronDown, CircleA
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { marketplaceFetch } from './api'
 import { SiteImage } from './SiteImages'
+import { MatrixLoginLogoBand } from '../../src/components/MatrixLoginLogoBand'
 
 type AdminUser = { id: string; email: string; role: string; permissions: string[] }
 type Listing = { reference: string; title: string; status: string; priceKes: number; category: string; county: string; town: string }
@@ -798,9 +799,9 @@ export function MarketplaceAdminPage() {
     <main><span className="admin-eyebrow">KITCULTURE ADMINISTRATOR ACCESS</span><h1>Continue through Kitz</h1><p>Marketplace administrator invitations and verification are managed by KitCulture Super Admin.</p><a className="admin-login-submit" href={`${kitzAdminOrigin}/admin/access`}>Open administrator access</a></main>
   </div>
 
-  if (isLogin) return <div className="admin-login-page">
-    <Link to="/" className="admin-login-brand"><Tag size={56} strokeWidth={2.2} /><span><strong>MARKET HUB</strong><small>Buy · Sell · Reuse · Save</small></span></Link>
-    <main>
+  if (isLogin) return <div className="admin-login-page matrix-admin-login-page">
+    <main className="matrix-login-card">
+      <MatrixLoginLogoBand src="/images/matrix-logo-optimized.png" />
       <span className="admin-eyebrow">{isRentalLogin ? 'RENTAL ADMINISTRATION' : 'MARKETPLACE ADMINISTRATION'}</span>
       <h1>{isRentalLogin ? 'Rental operations' : 'Welcome back'}</h1>
       <p>{isRentalLogin ? 'Sign in to manage rental shop accounts and applications.' : 'Sign in to manage second-hand marketplace operations.'}</p>

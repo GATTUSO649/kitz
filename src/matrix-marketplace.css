@@ -12,6 +12,18 @@
   --matrix-info: linear-gradient(150deg, #e6f8e7, #f3fbec);
 }
 
+.matrix-login-card { position: relative; isolation: isolate; overflow: hidden; padding-top: 94px !important; }
+.matrix-login-card > .matrix-login-logo-band { position: absolute; z-index: 3; inset: 0 0 auto; width: auto; height: 64px; margin: 0; display: flex; align-items: center; justify-content: center; background: var(--matrix-navy); }
+.matrix-login-card > .matrix-login-logo-band img { display: block; width: min(190px, 72%); height: 48px; object-fit: contain; }
+.auth-card-split .auth-card-fields.matrix-login-card { padding-top: 94px !important; }
+.matrix-admin-login-page { justify-content: center; }
+@media (max-width: 560px) {
+  .matrix-login-card { padding-top: 86px !important; }
+  .matrix-login-card > .matrix-login-logo-band { height: 58px; }
+  .matrix-login-card > .matrix-login-logo-band img { height: 44px; }
+  .auth-card-split .auth-card-fields.matrix-login-card { padding-top: 88px !important; }
+}
+
 .matrix-marketplace {
   font-family: 'DM Sans', sans-serif;
   background: var(--matrix-page);

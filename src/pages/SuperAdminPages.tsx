@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import '../admin-theme.css'
 import '../super-admin-auth.css'
 import { SuperAdminBiometricsPage } from './SuperAdminBiometricsPage'
+import { MatrixLoginLogoBand } from '../components/MatrixLoginLogoBand'
 
 type Administrator = { id: number; email: string; fullName: string; roleNumber: string | null; role: string | null; status: string; emailVerifiedAt: string | null; lastLoginAt: string | null; createdAt: string }
 type Overview = { total: number; active: number; suspended: number; pending: number; pendingInvitations: number; recentActivity: { action: string; createdAt: string }[]; recentLogins: { id: number; identity: string; success: boolean; failureCode: string | null; createdAt: string }[] }
@@ -25,11 +26,12 @@ const marketplaceRoles = new Set<string>(['second_hand_admin', 'rental_admin', '
 function SuperAdminAuthLayout({ eyebrow, title, description, variant, children }: { eyebrow: string; title: string; description?: string; variant: 'login' | 'setup' | 'verification'; children: ReactNode }) {
   return <main className={`sa-auth-shell is-${variant}`}>
     <aside className="sa-auth-aside">
-      <a className="sa-auth-brand" href="/" aria-label="MATRIX home"><img src="/matrix-full-logo.png" alt="MATRIX" /></a>
+      {variant !== 'login' && <a className="sa-auth-brand" href="/" aria-label="MATRIX home"><img src="/matrix-full-logo.png" alt="MATRIX" /></a>}
       <div className="sa-auth-aside-copy"><span>ADMINISTRATOR ACCESS</span><h2>One platform.<br />Controlled access.</h2><p>Restricted tools for governing KitCulture administrators and business systems.</p></div>
       <small className="sa-auth-footer">KITCULTURE · SUPER ADMIN</small>
     </aside>
-    <section className="sa-auth-stage"><div className="sa-auth-card" key={variant}>
+    <section className="sa-auth-stage"><div className={`sa-auth-card${variant === 'login' ? ' matrix-login-card' : ''}`} key={variant}>
+      {variant === 'login' && <MatrixLoginLogoBand />}
       <span className="sa-auth-eyebrow">{eyebrow}</span><h1>{title}</h1>{description && <p className="sa-auth-description">{description}</p>}
       {children}
     </div></section>

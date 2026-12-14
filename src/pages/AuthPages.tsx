@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { ArrowRight, Eye, EyeOff } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { MatrixLoginLogoBand } from '../components/MatrixLoginLogoBand'
 
 export function CustomerAuthForm({
   mode,
@@ -50,8 +51,8 @@ export function CustomerAuthForm({
   }
 
   return <form className={`auth-card auth-card-split auth-card-${mode}${transitionPhase ? ' is-transitioning' : ''}`} data-transition-phase={transitionPhase ?? undefined} onSubmit={onSubmit} noValidate>
-    <div className={`auth-card-fields auth-card-fields-${mode}`}>
-    <Link to="/" className="auth-card-brand" aria-label="KitCulture home"><span className="auth-card-brand-mark">KC</span><span>KitCulture</span></Link>
+    <div className={`auth-card-fields auth-card-fields-${mode} matrix-login-card`}>
+    <MatrixLoginLogoBand />
     <span className="auth-kicker">{isRegister ? 'CREATE ACCOUNT' : 'MEMBER SIGN IN'}</span>
     <h1>{isRegister ? 'Create your account.' : 'Sign in to your account.'}</h1>
     <p className="auth-description">{isRegister ? 'Add your details to get started.' : 'Sign in to continue to your account.'}</p>

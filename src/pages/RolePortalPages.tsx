@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, BarChart3, Boxes, CalendarDays, Check, CircleDollarSign, Clock3, FileText, Mail, MapPin, Megaphone, Package, Receipt, Search, Shirt, ShoppingBag, Users } from 'lucide-react'
 import '../admin-theme.css'
 import '../role-portal-theme.css'
+import { MatrixLoginLogoBand } from '../components/MatrixLoginLogoBand'
 
 const roleConfig = {
   'finance-admin': { role: 'finance_admin', title: 'Finance Operations', modules: ['Dashboard', 'Payments', 'M-Pesa', 'Reconciliation', 'Refunds', 'Revenue', 'Outstanding Payments', 'Expenses', 'Financial Reports', 'Analytics', 'Audit Logs', 'Notifications', 'Settings'], endpoints: { Payments: '/api/v1/admin/payments', Expenses: '/api/v1/admin/expenses', 'Financial Reports': '/api/v1/admin/reports/financial', 'Audit Logs': '/api/v1/admin/audit', Notifications: '/api/v1/admin/notifications' }, icon: CircleDollarSign },
@@ -92,7 +93,7 @@ export function RolePortalLoginPage() {
     }
   }
 
-  return <main className={`role-portal-login${prefix === 'laundry-admin' ? ' deep-navy-admin-login' : ''}`}><section className="role-portal-login-card"><Link to="/" className="role-portal-login-brand" aria-label="MATRIX home"><img src="/matrix-logo.png" alt="MATRIX" /></Link><span className="admin-kicker">RESTRICTED {prefix.replace('-admin', '').toUpperCase()} ACCESS</span><h1>{config.title}</h1><p>Sign in with the role number or email assigned to this administrator portal.</p><form onSubmit={(event) => void submit(event)}><label>Role number or email<input value={identity} onChange={(event) => setIdentity(event.target.value)} autoComplete="username" required /></label><label>Password<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required /></label>{error && <p className="admin-error" role="alert">{error}</p>}<button className="role-portal-button" type="submit" disabled={busy}>{busy ? 'Signing in…' : `Sign in to ${config.title}`}</button></form><Link className="role-portal-login-link" to="/admin/login">Existing Sales Admin sign in</Link></section></main>
+  return <main className={`role-portal-login${prefix === 'laundry-admin' ? ' deep-navy-admin-login' : ''}`}><section className="role-portal-login-card matrix-login-card"><MatrixLoginLogoBand /><span className="admin-kicker">RESTRICTED {prefix.replace('-admin', '').toUpperCase()} ACCESS</span><h1>{config.title}</h1><p>Sign in with the role number or email assigned to this administrator portal.</p><form onSubmit={(event) => void submit(event)}><label>Role number or email<input value={identity} onChange={(event) => setIdentity(event.target.value)} autoComplete="username" required /></label><label>Password<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required /></label>{error && <p className="admin-error" role="alert">{error}</p>}<button className="role-portal-button" type="submit" disabled={busy}>{busy ? 'Signing in…' : `Sign in to ${config.title}`}</button></form><Link className="role-portal-login-link" to="/admin/login">Existing Sales Admin sign in</Link></section></main>
 }
 
 async function signOutRolePortal(navigate: (path: string, options?: { replace?: boolean }) => void, prefix: keyof typeof roleConfig) {

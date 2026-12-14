@@ -6,6 +6,7 @@ import { AdminApiError, formatAdminOrderNumber, isAdminSessionExpired } from './
 import { Activity, AlertTriangle, ArrowRight, ArrowUpDown, BarChart3, Bell, Check, CircleHelp, Copy, Database, FileText, Filter, Image as ImageIcon, LayoutDashboard, LogOut, MapPin, Menu, MessageCircle, Package, Search, Send, Shield, Star, Trash2, Trophy, Upload, Users, X } from 'lucide-react'
 import { GoogleMapView } from '../components/GoogleMapView'
 import '../role-portal-theme.css'
+import { MatrixLoginLogoBand } from '../components/MatrixLoginLogoBand'
 import { matchesNationalTeam, NATIONAL_TEAM_NAMES } from '../nationalTeams'
 import { siteImageSlots, siteImagesQueryKey, type SiteImageSlotKey } from '../siteImages'
 import { siteContentFields, siteContentQueryKey, type SiteContentData, type SiteContentField } from '../siteContent'
@@ -292,8 +293,8 @@ export function AdminLoginPage() {
       setBusy(false)
     }
   }
-  return <AdminAuthLayout className="deep-navy-admin-login"><form className="role-portal-login-card" onSubmit={(event) => void submit(event)}>
-    <Link to="/" className="role-portal-login-brand" aria-label="MATRIX home"><img src="/matrix-logo.png" alt="MATRIX" /></Link><span className="admin-kicker">RESTRICTED ADMIN ACCESS</span><h1>Administrator sign in</h1>
+  return <AdminAuthLayout className="deep-navy-admin-login"><form className="role-portal-login-card matrix-login-card" onSubmit={(event) => void submit(event)}>
+    <MatrixLoginLogoBand /><span className="admin-kicker">RESTRICTED ADMIN ACCESS</span><h1>Administrator sign in</h1>
     <p>Sign in with your email address or assigned role number and password.</p>
     {new URLSearchParams(location.search).get('verified') === '1' && <p className="admin-success" role="status">Administrator email verified. You can sign in now.</p>}
     <label>Email or role number<input name="identity" type="text" autoComplete="username" required maxLength={254} /></label>

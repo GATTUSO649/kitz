@@ -26,6 +26,7 @@ import {
   Wallet,
   Workflow,
 } from 'lucide-react'
+import { MatrixLoginLogoBand } from '../components/MatrixLoginLogoBand'
 import '../operations-theme.css'
 
 type OperationsPayload<T> = {
@@ -456,7 +457,8 @@ function OperationsLogin({ onAuthenticated }: { onAuthenticated: () => Promise<v
 
   return (
     <main className="operations-login-page">
-      <form className="operations-login-form" onSubmit={(event) => void submit(event)}>
+      <form className="operations-login-form matrix-login-card" onSubmit={(event) => void submit(event)}>
+        <MatrixLoginLogoBand />
         <span className="operations-eyebrow">Verified administrator access</span>
         <h1>IT operations sign in</h1>
         <p>Use your verified IT Admin or Super Admin email and password.</p>
