@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { Heart, ShoppingCart, Zap } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { KitRating } from './KitRating'
@@ -27,7 +26,6 @@ export type KitProductCardProduct = {
 }
 
 const money = new Intl.NumberFormat('en-KE', { style: 'currency', currency: 'KES', maximumFractionDigits: 0 })
-const sizeOrder = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '2XL', '3XL', '4XL']
 
 export function KitProductCard<Product extends KitProductCardProduct>({ product, onAdd, onSave, whatsappNumber, portalMode = false }: {
   product: Product
@@ -36,8 +34,7 @@ export function KitProductCard<Product extends KitProductCardProduct>({ product,
   whatsappNumber: string
   portalMode?: boolean
 }) {
-  const [selectedVariantId, setSelectedVariantId] = useState<number | null>(() => (product.variants.find((variant) => variant.size.toLowerCase() === 'l' && variant.stock > 0) ?? product.variants.find((variant) => variant.stock > 0))?.id ?? null)
-  const selectedVariant = product.variants.find((variant) => variant.id === selectedVariantId && variant.stock > 0)
+  const selectedVariant = product.variants.find((variant) => variant.size.toLowerCase() === 'l' && variant.stock > 0) ?? product.variants.find((variant) => variant.stock > 0)
   const productPath = `${portalMode ? '/account/marketplace' : ''}/products/${product.slug}`
   const basePrice = Number(product.price)
   const salePrice = product.salePrice === null || product.salePrice === undefined ? null : Number(product.salePrice)
@@ -45,11 +42,6 @@ export function KitProductCard<Product extends KitProductCardProduct>({ product,
   const discount = salePrice !== null && basePrice > 0 ? Math.round((1 - salePrice / basePrice) * 100) : 0
   const teamName = product.team?.name ?? 'Football kit'
   const displayName = teamName
-  const orderedVariants = [...product.variants].sort((left, right) => {
-    const leftOrder = sizeOrder.indexOf(left.size.toUpperCase())
-    const rightOrder = sizeOrder.indexOf(right.size.toUpperCase())
-    return (leftOrder < 0 ? sizeOrder.length : leftOrder) - (rightOrder < 0 ? sizeOrder.length : rightOrder)
-  })
   const inStock = product.variants.some((variant) => variant.stock > 0)
 
   return <article className={`product-card kitz-kit-card${portalMode ? ' portal-kit-card' : ''}`}>
@@ -68,12 +60,6 @@ export function KitProductCard<Product extends KitProductCardProduct>({ product,
           {salePrice !== null && <><del>{money.format(basePrice)}</del><span className="kit-card-discount">-{discount}%</span></>}
         </div>
         {!portalMode && <div className="kit-card-rating"><KitRating productId={product.id} productName={product.name} rating={product.ratingAverage} count={product.reviewCount} reviewLabel />{!product.reviewCount && <span className="kit-card-new-rating">New kit</span>}</div>}
-      </div>
-      <div className="kit-card-size-picker">
-        <strong>Select Size:</strong>
-        <div className="product-sizes" role="group" aria-label={`Select size for ${product.name}`}>
-          {orderedVariants.map((variant) => <button className={`kit-card-size-button${variant.id === selectedVariantId ? ' is-selected' : ''}${!variant.stock ? ' is-sold-out' : ''}`} type="button" key={variant.id} aria-pressed={variant.id === selectedVariantId} disabled={!variant.stock} onClick={() => setSelectedVariantId(variant.id)}>{variant.size}</button>)}
-        </div>
       </div>
       <span className={`stock-label${inStock ? '' : ' sold-out'}`}>{inStock ? 'In Stock' : 'Out of Stock'}</span>
       <div className="product-card-actions kit-card-actions">

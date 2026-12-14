@@ -89,14 +89,13 @@ export function createKitzSeoRouter(loadEntries: SitemapLoader) {
         { path: '/' },
         { path: '/shop' },
         { path: '/marketplace' },
-        { path: '/new-arrivals' },
       )
       cachedBody = renderKitzSitemap(entries)
       cachedAt = Date.now()
       setSitemap(response, cachedBody)
     } catch {
       setSitemap(response, cachedBody ?? renderKitzSitemap([
-        { path: '/' }, { path: '/shop' }, { path: '/marketplace' }, { path: '/new-arrivals' },
+        { path: '/' }, { path: '/shop' }, { path: '/marketplace' },
       ]))
     }
   })

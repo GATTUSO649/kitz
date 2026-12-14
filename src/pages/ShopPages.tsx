@@ -230,7 +230,6 @@ export function ShopPage({ onSave, onAdd }: { onSave: (productId: number) => voi
   const navigate = useNavigate()
   const routeCategory = pathname.match(/^\/categories\/([^/]+)\/?$/)?.[1]
   const isNationalTeamsPage = routeCategory === 'national-team-kits'
-  const isNewArrivalsPage = pathname === '/new-arrivals'
   const [searchParams] = useSearchParams()
   const jerseyCategorySlug = searchParams.get('category')
   const [search, setSearch] = useState('')
@@ -240,7 +239,6 @@ export function ShopPage({ onSave, onAdd }: { onSave: (productId: number) => voi
   const [maxPrice, setMaxPrice] = useState('')
   const [selectedSize, setSelectedSize] = useState('')
   const [availability, setAvailability] = useState('all')
-  const [catalogueTab, setCatalogueTab] = useState<'all' | 'featured' | 'recent'>('all')
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [listView, setListView] = useState(false)
   const [debouncedSearch, setDebouncedSearch] = useState(search)
@@ -251,7 +249,7 @@ export function ShopPage({ onSave, onAdd }: { onSave: (productId: number) => voi
   })
   const productsQuery = useQuery({
     queryKey: ['products', 'shop'],
-    enabled: !isNationalTeamsPage && !isNewArrivalsPage,
+    enabled: !isNationalTeamsPage,
     queryFn: () => readAllProducts('/api/v1/products'),
   })
   const nationalTeamProductsQuery = useQuery({
@@ -259,26 +257,18 @@ export function ShopPage({ onSave, onAdd }: { onSave: (productId: number) => voi
     enabled: isNationalTeamsPage || Boolean(nationalTeamName),
     queryFn: () => readAllProducts('/api/v1/products?category=national-team-kits'),
   })
-  const newArrivalsProductsQuery = useQuery({
-    queryKey: ['products', 'new-arrivals-page'],
-    enabled: isNewArrivalsPage,
-    queryFn: () => readAllProducts('/api/v1/products/new-arrivals'),
-  })
   const categories = categoriesQuery.data ?? []
   const filterCategories = isNationalTeamsPage
     ? categories.filter((category) => category.slug === 'national-team-kits')
     : categories
   const products = productsQuery.data ?? noProducts
   const nationalTeamProducts = nationalTeamProductsQuery.data ?? noProducts
-  const newArrivalProducts = newArrivalsProductsQuery.data ?? noProducts
-  const productsToFilter = isNewArrivalsPage
-    ? newArrivalProducts
-    : isNationalTeamsPage || nationalTeamName ? nationalTeamProducts : products
+  const productsToFilter = isNationalTeamsPage || nationalTeamName ? nationalTeamProducts : products
   useEffect(() => {
     const timeout = window.setTimeout(() => setDebouncedSearch(search), 200)
     return () => window.clearTimeout(timeout)
   }, [search])
-  useEffect(() => setVisibleLimit(24), [debouncedSearch, routeCategory, jerseyCategorySlug, collection, nationalTeamName, maxPrice, selectedSize, availability, sort, catalogueTab])
+  useEffect(() => setVisibleLimit(24), [debouncedSearch, routeCategory, jerseyCategorySlug, collection, nationalTeamName, maxPrice, selectedSize, availability, sort])
   const selectedCategory = categories.find((category) => category.slug === routeCategory)
   const selectedJerseyCategory = products.find((product) => product.jerseyCategory?.slug === jerseyCategorySlug)?.jerseyCategory
   const selectedNationalTeam = nationalTeamName
@@ -293,37 +283,18 @@ export function ShopPage({ onSave, onAdd }: { onSave: (productId: number) => voi
         && (!nationalTeamName || (product.category?.slug === 'national-team-kits' && matchesNationalTeam(nationalTeamName, product.team?.name)))
         && (!maxPrice || Number(product.salePrice ?? product.price) <= Number(maxPrice))
         && (!selectedSize || product.variants.some((variant) => variant.size === selectedSize))
-        && (catalogueTab !== 'featured' || product.featured)
         && (availability === 'all'
           || (availability === 'in-stock' && product.variants.some((variant) => variant.stock > 0))
           || (availability === 'out-of-stock' && !product.variants.some((variant) => variant.stock > 0)))
     })
-    return filtered.sort((a, b) => catalogueTab === 'recent' ? b.id - a.id : sort === 'price-low' ? Number(a.salePrice ?? a.price) - Number(b.salePrice ?? b.price) : sort === 'price-high' ? Number(b.salePrice ?? b.price) - Number(a.salePrice ?? a.price) : sort === 'newest' ? b.id - a.id : sort === 'popular' ? Number(b.trending) - Number(a.trending) : sort === 'name' ? a.name.localeCompare(b.name) : Number(b.featured) - Number(a.featured))
-  }, [productsToFilter, debouncedSearch, selectedCategory, jerseyCategorySlug, collection, nationalTeamName, maxPrice, selectedSize, availability, sort, catalogueTab])
+    return filtered.sort((a, b) => sort === 'price-low' ? Number(a.salePrice ?? a.price) - Number(b.salePrice ?? b.price) : sort === 'price-high' ? Number(b.salePrice ?? b.price) - Number(a.salePrice ?? a.price) : sort === 'newest' ? b.id - a.id : sort === 'popular' ? Number(b.trending) - Number(a.trending) : sort === 'name' ? a.name.localeCompare(b.name) : Number(b.featured) - Number(a.featured))
+  }, [productsToFilter, debouncedSearch, selectedCategory, jerseyCategorySlug, collection, nationalTeamName, maxPrice, selectedSize, availability, sort])
   const shownProducts = visible.slice(0, visibleLimit)
-  const categoryGroups = useMemo(() => {
-    const groups = new Map<string, { name: string; slug?: string; products: ShopProduct[] }>()
-    for (const product of shownProducts) {
-      const key = product.category?.slug ?? product.category?.name ?? 'other-kits'
-      const group = groups.get(key) ?? {
-        name: product.category?.name ?? 'Other kits',
-        slug: product.category?.slug,
-        products: [],
-      }
-      group.products.push(product)
-      groups.set(key, group)
-    }
-    const categoryOrder = new Map(categories.map((category, index) => [category.slug, index]))
-    return [...groups.values()].sort((left, right) =>
-      (categoryOrder.get(left.slug ?? '') ?? Number.MAX_SAFE_INTEGER)
-      - (categoryOrder.get(right.slug ?? '') ?? Number.MAX_SAFE_INTEGER),
-    )
-  }, [shownProducts, categories])
   const resultsPending = categoriesQuery.isPending
-    || (isNewArrivalsPage ? newArrivalsProductsQuery.isPending : isNationalTeamsPage || nationalTeamName ? nationalTeamProductsQuery.isPending : productsQuery.isPending)
+    || (isNationalTeamsPage || nationalTeamName ? nationalTeamProductsQuery.isPending : productsQuery.isPending)
   const resultsError = categoriesQuery.error
-    ?? (isNewArrivalsPage ? newArrivalsProductsQuery.error : isNationalTeamsPage || nationalTeamName ? nationalTeamProductsQuery.error : productsQuery.error)
-  const pageTitle = isNewArrivalsPage ? 'New arrivals' : isNationalTeamsPage ? 'National team kits' : selectedNationalTeam || selectedCategory?.name || selectedJerseyCategory?.name || 'Shop all jerseys'
+    ?? (isNationalTeamsPage || nationalTeamName ? nationalTeamProductsQuery.error : productsQuery.error)
+  const pageTitle = isNationalTeamsPage ? 'National team kits' : selectedNationalTeam || selectedCategory?.name || selectedJerseyCategory?.name || 'Shop all jerseys'
 
   return <section className="shop-section page-width shop-page">
     <section className="hero matrix-hero-kitz" aria-label="Football jersey store">
@@ -349,11 +320,6 @@ export function ShopPage({ onSave, onAdd }: { onSave: (productId: number) => voi
     <section className="matrix-kitz-listing-layout" aria-label="Football jersey catalogue">
       <div className="matrix-kitz-listing-main">
         <header className="section-title"><span aria-hidden="true" /><h2>{search.trim() ? 'Search Results' : pageTitle === 'Shop all jerseys' ? 'All Jerseys' : pageTitle}</h2></header>
-        <div className="marketplace-tabs" role="tablist" aria-label="Jersey collection">
-          <button type="button" role="tab" aria-selected={catalogueTab === 'all'} onClick={() => setCatalogueTab('all')}>All</button>
-          <button type="button" role="tab" aria-selected={catalogueTab === 'featured'} onClick={() => setCatalogueTab('featured')}>Featured</button>
-          <button type="button" role="tab" aria-selected={catalogueTab === 'recent'} onClick={() => setCatalogueTab('recent')}>Recently Published</button>
-        </div>
         <div className="matrix-kitz-listing-tools">
           <button type="button" className="matrix-kitz-filter-link" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}><Filter size={14} /> Filters</button>
           <span>{resultsPending ? 'Loading jerseys…' : `${visible.length} ${visible.length === 1 ? 'jersey' : 'jerseys'}`}</span>
@@ -371,7 +337,7 @@ export function ShopPage({ onSave, onAdd }: { onSave: (productId: number) => voi
           <label>Availability<select value={availability} onChange={(event) => setAvailability(event.target.value)}><option value="all">All items</option><option value="in-stock">In stock</option><option value="out-of-stock">Out of stock</option></select></label>
           <label>Sort<select value={sort} onChange={(event) => setSort(event.target.value)}><option value="featured">Featured</option><option value="newest">Newest</option><option value="popular">Popularity</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="name">Name</option></select></label>
         </div>}
-        {resultsPending ? <ProductGridSkeleton label="Loading teams and kits" /> : resultsError ? <div className="catalogue-state error-state"><strong>Catalogue unavailable</strong><span>{resultsError.message}. Please try again shortly.</span></div> : routeCategory && !selectedCategory ? <div className="catalogue-state"><strong>We could not find that team or collection.</strong><span>Browse all available teams instead.</span><Link to="/shop">View all teams <ArrowRight size={15} /></Link></div> : <><p className="catalogue-results">{visible.length} {visible.length === 1 ? 'jersey' : 'jerseys'}</p><div className="shop-category-groups">{categoryGroups.map((group) => <section className="shop-category-group" key={group.slug ?? group.name}><header><div><span>COLLECTION</span><h2>{group.name}</h2></div>{group.slug && !isNewArrivalsPage && <Link to={`/categories/${group.slug}`}>Shop collection <ArrowRight size={14} /></Link>}</header><ProductsGrid products={group.products} onSave={onSave} onAdd={onAdd} whatsappNumber={whatsappNumber} listView={listView} /></section>)}{categoryGroups.length === 0 && <ProductsGrid products={visible} onSave={onSave} onAdd={onAdd} whatsappNumber={whatsappNumber} listView={listView} />}</div>{visibleLimit < visible.length && <div className="catalogue-load-more"><button type="button" className="button button-green" onClick={() => setVisibleLimit((limit) => limit + 24)}>Load more kits <ArrowRight size={15} /></button></div>}</>}
+        {resultsPending ? <ProductGridSkeleton label="Loading teams and kits" /> : resultsError ? <div className="catalogue-state error-state"><strong>Catalogue unavailable</strong><span>{resultsError.message}. Please try again shortly.</span></div> : routeCategory && !selectedCategory ? <div className="catalogue-state"><strong>We could not find that team or collection.</strong><span>Browse all available teams instead.</span><Link to="/shop">View all teams <ArrowRight size={15} /></Link></div> : <><p className="catalogue-results">{visible.length} {visible.length === 1 ? 'jersey' : 'jerseys'}</p><ProductsGrid products={shownProducts} onSave={onSave} onAdd={onAdd} whatsappNumber={whatsappNumber} listView={listView} />{visibleLimit < visible.length && <div className="catalogue-load-more"><button type="button" className="button button-green" onClick={() => setVisibleLimit((limit) => limit + 24)}>Load more kits <ArrowRight size={15} /></button></div>}</>}
       </div>
     </section>
   </section>

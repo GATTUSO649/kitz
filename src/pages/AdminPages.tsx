@@ -1273,7 +1273,6 @@ const homepageSlideDestinations = [
   { label: 'Shop jerseys', value: '/shop' },
   { label: 'Clubs', value: '/marketplace' },
   { label: 'National teams', value: '/categories/national-team-kits' },
-  { label: 'New arrivals', value: '/#new-arrivals' },
   { label: 'Shopping bag', value: '/cart' },
 ]
 

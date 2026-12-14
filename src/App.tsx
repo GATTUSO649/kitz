@@ -222,7 +222,7 @@ function App() {
   const roleAdminPage = /^\/((finance|inventory|marketing|content)-admin|laundry-admin)(\/|$)/.test(pagePath)
   const isAdminPage = /^\/(?:admin|sales-admin)(?:\/|$)/.test(pagePath)
   const isHomePage = pagePath === '/'
-  const isShopPage = pagePath === '/shop' || pagePath === '/new-arrivals' || pagePath.startsWith('/categories/')
+  const isShopPage = pagePath === '/shop' || pagePath.startsWith('/categories/')
   const isMarketplacePage = pagePath === '/marketplace' || /^\/marketplace\/teams\/[^/]+\/[^/]+$/.test(pagePath)
   const isProductPage = pagePath.startsWith('/products/')
   const isLoginPage = pagePath === '/login' || pagePath === '/signup'
@@ -248,7 +248,6 @@ function App() {
   const [buyNowItems, setBuyNowItems] = useState<CartLine[] | null>(null)
   const [query, setQuery] = useState('')
   const [activeCategory, setActiveCategory] = useState('All kits')
-  const [homeListingTab, setHomeListingTab] = useState<'all' | 'featured' | 'recent'>('all')
   const [homeListView, setHomeListView] = useState(false)
   const [recentlyViewedSlugs, setRecentlyViewedSlugs] = useState<string[]>(() => {
     try {
@@ -312,18 +311,13 @@ function App() {
       return catalogue.filter((product) => positions.has(product.slug)).sort((left, right) => positions.get(left.slug)! - positions.get(right.slug)!).slice(0, 6)
     },
   })
-  const newArrivalsQuery = useQuery({
-    queryKey: ['products', 'new-arrivals'],
-    enabled: isHomePage,
-    queryFn: ({ signal }) => loadHomepageProducts('/api/v1/products/new-arrivals?limit=8', signal),
-  })
   const portalDashboardKitsQuery = useQuery({
     queryKey: ['portal-dashboard-kits'],
     enabled: (pagePath === '/account' || pagePath === '/account/dashboard') && Boolean(accountUser),
     queryFn: ({ signal }) => loadAllCatalogProducts(signal),
   })
   const homepageSlides = homepageQuery.data?.slides ?? []
-  const heroProducts = (newArrivalsQuery.data ?? []).flatMap((product) => {
+  const heroProducts = products.flatMap((product) => {
     const imageUrl = product.imageUrl ?? product.images?.find((image) => image.isPrimary)?.imageUrl ?? product.images?.[0]?.imageUrl
     return imageUrl ? [{ ...product, imageUrl }] : []
   })
@@ -450,13 +444,7 @@ function App() {
     })
   }, [products, query, activeCategory])
   const homeCategoryOptions = (homepageQuery.data?.leagues ?? []).map((league) => league.name).sort((left, right) => left.localeCompare(right))
-  const homeFeaturedProducts = query.trim() || activeCategory !== 'All kits'
-    ? visibleProducts
-    : homeListingTab === 'featured'
-      ? products.filter((product) => product.featured)
-      : homeListingTab === 'recent'
-        ? newArrivalsQuery.data ?? []
-        : visibleProducts
+  const homeFeaturedProducts = visibleProducts
 
   const itemCount = cart.reduce((total, line) => total + line.quantity, 0)
   const subtotal = cart.reduce((total, line) => total + line.price * line.quantity, 0)
@@ -922,7 +910,6 @@ function App() {
           <Link to="/shop" aria-current={pagePath === '/shop' ? 'page' : undefined} onClick={() => setMobileOpen(false)}>All Jerseys</Link>
           <Link to="/marketplace" aria-current={isMarketplacePage ? 'page' : undefined} onClick={() => setMobileOpen(false)}>Clubs</Link>
           <Link to="/categories/national-team-kits" aria-current={pagePath === '/categories/national-team-kits' ? 'page' : undefined} onClick={() => setMobileOpen(false)}>National Teams</Link>
-          <Link to="/new-arrivals" aria-current={pagePath === '/new-arrivals' ? 'page' : undefined} onClick={() => setMobileOpen(false)}>New Arrivals</Link>
         </nav>
         <div className="header-actions">
           <Link className="matrix-header-account" to={accountUser ? '/account' : '/login'} aria-label={accountUser ? `Account for ${accountUser.fullName}` : 'Sign in or create an account'}><UserRound size={15} />{accountUser ? 'Account' : 'Login'}</Link>
@@ -940,9 +927,9 @@ function App() {
             <div className="eyebrow">MACHAKOS FINDS, BETTER DAYS</div>
             <h1>Football Jersey<br /><em>Store</em></h1>
             <p>Find your club colours, national team shirts and matchday essentials.</p>
-            <form className="matrix-hero-search" role="search" onSubmit={(event) => { event.preventDefault(); setHomeListingTab('all'); document.getElementById('home-products')?.scrollIntoView({ behavior: 'smooth' }) }}>
+            <form className="matrix-hero-search" role="search" onSubmit={(event) => { event.preventDefault(); document.getElementById('home-products')?.scrollIntoView({ behavior: 'smooth' }) }}>
               <Search size={18} aria-hidden="true" />
-              <input aria-label="Search jerseys, teams, or leagues" placeholder="Search jerseys, teams, or leagues..." value={query} onChange={(event) => { setQuery(event.target.value); setHomeListingTab('all') }} />
+              <input aria-label="Search jerseys, teams, or leagues" placeholder="Search jerseys, teams, or leagues..." value={query} onChange={(event) => setQuery(event.target.value)} />
               <button type="submit">Search</button>
             </form>
           </div>
@@ -954,7 +941,7 @@ function App() {
 
         <section className="category-select-section" aria-label="Browse jersey categories">
           <label htmlFor="home-category-select">Category</label>
-          <select id="home-category-select" value={activeCategory} onChange={(event) => { setActiveCategory(event.target.value); setHomeListingTab('all') }}>
+          <select id="home-category-select" value={activeCategory} onChange={(event) => setActiveCategory(event.target.value)}>
             <option value="All kits">All jerseys</option>
             {homeCategoryOptions.map((category) => <option key={category} value={category}>{category}</option>)}
           </select>
@@ -963,11 +950,6 @@ function App() {
         <section className="matrix-kitz-listing-layout" id="home-products" aria-label="Football jersey listings">
           <div className="matrix-kitz-listing-main">
             <header className="section-title"><span aria-hidden="true" /><h2>{query.trim() ? 'Search Results' : activeCategory === 'All kits' ? 'All Jerseys' : activeCategory}</h2></header>
-            <div className="marketplace-tabs" role="tablist" aria-label="Jersey collection">
-              <button type="button" role="tab" aria-selected={homeListingTab === 'all'} onClick={() => setHomeListingTab('all')}>All</button>
-              <button type="button" role="tab" aria-selected={homeListingTab === 'featured'} onClick={() => setHomeListingTab('featured')}>Featured</button>
-              <button type="button" role="tab" aria-selected={homeListingTab === 'recent'} onClick={() => setHomeListingTab('recent')}>Recently Published</button>
-            </div>
             <div className="matrix-kitz-listing-tools">
               <Link className="matrix-kitz-filter-link" to="/shop"><Filter size={14} /> Filters</Link>
               <span>{loading ? 'Loading jerseys…' : `${homeFeaturedProducts.length} ${homeFeaturedProducts.length === 1 ? 'jersey' : 'jerseys'}`}</span>
@@ -989,8 +971,6 @@ function App() {
             <div className="home-league-teams">{league.teams.slice(0, 8).map((team) => <Link key={team.id} to={`/marketplace?league=${encodeURIComponent(league.slug)}&team=${encodeURIComponent(team.slug)}`}>{team.name}<small>{team.productCount}</small></Link>)}{league.teams.length > 8 && <Link to={`/marketplace?league=${encodeURIComponent(league.slug)}`}>+{league.teams.length - 8} more teams</Link>}</div>
           </article>)}</div>
         </section>}
-
-        <HomepageProductSection id="new-arrivals" title="Latest Jerseys. Fresh Style." kicker="New Arrivals" products={(newArrivalsQuery.data ?? []).slice(0, 6)} error={newArrivalsQuery.isError ? newArrivalsQuery.error.message : undefined} onAdd={addToCart} onSave={(productId) => void saveToWishlist(productId)} whatsappNumber={whatsappNumber} shopAllHref="/new-arrivals" shopAllLabel="View all arrivals" showAll />
 
         <HomepageProductSection id="best-sellers" title="The Matchday Best Sellers" kicker="Most ordered" products={(bestSellersQuery.data ?? []).slice(0, 6)} error={bestSellersQuery.isError ? bestSellersQuery.error.message : undefined} onAdd={addToCart} onSave={(productId) => void saveToWishlist(productId)} whatsappNumber={whatsappNumber} shopAllHref="/shop" shopAllLabel="Shop all kits" showAll />
 

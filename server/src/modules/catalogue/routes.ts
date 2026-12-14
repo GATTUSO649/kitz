@@ -350,12 +350,6 @@ catalogueRouter.get('/products/trending', async (request, response) => {
   await getProducts(response, { ...query.data, filter: eq(products.trending, true), order: 'trending' })
 })
 
-catalogueRouter.get('/products/new-arrivals', async (request, response) => {
-  const query = listQuery.safeParse(request.query)
-  if (!query.success) return response.status(400).json({ error: { code: 'INVALID_QUERY', message: 'Search parameters are invalid.' } })
-  await getProducts(response, { ...query.data, order: 'recent' })
-})
-
 catalogueRouter.get('/products/best-sellers', async (request, response) => {
   const query = listQuery.safeParse(request.query)
   if (!query.success) return response.status(400).json({ error: { code: 'INVALID_QUERY', message: 'Search parameters are invalid.' } })

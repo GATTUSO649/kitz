@@ -391,14 +391,14 @@
 .store-home .home-categories .home-category-group .section-heading h2{color:#f5f8fc}
 .store-home .home-categories .home-category-group .section-heading>.text-link{color:#71efad}
 .store-home .home-categories .home-category-group .product-card{border-color:#16815f;background:#050d1b;box-shadow:0 4px 14px #00a96b38}
-.store-home #special-offers .product-card,.store-home #new-arrivals .product-card{border-color:#16815f;background:#10345a;box-shadow:0 4px 14px #00a96b38}
-.store-home .home-categories .home-category-group .product-info h3,.store-home .home-categories .home-category-group .product-price,#special-offers .product-info h3,#special-offers .product-price,#new-arrivals .product-info h3,#new-arrivals .product-price{color:#f5f8fc}
-.store-home .home-categories .home-category-group .product-category,.store-home .home-categories .home-category-group .product-meta,#special-offers .product-category,#special-offers .product-meta,#new-arrivals .product-category,#new-arrivals .product-meta{color:#c1d5e6}
-.store-home .home-categories .home-category-group .product-price del,#special-offers .product-price del,#new-arrivals .product-price del{color:#a8bbc9}
-.store-home .home-categories .home-category-group .stock-label,#special-offers .stock-label,#new-arrivals .stock-label{color:#71efad}
-.store-home .home-categories .home-category-group .stock-label.sold-out,#special-offers .stock-label.sold-out,#new-arrivals .stock-label.sold-out{color:#ff9b91}
-.store-home #special-offers,.store-home #new-arrivals{margin:12px auto;padding:15px;border:1px solid #123c57;border-radius:5px;background:#050d1b;box-shadow:0 8px 24px #00a96b24}
-.store-home #special-offers .section-heading h2,.store-home #new-arrivals .section-heading h2{color:#f5f8fc}
-.store-home #special-offers .section-heading .eyebrow,.store-home #new-arrivals .section-heading .eyebrow{color:#39dca0}
-.store-home #special-offers .section-heading .text-link,.store-home #new-arrivals .section-heading .text-link{color:#71efad}
-@media(max-width:760px){.store-home .home-categories{padding:10px}.store-home .home-categories .home-category-group{padding:9px}.store-home #special-offers,.store-home #new-arrivals{padding:10px}}
+.store-home #special-offers .product-card{border-color:#16815f;background:#10345a;box-shadow:0 4px 14px #00a96b38}
+.store-home .home-categories .home-category-group .product-info h3,.store-home .home-categories .home-category-group .product-price,#special-offers .product-info h3,#special-offers .product-price{color:#f5f8fc}
+.store-home .home-categories .home-category-group .product-category,.store-home .home-categories .home-category-group .product-meta,#special-offers .product-category,#special-offers .product-meta{color:#c1d5e6}
+.store-home .home-categories .home-category-group .product-price del,#special-offers .product-price del{color:#a8bbc9}
+.store-home .home-categories .home-category-group .stock-label,#special-offers .stock-label{color:#71efad}
+.store-home .home-categories .home-category-group .stock-label.sold-out,#special-offers .stock-label.sold-out{color:#ff9b91}
+.store-home #special-offers{margin:12px auto;padding:15px;border:1px solid #123c57;border-radius:5px;background:#050d1b;box-shadow:0 8px 24px #00a96b24}
+.store-home #special-offers .section-heading h2{color:#f5f8fc}
+.store-home #special-offers .section-heading .eyebrow{color:#39dca0}
+.store-home #special-offers .section-heading .text-link{color:#71efad}
+@media(max-width:760px){.store-home .home-categories{padding:10px}.store-home .home-categories .home-category-group{padding:9px}.store-home #special-offers{padding:10px}}

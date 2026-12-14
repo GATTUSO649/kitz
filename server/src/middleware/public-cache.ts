@@ -12,7 +12,6 @@ const cacheablePaths = new Set([
   '/api/v1/products',
   '/api/v1/products/best-sellers',
   '/api/v1/products/featured',
-  '/api/v1/products/new-arrivals',
   '/api/v1/products/trending',
   '/api/v1/store/homepage',
 ])

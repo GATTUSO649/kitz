@@ -372,7 +372,7 @@
 .matrix-marketplace-kitz .marketplace-league-shortcut-logo img { width: 100%; height: 100%; object-fit: contain; }
 .matrix-marketplace-kitz .marketplace-league-shortcut-logo small { position: absolute; color: #a9bed8; font-size: 8px; font-weight: 800; }
 .matrix-marketplace-kitz .marketplace-league-shortcut-logo img:not([hidden]) + small { display: none; }
-.matrix-marketplace-kitz .kitz-kit-card { min-width: 0; display: flex; flex-direction: column; overflow: hidden; border: 1px solid #164d86; border-radius: 8px; background: #0a2145; color: #f5f9ff; box-shadow: 0 5px 16px #020c1d52; }
+.matrix-marketplace-kitz .kitz-kit-card { min-width: 0; display: flex; flex-direction: column; overflow: hidden; border: 1px solid #d9e2eb; border-radius: 8px; background: #fff; color: #111; box-shadow: 0 5px 16px #020c1d52; }
 .matrix-marketplace-kitz .kitz-kit-card .kit-card-media { position: relative; width: 100%; flex: none; aspect-ratio: 1.48 / 1; overflow: hidden; background: linear-gradient(145deg,#eaf0f6,#f8fafc); }
 .matrix-marketplace-kitz .kitz-kit-card .kit-card-media .shop-product-link { position: absolute; inset: 0; }
 .matrix-marketplace-kitz .kitz-kit-card .kit-card-media img { width: 100%; height: 100%; object-fit: contain; }
@@ -382,17 +382,20 @@
 .matrix-marketplace-kitz .kitz-kit-card .kit-card-team-copy { display: grid; min-width: 0; gap: 2px; }
 .matrix-marketplace-kitz .kitz-kit-card .kit-card-team-copy strong { overflow: hidden; color: #f5f9ff; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .matrix-marketplace-kitz .kitz-kit-card .kit-card-team-copy small { overflow: hidden; color: #a9bed8; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
-.matrix-marketplace-kitz .kitz-kit-card .kit-card-name { display: -webkit-box; min-height: 2.3em; overflow: hidden; color: #f5f9ff; font-size: 12px; font-weight: 750; line-height: 1.2; text-decoration: none; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.matrix-marketplace-kitz .kitz-kit-card .kit-card-name { display: -webkit-box; min-height: 2.3em; overflow: hidden; color: #111; font-size: 12px; font-weight: 750; line-height: 1.2; text-decoration: none; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .matrix-marketplace-kitz .kitz-kit-card .kit-card-price-row { display: flex; min-width: 0; align-items: center; gap: 7px; }
-.matrix-marketplace-kitz .kitz-kit-card .kit-card-price-row > strong { color: var(--matrix-yellow); font-size: 17px; white-space: nowrap; }
-.matrix-marketplace-kitz .kitz-kit-card .kit-card-price-row del { color: #a9bed8; font-size: 10px; }
+.matrix-marketplace-kitz .kitz-kit-card .kit-card-price-row > strong,
+.matrix-marketplace-kitz .kitz-kit-card .kit-card-price-row del,
+.matrix-marketplace-kitz .kitz-kit-card .kit-card-discount { color: #111; font-size: 17px; white-space: nowrap; }
+.matrix-marketplace-kitz .kitz-kit-card .kit-card-price-row del { font-size: 10px; }
+.matrix-marketplace-kitz .kitz-kit-card .kit-card-discount { font-size: 9px; }
 .matrix-marketplace-kitz .kitz-kit-card .kit-card-size-picker { display: grid; gap: 5px; }
 .matrix-marketplace-kitz .kitz-kit-card .kit-card-size-picker > strong { color: #d7e7fa; font-size: 10px; }
 .matrix-marketplace-kitz .kitz-kit-card .product-sizes { display: flex; gap: 5px; }
 .matrix-marketplace-kitz .kitz-kit-card .kit-card-size-button { min-width: 0; min-height: 30px; flex: 1; padding: 0 3px; border: 1px solid #56718f; border-radius: 5px; background: #f8fafc; color: #142a45; font-size: 9px; font-weight: 750; cursor: pointer; }
 .matrix-marketplace-kitz .kitz-kit-card .kit-card-size-button.is-selected { border-color: #1556a0; background: #1556a0; color: #fff; }
 .matrix-marketplace-kitz .kitz-kit-card .kit-card-size-button:disabled { color: #8c98a7; text-decoration: line-through; cursor: not-allowed; }
-.matrix-marketplace-kitz .kitz-kit-card .stock-label { min-height: 14px; color: #24d17a; font-size: 10px; font-weight: 750; }
+.matrix-marketplace-kitz .kitz-kit-card .stock-label { min-height: 14px; color: #111; font-size: 10px; font-weight: 750; }
 .matrix-marketplace-kitz .kitz-kit-card .product-card-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; margin: 0; }
 .matrix-marketplace-kitz .kitz-kit-card .kit-card-add,
 .matrix-marketplace-kitz .kitz-kit-card .kit-card-buy { position: static; min-width: 0; min-height: 34px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; margin: 0; padding: 0 5px; border: 0; border-radius: 5px; color: #fff; font-size: 9px; font-weight: 800; text-decoration: none; opacity: 1; transform: none; }
