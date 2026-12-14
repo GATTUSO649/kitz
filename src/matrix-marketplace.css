@@ -419,8 +419,8 @@
 .matrix-marketplace-kitz .hero.matrix-hero-kitz .hero-slide-controls { right: 24px; bottom: 20px; }
 
 .matrix-marketplace-kitz .category-select-section {
-  min-height: 66px;
-  margin: 11px 2.4% 0;
+  min-height: 58px;
+  margin: 6px 2.4% 0;
   padding: 9px 15px;
   display: flex;
   align-items: center;
@@ -440,7 +440,7 @@
   grid-template-columns: minmax(0, 1fr) 232px;
   align-items: start;
   gap: 17px;
-  margin: 15px 2.4% 22px;
+  margin: 8px 2.4% 16px;
 }
 .matrix-marketplace-kitz .matrix-kitz-listing-main { min-width: 0; }
 .matrix-marketplace-kitz .matrix-kitz-listing-main > .section-title { min-height: 31px; margin: 0; display: flex; align-items: center; gap: 9px; }
@@ -620,10 +620,10 @@
   .matrix-marketplace-kitz .hero.matrix-hero-kitz .matrix-hero-search { width: 100%; }
   .matrix-marketplace-kitz .hero.matrix-hero-kitz .hero-image { display: block; min-height: 170px; background-position: center 53%; }
   .matrix-marketplace-kitz .hero.matrix-hero-kitz::after { width: 65%; bottom: -47px; }
-  .matrix-marketplace-kitz .category-select-section { align-items: flex-start; flex-direction: column; gap: 6px; padding: 10px 12px; }
+  .matrix-marketplace-kitz .category-select-section { min-height: 52px; margin: 4px 12px 0; align-items: flex-start; flex-direction: column; gap: 4px; padding: 8px 12px; }
   .matrix-marketplace-kitz.public-storefront.is-home .category-select-section select { width: 100%; }
   .matrix-marketplace-kitz.public-storefront .shop-page .category-select-section select { width: 100%; }
-  .matrix-marketplace-kitz .matrix-kitz-listing-layout { grid-template-columns: 1fr; gap: 12px; margin-top: 12px; }
+  .matrix-marketplace-kitz .matrix-kitz-listing-layout { grid-template-columns: 1fr; gap: 8px; margin-top: 6px; }
   .matrix-marketplace-kitz .matrix-kitz-listing-main > .product-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
   .matrix-marketplace-kitz .matrix-kitz-listing-main > .product-grid .product-media { height: clamp(130px, 45vw, 210px); }
   .matrix-marketplace-kitz .how-panel { grid-row: 2; margin-top: 0; }

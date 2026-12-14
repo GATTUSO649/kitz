@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowDown, ArrowRight, Filter, Grid2X2, List, Menu, Search, ShieldCheck, ShoppingBag, Smartphone, Star, Truck, UserRound, X } from 'lucide-react'
+import { ArrowDown, ArrowRight, Filter, Grid2X2, List, Search, ShieldCheck, ShoppingBag, Smartphone, Star, Truck, UserRound, X } from 'lucide-react'
 import { z } from 'zod'
 import './App.css'
 import './checkout.css'
@@ -262,7 +262,6 @@ function App() {
   const [checkoutAddressId, setCheckoutAddressId] = useState('')
   const [orderActionBusy, setOrderActionBusy] = useState('')
   const [orderActionError, setOrderActionError] = useState('')
-  const [mobileOpen, setMobileOpen] = useState(false)
   const [accountUser, setAccountUser] = useState<AccountUser | null>(null)
   const [authChecked, setAuthChecked] = useState(false)
   const [sessionExpired, setSessionExpired] = useState(false)
@@ -880,16 +879,9 @@ function App() {
       <div className={isHomePage || isShopPage ? 'store-header-stack is-home' : 'store-header-stack'}>
         <header className="site-header">
         <Link className="wordmark" to="/" aria-label="MATRIX home"><img src={cultureLogo} alt="MATRIX" /></Link>
-        <nav className={mobileOpen ? 'main-nav is-open' : 'main-nav'} aria-label="Main navigation">
-          <Link to="/" aria-current={isHomePage ? 'page' : undefined} onClick={() => setMobileOpen(false)}>Home</Link>
-          <Link to="/shop" aria-current={pagePath === '/shop' ? 'page' : undefined} onClick={() => setMobileOpen(false)}>All Jerseys</Link>
-          <Link to="/marketplace" aria-current={isMarketplacePage ? 'page' : undefined} onClick={() => setMobileOpen(false)}>Clubs</Link>
-          <Link to="/categories/national-team-kits" aria-current={pagePath === '/categories/national-team-kits' ? 'page' : undefined} onClick={() => setMobileOpen(false)}>National Teams</Link>
-        </nav>
         <div className="header-actions">
           <Link className="matrix-header-account" to={accountUser ? '/account' : '/login'} aria-label={accountUser ? `Account for ${accountUser.fullName}` : 'Sign in or create an account'}><UserRound size={15} />{accountUser ? 'Account' : 'Login'}</Link>
           <Link className="matrix-header-cart" to="/cart" aria-label={`Open shopping bag, ${itemCount} items`}><ShoppingBag size={15} />Cart <span className="bag-count">{itemCount}</span></Link>
-          <button className="icon-button mobile-menu-button" type="button" aria-label={mobileOpen ? 'Close menu' : 'Open menu'} onClick={() => setMobileOpen(!mobileOpen)}>{mobileOpen ? <X /> : <Menu />}</button>
         </div>
         </header>
       </div>
