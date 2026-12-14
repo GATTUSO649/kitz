@@ -44,6 +44,15 @@ export function CustomerPortalLayout({
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
   const [search, setSearch] = useState('')
+  const portalRoute = currentPath.startsWith('/account/marketplace')
+    ? 'marketplace'
+    : currentPath === '/account/dashboard' || currentPath === '/account'
+      ? 'dashboard'
+      : currentPath.includes('/track-order/')
+        ? 'order-tracking'
+        : /^\/account\/orders(?:\/|$)/.test(currentPath)
+          ? 'orders'
+          : currentPath.split('/')[2]?.replace(/[^a-z0-9-]/g, '') || 'dashboard'
   const sessionExpiredHandler = useRef(onSessionExpired)
   useEffect(() => { sessionExpiredHandler.current = onSessionExpired }, [onSessionExpired])
   const initials = user.fullName.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()
@@ -78,7 +87,7 @@ export function CustomerPortalLayout({
     events.forEach((eventName) => window.addEventListener(eventName, renewOnActivity, { passive: true }))
     return () => events.forEach((eventName) => window.removeEventListener(eventName, renewOnActivity))
   }, [user.id])
-  return <div className={sidebarCollapsed ? 'portal-shell is-collapsed' : 'portal-shell'}>
+  return <div className={`${sidebarCollapsed ? 'portal-shell is-collapsed' : 'portal-shell'} portal-route-${portalRoute}`}>
     {drawerOpen && <button className="portal-drawer-scrim" type="button" aria-label="Close customer navigation" onClick={() => setDrawerOpen(false)} />}
     <aside className={drawerOpen ? 'portal-sidebar is-open' : 'portal-sidebar'}>
       <button className="portal-sidebar-collapse" type="button" aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}>{sidebarCollapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}</button>
