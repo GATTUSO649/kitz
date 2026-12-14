@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ArrowRight, Copy, Heart, LockKeyhole, MapPin, Package, Search, Send, ShieldCheck, Smartphone, Trash2, UserRound } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Copy, Heart, LockKeyhole, MapPin, Package, Search, Send, ShieldCheck, ShoppingCart, Smartphone, Trash2, UserRound } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { GoogleMapView } from '../components/GoogleMapView'
 import { KenyanPhoneInput } from '../components/KenyanPhoneInput'
@@ -87,6 +87,20 @@ function AccountMessage({ error, message }: { error?: string; message?: string }
   if (error) return <p className="portal-message error-state" role="alert">{error}</p>
   if (message) return <p className="portal-message" role="status">{message}</p>
   return null
+}
+
+function pageClassName(path: string) {
+  if (path === '/account/profile') return 'profile'
+  if (path === '/account/security') return 'security'
+  if (path === '/account/addresses') return 'addresses'
+  if (path === '/account/wishlist') return 'wishlist'
+  if (path === '/account/notifications') return 'notifications'
+  if (path === '/account/support') return 'support'
+  if (path === '/account/settings') return 'settings'
+  if (path.includes('/track-order/')) return 'tracking'
+  if (/^\/account\/orders\/[^/]+$/.test(path)) return 'order-detail'
+  if (path === '/account/orders') return 'orders'
+  return 'account'
 }
 
 function PortalHeader({ kicker, title, description }: { kicker: string; title: string; description: string }) {
@@ -431,7 +445,7 @@ export function CustomerPortalOverview({
 }) {
   const pendingOrders = orders.filter((order) => order.status === 'pending_payment').length
   const delivered = orders.filter((order) => order.status === 'delivered').length
-  return <div className="customer-portal-content">
+  return <div className="customer-portal-content portal-page-dashboard">
     <PortalHeader kicker="MATRIX CUSTOMER PORTAL" title={`Welcome, ${user.fullName.split(/\s+/)[0]}.`} description="Your account, orders, and matchday favourites, all in one place." />
     {(ordersError || summaryError) && <div className="portal-query-error" role="alert"><span>{ordersError ?? summaryError}</span><button type="button" onClick={onRetry}>Retry</button></div>}
     <div className="portal-metrics" aria-label="Account summary">
@@ -442,6 +456,10 @@ export function CustomerPortalOverview({
         <Link to="/account/wishlist" className="portal-metric"><span><Heart size={17} /> WISHLIST</span><strong>{summary?.wishlistCount ?? '—'}</strong><small>Your saved team colours</small></Link>
       </>}
     </div>
+    <section className="portal-dashboard-activity" aria-label="Dashboard activity">
+      <div className="portal-recent-orders"><div className="portal-section-heading"><div><span className="admin-kicker">RECENT ORDERS</span><h2>Latest activity</h2></div><Link to="/account/orders">View all <ArrowRight size={14} /></Link></div>{ordersLoading ? <div className="portal-order-skeletons"><div /><div /></div> : orders.length ? <PortalOrdersList orders={orders.slice(0, 3)} cancelBusy="" /> : <div className="catalogue-state"><strong>No orders yet.</strong><span>Your matchday purchases will appear here.</span></div>}</div>
+      <aside className="portal-dashboard-actions"><div><span className="admin-kicker">QUICK ACTIONS</span><h2>Manage account</h2></div><Link to="/account/marketplace"><Package size={16} /><span>Browse marketplace</span><ArrowRight size={14} /></Link><Link to="/account/cart"><ShoppingCart size={16} /><span>Shopping bag</span><ArrowRight size={14} /></Link><Link to="/account/support"><Send size={16} /><span>Contact support</span><ArrowRight size={14} /></Link></aside>
+    </section>
     {featuredKits}
     {summaryError && !ordersError && <p className="portal-secondary-error">Some account summary details could not be loaded. <button type="button" onClick={onRetry}>Retry</button></p>}
   </div>
@@ -464,7 +482,7 @@ export function CustomerPortalOrdersPage({
   cancelError: string
   onRetry: () => void
 }) {
-  return <div className="customer-portal-content">
+  return <div className="customer-portal-content portal-page-orders">
     <PortalHeader kicker="YOUR ACCOUNT" title="Your orders" description="Track every order and review its status and details." />
     <section className="portal-panel">
       <div className="portal-section-heading"><div><span className="admin-kicker">ORDER HISTORY</span><h2>{orders.length} {orders.length === 1 ? 'order' : 'orders'}</h2></div><button className="portal-retry-link" type="button" onClick={onRetry}>Refresh orders</button></div>
@@ -786,7 +804,7 @@ export function CustomerPortalPage({ path, user, onProfileUpdate }: { path: stri
           : orderNumber ? path.includes('/track-order/') ? 'Order tracking' : 'Order details'
             : 'Customer account'
 
-  return <div className="customer-portal-content">
+  return <div className={`customer-portal-content portal-page-${pageClassName(path)}`}>
         <PortalHeader kicker="MATRIX CUSTOMER PORTAL" title={pageTitle} description="Your account, your details, and your matchday orders." />
         <AccountMessage error={error} message={message} />
 
