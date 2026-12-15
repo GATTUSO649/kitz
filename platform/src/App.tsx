@@ -10,7 +10,7 @@ import { MarketplaceAdminPage } from './MarketplaceAdmin'
 import { SellerForgotPasswordPage, SellerPortalPage, SellerResetPasswordPage, SellerSignupPage, SellerVerifyPage } from './SellerPortal'
 import { RentalSellerLoginPage, RentalShopActivationPage, SecondHandSellerLoginPage } from './SellerAuthPages'
 import { RentalSellerPortalPage } from './RentalSellerPortal'
-import { RentalPublicShopPage, RentalShopHomePage, RentalShopLegalPage, RentalShopProductPage, RentalShopsDirectoryPage } from './RentalShopfrontPages'
+import { KitsPage, RentalPublicShopPage, RentalShopHomePage, RentalShopLegalPage, RentalShopProductPage, RentalShopsDirectoryPage } from './RentalShopfrontPages'
 import { RentalProductCreatePage } from './RentalProductCreatePage'
 import { RentalApplicationPage } from './RentalApplicationPage'
 
@@ -1430,11 +1430,6 @@ function MarketplaceSellRoute() {
   return searchParams.get('shop') === '1' ? <Navigate to="/rental-shop/products/new" replace /> : <SellListingPage />
 }
 
-function KitsRedirect() {
-  useEffect(() => { window.location.replace(kitzOrigin) }, [])
-  return <p className="redirect-message">Opening Selling Kits…</p>
-}
-
 export function RentShopPage() {
   const [values, setValues] = useState({ fullName: '', email: '', phone: '', county: '', town: '', businessName: '', businessCategory: '', businessDescription: '', hasPhysicalShop: false, businessLocation: '', preferredShopName: '', businessPhone: '', businessEmail: '', estimatedProductCount: '0', additionalInformation: '' })
   const [busy, setBusy] = useState(false)
@@ -1513,7 +1508,7 @@ export function App() {
   }, [navigate])
   return <Routes>
     <Route path="/" element={<LandingPage />} />
-    <Route path="/kits/*" element={<KitsRedirect />} />
+    <Route path="/kits/*" element={<KitsPage />} />
     <Route path="/marketplace" element={<MarketplaceHome />} />
     <Route path="/laundry" element={<LaundryHomePage />} />
     <Route path="/laundry/services" element={<LaundryServicesPage />} />

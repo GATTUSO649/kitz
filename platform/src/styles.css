@@ -1548,6 +1548,14 @@ details.faq-card {
 .rental-product-card .listing-info > strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #183527; font-size: 12px; }
 .rental-product-category { color: #64746a; font-size: 10px; }
 .rental-product-price { color: #0d4da2; font-size: 13px; font-weight: 800; }
+.kits-page .kits-header .market-home { color: #ffc857; }
+.kits-page .kits-product-card { color: #183527; text-decoration: none; }
+.kits-page .kits-product-card .listing-image { background: #f2f5f8; }
+.kits-page .kits-product-card .listing-image img { object-fit: contain; padding: 6px; }
+.kits-page .kits-product-card .listing-info { min-height: 150px; }
+.kits-page .kits-product-card .listing-info > strong { min-height: 30px; white-space: normal; }
+.kits-page .kits-product-sizes { color: #64746a; font-size: 10px; }
+.kits-page .kits-retry { justify-self: center; padding: 8px 18px; border: 0; border-radius: 5px; background: #0d4da2; color: #fff; font-weight: 700; cursor: pointer; }
 .rental-product-detail { max-width: 1120px; min-height: 62vh; margin: 22px auto; padding: 0 clamp(18px, 3vw, 42px); }
 .rental-product-detail-content { margin: 12px 0 28px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, .85fr); gap: 28px; align-items: start; }
 .rental-product-detail-image { overflow: hidden; aspect-ratio: 4 / 3; background: #e8eee8; }

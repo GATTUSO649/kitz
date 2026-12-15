@@ -5,6 +5,7 @@ import { marketplaceFetch } from './api'
 import { SiteImage } from './SiteImages'
 
 const currentYear = new Date().getFullYear()
+const kitzOrigin = (import.meta.env.VITE_KITZ_ORIGIN || 'https://kitz.onrender.com').replace(/\/+$/, '')
 
 type Shop = {
   id: string
@@ -220,5 +221,126 @@ export function RentalShopLegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
       : <><p>These terms apply to rental shop applications, assigned rental shops, and rental seller accounts.</p><h2>Applications and assignments</h2><p>Submitting an application does not guarantee approval or a specific shop. Rental administrators review applications and assign available shops. Account access is issued after approval and assignment.</p><h2>Rental seller accounts</h2><p>Keep your account credentials secure and provide accurate business and shop information. Rental seller access is separate from second-hand marketplace seller access.</p><h2>Shop operations</h2><p>Use your assigned shop in accordance with its rental agreement and applicable policies. Shop availability, fees, and tenancy conditions are set out in the agreement provided to you.</p></>}
       <Link className="rental-shop-back" to="/shops"><ArrowLeft size={15} /> Return to MATRIX Shops</Link></article>
     <RentalShopFooter />
+  </main>
+}
+
+type KitzProduct = {
+  id: number
+  name: string
+  slug: string
+  description: string
+  price: string
+  salePrice: string | null
+  season: string | null
+  imageUrl: string | null
+  featured: boolean
+  team: { name: string } | null
+  league: { name: string; slug: string } | null
+  jerseyCategory: { name: string } | null
+  variants: { id: number; size: string; stock: number; price: string | null }[]
+}
+
+type KitzLeagueDirectory = {
+  leagues: { id: number; name: string; slug: string; sortOrder: number }[]
+  jerseyCategories: { id: number; name: string; slug: string; sortOrder: number }[]
+}
+
+type KitzProductPage = { data?: KitzProduct[]; pagination?: { page: number; limit: number; hasMore: boolean }; error?: { message?: string } }
+
+async function loadKitzData<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(`${kitzOrigin}${path}`, { signal, credentials: 'omit' })
+  const payload = await response.json().catch(() => ({})) as { data?: T; error?: { message?: string } }
+  if (!response.ok || payload.data === undefined) throw new Error(payload.error?.message ?? 'Football kits are unavailable.')
+  return payload.data
+}
+
+function KitsHeader() {
+  return <header className="marketplace-header rental-shop-header kits-header">
+    <Link to="/kits" className="market-brand" aria-label="MATRIX Football Kits home"><SiteImage slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" /></Link>
+    <nav aria-label="Football kits navigation"><Link className="market-home" to="/kits">Football Kits</Link><Link to="/marketplace">Second-Hand</Link><Link to="/rental-shop">Shops</Link></nav>
+    <div className="market-actions"><a className="rent-shop-link" href={`${kitzOrigin}/login`}>Customer Login</a></div>
+  </header>
+}
+
+function KitsFooter() {
+  return <footer className="market-footer rental-shop-footer kits-footer">
+    <Link to="/" className="market-footer-brand" aria-label="MATRIX home"><SiteImage slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" /></Link>
+    <span className="market-footer-links"><Link to="/rental-shop">Shops</Link><Link to="/marketplace">Second-Hand Marketplace</Link></span>
+    <small>© {currentYear} MATRIX Football Kits</small>
+  </footer>
+}
+
+export function KitsPage() {
+  const [products, setProducts] = useState<KitzProduct[]>([])
+  const [leagues, setLeagues] = useState<KitzLeagueDirectory['leagues']>([])
+  const [jerseyCategories, setJerseyCategories] = useState<KitzLeagueDirectory['jerseyCategories']>([])
+  const [search, setSearch] = useState('')
+  const [searchDraft, setSearchDraft] = useState('')
+  const [league, setLeague] = useState('')
+  const [jerseyCategory, setJerseyCategory] = useState('')
+  const [sort, setSort] = useState('newest')
+  const [page, setPage] = useState(1)
+  const [pagination, setPagination] = useState<KitzProductPage['pagination'] | null>(null)
+  const [retry, setRetry] = useState(0)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    loadKitzData<KitzLeagueDirectory>('/api/v1/marketplace', controller.signal).then((directory) => {
+      setLeagues(directory.leagues)
+      setJerseyCategories(directory.jerseyCategories)
+    }).catch((issue) => {
+      if (!controller.signal.aborted) setError(issue instanceof Error ? issue.message : 'Football kit filters are unavailable.')
+    })
+    return () => controller.abort()
+  }, [retry])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const params = new URLSearchParams({ page: String(page), limit: '24', sort })
+    if (search.trim()) params.set('q', search.trim())
+    if (league) params.set('league', league)
+    if (jerseyCategory) params.set('jerseyCategory', jerseyCategory)
+    setLoading(true)
+    setError('')
+    fetch(`${kitzOrigin}/api/v1/products?${params}`, { signal: controller.signal, credentials: 'omit' }).then(async (response) => {
+      const payload = await response.json().catch(() => ({})) as KitzProductPage
+      if (!response.ok || !payload.data) throw new Error(payload.error?.message ?? 'Football kits are unavailable.')
+      setProducts(payload.data)
+      setPagination(payload.pagination ?? null)
+    }).catch((issue) => {
+      if (!controller.signal.aborted) setError(issue instanceof Error ? issue.message : 'Football kits are unavailable.')
+    }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    return () => controller.abort()
+  }, [jerseyCategory, league, page, retry, search, sort])
+
+  function submitSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setPage(1)
+    setSearch(searchDraft)
+  }
+
+  return <main className="marketplace-shell matrix-marketplace matrix-marketplace-shops rental-shopfront rental-home-page kits-page">
+    <KitsHeader />
+    <section className="market-hero shop-directory-hero"><div className="market-hero-copy"><span className="hero-eyebrow"><Store size={14} /> MATRIX FOOTBALL KITS</span><h1>Football <em>Kits</em></h1><p>Browse club colours, national team shirts and matchday favourites.</p><form className="market-search" role="search" onSubmit={submitSearch}><Search size={18} /><input aria-label="Search football kits" value={searchDraft} onChange={(event) => setSearchDraft(event.target.value)} placeholder="Search clubs, leagues or kits..." /><button type="submit">Search</button></form></div></section>
+    <section className="category-select-section shop-directory-filters" aria-label="Filter football kits"><label>Browse</label><ShopCategoryMenu categories={leagues.map((item) => item.name)} selected={leagues.find((item) => item.slug === league)?.name ?? ''} allLabel="All leagues" onSelect={(value) => { setLeague(leagues.find((item) => item.name === value)?.slug ?? ''); setPage(1) }} /><select aria-label="Jersey style" value={jerseyCategory} onChange={(event) => { setJerseyCategory(event.target.value); setPage(1) }}><option value="">All styles</option>{jerseyCategories.map((item) => <option key={item.id} value={item.slug}>{item.name}</option>)}</select><select aria-label="Sort kits" value={sort} onChange={(event) => { setSort(event.target.value); setPage(1) }}><option value="newest">Recently added</option><option value="featured">Featured</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option></select><span>{pagination?.hasMore ? 'More kits available' : `${products.length} kits`}</span></section>
+    <section className="rental-shop-list"><div className="section-title"><span /><h2>{leagues.find((item) => item.slug === league)?.name ?? 'All Football Kits'}</h2></div>
+      {error ? <div className="catalogue-message" role="alert"><CircleAlert /><strong>Football kits are unavailable</strong><span>{error}</span><button type="button" className="kits-retry" onClick={() => setRetry((current) => current + 1)}>Retry</button></div>
+        : loading ? <div className="listing-grid" role="status" aria-label="Loading football kits">{Array.from({ length: 6 }, (_, index) => <div className="listing-skeleton" key={index} />)}</div>
+          : !products.length ? <div className="catalogue-message"><Store /><strong>No football kits found</strong><span>Try another search or league.</span></div>
+            : <div className="listing-grid">{products.map((product) => {
+              const fallbackPrice = Number(product.salePrice ?? product.price)
+              const prices = product.variants.filter((variant) => variant.stock > 0).map((variant) => Number(variant.price ?? fallbackPrice)).filter(Number.isFinite)
+              const currentPrice = prices.length ? Math.min(...prices) : fallbackPrice
+              const sizes = product.variants.filter((variant) => variant.stock > 0).map((variant) => variant.size)
+              return <a className="listing-card rental-product-card kits-product-card" href={`${kitzOrigin}/products/${encodeURIComponent(product.slug)}`} key={product.id}>
+                <span className="listing-image">{product.imageUrl ? <img src={product.imageUrl} alt={product.name} loading="lazy" /> : <Store size={24} />}{product.featured && <b>Featured</b>}</span>
+                <span className="listing-info"><small>{product.team?.name ?? product.league?.name ?? 'Football kit'}</small><strong>{product.name}</strong><span className="rental-product-category">{product.season ?? 'Current season'} · {product.jerseyCategory?.name ?? 'Football kit'}</span><span className="rental-product-price">From KSh {new Intl.NumberFormat('en-KE').format(currentPrice)}</span><span className="kits-product-sizes">{sizes.length ? `Sizes ${sizes.join(', ')}` : 'Out of stock'}</span></span>
+              </a>
+            })}</div>}
+      {pagination && (page > 1 || pagination.hasMore) && <nav className="catalogue-pagination" aria-label="Football kit pages"><button type="button" disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>Previous</button><span>Page {page}</span><button type="button" disabled={!pagination.hasMore} onClick={() => setPage((current) => current + 1)}>Next</button></nav>}
+    </section>
+    <KitsFooter />
   </main>
 }
