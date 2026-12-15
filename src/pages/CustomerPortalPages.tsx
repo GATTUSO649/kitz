@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ArrowRight, Copy, Heart, LockKeyhole, MapPin, Package, Search, Send, ShieldCheck, ShoppingCart, Smartphone, Trash2, UserRound } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Copy, LockKeyhole, MapPin, Search, Send, ShieldCheck, Smartphone, Trash2, UserRound } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { GoogleMapView } from '../components/GoogleMapView'
 import { KenyanPhoneInput } from '../components/KenyanPhoneInput'
@@ -425,10 +425,6 @@ function PortalOrdersList({
 }
 
 export function CustomerPortalOverview({
-  user,
-  orders,
-  summary,
-  ordersLoading,
   ordersError,
   summaryError,
   featuredKits,
@@ -443,23 +439,8 @@ export function CustomerPortalOverview({
   featuredKits?: ReactNode
   onRetry: () => void
 }) {
-  const pendingOrders = orders.filter((order) => order.status === 'pending_payment').length
-  const delivered = orders.filter((order) => order.status === 'delivered').length
   return <div className="customer-portal-content portal-page-dashboard">
-    <PortalHeader kicker="MATRIX CUSTOMER PORTAL" title={`Welcome, ${user.fullName.split(/\s+/)[0]}.`} description="Your account, orders, and matchday favourites, all in one place." />
     {(ordersError || summaryError) && <div className="portal-query-error" role="alert"><span>{ordersError ?? summaryError}</span><button type="button" onClick={onRetry}>Retry</button></div>}
-    <div className="portal-metrics" aria-label="Account summary">
-      {ordersLoading ? Array.from({ length: 4 }, (_, index) => <div className="portal-metric portal-metric-skeleton" key={index} aria-hidden="true"><span /><strong /><small /></div>) : <>
-        <Link to="/account/orders" className="portal-metric"><span><Package size={17} /> TOTAL ORDERS</span><strong>{summary?.orderCount ?? orders.length}</strong><small>All your matchday orders</small></Link>
-        <Link to="/account/orders" className="portal-metric"><span><ShieldCheck size={17} /> PENDING</span><strong>{pendingOrders}</strong><small>Awaiting order confirmation</small></Link>
-        <Link to="/account/orders" className="portal-metric"><span><Package size={17} /> DELIVERED</span><strong>{delivered}</strong><small>Orders marked delivered</small></Link>
-        <Link to="/account/wishlist" className="portal-metric"><span><Heart size={17} /> WISHLIST</span><strong>{summary?.wishlistCount ?? '—'}</strong><small>Your saved team colours</small></Link>
-      </>}
-    </div>
-    <section className="portal-dashboard-activity" aria-label="Dashboard activity">
-      <div className="portal-recent-orders"><div className="portal-section-heading"><div><span className="admin-kicker">RECENT ORDERS</span><h2>Latest activity</h2></div><Link to="/account/orders">View all <ArrowRight size={14} /></Link></div>{ordersLoading ? <div className="portal-order-skeletons"><div /><div /></div> : orders.length ? <PortalOrdersList orders={orders.slice(0, 3)} cancelBusy="" /> : <div className="catalogue-state"><strong>No orders yet.</strong><span>Your matchday purchases will appear here.</span></div>}</div>
-      <aside className="portal-dashboard-actions"><div><span className="admin-kicker">QUICK ACTIONS</span><h2>Manage account</h2></div><Link to="/account/marketplace"><Package size={16} /><span>Browse marketplace</span><ArrowRight size={14} /></Link><Link to="/account/cart"><ShoppingCart size={16} /><span>Shopping bag</span><ArrowRight size={14} /></Link><Link to="/account/support"><Send size={16} /><span>Contact support</span><ArrowRight size={14} /></Link></aside>
-    </section>
     {featuredKits}
     {summaryError && !ordersError && <p className="portal-secondary-error">Some account summary details could not be loaded. <button type="button" onClick={onRetry}>Retry</button></p>}
   </div>

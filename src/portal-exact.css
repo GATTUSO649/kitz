@@ -149,7 +149,10 @@
 .portal-shell .customer-portal-content,
 .portal-shell .portal-main > * { width: 100%; max-width: 1320px; margin: 0 auto; }
 
-/* Dashboard reference */
+/* Dashboard reference: shopping destination only */
+.portal-shell.portal-route-dashboard .portal-page-header,
+.portal-shell.portal-route-dashboard .portal-metrics,
+.portal-shell.portal-route-dashboard .portal-dashboard-activity { display: none; }
 .portal-shell.portal-route-dashboard .portal-page-header {
   position: relative;
   min-height: 150px;
@@ -191,7 +194,7 @@
 .portal-shell .portal-metric > small { grid-column: 1/-1; display: none; }
 
 /* Dashboard activity and flat kits */
-.portal-shell .portal-dashboard-activity { display: grid; grid-template-columns: minmax(0,1fr) 220px; gap: 10px; margin: 0 0 12px; }
+.portal-shell .portal-dashboard-activity { display: none; }
 .portal-shell .portal-recent-orders,
 .portal-shell .portal-dashboard-actions { border: 1px solid #dfe7ef; border-radius: 7px; background: #fff !important; box-shadow: 0 3px 10px rgba(16,36,61,.04); }
 .portal-shell .portal-recent-orders { padding: 12px; }
@@ -217,6 +220,56 @@
 .portal-shell .portal-dashboard-kits .section-heading .eyebrow { color: #69798a !important; font-size: 8px; }
 .portal-shell .portal-dashboard-kits .text-link { color: #1769aa !important; font-size: 9px; }
 .portal-shell .portal-dashboard-kits .product-grid {
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  gap: 9px;
+}
+
+/* Dashboard league selector */
+.portal-shell.portal-route-dashboard .portal-main { padding-top: 12px; }
+.portal-shell.portal-route-dashboard .customer-portal-content { max-width: 1320px; }
+.portal-shell .portal-dashboard-leagues {
+  min-height: 92px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border: 1px solid #dfe7ef;
+  border-radius: 7px;
+  background: #fff;
+}
+.portal-shell .portal-dashboard-leagues button {
+  min-width: 84px;
+  min-height: 74px;
+  display: grid;
+  flex: 0 0 84px;
+  align-content: center;
+  justify-items: center;
+  gap: 5px;
+  padding: 5px 4px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: #fff;
+  color: #10243d;
+  cursor: pointer;
+}
+.portal-shell .portal-dashboard-leagues button:hover,
+.portal-shell .portal-dashboard-leagues button.is-active { border-color: #1769aa; background: #edf4fb; }
+.portal-shell .portal-league-logo {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #fff;
+}
+.portal-shell .portal-league-logo img { width: 42px; height: 42px; object-fit: contain; }
+.portal-shell .portal-league-logo small { color: #1769aa; font-size: 8px; font-weight: 800; }
+.portal-shell .portal-all-leagues { border: 1px solid #dfe7ef; color: #1769aa; font-size: 9px; font-weight: 800; }
+.portal-shell .portal-dashboard-leagues button strong { max-width: 76px; overflow: hidden; color: #10243d; font-size: 8px; line-height: 1.15; text-align: center; text-overflow: ellipsis; }
+.portal-shell.portal-route-dashboard .portal-dashboard-kits .product-grid {
   grid-template-columns: repeat(4,minmax(0,1fr));
   gap: 9px;
 }
@@ -393,10 +446,15 @@
   .portal-shell.portal-route-dashboard .portal-page-header { min-height: 118px; padding: 17px 14px; }
   .portal-shell.portal-route-dashboard .portal-page-header h1 { font-size: 22px; }
   .portal-shell.portal-route-dashboard .portal-page-header .standalone-intro { max-width: 260px; font-size: 9px; }
-  .portal-shell .portal-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
   .portal-shell .portal-metric { min-height: 64px; padding: 8px; }
   .portal-shell .portal-metric strong { font-size: 18px; }
-  .portal-shell .portal-dashboard-activity { grid-template-columns: 1fr; }
+  .portal-shell .portal-dashboard-activity { display: none; }
+  .portal-shell .portal-dashboard-leagues { min-height: 82px; height: 82px; margin-bottom: 8px; gap: 5px; padding: 5px; }
+  .portal-shell .portal-dashboard-leagues button { min-width: 72px; min-height: 66px; flex-basis: 72px; }
+  .portal-shell .portal-league-logo,
+  .portal-shell .portal-league-logo img { width: 36px; height: 36px; }
+  .portal-shell .portal-dashboard-leagues button strong { max-width: 68px; font-size: 7px; }
+  .portal-shell.portal-route-dashboard .portal-dashboard-kits .product-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
   .portal-shell .portal-featured-kits .product-grid,
   .portal-shell .portal-marketplace-page .product-grid,
   .portal-shell .portal-product-page .product-recommend-section .product-grid,

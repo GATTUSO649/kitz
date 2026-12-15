@@ -164,12 +164,16 @@ function CustomerDashboardKits({ products, error, onAdd, onSave, whatsappNumber 
   if (error) return <section className="portal-dashboard-kits"><div className="catalogue-state error-state"><strong>Kits are unavailable.</strong><span>{error}</span></div></section>
   if (!products.length) return <section className="portal-dashboard-kits"><div className="catalogue-state"><strong>No kits are listed yet.</strong><span>New collections will appear here when they are available.</span><Link className="button button-green" to="/account/marketplace">Browse marketplace <ArrowRight size={15} /></Link></div></section>
 
+  const [selectedLeague, setSelectedLeague] = useState('')
+  const leagues = Array.from(new Map(products.filter((product) => product.league).map((product) => [product.league!.slug, product.league!])).values())
+  const visibleProducts = selectedLeague ? products.filter((product) => product.league?.slug === selectedLeague) : products
+
   return <section className="portal-dashboard-kits portal-featured-kits">
-    <div className="section-heading">
-      <div><div className="eyebrow"><span className="eyebrow-line" />MATCHDAY PICKS</div><h2>Football kits</h2></div>
-      <Link className="text-link" to="/account/marketplace">View marketplace <ArrowRight size={15} /></Link>
-    </div>
-    <div className="product-grid">{products.slice(0, 12).map((product) => <KitProductCard key={product.id} product={product} onAdd={onAdd} onSave={onSave} whatsappNumber={whatsappNumber} portalMode />)}</div>
+    <nav className="portal-dashboard-leagues" aria-label="Filter football kits by league">
+      <button type="button" className={!selectedLeague ? 'is-active' : ''} aria-pressed={!selectedLeague} onClick={() => setSelectedLeague('')}><span className="portal-league-logo portal-all-leagues">ALL</span><strong>All leagues</strong></button>
+      {leagues.map((league) => <button type="button" key={league.slug} className={selectedLeague === league.slug ? 'is-active' : ''} aria-pressed={selectedLeague === league.slug} onClick={() => setSelectedLeague(league.slug)}><span className="portal-league-logo">{leagueLogoUrl(league.slug) ? <img src={leagueLogoUrl(league.slug)!} alt="" /> : <small>{league.country.slice(0, 3).toUpperCase()}</small>}</span><strong>{league.name}</strong></button>)}
+    </nav>
+    <div className="product-grid">{visibleProducts.map((product) => <KitProductCard key={product.id} product={product} onAdd={onAdd} onSave={onSave} whatsappNumber={whatsappNumber} portalMode />)}</div>
   </section>
 }
 
