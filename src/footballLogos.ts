@@ -31,6 +31,8 @@ const leagueLogoIds: Record<string, number> = {
   'ligue-1': 61,
   ligue1: 61,
   'uefa-champions-league': 2,
+  'europa-league': 3,
+  international: 1,
 }
 
 export function teamCrestUrl(slug?: string) {

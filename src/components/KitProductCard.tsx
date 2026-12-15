@@ -41,7 +41,8 @@ export function KitProductCard<Product extends KitProductCardProduct>({ product,
   const currentPrice = Number(selectedVariant?.price ?? salePrice ?? product.price)
   const discount = salePrice !== null && basePrice > 0 ? Math.round((1 - salePrice / basePrice) * 100) : 0
   const teamName = product.team?.name ?? 'Football kit'
-  const displayName = teamName
+  const displayName = product.name || `${teamName} Home Jersey`
+  const clubLabel = product.team?.name ?? 'Football kit'
   const inStock = product.variants.some((variant) => variant.stock > 0)
 
   return <article className={`product-card kitz-kit-card${portalMode ? ' portal-kit-card' : ''}`}>
@@ -49,11 +50,14 @@ export function KitProductCard<Product extends KitProductCardProduct>({ product,
       <Link className="shop-product-link" to={productPath} aria-label={`View ${product.name}`}>
         {product.imageUrl ? <StoreImage src={product.imageUrl} alt={product.name} width={640} height={440} /> : <div className="product-image-empty"><span>KC</span><small>IMAGE TO BE ADDED</small></div>}
       </Link>
-      {(salePrice !== null || product.trending) && <span className={`product-tag${salePrice !== null ? ' product-tag-sale' : ''}`}>{salePrice !== null ? 'SALE' : 'TRENDING'}</span>}
+      {(salePrice !== null || product.trending) && <span className={`product-tag${salePrice !== null ? ' product-tag-sale' : ''}`}>{salePrice !== null ? `-${discount}%` : 'TRENDING'}</span>}
       <button className="product-favourite" type="button" aria-label={`Save ${product.name} to your wishlist`} onClick={() => onSave(product.id)}><Heart size={16} /></button>
     </div>
     <div className="kit-card-body">
-      <Link className="kit-card-name" to={productPath}>{displayName}</Link>
+      <div className="kit-card-copy">
+        <Link className="kit-card-name" to={productPath}>{displayName}</Link>
+        {portalMode && <small className="kit-card-club">{clubLabel}</small>}
+      </div>
       <div className="kit-card-price-review">
         <div className="kit-card-price-row">
           <strong>{money.format(currentPrice)}</strong>
@@ -67,7 +71,7 @@ export function KitProductCard<Product extends KitProductCardProduct>({ product,
           <button className="quick-add kit-card-add" type="button" disabled={!selectedVariant} onClick={() => selectedVariant && onAdd(product, selectedVariant)}><ShoppingCart size={16} />Add to Cart</button>
           <Link className="product-card-buy kit-card-buy" to={productPath} state={{ openBuyFlow: true, selectedVariantId: selectedVariant?.id }} aria-disabled={!selectedVariant} onClick={(event) => { if (!selectedVariant) event.preventDefault() }}><Zap size={15} fill="currentColor" />Buy Now</Link>
         </>}
-        {whatsappNumber && <div className="kit-card-whatsapp"><WhatsAppProductLink phone={whatsappNumber} product={product} label="Contact on WhatsApp" /></div>}
+        {whatsappNumber && <div className="kit-card-whatsapp"><WhatsAppProductLink phone={whatsappNumber} product={product} label={portalMode ? 'WhatsApp' : 'Contact on WhatsApp'} /></div>}
       </div>
     </div>
   </article>

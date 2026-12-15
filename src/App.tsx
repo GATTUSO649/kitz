@@ -96,6 +96,52 @@ async function loadHomepageProducts(path: string, signal?: AbortSignal) {
   return result.data
 }
 
+function createPreviewDashboardProducts(): Product[] {
+  const leagues = [
+    { id: 1, name: 'Premier League', slug: 'premier-league', country: 'England' },
+    { id: 2, name: 'La Liga', slug: 'la-liga', country: 'Spain' },
+    { id: 3, name: 'Bundesliga', slug: 'bundesliga', country: 'Germany' },
+    { id: 4, name: 'Serie A', slug: 'serie-a', country: 'Italy' },
+    { id: 5, name: 'Ligue 1', slug: 'ligue-1', country: 'France' },
+    { id: 6, name: 'UEFA Champions League', slug: 'uefa-champions-league', country: 'Europe' },
+    { id: 7, name: 'UEFA Europa League', slug: 'europa-league', country: 'Europe' },
+    { id: 8, name: 'International', slug: 'international', country: 'World' },
+  ]
+  const kits = [
+    ['Liverpool Home Jersey', 'Liverpool', 'liverpool', '1350', '1590', '15', 0],
+    ['Real Madrid Home Jersey', 'Real Madrid', 'real-madrid', '1450', '1800', '20', 1],
+    ['Chelsea Home Jersey', 'Chelsea', 'chelsea', '1400', '1550', '10', 0],
+    ['Arsenal Home Jersey', 'Arsenal', 'arsenal', '1500', '2000', '25', 0],
+    ['Manchester United Home Jersey', 'Manchester United', 'manchester-united', '1450', '1770', '18', 0],
+    ['Manchester City Home Jersey', 'Manchester City', 'manchester-city', '1400', '1600', '12', 0],
+    ['Barcelona Home Jersey', 'Barcelona', 'barcelona', '1450', '1750', '17', 1],
+    ['Bayern Munich Home Jersey', 'Bayern Munich', 'bayern-munich', '1350', '1730', '22', 2],
+    ['Inter Milan Home Jersey', 'Inter Milan', 'inter', '1450', '1700', '15', 3],
+    ['Paris Saint-Germain Home Jersey', 'Paris Saint-Germain', 'paris-saint-germain', '1500', '1850', '19', 4],
+    ['Champions League Special Jersey', 'UEFA Champions League', 'uefa-champions', '1650', '2100', '21', 5],
+    ['Europa League Special Jersey', 'UEFA Europa League', 'uefa-europa', '1550', '1950', '20', 6],
+  ] as const
+  return kits.map(([name, teamName, teamSlug, price, salePrice, discount, leagueIndex], index) => {
+    const league = leagues[leagueIndex]
+    return {
+      id: index + 1,
+      name,
+      slug: `${teamSlug}-home-jersey-preview`,
+      description: `${name} 2025/26`,
+      price: salePrice,
+      salePrice: price,
+      imageUrl: '/kitz-jersey-hero.png',
+      featured: true,
+      trending: Number(discount) >= 18,
+      category: { name: 'Home' },
+      team: { id: index + 1, name: teamName, slug: teamSlug },
+      league,
+      jerseyCategory: { id: 1, name: 'Home Jersey', slug: 'home-jersey' },
+      variants: [{ id: index * 10 + 1, size: 'S', stock: 8, price: null }, { id: index * 10 + 2, size: 'M', stock: 12, price: null }, { id: index * 10 + 3, size: 'L', stock: 10, price: null }],
+    }
+  })
+}
+
 async function loadAllCatalogProducts(signal?: AbortSignal) {
   const products: Product[] = []
   let page = 1
@@ -161,10 +207,11 @@ function CustomerDashboardKits({ products, error, onAdd, onSave, whatsappNumber 
   onSave: (productId: number) => void
   whatsappNumber: string
 }) {
+  const [selectedLeague, setSelectedLeague] = useState('')
+
   if (error) return <section className="portal-dashboard-kits"><div className="catalogue-state error-state"><strong>Kits are unavailable.</strong><span>{error}</span></div></section>
   if (!products.length) return <section className="portal-dashboard-kits"><div className="catalogue-state"><strong>No kits are listed yet.</strong><span>New collections will appear here when they are available.</span><Link className="button button-green" to="/account/marketplace">Browse marketplace <ArrowRight size={15} /></Link></div></section>
 
-  const [selectedLeague, setSelectedLeague] = useState('')
   const leagues = Array.from(new Map(products.filter((product) => product.league).map((product) => [product.league!.slug, product.league!])).values())
   const visibleProducts = selectedLeague ? products.filter((product) => product.league?.slug === selectedLeague) : products
 
@@ -232,6 +279,7 @@ function App() {
   const isPortalPath = isAccountPage || pagePath === '/account/dashboard' || isOrdersPage || isAccountSubpage || isAccountCartRoute || isAccountCheckoutRoute || isPortalMarketplaceRoute
   const isNotFoundPage = !isAdminPage && !roleAdminPage && !isOperationsPage && !isHomePage && !isShopPage && !isMarketplacePage && !isProductPage && !isCustomerAuthRoute && !isCartPage && !isCheckoutPage && !isAccountPortalRoute
   const whatsappNumber = useStoreWhatsAppNumber(isHomePage || pagePath === '/account' || pagePath === '/account/dashboard')
+  const isLocalDashboardPreview = import.meta.env.DEV && pagePath === '/account/dashboard' && new URLSearchParams(location.search).get('preview') === '1'
   const [cart, setCart] = useState<CartLine[]>(() => {
     try { return JSON.parse(localStorage.getItem('kitculture-cart') ?? '[]') as CartLine[] } catch { return [] }
   })
@@ -250,9 +298,8 @@ function App() {
   const [checkoutAddressId, setCheckoutAddressId] = useState('')
   const [orderActionBusy, setOrderActionBusy] = useState('')
   const [orderActionError, setOrderActionError] = useState('')
-  const [accountUser, setAccountUser] = useState<AccountUser | null>(null)
-  const [authChecked, setAuthChecked] = useState(false)
-  const [sessionExpired, setSessionExpired] = useState(false)
+  const [accountUser, setAccountUser] = useState<AccountUser | null>(() => isLocalDashboardPreview ? { id: 1, email: 'preview@matrix.local', fullName: 'George Pickens', phone: null } : null)
+  const [authChecked, setAuthChecked] = useState(() => isLocalDashboardPreview)
   const [authError, setAuthError] = useState('')
   const [authFieldErrors, setAuthFieldErrors] = useState<Partial<Record<'fullName' | 'email' | 'password' | 'passwordConfirmation' | 'acceptedTerms', string>>>({})
   const [authBusy, setAuthBusy] = useState(false)
@@ -284,9 +331,9 @@ function App() {
     queryFn: ({ signal }) => loadHomepageProducts('/api/v1/products/best-sellers?limit=6', signal),
   })
   const portalDashboardKitsQuery = useQuery({
-    queryKey: ['portal-dashboard-kits'],
+    queryKey: ['portal-dashboard-kits', isLocalDashboardPreview ? 'preview' : 'live'],
     enabled: (pagePath === '/account' || pagePath === '/account/dashboard') && Boolean(accountUser),
-    queryFn: ({ signal }) => loadAllCatalogProducts(signal),
+    queryFn: ({ signal }) => isLocalDashboardPreview ? Promise.resolve(createPreviewDashboardProducts()) : loadAllCatalogProducts(signal),
   })
   const homepageSlides = homepageQuery.data?.slides ?? []
   const heroProducts = products.flatMap((product) => {
@@ -317,7 +364,7 @@ function App() {
   })
   const ordersQuery = useQuery({
     queryKey: ['customer-orders', accountUser?.id],
-    enabled: (isOrdersPage || isAccountPage || pagePath === '/account/dashboard') && Boolean(accountUser),
+    enabled: !isLocalDashboardPreview && (isOrdersPage || isAccountPage || pagePath === '/account/dashboard') && Boolean(accountUser),
     queryFn: async () => {
       const response = await fetch('/api/v1/orders')
       const result = await response.json() as { data?: CustomerOrder[]; error?: { message?: string } }
@@ -327,7 +374,7 @@ function App() {
   })
   const accountSummaryQuery = useQuery({
     queryKey: ['account-summary', accountUser?.id],
-    enabled: (isAccountPage || pagePath === '/account/dashboard') && Boolean(accountUser),
+    enabled: !isLocalDashboardPreview && (isAccountPage || pagePath === '/account/dashboard') && Boolean(accountUser),
     queryFn: async () => {
       const response = await fetch('/api/v1/account')
       const result = await response.json() as { data?: AccountSummary; error?: { message?: string } }
@@ -348,12 +395,11 @@ function App() {
 
   useEffect(() => { localStorage.setItem('kitculture-cart', JSON.stringify(cart)) }, [cart])
   useEffect(() => {
-    if (isOperationsPage) return
+    if (isOperationsPage || isLocalDashboardPreview) return
     const controller = new AbortController()
     fetch('/api/v1/auth/me', { signal: controller.signal })
       .then(async (response) => {
         if (response.status === 401) {
-          setSessionExpired(true)
           return null
         }
         if (!response.ok) throw new Error('Account services are temporarily unavailable.')
@@ -366,7 +412,7 @@ function App() {
         notify(userFacingErrorMessage(error, 'Account services are temporarily unavailable.'), 'error')
       })
     return () => controller.abort()
-  }, [isOperationsPage, notify])
+  }, [isOperationsPage, isLocalDashboardPreview, notify])
   useEffect(() => {
     if (isCheckoutPage && authChecked && !accountUser) {
       const returnTo = isAccountCheckoutRoute ? '/account/checkout' : '/checkout'
@@ -376,9 +422,9 @@ function App() {
   useEffect(() => {
     if (isAccountPortalRoute && authChecked && !accountUser) {
       const returnTo = `${location.pathname}${location.search}`
-      navigate(`/login?${new URLSearchParams({ returnTo, ...(sessionExpired ? { reason: 'expired' } : {}) }).toString()}`, { replace: true })
+      navigate(`/login?${new URLSearchParams({ returnTo }).toString()}`, { replace: true })
     }
-  }, [isAccountPortalRoute, location.pathname, location.search, authChecked, accountUser, sessionExpired, navigate])
+  }, [isAccountPortalRoute, location.pathname, location.search, authChecked, accountUser, navigate])
   useEffect(() => {
     if (pagePath === '/account' && authChecked && accountUser) navigate('/account/dashboard', { replace: true })
     else if (isAccountPortalRoute && authChecked && accountUser && !isPortalPath && !isAccountCartRoute) navigate('/account/dashboard', { replace: true })
@@ -793,7 +839,6 @@ function App() {
           fieldErrors={authFieldErrors}
           onFieldChange={clearAuthFieldError}
           registered={new URLSearchParams(location.search).get('registered') === '1'}
-          sessionExpired={sessionExpired || new URLSearchParams(location.search).get('reason') === 'expired'}
           email={new URLSearchParams(location.search).get('email') ?? ''}
           returnTo={safeCustomerReturnTo(new URLSearchParams(location.search).get('returnTo')) ?? ''}
           onSubmit={(event) => void submitAuth(event)}
@@ -809,7 +854,7 @@ function App() {
           ordersLoading={ordersQuery.isPending}
           ordersError={ordersQuery.isError ? ordersQuery.error.message : undefined}
           summaryError={accountSummaryQuery.isError ? accountSummaryQuery.error.message : undefined}
-          featuredKits={<CustomerDashboardKits products={portalDashboardKitsQuery.data ?? []} error={portalDashboardKitsQuery.isError ? portalDashboardKitsQuery.error.message : undefined} onAdd={addToCart} onSave={(productId) => void saveToWishlist(productId)} whatsappNumber={whatsappNumber} />}
+          featuredKits={<CustomerDashboardKits products={portalDashboardKitsQuery.data ?? []} error={portalDashboardKitsQuery.isError ? portalDashboardKitsQuery.error.message : undefined} onAdd={addToCart} onSave={(productId) => void saveToWishlist(productId)} whatsappNumber={isLocalDashboardPreview ? '254700000000' : whatsappNumber} />}
           onRetry={() => { void ordersQuery.refetch(); void accountSummaryQuery.refetch() }}
         />
       : isAccountCartRoute
@@ -859,7 +904,7 @@ function App() {
         : pagePath === '/account/chat'
           ? <CustomerChatPage user={accountUser} />
           : <CustomerPortalPage path={pagePath} user={accountUser} onProfileUpdate={(fullName, phone) => setAccountUser((current) => current ? { ...current, fullName, phone } : current)} />
-    return <CustomerPortalLayout currentPath={pagePath} user={accountUser} itemCount={itemCount} onSignOut={() => void signOut()} onSessionExpired={() => { setAccountUser(null); setSessionExpired(true) }}><Suspense fallback={null}>{content}</Suspense></CustomerPortalLayout>
+    return <CustomerPortalLayout currentPath={pagePath} user={accountUser} itemCount={itemCount} onSignOut={() => void signOut()} onSessionExpired={() => setAccountUser(null)}><Suspense fallback={null}>{content}</Suspense></CustomerPortalLayout>
   }
 
   return (

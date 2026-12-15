@@ -10,7 +10,6 @@ export function CustomerAuthForm({
   fieldErrors,
   onFieldChange,
   registered,
-  sessionExpired,
   email,
   returnTo,
   onSubmit,
@@ -21,7 +20,6 @@ export function CustomerAuthForm({
   fieldErrors: Partial<Record<'fullName' | 'email' | 'password' | 'passwordConfirmation' | 'acceptedTerms', string>>
   onFieldChange: (field: 'fullName' | 'email' | 'password' | 'passwordConfirmation' | 'acceptedTerms') => void
   registered: boolean
-  sessionExpired: boolean
   email: string
   returnTo: string
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
@@ -57,7 +55,6 @@ export function CustomerAuthForm({
     <span className="auth-kicker">{isRegister ? 'CREATE ACCOUNT' : 'MEMBER SIGN IN'}</span>
     <h1>{isRegister ? 'Create your account.' : 'Sign in to your account.'}</h1>
     <p className="auth-description">{isRegister ? 'Add your details to get started.' : 'Sign in to continue to your account.'}</p>
-    {sessionExpired && !isRegister && <p className="auth-feedback" role="status">Your session has expired. Please sign in again to continue.</p>}
     {registered && !isRegister && <p className="auth-feedback success" role="status">If this address can be registered, continue with the sign-in or verification steps provided. If you already have an account, use password reset.</p>}
     {isRegister && <label>Full name<input autoComplete="name" name="fullName" required minLength={2} maxLength={160} aria-invalid={Boolean(fieldErrors.fullName)} aria-describedby={fieldErrors.fullName ? 'auth-full-name-error' : undefined} onChange={() => onFieldChange('fullName')} />{fieldErrors.fullName && <small className="auth-field-error" id="auth-full-name-error">{fieldErrors.fullName}</small>}</label>}
     <label>Email address<input autoComplete="email" name="email" type="email" required maxLength={254} defaultValue={email} aria-invalid={Boolean(fieldErrors.email)} aria-describedby={fieldErrors.email ? 'auth-email-error' : undefined} onChange={() => onFieldChange('email')} />{fieldErrors.email && <small className="auth-field-error" id="auth-email-error">{fieldErrors.email}</small>}</label>
