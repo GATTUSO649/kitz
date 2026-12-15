@@ -100,7 +100,7 @@ const navGroups = [
 
 async function adminApi<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, { ...init, credentials: 'include', headers: { ...(init?.body ? { 'Content-Type': 'application/json' } : {}), ...init?.headers } })
-  if (response.status === 401 && !/\/(?:bootstrap|verify|login)$/.test(path)) window.dispatchEvent(new Event('kitculture:admin-session-expired'))
+  if (response.status === 401 && !/\/(?:bootstrap|verify|login|session\/activity)$/.test(path)) window.dispatchEvent(new Event('kitculture:admin-session-expired'))
   if (response.status === 428) window.dispatchEvent(new Event('kitculture:admin-biometric-required'))
   const payload = await response.json().catch(() => ({})) as { data?: T; error?: { message?: string } }
   if (!response.ok) throw new Error(payload.error?.message ?? 'Administrator request failed.')
@@ -245,12 +245,19 @@ export function SuperAdminConsole() {
       void adminApi('/api/v1/admin/session/activity', { method: 'POST' }).catch(() => undefined)
     }
     const activityEvents: Array<keyof WindowEventMap> = ['pointerdown', 'keydown', 'wheel', 'touchstart']
+    const keepAlive = () => {
+      if (signingOut) return
+      void adminApi('/api/v1/admin/session/activity', { method: 'POST' }).catch(() => undefined)
+    }
+    const keepAliveTimer = window.setInterval(keepAlive, 30_000)
     activityEvents.forEach((name) => window.addEventListener(name, recordActivity, { passive: true }))
     window.addEventListener('kitculture:admin-session-expired', leaveForLogin)
     window.addEventListener('kitculture:admin-biometric-required', requireBiometric)
     recordActivity()
+    keepAlive()
     return () => {
       window.clearTimeout(idleTimer)
+      window.clearInterval(keepAliveTimer)
       activityEvents.forEach((name) => window.removeEventListener(name, recordActivity))
       window.removeEventListener('kitculture:admin-session-expired', leaveForLogin)
       window.removeEventListener('kitculture:admin-biometric-required', requireBiometric)

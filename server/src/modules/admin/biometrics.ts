@@ -16,9 +16,10 @@ import { verifyPassword } from '../../config/password-policy.js'
 import { adminAuditLogs, adminBiometricChallenges, adminBiometricCredentials, adminBiometricEvents, adminBiometricRecoveryRequests, adminSessions, adminUsers } from '../../database/admin-schema.js'
 import { authenticateAdmin, authenticatedAdmin } from '../../middleware/authenticate.js'
 import { createSecurityRateLimiter } from '../../security/distributed-rate-limit.js'
+import { adminSessionAbsoluteLifetimeMs } from '../../config/session-policy.js'
 
 const challengeLifetimeMs = 2 * 60_000
-const freshAuthenticationWindowMs = 5 * 60_000
+const freshAuthenticationWindowMs = adminSessionAbsoluteLifetimeMs
 const failureWindowMs = 15 * 60_000
 const maxFailures = 5
 const challengeBytes = 32

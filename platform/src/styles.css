@@ -1742,24 +1742,24 @@ details.faq-card {
   .kits-auth-page { align-items: flex-start; justify-content: center; padding: 96px 16px 24px; }
   .kits-auth-page > .seller-auth-card { padding: 86px 20px 28px; }
   .kits-auth-back { top: 16px; left: 16px; }
-  .kits-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); justify-items: stretch; gap: 8px; }
-  .kits-product-card { width: 100%; }
-  .kits-product-media { margin: 4px 4px 0; }
-  .kits-product-body { gap: 7px; padding: 8px; }
-  .kits-product-body h3 { font-size: 12px; }
-  .kits-product-club { min-height: 18px; gap: 5px; font-size: 10px; }
-  .kits-product-club img { width: 18px; height: 18px; }
-  .kits-product-prices { gap: 6px; }
-  .kits-product-prices strong { font-size: 17px; }
-  .kits-product-prices del { font-size: 10px; }
-  .kits-discount { padding: 3px 5px; font-size: 9px; }
-  .kits-sizes { gap: 3px; font-size: 9px; }
-  .kits-sizes strong { font-size: 10px; }
-  .kits-sizes > span { min-width: 24px; height: 24px; padding: 0 4px; font-size: 9px; }
-  .kits-product-condition { gap: 5px; font-size: 9px; }
-  .kits-product-actions { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px; }
-  .kits-product-actions button { min-height: 32px; padding-inline: 4px; font-size: 9px; }
-  .kits-whatsapp { min-height: 30px; font-size: 9px; }
+  .kits-card-grid { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 12px; }
+  .kits-product-card { width: min(100%, 340px); }
+  .kits-product-media { margin: 6px 6px 0; }
+  .kits-product-body { gap: 9px; padding: 12px; }
+  .kits-product-body h3 { font-size: 15px; }
+  .kits-product-club { min-height: 22px; gap: 7px; font-size: 12px; }
+  .kits-product-club img { width: 22px; height: 22px; }
+  .kits-product-prices { gap: 8px; }
+  .kits-product-prices strong { font-size: 21px; }
+  .kits-product-prices del { font-size: 12px; }
+  .kits-discount { padding: 4px 6px; font-size: 10px; }
+  .kits-sizes { gap: 5px; font-size: 11px; }
+  .kits-sizes strong { font-size: 11px; }
+  .kits-sizes > span { min-width: 28px; height: 28px; padding: 0 6px; font-size: 10px; }
+  .kits-product-condition { gap: 6px; font-size: 11px; }
+  .kits-product-actions { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
+  .kits-product-actions button { min-height: 36px; padding-inline: 7px; font-size: 11px; }
+  .kits-whatsapp { min-height: 34px; font-size: 11px; }
   .kits-wishlist-button { width: 40px; height: 40px; }
   .kits-checkout-backdrop { align-items: center; padding: 12px; }
   .kits-checkout-panel { width: min(340px, calc(100% - 24px)); max-height: calc(100vh - 48px); border-radius: 8px; }
