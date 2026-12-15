@@ -212,7 +212,20 @@ function CustomerDashboardKits({ products, error, onAdd, onSave, whatsappNumber 
   if (error) return <section className="portal-dashboard-kits"><div className="catalogue-state error-state"><strong>Kits are unavailable.</strong><span>{error}</span></div></section>
   if (!products.length) return <section className="portal-dashboard-kits"><div className="catalogue-state"><strong>No kits are listed yet.</strong><span>New collections will appear here when they are available.</span><Link className="button button-green" to="/account/marketplace">Browse marketplace <ArrowRight size={15} /></Link></div></section>
 
-  const leagues = Array.from(new Map(products.filter((product) => product.league).map((product) => [product.league!.slug, product.league!])).values())
+  const catalogueLeagues = [
+    { id: 1, name: 'Premier League', slug: 'premier-league', country: 'England' },
+    { id: 2, name: 'La Liga', slug: 'la-liga', country: 'Spain' },
+    { id: 3, name: 'Bundesliga', slug: 'bundesliga', country: 'Germany' },
+    { id: 4, name: 'Serie A', slug: 'serie-a', country: 'Italy' },
+    { id: 5, name: 'Ligue 1', slug: 'ligue-1', country: 'France' },
+    { id: 6, name: 'UEFA Champions League', slug: 'uefa-champions-league', country: 'Europe' },
+    { id: 7, name: 'UEFA Europa League', slug: 'europa-league', country: 'Europe' },
+    { id: 8, name: 'International', slug: 'international', country: 'World' },
+  ]
+  const leagues = Array.from(new Map([
+    ...catalogueLeagues.map((league) => [league.slug, league] as const),
+    ...products.filter((product) => product.league).map((product) => [product.league!.slug, product.league!] as const),
+  ]).values())
   const visibleProducts = selectedLeague ? products.filter((product) => product.league?.slug === selectedLeague) : products
 
   return <section className="portal-dashboard-kits portal-featured-kits">

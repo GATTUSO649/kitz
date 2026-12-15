@@ -303,16 +303,16 @@
   border-radius: 6px 6px 0 0;
   background: #eef3f7;
 }
-.portal-shell .kitz-kit-card .kit-card-body { gap: 5px; padding: 8px; }
+.portal-shell .kitz-kit-card .kit-card-body { gap: 7px; padding: 10px; }
 .portal-shell .kitz-kit-card .kit-card-name,
 .portal-shell .kitz-kit-card .kit-card-team-copy strong { color: #10243d !important; }
-.portal-shell .kitz-kit-card .kit-card-name { min-height: 0; font-size: 11px; line-height: 1.2; }
-.portal-shell .kitz-kit-card .kit-card-copy { display: grid; min-height: 30px; align-content: start; }
-.portal-shell .kitz-kit-card .kit-card-club { margin-top: 2px; color: #69798a !important; font-size: 8px; }
+.portal-shell .kitz-kit-card .kit-card-name { min-height: 0; font-size: 13px; font-weight: 800; line-height: 1.18; }
+.portal-shell .kitz-kit-card .kit-card-copy { display: grid; min-height: 34px; align-content: start; }
+.portal-shell .kitz-kit-card .kit-card-club { margin-top: 3px; color: #69798a !important; font-size: 10px; }
 .portal-shell .kitz-kit-card .kit-card-team-copy small { color: #69798a !important; }
-.portal-shell .kitz-kit-card .kit-card-price-row > strong { color: #10243d !important; font-size: 15px; }
-.portal-shell .kitz-kit-card .kit-card-price-row del { color: #7a8995 !important; }
-.portal-shell .kitz-kit-card .stock-label { min-height: 11px; color: #16804a !important; font-size: 8px; }
+.portal-shell .kitz-kit-card .kit-card-price-row > strong { color: #10243d !important; font-size: 18px; }
+.portal-shell .kitz-kit-card .kit-card-price-row del { color: #7a8995 !important; font-size: 12px; }
+.portal-shell .kitz-kit-card .stock-label { min-height: 12px; color: #16804a !important; font-size: 10px; font-weight: 750; }
 .portal-shell .kitz-kit-card .product-card-actions { width: 100%; min-width: 0; gap: 6px; grid-template-columns: repeat(2,minmax(0,1fr)); }
 .portal-shell .kitz-kit-card .kit-card-add,
 .portal-shell .kitz-kit-card .kit-card-buy,
@@ -333,8 +333,8 @@
 .portal-shell.portal-route-dashboard .kitz-kit-card .kit-card-buy { grid-column: 1; }
 .portal-shell.portal-route-dashboard .kitz-kit-card .kit-card-buy,
 .portal-shell.portal-route-dashboard .kitz-kit-card .kit-card-whatsapp .whatsapp-product-link {
-  height: 36px;
-  min-height: 36px;
+  height: 40px;
+  min-height: 40px;
   min-width: 0;
   width: 100%;
   gap: 3px;
@@ -346,7 +346,7 @@
 }
 .portal-shell.portal-route-dashboard .kitz-kit-card .kit-card-buy svg,
 .portal-shell.portal-route-dashboard .kitz-kit-card .whatsapp-product-icon { width: 14px; height: 14px; }
-.portal-shell.portal-route-dashboard .kitz-kit-card .kit-card-whatsapp .whatsapp-product-link { width: 100%; min-height: 36px; }
+.portal-shell.portal-route-dashboard .kitz-kit-card .kit-card-whatsapp .whatsapp-product-link { width: 100%; min-height: 40px; }
 
 /* Marketplace */
 .portal-shell.portal-route-marketplace .portal-main { padding-top: 10px; }
