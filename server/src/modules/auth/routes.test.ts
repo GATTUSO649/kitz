@@ -18,7 +18,7 @@ const { adminIdleTimeoutMs, adminLoginSchema, invalidAdminCredentialsMessage, ma
 const { classifyOperationsDatabaseFailure, operationsAuditDetails, operationsAuditIdentity, probeDatabase } = await import('../operations/routes.js')
 const { adminSessionAbsoluteLifetimeMs, customerSessionAbsoluteLifetimeMs, customerSessionIdleTimeoutMs, nextSessionExpiry, operationsSessionIdleTimeoutMs, shouldRefreshSession } = await import('../../config/session-policy.js')
 const { attemptPasswordResetDelivery, loginSchema, registerSchema } = await import('./routes.js')
-const { createOrderSchema, createTemporaryOrderNumber, exceedsProductQuantityLimit, ordersRouter, supportLocationFields } = await import('../orders/routes.js')
+const { createOrderSchema, createTemporaryOrderNumber, exceedsProductQuantityLimit, guestOrderSchema, ordersRouter, supportLocationFields } = await import('../orders/routes.js')
 const { combinedRating, quickProductRatingSchema } = await import('../catalogue/routes.js')
 const { buildDarajaCallbackUrl, callbackFailureStatus, canVerifySuccessfulStkPayment, DarajaRequestError, darajaCallbackRoute, initiateStkPush, isFinalDarajaPaymentStatus, isValidDarajaPaymentAmount, matchesCallbackToken, normalizeKenyanPhone, parseDarajaTimestamp, parseStkCallback, resolveDarajaShortcodes } = await import('../orders/daraja.js')
 const { createAddressSchema, passwordSchema, productReviewSchema, profileSchema, supportMessageSchema, supportRequestSchema } = await import('../account/routes.js')
@@ -307,6 +307,19 @@ test('order input accepts zone-only delivery and validates optional coordinate p
   assert.equal(createOrderSchema.safeParse({ ...input, address: { ...input.address, phone: '' } }).success, false)
   assert.equal(createOrderSchema.safeParse({ ...input, address: { ...input.address, longitude: 37.2, accuracy: 12.5 } }).success, true)
   assert.equal(createOrderSchema.safeParse({ ...input, address: { ...input.address, longitude: 37.2, accuracy: -1 } }).success, false)
+})
+
+test('guest order input accepts either a listed zone or pinned coordinates', () => {
+  const base = {
+    items: [{ variantId: 3, quantity: 1 }],
+    email: 'fan@example.com',
+    payerPhone: '0712345678',
+    address: { recipientName: 'Supporter Name', phone: '0712345678', address: 'Main Street', county: 'Machakos', town: 'Machakos' },
+  }
+  assert.equal(guestOrderSchema.safeParse({ ...base, deliveryZoneId: 1 }).success, true)
+  assert.equal(guestOrderSchema.safeParse({ ...base, address: { ...base.address, latitude: -1.5, longitude: 37.2 } }).success, true)
+  assert.equal(guestOrderSchema.safeParse({ ...base, deliveryZoneId: 1, address: { ...base.address, latitude: -1.5, longitude: 37.2 } }).success, false)
+  assert.equal(guestOrderSchema.safeParse(base).success, false)
 })
 
 test('order input rejects duplicate variants and invalid quantities', () => {

@@ -85,8 +85,8 @@ export function resolveReportingRange(
 }
 
 const salesOrderStatuses = ['paid', 'processing', 'dispatched', 'delivered'] as const
-const settledAt = sql`COALESCE(${payments.transactionAt} AT TIME ZONE 'UTC', ${payments.updatedAt})`
-const settledDate = sql`(${settledAt} AT TIME ZONE 'UTC')::date`
+const settledAt = sql`(COALESCE(${payments.transactionAt}, ${payments.updatedAt}) AT TIME ZONE 'UTC')`
+const settledDate = sql`(${settledAt})::date`
 
 export async function buildAdminDashboardReport(database: typeof db, range: ReportingRange) {
   if (!database) return null

@@ -251,6 +251,17 @@ type KitzLeagueDirectory = {
 
 type KitzProductPage = { data?: KitzProduct[]; pagination?: { page: number; limit: number; total?: number; hasMore: boolean }; error?: { message?: string } }
 
+type KitzDeliveryZone = { id: number; name: string; fee: string }
+
+type KitzCartItem = {
+  productId: number
+  variantId: number
+  productName: string
+  size: string
+  quantity: number
+  unitPrice: number
+}
+
 async function loadKitzData<T>(path: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(`${kitzOrigin}${path}`, { signal, credentials: 'omit' })
   const payload = await response.json().catch(() => ({})) as { data?: T; error?: { message?: string } }
@@ -269,7 +280,7 @@ function footballCrestUrl(teamName?: string) {
   return id ? `https://crests.football-data.org/${id}.png` : null
 }
 
-function KitsProductCard({ product }: { product: KitzProduct }) {
+function KitsProductCard({ product, onSelect }: { product: KitzProduct; onSelect: (product: KitzProduct) => void }) {
   const gallery = [...(product.images ?? [])].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.sortOrder - b.sortOrder)
   const imageUrls = gallery.length ? gallery.map((image) => image.imageUrl) : product.imageUrl ? [product.imageUrl] : []
   const [imageIndex, setImageIndex] = useState(0)
@@ -299,10 +310,213 @@ function KitsProductCard({ product }: { product: KitzProduct }) {
       <div className="kits-product-prices"><strong>KSh {new Intl.NumberFormat('en-KE').format(currentPrice)}</strong>{discount > 0 && <><del>KSh {new Intl.NumberFormat('en-KE').format(basePrice)}</del><span className="kits-discount">-{discount}%</span></>}</div>
       <div className="kits-sizes"><strong>Sizes:</strong>{['S', 'M', 'L', 'XL', 'XXL'].map((size) => <span className={availableVariants.some((variant) => variant.size.toUpperCase() === size) ? '' : 'is-unavailable'} key={size}>{size}</span>)}</div>
       <div className="kits-product-condition"><span className={availableVariants.length ? 'kits-stock is-available' : 'kits-stock'}>{availableVariants.length > 0 && <Check size={15} />} {availableVariants.length > 0 ? 'In Stock' : 'Out of Stock'}</span><i /><span className="kits-condition-label"><Tag size={15} /> Condition: {condition}</span></div>
-      <div className="kits-product-actions"><button className="kits-add-cart" type="button" disabled title="Cart connection will be added next"><ShoppingCart size={18} />Add to Cart</button><button className="kits-buy-now" type="button" disabled title="Checkout connection will be added next"><Zap size={17} fill="currentColor" />Buy Now</button></div>
+      <div className="kits-product-actions"><button className="kits-add-cart" type="button" disabled={!availableVariants.length} onClick={() => onSelect(product)}><ShoppingCart size={18} />Add to Cart</button><button className="kits-buy-now" type="button" disabled={!availableVariants.length} onClick={() => onSelect(product)}><Zap size={17} fill="currentColor" />Buy Now</button></div>
       <button className="kits-whatsapp" type="button" disabled title="WhatsApp connection will be added next"><FaWhatsapp size={23} /> Chat on WhatsApp</button>
     </div>
   </article>
+}
+
+function KitsCheckoutOverlay({ product, cart, onAdd, onRemove, onClose }: {
+  product: KitzProduct
+  cart: KitzCartItem[]
+  onAdd: (item: KitzCartItem) => void
+  onRemove: (variantId: number) => void
+  onClose: () => void
+}) {
+  const availableVariants = product.variants.filter((variant) => variant.stock > 0)
+  const [selectedVariantId, setSelectedVariantId] = useState(availableVariants[0]?.id ?? 0)
+  const [quantity, setQuantity] = useState(1)
+  const [step, setStep] = useState<'selection' | 'delivery' | 'payment'>('selection')
+  const [zones, setZones] = useState<KitzDeliveryZone[]>([])
+  const [locationMode, setLocationMode] = useState<'zone' | 'pin'>('zone')
+  const [selectedZoneId, setSelectedZoneId] = useState(0)
+  const [latitude, setLatitude] = useState<number | null>(null)
+  const [longitude, setLongitude] = useState<number | null>(null)
+  const [fullName, setFullName] = useState('')
+  const [email, setEmail] = useState('')
+  const [phone, setPhone] = useState('')
+  const [address, setAddress] = useState('')
+  const [county, setCounty] = useState('')
+  const [town, setTown] = useState('')
+  const [estate, setEstate] = useState('')
+  const [landmark, setLandmark] = useState('')
+  const [paymentPhone, setPaymentPhone] = useState('')
+  const [orderNumber, setOrderNumber] = useState('')
+  const [paymentStatus, setPaymentStatus] = useState<'idle' | 'pending' | 'succeeded' | 'failed' | 'requires_review'>('idle')
+  const [paymentNotice, setPaymentNotice] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [idempotencyKey] = useState(() => crypto.randomUUID())
+  const selectedVariant = availableVariants.find((variant) => variant.id === selectedVariantId)
+  const selectedZone = zones.find((zone) => zone.id === selectedZoneId)
+  const quantityLimit = Math.min(5, selectedVariant?.stock ?? 1)
+  const unitPrice = Number(selectedVariant?.price ?? product.salePrice ?? product.price)
+  const subtotal = cart.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0)
+  const deliveryFee = locationMode === 'zone' ? Number(selectedZone?.fee ?? 0) : 0
+  const total = subtotal + deliveryFee
+
+  useEffect(() => {
+    const controller = new AbortController()
+    loadKitzData<KitzDeliveryZone[]>('/api/v1/orders/delivery/zones', controller.signal).then(setZones).catch((issue) => {
+      if (!controller.signal.aborted) setError(issue instanceof Error ? issue.message : 'Delivery locations are unavailable.')
+    })
+    return () => controller.abort()
+  }, [])
+
+  useEffect(() => {
+    if (step !== 'payment' || !orderNumber || paymentStatus !== 'pending') return
+    let cancelled = false
+    const poll = async () => {
+      try {
+        const response = await fetch(`${kitzOrigin}/api/v1/orders/guest/${encodeURIComponent(orderNumber)}/status`, { credentials: 'omit' })
+        const payload = await response.json().catch(() => ({})) as { data?: { payment?: { status?: string } }; error?: { message?: string } }
+        if (!response.ok || !payload.data) throw new Error(payload.error?.message ?? 'Payment status is unavailable.')
+        const status = payload.data.payment?.status
+        if (!cancelled && status === 'succeeded') setPaymentStatus('succeeded')
+        else if (!cancelled && status === 'requires_review') setPaymentStatus('requires_review')
+        else if (!cancelled && ['failed', 'cancelled', 'expired'].includes(status ?? '')) setPaymentStatus('failed')
+      } catch {
+        // Keep polling; a temporary status failure should not end the payment screen.
+      }
+    }
+    void poll()
+    const interval = window.setInterval(() => void poll(), 3_000)
+    return () => { cancelled = true; window.clearInterval(interval) }
+  }, [orderNumber, paymentStatus, step])
+
+  function addCurrentSelection() {
+    if (!selectedVariant) return
+    onAdd({
+      productId: product.id,
+      variantId: selectedVariant.id,
+      productName: product.name,
+      size: selectedVariant.size,
+      quantity,
+      unitPrice,
+    })
+    setError('')
+  }
+
+  function pinLocation() {
+    setError('')
+    if (!navigator.geolocation) {
+      setError('Location pinning is not supported by this browser.')
+      return
+    }
+    navigator.geolocation.getCurrentPosition((position) => {
+      setLatitude(position.coords.latitude)
+      setLongitude(position.coords.longitude)
+      setLocationMode('pin')
+    }, () => setError('We could not access your location. Check browser permission and try again.'))
+  }
+
+  function continueToPayment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!cart.length) {
+      setError('Add a kit size and quantity before continuing.')
+      return
+    }
+    if (locationMode === 'zone' && !selectedZone) {
+      setError('Choose a delivery location from the Sales Admin list.')
+      return
+    }
+    if (locationMode === 'pin' && (latitude === null || longitude === null)) {
+      setError('Pin your location before continuing.')
+      return
+    }
+    setPaymentPhone(phone)
+    setError('')
+    setStep('payment')
+  }
+
+  async function submitPayment() {
+    if (!cart.length || !paymentPhone.trim()) {
+      setError('Enter the phone number that should receive the M-Pesa prompt.')
+      return
+    }
+    setBusy(true)
+    setError('')
+    try {
+      let currentOrderNumber = orderNumber
+      if (!currentOrderNumber) {
+        const location = {
+          recipientName: fullName,
+          phone,
+          address,
+          ...(county ? { county } : {}),
+          ...(town ? { town } : {}),
+          ...(estate ? { estate } : {}),
+          ...(landmark ? { landmark } : {}),
+          ...(locationMode === 'pin' && latitude !== null && longitude !== null ? { latitude, longitude } : {}),
+        }
+        const body = {
+          items: cart.map((item) => ({ variantId: item.variantId, quantity: item.quantity })),
+          ...(locationMode === 'zone' ? { deliveryZoneId: selectedZoneId } : {}),
+          email,
+          payerPhone: paymentPhone,
+          address: location,
+        }
+        const response = await fetch(`${kitzOrigin}/api/v1/orders/guest`, {
+          method: 'POST', credentials: 'omit',
+          headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
+          body: JSON.stringify(body),
+        })
+        const payload = await response.json().catch(() => ({})) as { data?: { orderNumber?: string }; error?: { message?: string } }
+        if (!response.ok || !payload.data?.orderNumber) throw new Error(payload.error?.message ?? 'The order could not be created.')
+        currentOrderNumber = payload.data.orderNumber
+        setOrderNumber(currentOrderNumber)
+      }
+      const response = await fetch(`${kitzOrigin}/api/v1/orders/guest/${encodeURIComponent(currentOrderNumber)}/mpesa/stk-push`, {
+        method: 'POST', credentials: 'omit',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: paymentPhone }),
+      })
+      const payload = await response.json().catch(() => ({})) as { data?: { message?: string }; error?: { code?: string; message?: string } }
+      if (!response.ok && payload.error?.code !== 'MPESA_REQUEST_ALREADY_EXISTS') throw new Error(payload.error?.message ?? 'The M-Pesa prompt could not be sent.')
+      setPaymentStatus('pending')
+      setPaymentNotice(payload.data?.message ?? 'Check your phone for the M-Pesa prompt.')
+    } catch (issue) {
+      setError(issue instanceof Error ? issue.message : 'The payment prompt could not be sent.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <div className="kits-checkout-backdrop" role="presentation">
+    <section className="kits-checkout-panel" role="dialog" aria-modal="true" aria-label="Football kit checkout">
+      <header><div><span>MATRIX FOOTBALL KITS</span><h2>{step === 'selection' ? 'Choose kit options' : step === 'delivery' ? 'Delivery details' : 'M-Pesa payment'}</h2></div><button type="button" aria-label="Close checkout" onClick={onClose}>×</button></header>
+      {error && <div className="kits-checkout-error" role="alert"><CircleAlert size={16} />{error}</div>}
+      {step === 'selection' && <div className="kits-checkout-selection">
+        <div className="kits-selection-product"><strong>{product.name}</strong><span>{product.team?.name ?? product.league?.name ?? 'Football kit'}</span></div>
+        <label>Size<select value={selectedVariantId} onChange={(event) => setSelectedVariantId(Number(event.target.value))}>{availableVariants.map((variant) => <option key={variant.id} value={variant.id}>{variant.size} · {variant.stock} in stock</option>)}</select></label>
+        <div className="kits-quantity-row"><span>Quantity</span><div><button type="button" aria-label="Decrease quantity" onClick={() => setQuantity((current) => Math.max(1, current - 1))}>−</button><strong>{quantity}</strong><button type="button" aria-label="Increase quantity" disabled={quantity >= quantityLimit} onClick={() => setQuantity((current) => Math.min(quantityLimit, current + 1))}>+</button></div></div>
+        <div className="kits-selection-price"><span>Selected price</span><strong>KSh {new Intl.NumberFormat('en-KE').format(unitPrice * quantity)}</strong></div>
+        <button className="kits-checkout-primary" type="button" onClick={addCurrentSelection}><ShoppingCart size={18} />Add to cart</button>
+        <div className="kits-cart-summary"><h3>Your cart ({cart.length})</h3>{cart.length ? cart.map((item) => <div className="kits-cart-item" key={item.variantId}><span><strong>{item.productName}</strong><small>{item.size} · Qty {item.quantity}</small></span><strong>KSh {new Intl.NumberFormat('en-KE').format(item.unitPrice * item.quantity)}</strong><button type="button" aria-label={`Remove ${item.productName} ${item.size}`} onClick={() => onRemove(item.variantId)}>×</button></div>) : <p>Your cart is empty.</p>}<div className="kits-cart-total"><span>Subtotal</span><strong>KSh {new Intl.NumberFormat('en-KE').format(subtotal)}</strong></div></div>
+        <div className="kits-checkout-actions"><button type="button" onClick={onClose}>Continue shopping</button><button className="kits-checkout-primary" type="button" disabled={!cart.length} onClick={() => setStep('delivery')}>Continue to delivery</button></div>
+      </div>}
+      {step === 'delivery' && <form className="kits-checkout-form" onSubmit={continueToPayment}>
+        <div className="kits-location-toggle"><button type="button" className={locationMode === 'zone' ? 'active' : ''} onClick={() => setLocationMode('zone')}>Choose listed location</button><button type="button" className={locationMode === 'pin' ? 'active' : ''} onClick={() => setLocationMode('pin')}>Pin my location</button></div>
+        {locationMode === 'zone' ? <label>Delivery location<select required value={selectedZoneId} onChange={(event) => setSelectedZoneId(Number(event.target.value))}><option value="0">Select a Sales Admin location</option>{zones.map((zone) => <option key={zone.id} value={zone.id}>{zone.name} · KSh {new Intl.NumberFormat('en-KE').format(Number(zone.fee))}</option>)}</select></label> : <div className="kits-pin-location"><button type="button" onClick={pinLocation}>Use my current location</button><span>{latitude !== null && longitude !== null ? `Pinned: ${latitude.toFixed(5)}, ${longitude.toFixed(5)}` : 'No location pinned yet.'}</span></div>}
+        <label>Full name<input required minLength={2} value={fullName} onChange={(event) => setFullName(event.target.value)} /></label>
+        <label>Email address<input required type="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label>
+        <label>Mobile number<input required type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} /></label>
+        <label>Delivery address<input required minLength={3} value={address} onChange={(event) => setAddress(event.target.value)} /></label>
+        <div className="kits-form-grid"><label>County<input value={county} onChange={(event) => setCounty(event.target.value)} /></label><label>Town<input value={town} onChange={(event) => setTown(event.target.value)} /></label></div>
+        <div className="kits-form-grid"><label>Estate<input value={estate} onChange={(event) => setEstate(event.target.value)} /></label><label>Landmark<input value={landmark} onChange={(event) => setLandmark(event.target.value)} /></label></div>
+        <div className="kits-cart-total"><span>Delivery fee</span><strong>KSh {new Intl.NumberFormat('en-KE').format(deliveryFee)}</strong></div><div className="kits-cart-total"><span>Total</span><strong>KSh {new Intl.NumberFormat('en-KE').format(total)}</strong></div>
+        <div className="kits-checkout-actions"><button type="button" onClick={() => setStep('selection')}>Back to cart</button><button className="kits-checkout-primary" type="submit">Continue to M-Pesa</button></div>
+      </form>}
+      {step === 'payment' && <div className="kits-payment-step">
+        {paymentStatus === 'succeeded' ? <div className="kits-payment-success"><Check size={42} /><h3>Payment confirmed</h3><p>Your order and payment are now visible to the Sales Admin.</p></div>
+          : paymentStatus === 'requires_review' ? <div className="kits-payment-review"><CircleAlert size={42} /><h3>Payment needs review</h3><p>The provider outcome is uncertain. The Sales Admin can see this payment record.</p></div>
+            : paymentStatus === 'failed' ? <div className="kits-payment-review"><CircleAlert size={42} /><h3>Payment was not completed</h3><p>Check the number and try the prompt again.</p></div>
+              : <><div className="kits-payment-summary"><span>Order total</span><strong>KSh {new Intl.NumberFormat('en-KE').format(total)}</strong></div><label>M-Pesa phone number<input required type="tel" value={paymentPhone} onChange={(event) => setPaymentPhone(event.target.value)} placeholder="0712 345 678" /></label><button className="kits-checkout-primary" type="button" disabled={busy || paymentStatus === 'pending'} onClick={() => void submitPayment()}>{busy ? 'Sending prompt…' : paymentStatus === 'pending' ? 'Prompt sent' : 'Send M-Pesa prompt'}</button>{paymentNotice && <p className="kits-payment-notice" role="status">{paymentNotice}</p>}<p className="kits-payment-help">The payment prompt will appear on the customer phone number above.</p></>}
+        {paymentStatus === 'failed' && <button className="kits-checkout-primary" type="button" disabled={busy} onClick={() => { setPaymentStatus('idle'); setError('') }}>Try payment again</button>}
+        {paymentStatus === 'succeeded' && <button className="kits-checkout-primary" type="button" onClick={onClose}>Finish</button>}
+      </div>}
+    </section>
+  </div>
 }
 
 function KitsHeader() {
@@ -332,6 +546,8 @@ export function KitsPage() {
   const [sort, setSort] = useState('newest')
   const [page, setPage] = useState(1)
   const [pagination, setPagination] = useState<KitzProductPage['pagination'] | null>(null)
+  const [checkoutProduct, setCheckoutProduct] = useState<KitzProduct | null>(null)
+  const [cart, setCart] = useState<KitzCartItem[]>([])
   const [retry, setRetry] = useState(0)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -372,6 +588,18 @@ export function KitsPage() {
     setSearch(searchDraft)
   }
 
+  function addToCart(item: KitzCartItem) {
+    setCart((current) => {
+      const existing = current.find((entry) => entry.variantId === item.variantId)
+      const productQuantity = current.filter((entry) => entry.productId === item.productId).reduce((sum, entry) => sum + entry.quantity, 0)
+      const availableQuantity = Math.max(0, 5 - productQuantity + (existing?.quantity ?? 0))
+      const quantity = Math.min(item.quantity, availableQuantity)
+      if (!quantity) return current
+      if (!existing) return [...current, { ...item, quantity }]
+      return current.map((entry) => entry.variantId === item.variantId ? { ...entry, quantity: entry.quantity + quantity } : entry)
+    })
+  }
+
   return <main className="marketplace-shell matrix-marketplace matrix-marketplace-shops rental-shopfront rental-home-page kits-page">
     <KitsHeader />
     <section className="market-hero shop-directory-hero"><div className="market-hero-copy"><span className="hero-eyebrow"><Store size={14} /> MATRIX FOOTBALL KITS</span><h1>Football <em>Kits</em></h1><p>Browse club colours, national team shirts and matchday favourites.</p><form className="market-search" role="search" onSubmit={submitSearch}><Search size={18} /><input aria-label="Search football kits" value={searchDraft} onChange={(event) => setSearchDraft(event.target.value)} placeholder="Search clubs, leagues or kits..." /><button type="submit">Search</button></form></div></section>
@@ -379,9 +607,10 @@ export function KitsPage() {
     <section className="rental-shop-list"><div className="section-title"><span /><h2>{leagues.find((item) => item.slug === league)?.name ?? 'All Football Kits'}</h2></div>
       {error ? <div className="catalogue-message" role="alert"><CircleAlert /><strong>Football kits are unavailable</strong><span>{error}</span><button type="button" className="kits-retry" onClick={() => setRetry((current) => current + 1)}>Retry</button></div>
         : loading ? <div className="listing-grid" role="status" aria-label="Loading football kits">{Array.from({ length: 6 }, (_, index) => <div className="listing-skeleton" key={index} />)}</div>
-          : <div className="kits-card-grid">{products.map((product) => <KitsProductCard key={product.id} product={product} />)}</div>}
+          : <div className="kits-card-grid">{products.map((product) => <KitsProductCard key={product.id} product={product} onSelect={setCheckoutProduct} />)}</div>}
       {pagination && (page > 1 || pagination.hasMore) && <nav className="catalogue-pagination" aria-label="Football kit pages"><button type="button" disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>Previous</button><span>Page {page}</span><button type="button" disabled={!pagination.hasMore} onClick={() => setPage((current) => current + 1)}>Next</button></nav>}
     </section>
+    {checkoutProduct && <KitsCheckoutOverlay product={checkoutProduct} cart={cart} onAdd={addToCart} onRemove={(variantId) => setCart((current) => current.filter((item) => item.variantId !== variantId))} onClose={() => setCheckoutProduct(null)} />}
     <KitsFooter />
   </main>
 }
@@ -423,7 +652,7 @@ export function KitsAuthPage({ mode }: { mode: 'login' | 'signup' | 'forgot' }) 
       if (!response.ok || !payload.data) throw new Error(payload.error?.message ?? 'Your account request could not be completed.')
       if (mode === 'login') {
         if (!payload.data.authenticated) throw new Error('Sign in could not be completed.')
-        window.location.assign(`${kitzOrigin}/account/marketplace`)
+        navigate('/kits', { replace: true })
       } else if (mode === 'signup') {
         navigate(`/kits/login?registered=1&email=${encodeURIComponent(email.trim().toLowerCase())}`, { replace: true })
       } else {

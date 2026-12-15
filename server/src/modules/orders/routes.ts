@@ -58,10 +58,20 @@ export const createOrderSchema = orderRequestBaseSchema.extend({
   paymentMethod: z.enum(['pay_on_delivery', 'mpesa']).default('pay_on_delivery'),
 }).superRefine(validateUniqueVariants)
 
-const guestOrderSchema = orderRequestBaseSchema.extend({
+export const guestOrderSchema = orderRequestBaseSchema.extend({
+  deliveryZoneId: z.number().int().positive().optional(),
   email: z.string().trim().email().max(254),
   payerPhone: z.string().trim().min(7).max(20),
-}).superRefine(validateUniqueVariants)
+}).superRefine((value, context) => {
+  validateUniqueVariants(value, context)
+  const hasPinnedLocation = value.address.latitude !== undefined && value.address.longitude !== undefined
+  if (value.deliveryZoneId === undefined && !hasPinnedLocation) {
+    context.addIssue({ code: 'custom', message: 'Choose a delivery zone or pin your location.', path: ['deliveryZoneId'] })
+  }
+  if (value.deliveryZoneId !== undefined && hasPinnedLocation) {
+    context.addIssue({ code: 'custom', message: 'Choose either a delivery zone or a pinned location.', path: ['deliveryZoneId'] })
+  }
+})
 
 export function exceedsProductQuantityLimit(items: readonly { productId: number; quantity: number }[]) {
   const quantities = new Map<number, number>()
@@ -184,9 +194,9 @@ ordersRouter.post('/orders/guest', rejectCrossOrigin, guestCheckoutLimiter, asyn
   if (!payerPhone) return response.status(400).json({ error: { code: 'MPESA_PHONE_REQUIRED', message: 'Enter a valid Kenyan phone number for the payment prompt.' } })
   try {
     const order = await db.transaction(async (transaction) => {
-      const [zone] = await transaction.select({ id: deliveryZones.id, name: deliveryZones.name, fee: deliveryZones.fee })
+      const [zone] = input.data.deliveryZoneId === undefined ? [] : await transaction.select({ id: deliveryZones.id, name: deliveryZones.name, fee: deliveryZones.fee })
         .from(deliveryZones).where(and(eq(deliveryZones.id, input.data.deliveryZoneId), eq(deliveryZones.active, true))).limit(1)
-      if (!zone) throw new OrderRequestError(400, 'INVALID_DELIVERY_ZONE', 'This delivery area is unavailable.')
+      if (input.data.deliveryZoneId !== undefined && !zone) throw new OrderRequestError(400, 'INVALID_DELIVERY_ZONE', 'This delivery area is unavailable.')
       const itemSnapshots = []
       let subtotalCents = 0
       for (const requested of input.data.items) {
@@ -218,7 +228,7 @@ ordersRouter.post('/orders/guest', rejectCrossOrigin, guestCheckoutLimiter, asyn
         couponId = coupon.id
         discountCents = Math.min(subtotalCents, coupon.discountType === 'percent' ? Math.round(subtotalCents * Number(coupon.value) / 100) : toCents(coupon.value))
       }
-      const deliveryFeeCents = toCents(zone.fee)
+      const deliveryFeeCents = zone ? toCents(zone.fee) : 0
       const totalCents = subtotalCents - discountCents + deliveryFeeCents
       if (!Number.isSafeInteger(totalCents) || totalCents < 100 || totalCents > 999_999_999_999 || totalCents % 100 !== 0) {
         throw new OrderRequestError(400, 'MPESA_AMOUNT_INVALID', 'The total must be a whole number of Kenyan shillings for M-Pesa.')
@@ -235,7 +245,7 @@ ordersRouter.post('/orders/guest', rejectCrossOrigin, guestCheckoutLimiter, asyn
         deliveryFee: (deliveryFeeCents / 100).toFixed(2),
         discount: fromCents(discountCents),
         total: (totalCents / 100).toFixed(2),
-        deliveryAddressSnapshot: JSON.stringify({ ...input.data.address, email: input.data.email, deliveryZone: zone.name }),
+        deliveryAddressSnapshot: JSON.stringify({ ...input.data.address, email: input.data.email, deliveryZone: zone?.name ?? 'Pinned location' }),
       }).returning({ id: orders.id })
       if (couponId) {
         await transaction.update(marketingCoupons).set({ redemptionCount: sql`${marketingCoupons.redemptionCount} + 1` }).where(eq(marketingCoupons.id, couponId))
