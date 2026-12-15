@@ -269,6 +269,14 @@ async function loadKitzData<T>(path: string, signal?: AbortSignal): Promise<T> {
   return payload.data
 }
 
+function normalizeWhatsAppNumber(value: string) {
+  const digits = value.replace(/\D/g, '')
+  if (digits.startsWith('254') && digits.length === 12) return digits
+  if (digits.startsWith('0') && digits.length === 10) return `254${digits.slice(1)}`
+  if (digits.length === 9 && /^[17]/.test(digits)) return `254${digits}`
+  return ''
+}
+
 function footballCrestUrl(teamName?: string) {
   const crests: Record<string, number> = {
     arsenal: 57, liverpool: 64, 'manchester city': 65, 'manchester united': 66, chelsea: 61,
@@ -280,7 +288,7 @@ function footballCrestUrl(teamName?: string) {
   return id ? `https://crests.football-data.org/${id}.png` : null
 }
 
-function KitsProductCard({ product, onSelect }: { product: KitzProduct; onSelect: (product: KitzProduct) => void }) {
+function KitsProductCard({ product, onSelect, whatsappNumber }: { product: KitzProduct; onSelect: (product: KitzProduct) => void; whatsappNumber: string }) {
   const gallery = [...(product.images ?? [])].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.sortOrder - b.sortOrder)
   const imageUrls = gallery.length ? gallery.map((image) => image.imageUrl) : product.imageUrl ? [product.imageUrl] : []
   const [imageIndex, setImageIndex] = useState(0)
@@ -295,6 +303,9 @@ function KitsProductCard({ product, onSelect }: { product: KitzProduct; onSelect
   const condition = productType === 'new' || productType.includes('brand-new') ? 'New'
     : productType.includes('second-hand') || productType === 'used' ? 'Second Hand'
       : 'Condition not listed'
+  const whatsappHref = whatsappNumber
+    ? `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(`Hello MATRIX, I am interested in ${product.name} (${product.season ?? 'current season'}).`)}`
+    : null
 
   return <article className="kits-product-card">
     <div className="kits-product-media">
@@ -311,7 +322,7 @@ function KitsProductCard({ product, onSelect }: { product: KitzProduct; onSelect
       <div className="kits-sizes"><strong>Sizes:</strong>{['S', 'M', 'L', 'XL', 'XXL'].map((size) => <span className={availableVariants.some((variant) => variant.size.toUpperCase() === size) ? '' : 'is-unavailable'} key={size}>{size}</span>)}</div>
       <div className="kits-product-condition"><span className={availableVariants.length ? 'kits-stock is-available' : 'kits-stock'}>{availableVariants.length > 0 && <Check size={15} />} {availableVariants.length > 0 ? 'In Stock' : 'Out of Stock'}</span><i /><span className="kits-condition-label"><Tag size={15} /> Condition: {condition}</span></div>
       <div className="kits-product-actions"><button className="kits-add-cart" type="button" disabled={!availableVariants.length} onClick={() => onSelect(product)}><ShoppingCart size={18} />Add to Cart</button><button className="kits-buy-now" type="button" disabled={!availableVariants.length} onClick={() => onSelect(product)}><Zap size={17} fill="currentColor" />Buy Now</button></div>
-      <button className="kits-whatsapp" type="button" disabled title="WhatsApp connection will be added next"><FaWhatsapp size={23} /> Chat on WhatsApp</button>
+      {whatsappHref ? <a className="kits-whatsapp" href={whatsappHref} target="_blank" rel="noreferrer"><FaWhatsapp size={23} /> Chat on WhatsApp</a> : <button className="kits-whatsapp" type="button" disabled title="WhatsApp number is not configured"><FaWhatsapp size={23} /> Chat on WhatsApp</button>}
     </div>
   </article>
 }
@@ -542,6 +553,7 @@ export function KitsPage() {
   const [retry, setRetry] = useState(0)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+  const [whatsappNumber, setWhatsappNumber] = useState('')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -553,6 +565,14 @@ export function KitsPage() {
     })
     return () => controller.abort()
   }, [retry])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    loadKitzData<{ whatsappNumber: string }>('/api/v1/store/contact', controller.signal)
+      .then((contact) => setWhatsappNumber(normalizeWhatsAppNumber(contact.whatsappNumber)))
+      .catch(() => setWhatsappNumber(''))
+    return () => controller.abort()
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -598,7 +618,7 @@ export function KitsPage() {
     <section className="rental-shop-list"><div className="section-title"><span /><h2>{leagues.find((item) => item.slug === league)?.name ?? 'All Football Kits'}</h2></div>
       {error ? <div className="catalogue-message" role="alert"><CircleAlert /><strong>Football kits are unavailable</strong><span>{error}</span><button type="button" className="kits-retry" onClick={() => setRetry((current) => current + 1)}>Retry</button></div>
         : loading ? <div className="listing-grid" role="status" aria-label="Loading football kits">{Array.from({ length: 6 }, (_, index) => <div className="listing-skeleton" key={index} />)}</div>
-          : <div className="kits-card-grid">{products.map((product) => <KitsProductCard key={product.id} product={product} onSelect={setCheckoutProduct} />)}</div>}
+          : <div className="kits-card-grid">{products.map((product) => <KitsProductCard key={product.id} product={product} onSelect={setCheckoutProduct} whatsappNumber={whatsappNumber} />)}</div>}
       {pagination && (page > 1 || pagination.hasMore) && <nav className="catalogue-pagination" aria-label="Football kit pages"><button type="button" disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>Previous</button><span>Page {page}</span><button type="button" disabled={!pagination.hasMore} onClick={() => setPage((current) => current + 1)}>Next</button></nav>}
     </section>
     {checkoutProduct && <KitsCheckoutOverlay product={checkoutProduct} cart={cart} onAdd={addToCart} onClose={() => setCheckoutProduct(null)} />}

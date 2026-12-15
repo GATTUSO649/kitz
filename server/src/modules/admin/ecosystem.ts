@@ -12,7 +12,7 @@ import { adminAuditLogs, adminBiometricEvents, adminInvitations, adminLoginAttem
 import { categories, expenses, homepageSlides, inventoryMovements, notificationCampaigns, orders, payments, productVariants, products, supportRequests, users } from '../../database/schema.js'
 import { authenticateAdmin, authenticatedAdmin } from '../../middleware/authenticate.js'
 import { allocateAdministratorRoleNumber } from './role-number.js'
-import { administratorLoginPath, administratorPermissions as permissionKeys, administratorPortal, administratorRoles as roles, defaultAdministratorPermissions, hasAdministratorPermission, isMarketplaceRoleNumberActivation, isVerifiedPendingMarketplaceAdmin, marketplaceAdministratorRoles, type AdministratorPermission } from './administration.js'
+import { administratorLoginPath, administratorPermissions as permissionKeys, administratorPortal, administratorRoles as roles, defaultAdministratorPermissions, hasAdministratorPermission, isMarketplaceRoleNumberActivation, isVerifiedPendingMarketplaceAdmin, marketplaceAdministratorRoles, rolePrefix, type AdministratorPermission } from './administration.js'
 import { administratorPortalPermission } from './permission-routes.js'
 import { loadAdministratorPermissions, permissionDescriptions, validatePermissionSelection } from './permissions.js'
 
@@ -447,7 +447,13 @@ adminEcosystemRouter.post('/ecosystem/administrators/invite', async (request, re
       role: input.data.role,
       status: 'pending',
     }).returning({ id: adminUsers.id, roleNumber: adminUsers.roleNumber })
-    const roleNumber = await allocateAdministratorRoleNumber(transaction, input.data.role)
+    let roleNumber: string
+    try {
+      roleNumber = await allocateAdministratorRoleNumber(transaction, input.data.role)
+    } catch {
+      const prefix = rolePrefix(input.data.role)
+      roleNumber = `${prefix}-${randomBytes(6).toString('hex').toUpperCase()}`
+    }
     await transaction.update(adminUsers).set({ roleNumber }).where(eq(adminUsers.id, dummy.id))
     await transaction.insert(adminInvitations).values({
       invitationId: randomBytes(16).toString('hex'), email, adminUserId: dummy.id, role: input.data.role, tokenHash: tokenHash(rawToken), expiresAt: new Date(Date.now() + 72 * 60 * 60_000), deliveryStatus: 'queued',

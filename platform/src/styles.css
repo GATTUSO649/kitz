@@ -1591,7 +1591,7 @@ details.faq-card {
 .kits-add-cart { border: 0; background: #102f55; white-space: nowrap; }
 .kits-add-cart svg { flex: 0 0 auto; }
 .kits-buy-now { border: 0; background: #08a843; }
-.kits-whatsapp { min-height: 33px; display: flex; width: 100%; align-items: center; justify-content: center; gap: 7px; border: 1px solid #a7edc4; border-radius: 8px; background: #e1faec; color: #087c3d; font-size: 11px; font-weight: 700; }
+.kits-whatsapp { min-height: 33px; display: flex; width: 100%; align-items: center; justify-content: center; gap: 7px; border: 1px solid #a7edc4; border-radius: 8px; background: #e1faec; color: #087c3d; font-size: 11px; font-weight: 700; text-decoration: none; }
 .kits-checkout-backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px; background: #071a33b8; }
 .kits-checkout-panel { width: min(440px, 100%); max-height: calc(100vh - 48px); overflow-y: auto; border-radius: 8px; background: #fff; color: #10284a; box-shadow: 0 24px 70px #071a3352; }
 .kits-checkout-panel > header { position: sticky; top: 0; z-index: 2; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 14px 16px 12px; border-bottom: 1px solid #dfe6f0; background: #fff; }

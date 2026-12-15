@@ -1557,9 +1557,11 @@ export function App() {
     <Route path="/privacy" element={<LegalPage kind="privacy" />} />
     <Route path="/error-503" element={<ServiceUnavailablePage />} />
     <Route path="/admin/marketplace/login" element={<MarketplaceAdminPage />} />
+    <Route path="/admin/marketplace/rental/login" element={<MarketplaceAdminPage />} />
     <Route path="/admin/marketplace/activate" element={<MarketplaceAdminPage />} />
     <Route path="/admin/marketplace/verify" element={<MarketplaceAdminPage />} />
     <Route path="/admin/marketplace/dashboard" element={<MarketplaceAdminPage />} />
+    <Route path="/admin/marketplace/rental/dashboard" element={<MarketplaceAdminPage />} />
     <Route path="*" element={<Navigate to="/" replace />} />
   </Routes>
 }

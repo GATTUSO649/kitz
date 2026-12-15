@@ -3,8 +3,8 @@ import { Link, useLocation } from 'react-router-dom'
 import { BarChart3, Boxes, CircleDollarSign, Crown, LogIn, Megaphone, MonitorCog, Shirt, ShoppingCart, ShieldCheck, Store } from 'lucide-react'
 import '../admin-access.css'
 
-const marketHubOrigin = (import.meta.env.VITE_MARKETHUB_ORIGIN || (import.meta.env.DEV ? 'http://127.0.0.1:5178' : '')).replace(/\/+$/, '')
-const marketHubAdminHref = marketHubOrigin ? `${marketHubOrigin}/admin/marketplace/login` : null
+const marketHubOrigin = (import.meta.env.VITE_MARKETHUB_ORIGIN || (import.meta.env.DEV ? 'http://127.0.0.1:5178' : 'https://markethub-kfau.onrender.com')).replace(/\/+$/, '')
+const marketHubAdminHref = `${marketHubOrigin}/admin/marketplace/login`
 
 const portals = [
   { title: 'Super Admin', detail: 'System-wide administration and management', bullets: ['Administrators and roles', 'Permissions and governance', 'Security oversight and reports'], href: '/super-admin/login', icon: Crown, tone: 'violet' },
