@@ -809,7 +809,21 @@ adminEcosystemRouter.patch('/ecosystem/administrators/:id/permissions/:permissio
 })
 
 adminEcosystemRouter.use((error: unknown, request: Request, response: Response, next: NextFunction) => {
-  request.log?.error({ errorCode: error instanceof Error ? error.name : 'ADMIN_ECOSYSTEM_ERROR' }, 'Administrator ecosystem request failed')
+  const cause = error instanceof Error && error.cause && typeof error.cause === 'object' ? error.cause as { code?: unknown; constraint?: unknown; status?: unknown } : undefined
+  const requestStart = Number(request.get('x-request-start'))
+  const durationMs = Number.isFinite(requestStart) && requestStart > 0 ? Math.max(0, Math.round((Date.now() * 1000 - requestStart) / 1000)) : undefined
+  request.log?.error({
+    requestId: request.id,
+    method: request.method,
+    endpoint: request.path,
+    operation: request.path,
+    failureStage: 'ecosystem_error_middleware',
+    durationMs,
+    errorName: error instanceof Error ? error.name : 'UnknownError',
+    databaseCode: typeof cause?.code === 'string' ? cause.code : undefined,
+    databaseConstraint: typeof cause?.constraint === 'string' ? cause.constraint : undefined,
+    upstreamStatus: typeof cause?.status === 'number' ? cause.status : undefined,
+  }, 'Administrator ecosystem request failed')
   response.status(500).json({ error: { code: 'ADMIN_ECOSYSTEM_ERROR', message: 'The administrator request could not be completed.' } })
   void next
 })

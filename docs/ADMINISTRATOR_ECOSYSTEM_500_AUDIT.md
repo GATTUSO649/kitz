@@ -4,9 +4,12 @@ Date: 2026-12-16
 
 ## Executive conclusion
 
-The supplied production 500 was an administrator invitation transaction failure, not an authentication rejection and not a MarketHub connectivity failure.
+The supplied logs identify two distinct production 500s:
 
-The exact source-compatible root cause is **Admin table identity/sequence drift**. At the time of the failing request, the live `admin_users.id` column was an identity column without a usable/default sequence path. The invite transaction inserts `admin_users` without an explicit ID, so PostgreSQL could not generate the required primary key. The same schema drift affected the other Admin tables that the invite transaction writes to.
+1. A Kits Admin invitation request (`content-length: 82`) failed in the administrator invitation transaction.
+2. A MarketHub service-authentication request (`content-length: 65`, service-token headers) failed while recording an administrator login attempt.
+
+Both failures were caused by **Admin table identity/sequence drift**, not authentication rejection or an upstream MarketHub response. The invite transaction writes `admin_users`, `admin_invitations`, and `admin_audit_logs` without explicit IDs. The service-auth handler writes `admin_login_attempts` without an explicit ID. The affected live identity columns had unusable/default-less sequence paths.
 
 The supplied Render log does not contain the underlying PostgreSQL error. It contains only:
 
@@ -18,7 +21,7 @@ The supplied Render log does not contain the underlying PostgreSQL error. It con
 
 The current error middleware logs only the JavaScript error name, so the database SQLSTATE, constraint, table, and underlying message are lost. The pino-http `err` entry is a response-status error (`failed with status code 500`) and is not the original database exception.
 
-The live database has since been repaired. Current `admin_users`, `admin_invitations`, `admin_audit_logs`, and `admin_sessions` ID columns have explicit `nextval(...)` defaults, their sequences are aligned to table maxima, and `admin_runtime` has sequence usage privileges.
+The live database has since been repaired. Current `admin_users`, `admin_invitations`, `admin_audit_logs`, `admin_sessions`, and `admin_login_attempts` ID columns have explicit `nextval(...)` defaults, their sequences are aligned to table maxima, and `admin_runtime` has sequence usage privileges.
 
 ## 1. Exact failing function and endpoint
 
@@ -267,7 +270,7 @@ The database is not currently failing. The historical sequence/default drift is 
 
 ## 6. MarketHub integration findings
 
-The invite endpoint does not call MarketHub.
+The Kits Admin invite endpoint does not call MarketHub.
 
 It does not use:
 
@@ -281,7 +284,9 @@ Those values are used by separate Marketplace administrator authentication/autho
 
 The live MarketHub readiness endpoint returned `ready`.
 
-No evidence in the supplied log indicates a MarketHub request, upstream HTTP status, network timeout, or service-token failure.
+The second supplied 500 is a separate MarketHub service-authentication request to `POST /api/v1/admin/marketplace/authenticate`. It uses the service-token and origin-auth headers and records an `admin_login_attempts` row. The live database had no usable default for `admin_login_attempts.id`, so the insert failed before the handler could return its normal 401 or 200 response.
+
+The repaired service-auth endpoint now returns `INVALID_CREDENTIALS` for an invalid credential probe, proving the database insert no longer returns 500. Rental Admin and Rental Seller invalid-login probes now return normal authentication errors rather than 503.
 
 ## 7. External service findings
 
@@ -295,7 +300,7 @@ Therefore, email delivery failure is not the source of the supplied 500 in the c
 
 The supplied log proves the generic error middleware ran.
 
-It logs only `error.name`, so the supplied log contains:
+The historical middleware logged only `error.name`, so the supplied log contains:
 
 ```text
 errorCode: Error
@@ -337,20 +342,23 @@ The current frontend no longer uses individual permission override requests for 
 
 ## 10. Current repair state
 
-The current repository contains two relevant repairs:
+The current repository contains these relevant repairs:
 
 1. `supabase/migrations/20261216000000_restore_admin_identity_sequences.sql`
-   - Restores explicit ID sequence defaults.
-   - Reattaches sequences to Admin ID columns.
+   - Restores explicit ID sequence defaults for invitation, user, audit, and session tables.
    - Synchronizes sequence values to existing maxima.
    - Grants USAGE/SELECT to `admin_runtime`.
 
-2. `server/src/modules/admin/ecosystem.ts`
+2. `supabase/migrations/20261216000001_restore_admin_login_attempts_identity.sql`
+   - Restores the `admin_login_attempts.id` sequence default.
+   - Synchronizes the sequence to the table maximum.
+   - Grants USAGE/SELECT to `admin_runtime`.
+
+3. `server/src/modules/admin/ecosystem.ts`
    - Contains a unique role-number fallback when the allocator query fails.
+   - Logs safe request, failure-stage, database-code, constraint, and upstream-status fields without credentials.
 
-Current live database checks confirm the sequence migration is applied and sequence defaults are healthy.
-
-This audit did not apply any new production change. It was read-only.
+Current live database checks confirm both sequence migrations are applied and the affected defaults are healthy.
 
 ## 11. Recommended smallest safe repair
 
