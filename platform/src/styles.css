@@ -1833,6 +1833,8 @@ details.faq-card {
 @media (max-width: 640px) {
   .category-select-section { margin-inline: 12px; align-items: stretch; flex-direction: column; gap: 6px; }
   .category-select-section select { width: 100%; }
+  .shop-directory-filters .shop-category-menu { width: 100%; flex: 0 0 100%; }
+  .shop-directory-filters .shop-category-options { position: static; width: 100%; max-height: none; margin-top: 5px; box-shadow: none; }
   .market-footer { align-items: flex-start; }
   .market-footer .market-footer-links { width: 100%; gap: 12px; }
   .market-footer .market-footer-social { margin-left: auto; }
