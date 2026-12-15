@@ -334,10 +334,6 @@ function KitsCheckoutOverlay({ product, cart, onAdd, onClose }: {
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
-  const [address, setAddress] = useState('')
-  const [county, setCounty] = useState('')
-  const [town, setTown] = useState('')
-  const [estate, setEstate] = useState('')
   const [landmark, setLandmark] = useState('')
   const [paymentPhone, setPaymentPhone] = useState('')
   const [orderNumber, setOrderNumber] = useState('')
@@ -445,10 +441,6 @@ function KitsCheckoutOverlay({ product, cart, onAdd, onClose }: {
         const location = {
           recipientName: fullName,
           phone,
-          address,
-          ...(county ? { county } : {}),
-          ...(town ? { town } : {}),
-          ...(estate ? { estate } : {}),
           ...(landmark ? { landmark } : {}),
           ...(locationMode === 'pin' && latitude !== null && longitude !== null ? { latitude, longitude } : {}),
         }
@@ -494,7 +486,7 @@ function KitsCheckoutOverlay({ product, cart, onAdd, onClose }: {
         <label>Size<select value={selectedVariantId} onChange={(event) => setSelectedVariantId(Number(event.target.value))}>{availableVariants.map((variant) => <option key={variant.id} value={variant.id}>{variant.size} · {variant.stock} in stock</option>)}</select></label>
         <div className="kits-quantity-row"><span>Quantity</span><div><button type="button" aria-label="Decrease quantity" onClick={() => setQuantity((current) => Math.max(1, current - 1))}>−</button><strong>{quantity}</strong><button type="button" aria-label="Increase quantity" disabled={quantity >= quantityLimit} onClick={() => setQuantity((current) => Math.min(quantityLimit, current + 1))}>+</button></div></div>
         <div className="kits-selection-price"><span>Selected price</span><strong>KSh {new Intl.NumberFormat('en-KE').format(unitPrice * quantity)}</strong></div>
-        <div className="kits-checkout-actions"><button type="button" onClick={onClose}>Cancel</button><button className="kits-checkout-primary" type="button" onClick={continueToDelivery}>Continue to delivery</button></div>
+        <div className="kits-checkout-actions"><button type="button" onClick={onClose}>Cancel</button><button className="kits-checkout-primary" type="button" onClick={continueToDelivery}>Pay</button></div>
       </div>}
       {step === 'delivery' && <form className="kits-checkout-form" onSubmit={continueToPayment}>
         <div className="kits-location-toggle"><button type="button" className={locationMode === 'zone' ? 'active' : ''} onClick={() => setLocationMode('zone')}>Choose listed location</button><button type="button" className={locationMode === 'pin' ? 'active' : ''} onClick={() => setLocationMode('pin')}>Pin my location</button></div>
@@ -502,9 +494,7 @@ function KitsCheckoutOverlay({ product, cart, onAdd, onClose }: {
         <label>Full name<input required minLength={2} value={fullName} onChange={(event) => setFullName(event.target.value)} /></label>
         <label>Email address<input required type="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label>
         <label>Mobile number<input required type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} /></label>
-        <label>Delivery address<input required minLength={3} value={address} onChange={(event) => setAddress(event.target.value)} /></label>
-        <div className="kits-form-grid"><label>County<input value={county} onChange={(event) => setCounty(event.target.value)} /></label><label>Town<input value={town} onChange={(event) => setTown(event.target.value)} /></label></div>
-        <div className="kits-form-grid"><label>Estate<input value={estate} onChange={(event) => setEstate(event.target.value)} /></label><label>Landmark<input value={landmark} onChange={(event) => setLandmark(event.target.value)} /></label></div>
+        <label>Landmark<input value={landmark} onChange={(event) => setLandmark(event.target.value)} /></label>
         <div className="kits-cart-total"><span>Delivery fee</span><strong>KSh {new Intl.NumberFormat('en-KE').format(deliveryFee)}</strong></div><div className="kits-cart-total"><span>Total</span><strong>KSh {new Intl.NumberFormat('en-KE').format(total)}</strong></div>
         <div className="kits-checkout-actions"><button type="button" onClick={() => setStep('selection')}>Back to cart</button><button className="kits-checkout-primary" type="submit">Continue to M-Pesa</button></div>
       </form>}
@@ -604,7 +594,7 @@ export function KitsPage() {
   return <main className="marketplace-shell matrix-marketplace matrix-marketplace-shops rental-shopfront rental-home-page kits-page">
     <KitsHeader />
     <section className="market-hero shop-directory-hero"><div className="market-hero-copy"><span className="hero-eyebrow"><Store size={14} /> MATRIX FOOTBALL KITS</span><h1>Football <em>Kits</em></h1><p>Browse club colours, national team shirts and matchday favourites.</p><form className="market-search" role="search" onSubmit={submitSearch}><Search size={18} /><input aria-label="Search football kits" value={searchDraft} onChange={(event) => setSearchDraft(event.target.value)} placeholder="Search clubs, leagues or kits..." /><button type="submit">Search</button></form></div></section>
-    <section className="category-select-section shop-directory-filters" aria-label="Filter football kits"><label>Browse</label><ShopCategoryMenu categories={leagues.map((item) => item.name)} selected={leagues.find((item) => item.slug === league)?.name ?? ''} allLabel="All leagues" onSelect={(value) => { setLeague(leagues.find((item) => item.name === value)?.slug ?? ''); setPage(1) }} /><select aria-label="Jersey style" value={jerseyCategory} onChange={(event) => { setJerseyCategory(event.target.value); setPage(1) }}><option value="">All styles</option>{jerseyCategories.map((item) => <option key={item.id} value={item.slug}>{item.name}</option>)}</select><select aria-label="Sort kits" value={sort} onChange={(event) => { setSort(event.target.value); setPage(1) }}><option value="newest">Recently added</option><option value="featured">Featured</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option></select><span>{pagination?.total ?? products.length} {pagination?.total === 1 || (!pagination?.total && products.length === 1) ? 'kit' : 'kits'}</span></section>
+    <section className="category-select-section shop-directory-filters" aria-label="Filter football kits"><label>Browse</label><ShopCategoryMenu categories={leagues.map((item) => item.name)} selected={leagues.find((item) => item.slug === league)?.name ?? ''} allLabel="All leagues" onSelect={(value) => { setLeague(leagues.find((item) => item.name === value)?.slug ?? ''); setPage(1) }} /><select aria-label="Jersey style" value={jerseyCategory} onChange={(event) => { setJerseyCategory(event.target.value); setPage(1) }}><option value="">All styles</option>{jerseyCategories.map((item) => <option key={item.id} value={item.slug}>{item.name}</option>)}</select><label className="kits-sort-control"><span>Sort</span><select aria-label="Sort kits" value={sort} onChange={(event) => { setSort(event.target.value); setPage(1) }}><option value="newest">Recently added</option><option value="featured">Featured</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option></select></label><span>{pagination?.total ?? products.length} {pagination?.total === 1 || (!pagination?.total && products.length === 1) ? 'kit' : 'kits'}</span></section>
     <section className="rental-shop-list"><div className="section-title"><span /><h2>{leagues.find((item) => item.slug === league)?.name ?? 'All Football Kits'}</h2></div>
       {error ? <div className="catalogue-message" role="alert"><CircleAlert /><strong>Football kits are unavailable</strong><span>{error}</span><button type="button" className="kits-retry" onClick={() => setRetry((current) => current + 1)}>Retry</button></div>
         : loading ? <div className="listing-grid" role="status" aria-label="Loading football kits">{Array.from({ length: 6 }, (_, index) => <div className="listing-skeleton" key={index} />)}</div>
