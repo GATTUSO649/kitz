@@ -332,10 +332,20 @@
 .portal-shell.portal-route-dashboard .kitz-kit-card .kit-card-whatsapp .whatsapp-product-actions { display: grid; width: 100%; }
 .portal-shell.portal-route-dashboard .kitz-kit-card .kit-card-buy { grid-column: 1; }
 .portal-shell.portal-route-dashboard .kitz-kit-card .kit-card-buy,
-.portal-shell.portal-route-dashboard .kitz-kit-card .kit-card-whatsapp .whatsapp-product-link { gap: 2px; padding: 0 2px; font-size: 6.5px; }
+.portal-shell.portal-route-dashboard .kitz-kit-card .kit-card-whatsapp .whatsapp-product-link {
+  height: 36px;
+  min-height: 36px;
+  width: 100%;
+  gap: 4px;
+  padding: 0 5px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+}
 .portal-shell.portal-route-dashboard .kitz-kit-card .kit-card-buy svg,
-.portal-shell.portal-route-dashboard .kitz-kit-card .whatsapp-product-icon { width: 10px; height: 10px; }
-.portal-shell.portal-route-dashboard .kitz-kit-card .kit-card-whatsapp .whatsapp-product-link { width: 100%; min-height: 30px; }
+.portal-shell.portal-route-dashboard .kitz-kit-card .whatsapp-product-icon { width: 14px; height: 14px; }
+.portal-shell.portal-route-dashboard .kitz-kit-card .kit-card-whatsapp .whatsapp-product-link { width: 100%; min-height: 36px; }
 
 /* Marketplace */
 .portal-shell.portal-route-marketplace .portal-main { padding-top: 10px; }
