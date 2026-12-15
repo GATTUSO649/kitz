@@ -1518,6 +1518,7 @@ details.faq-card {
 .category-select-section { margin: 10px 2.4% 0; padding: 10px 13px; display: flex; align-items: center; gap: 10px; border: 1px solid #e1e9e3; border-radius: 7px; background: #fff; }
 .category-select-section label { color: #345744; font-size: 11px; font-weight: 800; }
 .category-select-section select { width: min(360px, 100%); min-height: 36px; padding: 0 10px; border: 1px solid #cddbd1; border-radius: 5px; color: #183527; background: white; font: 11px 'DM Sans', sans-serif; }
+.kits-page .category-select-section > select[aria-label="Sort kits"] { width: 250px; min-width: 250px; flex: 0 0 250px; }
 .category-select-section > button { border: 0; color: #0d4da2; background: transparent; font-size: 10px; text-decoration: underline; cursor: pointer; }
 .market-category-menu, .shop-category-menu { position: relative; z-index: 4; width: min(360px, 100%); color: #183527; }
 .market-category-menu summary, .shop-category-menu summary { min-height: 36px; padding: 0 10px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid #cddbd1; border-radius: 5px; background: #fff; cursor: pointer; list-style: none; font-size: 11px; }
@@ -1556,6 +1557,18 @@ details.faq-card {
 .kits-page .kits-product-card .listing-info > strong { min-height: 30px; white-space: normal; }
 .kits-page .kits-product-sizes { color: #64746a; font-size: 10px; }
 .kits-page .kits-retry { justify-self: center; padding: 8px 18px; border: 0; border-radius: 5px; background: #0d4da2; color: #fff; font-weight: 700; cursor: pointer; }
+.kits-card-slot { min-height: 225px; margin-top: 10px; display: grid; align-content: center; justify-items: center; gap: 8px; border: 1px dashed #cbd6df; border-radius: 8px; color: #738396; background: #fff; font-size: 12px; }
+.kits-card-slot strong { color: #31485d; font-size: 13px; }
+.kits-auth-page { justify-content: center; background-image: none; background-color: #f7faf8; }
+.kits-auth-page > .seller-auth-card { width: min(520px, 100%); }
+.kits-auth-page .seller-auth-card > p { line-height: 1.55; }
+.kits-auth-page .seller-auth-card-brand { position: absolute; inset: 0 0 auto; height: 64px; margin: 0; align-items: center; background: #071f3d; }
+.kits-auth-page .seller-auth-card-brand img { width: min(190px, 72%); height: 48px; padding: 0; border-radius: 0; background: transparent; }
+.kits-auth-page > .seller-auth-card { padding-top: 86px; }
+.kits-auth-back { position: absolute; top: 24px; left: clamp(16px, 4vw, 58px); color: #0d4da2; font-size: 12px; font-weight: 800; }
+.kits-auth-notice { padding: 10px 12px; border: 1px solid #b9daca; border-radius: 5px; background: #effaf4; color: #17613c !important; }
+.kits-auth-forgot { margin: 12px 0 0 !important; text-align: center; }
+.kits-auth-forgot a { color: #0d4da2; font-size: 11px; font-weight: 700; }
 .rental-product-detail { max-width: 1120px; min-height: 62vh; margin: 22px auto; padding: 0 clamp(18px, 3vw, 42px); }
 .rental-product-detail-content { margin: 12px 0 28px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, .85fr); gap: 28px; align-items: start; }
 .rental-product-detail-image { overflow: hidden; aspect-ratio: 4 / 3; background: #e8eee8; }
@@ -1643,6 +1656,10 @@ details.faq-card {
   .rental-home-page .rental-product-card .listing-info > strong { font-size: 10px; }
   .rental-home-page .rental-product-category, .rental-home-page .rental-product-price { font-size: 9px; }
   .rental-shopfront .rent-shop-link, .rental-shopfront .rental-login-link { padding-inline: 8px; font-size: 10px; }
+  .kits-page .category-select-section > select[aria-label="Sort kits"] { width: 100%; min-width: 0; flex: 1 1 100%; }
+  .kits-auth-page { align-items: flex-start; justify-content: center; padding: 96px 16px 24px; }
+  .kits-auth-page > .seller-auth-card { padding: 86px 20px 28px; }
+  .kits-auth-back { top: 16px; left: 16px; }
   .shop-directory-filters { flex-wrap: wrap; }
   .shop-directory-filters .shop-category-menu { flex: 1 1 220px; }
   .rental-product-detail-content { grid-template-columns: 1fr; gap: 16px; }

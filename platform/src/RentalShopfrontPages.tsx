@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { ArrowLeft, ArrowRight, ChevronDown, CircleAlert, Search, Store } from 'lucide-react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { marketplaceFetch } from './api'
 import { SiteImage } from './SiteImages'
 
@@ -245,7 +245,7 @@ type KitzLeagueDirectory = {
   jerseyCategories: { id: number; name: string; slug: string; sortOrder: number }[]
 }
 
-type KitzProductPage = { data?: KitzProduct[]; pagination?: { page: number; limit: number; hasMore: boolean }; error?: { message?: string } }
+type KitzProductPage = { data?: KitzProduct[]; pagination?: { page: number; limit: number; total?: number; hasMore: boolean }; error?: { message?: string } }
 
 async function loadKitzData<T>(path: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(`${kitzOrigin}${path}`, { signal, credentials: 'omit' })
@@ -258,7 +258,7 @@ function KitsHeader() {
   return <header className="marketplace-header rental-shop-header kits-header">
     <Link to="/kits" className="market-brand" aria-label="MATRIX Football Kits home"><SiteImage slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" /></Link>
     <nav aria-label="Football kits navigation"><Link className="market-home" to="/kits">Football Kits</Link><Link to="/marketplace">Second-Hand</Link><Link to="/rental-shop">Shops</Link></nav>
-    <div className="market-actions"><a className="rent-shop-link" href={`${kitzOrigin}/login`}>Customer Login</a></div>
+    <div className="market-actions"><Link className="rent-shop-link" to="/kits/login">Customer Login</Link></div>
   </header>
 }
 
@@ -324,23 +324,90 @@ export function KitsPage() {
   return <main className="marketplace-shell matrix-marketplace matrix-marketplace-shops rental-shopfront rental-home-page kits-page">
     <KitsHeader />
     <section className="market-hero shop-directory-hero"><div className="market-hero-copy"><span className="hero-eyebrow"><Store size={14} /> MATRIX FOOTBALL KITS</span><h1>Football <em>Kits</em></h1><p>Browse club colours, national team shirts and matchday favourites.</p><form className="market-search" role="search" onSubmit={submitSearch}><Search size={18} /><input aria-label="Search football kits" value={searchDraft} onChange={(event) => setSearchDraft(event.target.value)} placeholder="Search clubs, leagues or kits..." /><button type="submit">Search</button></form></div></section>
-    <section className="category-select-section shop-directory-filters" aria-label="Filter football kits"><label>Browse</label><ShopCategoryMenu categories={leagues.map((item) => item.name)} selected={leagues.find((item) => item.slug === league)?.name ?? ''} allLabel="All leagues" onSelect={(value) => { setLeague(leagues.find((item) => item.name === value)?.slug ?? ''); setPage(1) }} /><select aria-label="Jersey style" value={jerseyCategory} onChange={(event) => { setJerseyCategory(event.target.value); setPage(1) }}><option value="">All styles</option>{jerseyCategories.map((item) => <option key={item.id} value={item.slug}>{item.name}</option>)}</select><select aria-label="Sort kits" value={sort} onChange={(event) => { setSort(event.target.value); setPage(1) }}><option value="newest">Recently added</option><option value="featured">Featured</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option></select><span>{pagination?.hasMore ? 'More kits available' : `${products.length} kits`}</span></section>
+    <section className="category-select-section shop-directory-filters" aria-label="Filter football kits"><label>Browse</label><ShopCategoryMenu categories={leagues.map((item) => item.name)} selected={leagues.find((item) => item.slug === league)?.name ?? ''} allLabel="All leagues" onSelect={(value) => { setLeague(leagues.find((item) => item.name === value)?.slug ?? ''); setPage(1) }} /><select aria-label="Jersey style" value={jerseyCategory} onChange={(event) => { setJerseyCategory(event.target.value); setPage(1) }}><option value="">All styles</option>{jerseyCategories.map((item) => <option key={item.id} value={item.slug}>{item.name}</option>)}</select><select aria-label="Sort kits" value={sort} onChange={(event) => { setSort(event.target.value); setPage(1) }}><option value="newest">Recently added</option><option value="featured">Featured</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option></select><span>{pagination?.total ?? products.length} {pagination?.total === 1 || (!pagination?.total && products.length === 1) ? 'kit' : 'kits'}</span></section>
     <section className="rental-shop-list"><div className="section-title"><span /><h2>{leagues.find((item) => item.slug === league)?.name ?? 'All Football Kits'}</h2></div>
       {error ? <div className="catalogue-message" role="alert"><CircleAlert /><strong>Football kits are unavailable</strong><span>{error}</span><button type="button" className="kits-retry" onClick={() => setRetry((current) => current + 1)}>Retry</button></div>
         : loading ? <div className="listing-grid" role="status" aria-label="Loading football kits">{Array.from({ length: 6 }, (_, index) => <div className="listing-skeleton" key={index} />)}</div>
-          : !products.length ? <div className="catalogue-message"><Store /><strong>No football kits found</strong><span>Try another search or league.</span></div>
-            : <div className="listing-grid">{products.map((product) => {
-              const fallbackPrice = Number(product.salePrice ?? product.price)
-              const prices = product.variants.filter((variant) => variant.stock > 0).map((variant) => Number(variant.price ?? fallbackPrice)).filter(Number.isFinite)
-              const currentPrice = prices.length ? Math.min(...prices) : fallbackPrice
-              const sizes = product.variants.filter((variant) => variant.stock > 0).map((variant) => variant.size)
-              return <a className="listing-card rental-product-card kits-product-card" href={`${kitzOrigin}/products/${encodeURIComponent(product.slug)}`} key={product.id}>
-                <span className="listing-image">{product.imageUrl ? <img src={product.imageUrl} alt={product.name} loading="lazy" /> : <Store size={24} />}{product.featured && <b>Featured</b>}</span>
-                <span className="listing-info"><small>{product.team?.name ?? product.league?.name ?? 'Football kit'}</small><strong>{product.name}</strong><span className="rental-product-category">{product.season ?? 'Current season'} · {product.jerseyCategory?.name ?? 'Football kit'}</span><span className="rental-product-price">From KSh {new Intl.NumberFormat('en-KE').format(currentPrice)}</span><span className="kits-product-sizes">{sizes.length ? `Sizes ${sizes.join(', ')}` : 'Out of stock'}</span></span>
-              </a>
-            })}</div>}
+          : <div className="kits-card-slot" aria-live="polite"><Store size={22} /><strong>Kit cards are being redesigned</strong></div>}
       {pagination && (page > 1 || pagination.hasMore) && <nav className="catalogue-pagination" aria-label="Football kit pages"><button type="button" disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>Previous</button><span>Page {page}</span><button type="button" disabled={!pagination.hasMore} onClick={() => setPage((current) => current + 1)}>Next</button></nav>}
     </section>
     <KitsFooter />
+  </main>
+}
+
+export function KitsAuthPage({ mode }: { mode: 'login' | 'signup' | 'forgot' }) {
+  const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const [fullName, setFullName] = useState('')
+  const [email, setEmail] = useState(searchParams.get('email') ?? '')
+  const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [acceptedTerms, setAcceptedTerms] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState(searchParams.get('registered') === '1' ? 'If verification is required, check your inbox for the next step.' : '')
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setBusy(true)
+    setError('')
+    setNotice('')
+    if (mode === 'signup' && password !== confirmPassword) {
+      setBusy(false)
+      setError('Your passwords do not match.')
+      return
+    }
+    const endpoint = mode === 'signup' ? 'register' : mode === 'forgot' ? 'forgot-password' : 'login'
+    const body = mode === 'signup'
+      ? { email: email.trim().toLowerCase(), fullName: fullName.trim(), password, marketingConsent: false }
+      : mode === 'forgot' ? { email: email.trim().toLowerCase() } : { email: email.trim().toLowerCase(), password }
+    try {
+      const response = await fetch(`${kitzOrigin}/api/v1/auth/${endpoint}`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      const payload = await response.json().catch(() => ({})) as { data?: { authenticated?: boolean; registrationRequested?: boolean }; error?: { message?: string } }
+      if (!response.ok || !payload.data) throw new Error(payload.error?.message ?? 'Your account request could not be completed.')
+      if (mode === 'login') {
+        if (!payload.data.authenticated) throw new Error('Sign in could not be completed.')
+        window.location.assign(`${kitzOrigin}/account/marketplace`)
+      } else if (mode === 'signup') {
+        navigate(`/kits/login?registered=1&email=${encodeURIComponent(email.trim().toLowerCase())}`, { replace: true })
+      } else {
+        setNotice('If an account matches that email, password reset instructions will be sent.')
+      }
+    } catch (issue) {
+      setError(issue instanceof TypeError ? 'Could not reach the customer account service.' : issue instanceof Error ? issue.message : 'Your account request could not be completed.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const heading = mode === 'signup' ? 'Create your account' : mode === 'forgot' ? 'Reset your password' : 'Customer Sign In'
+  const description = mode === 'signup' ? 'Create an account to shop football kits.' : mode === 'forgot' ? 'We will send reset instructions if the email matches an account.' : 'Sign in to continue to football kits.'
+
+  return <main className="seller-auth-page seller-signin-page kits-auth-page">
+    <Link className="kits-auth-back" to="/kits">Back to Football Kits</Link>
+    <section className="seller-auth-card">
+      <div className="seller-auth-card-brand"><img src="/images/matrix-logo-optimized.png" alt="MATRIX" /></div>
+      <span className="seller-eyebrow">MATRIX FOOTBALL KITS</span>
+      <h1>{heading}</h1>
+      <p>{description}</p>
+      {notice && <p className="kits-auth-notice" role="status">{notice}</p>}
+      {error && <div className="seller-error" role="alert"><CircleAlert size={16} />{error}</div>}
+      <form className="seller-account-form" onSubmit={(event) => void submit(event)}>
+        {mode === 'signup' && <label>Full name<input required minLength={2} maxLength={160} autoComplete="name" value={fullName} onChange={(event) => setFullName(event.target.value)} /></label>}
+        <label>Email address<input required type="email" maxLength={254} autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label>
+        {mode !== 'forgot' && <label>Password<input required type="password" minLength={mode === 'signup' ? 14 : 1} maxLength={128} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} value={password} onChange={(event) => setPassword(event.target.value)} /></label>}
+        {mode === 'signup' && <label>Confirm password<input required type="password" minLength={14} maxLength={128} autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} /></label>}
+        {mode === 'signup' && <label className="seller-terms-acceptance"><input type="checkbox" required checked={acceptedTerms} onChange={(event) => setAcceptedTerms(event.target.checked)} /><span>I agree to the <Link to="/terms">Terms and Conditions</Link> and <Link to="/privacy">Privacy Statement</Link>.</span></label>}
+        <button className="seller-primary-button" type="submit" disabled={busy}>{busy ? 'Please wait…' : mode === 'signup' ? 'Create account' : mode === 'forgot' ? 'Send reset instructions' : 'Sign in'} <ArrowRight size={16} /></button>
+      </form>
+      <p className="seller-auth-switch">{mode === 'signup' ? <>Already registered? <Link to="/kits/login">Sign in</Link></> : mode === 'forgot' ? <Link to="/kits/login">Back to sign in</Link> : <>New to MATRIX? <Link to="/kits/signup">Create an account</Link></>}</p>
+      {mode === 'login' && <p className="kits-auth-forgot"><Link to="/kits/forgot-password">Forgot password?</Link></p>}
+      <footer className="seller-auth-legal"><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link></footer>
+    </section>
   </main>
 }
