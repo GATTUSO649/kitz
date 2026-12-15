@@ -262,6 +262,32 @@ type KitzCartItem = {
   unitPrice: number
 }
 
+const kitsCartStorageKey = 'matrix-kits-cart'
+
+function readKitsCart(): KitzCartItem[] {
+  try {
+    const value = JSON.parse(localStorage.getItem(kitsCartStorageKey) ?? '[]') as unknown
+    return Array.isArray(value) ? value.filter((item): item is KitzCartItem => Boolean(item && typeof item === 'object' && 'variantId' in item && 'quantity' in item)) : []
+  } catch {
+    return []
+  }
+}
+
+function persistKitsCart(cart: KitzCartItem[]) {
+  localStorage.setItem(kitsCartStorageKey, JSON.stringify(cart))
+  window.dispatchEvent(new Event('matrix-kits-cart-updated'))
+}
+
+function mergeKitsCart(current: KitzCartItem[], item: KitzCartItem) {
+  const existing = current.find((entry) => entry.variantId === item.variantId)
+  const productQuantity = current.filter((entry) => entry.productId === item.productId).reduce((sum, entry) => sum + entry.quantity, 0)
+  const availableQuantity = Math.max(0, 5 - productQuantity + (existing?.quantity ?? 0))
+  const quantity = Math.min(item.quantity, availableQuantity)
+  if (!quantity) return current
+  if (!existing) return [...current, { ...item, quantity }]
+  return current.map((entry) => entry.variantId === item.variantId ? { ...entry, quantity: entry.quantity + quantity } : entry)
+}
+
 async function loadKitzData<T>(path: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(`${kitzOrigin}${path}`, { signal, credentials: 'omit' })
   const payload = await response.json().catch(() => ({})) as { data?: T; error?: { message?: string } }
@@ -299,28 +325,25 @@ function KitsProductCard({ product, onSelect, whatsappNumber }: { product: KitzP
   const discount = product.salePrice && basePrice > 0 ? Math.max(0, Math.round((1 - currentPrice / basePrice) * 100)) : 0
   const availableVariants = product.variants.filter((variant) => variant.stock > 0)
   const teamName = product.team?.name ?? product.league?.name ?? 'Football kit'
-  const productType = product.productType?.toLowerCase().replaceAll('_', '-').replaceAll(' ', '-') ?? ''
-  const condition = productType === 'new' || productType.includes('brand-new') ? 'New'
-    : productType.includes('second-hand') || productType === 'used' ? 'Second Hand'
-      : 'Condition not listed'
+  const leagueName = product.league?.name ?? 'League not listed'
   const whatsappHref = whatsappNumber
     ? `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(`Hello MATRIX, I am interested in ${product.name} (${product.season ?? 'current season'}).`)}`
     : null
 
   return <article className="kits-product-card">
     <div className="kits-product-media">
-      {imageUrl && !imageError ? <img src={imageUrl} alt={product.name} loading="lazy" onError={() => setImageError(true)} /> : <div className="kits-product-image-empty"><Store size={32} /><span>Image unavailable</span></div>}
-      <span className={`kits-condition-badge${condition === 'Second Hand' ? ' is-used' : ''}`}>{condition}</span>
+      {imageUrl && !imageError ? <Link className="kits-product-image-link" to={`/kits/products/${encodeURIComponent(product.slug)}`}><img src={imageUrl} alt={product.name} loading="lazy" onError={() => setImageError(true)} /></Link> : <div className="kits-product-image-empty"><Store size={32} /><span>Image unavailable</span></div>}
+      <span className="kits-condition-badge">{leagueName}</span>
       <Link className="kits-wishlist-button" to="/kits/login" aria-label={`Sign in to save ${product.name} to your wishlist`} title="Sign in to save to wishlist"><Heart size={22} /></Link>
       {imageUrls.length > 1 && <><button className="kits-gallery-previous" type="button" aria-label="Previous kit image" onClick={() => { setImageError(false); setImageIndex((index) => (index - 1 + imageUrls.length) % imageUrls.length) }}><ArrowLeft size={17} /></button><button className="kits-gallery-next" type="button" aria-label="Next kit image" onClick={() => { setImageError(false); setImageIndex((index) => (index + 1) % imageUrls.length) }}><ArrowRight size={17} /></button></>}
       <span className="kits-image-count"><ImageIcon size={16} /> {imageUrls.length ? imageIndex + 1 : 0} / {imageUrls.length}</span>
     </div>
     <div className="kits-product-body">
-      <h3>{product.name}</h3>
+      <h3><Link to={`/kits/products/${encodeURIComponent(product.slug)}`}>{product.name}</Link></h3>
       <div className="kits-product-club">{footballCrestUrl(product.team?.name) && <img src={footballCrestUrl(product.team?.name)!} alt="" loading="lazy" />}<span>{teamName}</span></div>
       <div className="kits-product-prices"><strong>KSh {new Intl.NumberFormat('en-KE').format(currentPrice)}</strong>{discount > 0 && <><del>KSh {new Intl.NumberFormat('en-KE').format(basePrice)}</del><span className="kits-discount">-{discount}%</span></>}</div>
       <div className="kits-sizes"><strong>Sizes:</strong>{['S', 'M', 'L', 'XL', 'XXL'].map((size) => <span className={availableVariants.some((variant) => variant.size.toUpperCase() === size) ? '' : 'is-unavailable'} key={size}>{size}</span>)}</div>
-      <div className="kits-product-condition"><span className={availableVariants.length ? 'kits-stock is-available' : 'kits-stock'}>{availableVariants.length > 0 && <Check size={15} />} {availableVariants.length > 0 ? 'In Stock' : 'Out of Stock'}</span><i /><span className="kits-condition-label"><Tag size={15} /> Condition: {condition}</span></div>
+      <div className="kits-product-condition"><span className={availableVariants.length ? 'kits-stock is-available' : 'kits-stock'}>{availableVariants.length > 0 && <Check size={15} />} {availableVariants.length > 0 ? 'In Stock' : 'Out of Stock'}</span><i /><span className="kits-condition-label"><Tag size={15} /> League: {leagueName}</span></div>
       <div className="kits-product-actions"><button className="kits-add-cart" type="button" disabled={!availableVariants.length} onClick={() => onSelect(product)}><ShoppingCart size={18} />Add to Cart</button><button className="kits-buy-now" type="button" disabled={!availableVariants.length} onClick={() => onSelect(product)}><Zap size={17} fill="currentColor" />Buy Now</button></div>
       {whatsappHref ? <a className="kits-whatsapp" href={whatsappHref} target="_blank" rel="noreferrer"><FaWhatsapp size={23} /> Chat on WhatsApp</a> : <button className="kits-whatsapp" type="button" disabled title="WhatsApp number is not configured"><FaWhatsapp size={23} /> Chat on WhatsApp</button>}
     </div>
@@ -496,24 +519,24 @@ function KitsCheckoutOverlay({ product, cart, onAdd, onClose }: {
         <div className="kits-selection-product"><strong>{product.name}</strong><span>{product.team?.name ?? product.league?.name ?? 'Football kit'}</span></div>
         <label>Size<select value={selectedVariantId} onChange={(event) => setSelectedVariantId(Number(event.target.value))}>{availableVariants.map((variant) => <option key={variant.id} value={variant.id}>{variant.size} · {variant.stock} in stock</option>)}</select></label>
         <div className="kits-quantity-row"><span>Quantity</span><div><button type="button" aria-label="Decrease quantity" onClick={() => setQuantity((current) => Math.max(1, current - 1))}>−</button><strong>{quantity}</strong><button type="button" aria-label="Increase quantity" disabled={quantity >= quantityLimit} onClick={() => setQuantity((current) => Math.min(quantityLimit, current + 1))}>+</button></div></div>
-        <div className="kits-selection-price"><span>Selected price</span><strong>KSh {new Intl.NumberFormat('en-KE').format(unitPrice * quantity)}</strong></div>
+        <div className="kits-selection-price"><span>Total</span><strong>KSh {new Intl.NumberFormat('en-KE').format(unitPrice * quantity)}</strong></div>
         <div className="kits-checkout-actions"><button type="button" onClick={onClose}>Cancel</button><button className="kits-checkout-primary" type="button" onClick={continueToDelivery}>Pay</button></div>
       </div>}
       {step === 'delivery' && <form className="kits-checkout-form" onSubmit={continueToPayment}>
         <div className="kits-location-toggle"><button type="button" className={locationMode === 'zone' ? 'active' : ''} onClick={() => setLocationMode('zone')}>Choose listed location</button><button type="button" className={locationMode === 'pin' ? 'active' : ''} onClick={() => setLocationMode('pin')}>Pin my location</button></div>
-        {locationMode === 'zone' ? <label>Delivery location<select required value={selectedZoneId} onChange={(event) => setSelectedZoneId(Number(event.target.value))}><option value="0">Select a Sales Admin location</option>{zones.map((zone) => <option key={zone.id} value={zone.id}>{zone.name} · KSh {new Intl.NumberFormat('en-KE').format(Number(zone.fee))}</option>)}</select></label> : <div className="kits-pin-location"><button type="button" onClick={pinLocation}>Use my current location</button><span>{latitude !== null && longitude !== null ? `Pinned: ${latitude.toFixed(5)}, ${longitude.toFixed(5)}` : 'No location pinned yet.'}</span></div>}
+        {locationMode === 'zone' ? <label>Delivery location<select required value={selectedZoneId} onChange={(event) => setSelectedZoneId(Number(event.target.value))}><option value="0">Select a Sales Admin location</option>{zones.map((zone) => <option key={zone.id} value={zone.id}>{zone.name}</option>)}</select></label> : <div className="kits-pin-location"><button type="button" onClick={pinLocation}>Pin location</button><span>{latitude !== null && longitude !== null ? `Pinned: ${latitude.toFixed(5)}, ${longitude.toFixed(5)}` : 'No location pinned yet.'}</span></div>}
         <label>Full name<input required minLength={2} value={fullName} onChange={(event) => setFullName(event.target.value)} /></label>
         <label>Email address<input required type="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label>
         <label>Mobile number<input required type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} /></label>
         <label>Landmark<input value={landmark} onChange={(event) => setLandmark(event.target.value)} /></label>
-        <div className="kits-cart-total"><span>Delivery fee</span><strong>KSh {new Intl.NumberFormat('en-KE').format(deliveryFee)}</strong></div><div className="kits-cart-total"><span>Total</span><strong>KSh {new Intl.NumberFormat('en-KE').format(total)}</strong></div>
+        <div className="kits-cart-total"><span>Total</span><strong>KSh {new Intl.NumberFormat('en-KE').format(total)}</strong></div>
         <div className="kits-checkout-actions"><button type="button" onClick={() => setStep('selection')}>Back to cart</button><button className="kits-checkout-primary" type="submit">Continue to M-Pesa</button></div>
       </form>}
       {step === 'payment' && <div className="kits-payment-step">
         {paymentStatus === 'succeeded' ? <div className="kits-payment-success"><Check size={42} /><h3>Payment confirmed</h3><p>Your order and payment are now visible to the Sales Admin.</p></div>
           : paymentStatus === 'requires_review' ? <div className="kits-payment-review"><CircleAlert size={42} /><h3>Payment needs review</h3><p>The provider outcome is uncertain. The Sales Admin can see this payment record.</p></div>
             : paymentStatus === 'failed' ? <div className="kits-payment-review"><CircleAlert size={42} /><h3>Payment was not completed</h3><p>Check the number and try the prompt again.</p></div>
-              : <><div className="kits-payment-summary"><span>Order total</span><strong>KSh {new Intl.NumberFormat('en-KE').format(total)}</strong></div><label>M-Pesa phone number<input required type="tel" value={paymentPhone} onChange={(event) => setPaymentPhone(event.target.value)} placeholder="0712 345 678" /></label><button className="kits-checkout-primary" type="button" disabled={busy || paymentStatus === 'pending'} onClick={() => void submitPayment()}>{busy ? 'Sending prompt…' : paymentStatus === 'pending' ? 'Prompt sent' : 'Send M-Pesa prompt'}</button>{paymentNotice && <p className="kits-payment-notice" role="status">{paymentNotice}</p>}<p className="kits-payment-help">The payment prompt will appear on the customer phone number above.</p></>}
+              : <><div className="kits-payment-summary"><span>Order total</span><strong>KSh {new Intl.NumberFormat('en-KE').format(total)}</strong></div><label>M-Pesa phone number<input required type="tel" value={paymentPhone} onChange={(event) => setPaymentPhone(event.target.value)} placeholder="0712 345 678" /></label><button className="kits-checkout-primary" type="button" disabled={busy || paymentStatus === 'pending'} onClick={() => void submitPayment()}>{busy ? 'Sending prompt…' : paymentStatus === 'pending' ? 'Prompt sent' : 'Send M-Pesa prompt'}</button>{paymentNotice && <p className="kits-payment-notice" role="status">{paymentNotice}</p>}</>}
         {paymentStatus === 'failed' && <button className="kits-checkout-primary" type="button" disabled={busy} onClick={() => { setPaymentStatus('idle'); setError('') }}>Try payment again</button>}
         {paymentStatus === 'succeeded' && <button className="kits-checkout-primary" type="button" onClick={onClose}>Finish</button>}
       </div>}
@@ -522,10 +545,20 @@ function KitsCheckoutOverlay({ product, cart, onAdd, onClose }: {
 }
 
 function KitsHeader() {
+  const [cartCount, setCartCount] = useState(() => readKitsCart().reduce((sum, item) => sum + item.quantity, 0))
+  useEffect(() => {
+    const update = () => setCartCount(readKitsCart().reduce((sum, item) => sum + item.quantity, 0))
+    window.addEventListener('matrix-kits-cart-updated', update)
+    window.addEventListener('storage', update)
+    return () => {
+      window.removeEventListener('matrix-kits-cart-updated', update)
+      window.removeEventListener('storage', update)
+    }
+  }, [])
   return <header className="marketplace-header rental-shop-header kits-header">
     <Link to="/kits" className="market-brand" aria-label="MATRIX Football Kits home"><SiteImage slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" /></Link>
     <nav aria-label="Football kits navigation"><Link className="market-home" to="/kits">Football Kits</Link><Link to="/marketplace">Second-Hand</Link><Link to="/rental-shop">Shops</Link></nav>
-    <div className="market-actions"><Link className="rent-shop-link" to="/kits/login">Customer Login</Link></div>
+    <div className="market-actions"><Link className="kits-cart-link" to="/kits" aria-label={`Add to Cart, ${cartCount} items`}><ShoppingCart size={18} /><span>Add to Cart</span><b>{cartCount}</b></Link><Link className="rent-shop-link" to="/kits/login">Customer Login</Link></div>
   </header>
 }
 
@@ -549,7 +582,7 @@ export function KitsPage() {
   const [page, setPage] = useState(1)
   const [pagination, setPagination] = useState<KitzProductPage['pagination'] | null>(null)
   const [checkoutProduct, setCheckoutProduct] = useState<KitzProduct | null>(null)
-  const [cart, setCart] = useState<KitzCartItem[]>([])
+  const [cart, setCart] = useState<KitzCartItem[]>(readKitsCart)
   const [retry, setRetry] = useState(0)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -599,22 +632,16 @@ export function KitsPage() {
     setSearch(searchDraft)
   }
 
+  useEffect(() => persistKitsCart(cart), [cart])
+
   function addToCart(item: KitzCartItem) {
-    setCart((current) => {
-      const existing = current.find((entry) => entry.variantId === item.variantId)
-      const productQuantity = current.filter((entry) => entry.productId === item.productId).reduce((sum, entry) => sum + entry.quantity, 0)
-      const availableQuantity = Math.max(0, 5 - productQuantity + (existing?.quantity ?? 0))
-      const quantity = Math.min(item.quantity, availableQuantity)
-      if (!quantity) return current
-      if (!existing) return [...current, { ...item, quantity }]
-      return current.map((entry) => entry.variantId === item.variantId ? { ...entry, quantity: entry.quantity + quantity } : entry)
-    })
+    setCart((current) => mergeKitsCart(current, item))
   }
 
   return <main className="marketplace-shell matrix-marketplace matrix-marketplace-shops rental-shopfront rental-home-page kits-page">
     <KitsHeader />
     <section className="market-hero shop-directory-hero"><div className="market-hero-copy"><span className="hero-eyebrow"><Store size={14} /> MATRIX FOOTBALL KITS</span><h1>Football <em>Kits</em></h1><p>Browse club colours, national team shirts and matchday favourites.</p><form className="market-search" role="search" onSubmit={submitSearch}><Search size={18} /><input aria-label="Search football kits" value={searchDraft} onChange={(event) => setSearchDraft(event.target.value)} placeholder="Search clubs, leagues or kits..." /><button type="submit">Search</button></form></div></section>
-    <section className="category-select-section shop-directory-filters" aria-label="Filter football kits"><label>Browse</label><ShopCategoryMenu categories={leagues.map((item) => item.name)} selected={leagues.find((item) => item.slug === league)?.name ?? ''} allLabel="All leagues" onSelect={(value) => { setLeague(leagues.find((item) => item.name === value)?.slug ?? ''); setPage(1) }} /><select aria-label="Jersey style" value={jerseyCategory} onChange={(event) => { setJerseyCategory(event.target.value); setPage(1) }}><option value="">All styles</option>{jerseyCategories.map((item) => <option key={item.id} value={item.slug}>{item.name}</option>)}</select><label className="kits-sort-control"><span>Sort</span><select aria-label="Sort kits" value={sort} onChange={(event) => { setSort(event.target.value); setPage(1) }}><option value="newest">Recently added</option><option value="featured">Featured</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option></select></label><span>{pagination?.total ?? products.length} {pagination?.total === 1 || (!pagination?.total && products.length === 1) ? 'kit' : 'kits'}</span></section>
+    <section className="category-select-section shop-directory-filters" aria-label="Filter football kits"><label>Browse</label><select aria-label="League" value={league} onChange={(event) => { setLeague(event.target.value); setPage(1) }}><option value="">All leagues</option>{leagues.map((item) => <option key={item.id} value={item.slug}>{item.name}</option>)}</select><select aria-label="Jersey style" value={jerseyCategory} onChange={(event) => { setJerseyCategory(event.target.value); setPage(1) }}><option value="">All styles</option>{jerseyCategories.map((item) => <option key={item.id} value={item.slug}>{item.name}</option>)}</select><label className="kits-sort-control"><span>Sort</span><select aria-label="Sort kits" value={sort} onChange={(event) => { setSort(event.target.value); setPage(1) }}><option value="newest">Recently added</option><option value="featured">Featured</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option></select></label><span>{pagination?.total ?? products.length} {pagination?.total === 1 || (!pagination?.total && products.length === 1) ? 'kit' : 'kits'}</span></section>
     <section className="rental-shop-list"><div className="section-title"><span /><h2>{leagues.find((item) => item.slug === league)?.name ?? 'All Football Kits'}</h2></div>
       {error ? <div className="catalogue-message" role="alert"><CircleAlert /><strong>Football kits are unavailable</strong><span>{error}</span><button type="button" className="kits-retry" onClick={() => setRetry((current) => current + 1)}>Retry</button></div>
         : loading ? <div className="listing-grid" role="status" aria-label="Loading football kits">{Array.from({ length: 6 }, (_, index) => <div className="listing-skeleton" key={index} />)}</div>
@@ -623,6 +650,126 @@ export function KitsPage() {
     </section>
     {checkoutProduct && <KitsCheckoutOverlay product={checkoutProduct} cart={cart} onAdd={addToCart} onClose={() => setCheckoutProduct(null)} />}
     <KitsFooter />
+  </main>
+}
+
+export function KitsProductDetailPage() {
+  const { slug } = useParams<{ slug: string }>()
+  const [product, setProduct] = useState<KitzProduct | null>(null)
+  const [related, setRelated] = useState<KitzProduct[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [imageIndex, setImageIndex] = useState(0)
+  const [imageError, setImageError] = useState(false)
+  const [selectedVariantId, setSelectedVariantId] = useState(0)
+  const [quantity, setQuantity] = useState(1)
+  const [cart, setCart] = useState<KitzCartItem[]>(readKitsCart)
+  const [checkoutProduct, setCheckoutProduct] = useState<KitzProduct | null>(null)
+  const [whatsappNumber, setWhatsappNumber] = useState('')
+  const [added, setAdded] = useState(false)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    setLoading(true)
+    setError('')
+    fetch(`${kitzOrigin}/api/v1/products/${encodeURIComponent(slug ?? '')}`, { signal: controller.signal, credentials: 'omit' })
+      .then(async (response) => {
+        const payload = await response.json().catch(() => ({})) as { data?: KitzProduct; error?: { message?: string } }
+        if (!response.ok || !payload.data) throw new Error(payload.error?.message ?? 'This football kit is unavailable.')
+        setProduct(payload.data)
+        setSelectedVariantId(payload.data.variants.find((variant) => variant.stock > 0)?.id ?? 0)
+        setImageIndex(0)
+        setImageError(false)
+      })
+      .catch((issue) => { if (!controller.signal.aborted) setError(issue instanceof Error ? issue.message : 'This football kit is unavailable.') })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    return () => controller.abort()
+  }, [slug])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    loadKitzData<{ whatsappNumber: string }>('/api/v1/store/contact', controller.signal)
+      .then((contact) => setWhatsappNumber(normalizeWhatsAppNumber(contact.whatsappNumber)))
+      .catch(() => setWhatsappNumber(''))
+    return () => controller.abort()
+  }, [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    fetch(`${kitzOrigin}/api/v1/products?page=1&limit=4&sort=featured`, { signal: controller.signal, credentials: 'omit' })
+      .then(async (response) => {
+        const payload = await response.json().catch(() => ({})) as KitzProductPage
+        if (response.ok && payload.data) setRelated(payload.data.filter((item) => item.slug !== slug).slice(0, 4))
+      })
+      .catch(() => undefined)
+    return () => controller.abort()
+  }, [slug])
+
+  useEffect(() => persistKitsCart(cart), [cart])
+
+  const gallery = product ? [...(product.images ?? [])].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.sortOrder - b.sortOrder) : []
+  const imageUrls = gallery.length ? gallery.map((image) => image.imageUrl) : product?.imageUrl ? [product.imageUrl] : []
+  const imageUrl = imageUrls[imageIndex] ?? null
+  const availableVariants = product?.variants.filter((variant) => variant.stock > 0) ?? []
+  const selectedVariant = availableVariants.find((variant) => variant.id === selectedVariantId)
+  const quantityLimit = Math.min(5, selectedVariant?.stock ?? 1)
+  const unitPrice = Number(selectedVariant?.price ?? product?.salePrice ?? product?.price ?? 0)
+  const basePrice = Number(product?.price ?? 0)
+  const currentPrice = Number(product?.salePrice ?? product?.price ?? 0)
+  const discount = product?.salePrice && basePrice > 0 ? Math.max(0, Math.round((1 - currentPrice / basePrice) * 100)) : 0
+  const leagueName = product?.league?.name ?? 'League not listed'
+  const clubName = product?.team?.name ?? leagueName
+  const whatsappHref = whatsappNumber && product
+    ? `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(`Hello MATRIX, I am interested in ${product.name} (${product.season ?? 'current season'}).`)}`
+    : null
+
+  function addSelectedToCart() {
+    if (!product || !selectedVariant) return
+    setCart((current) => mergeKitsCart(current, {
+      productId: product.id,
+      variantId: selectedVariant.id,
+      productName: product.name,
+      size: selectedVariant.size,
+      quantity,
+      unitPrice,
+    }))
+    setAdded(true)
+  }
+
+  function addFromOverlay(item: KitzCartItem) {
+    setCart((current) => mergeKitsCart(current, item))
+  }
+
+  return <main className="marketplace-shell matrix-marketplace matrix-marketplace-shops rental-shopfront rental-home-page kits-detail-page">
+    <KitsHeader />
+    <section className="kits-detail-breadcrumb"><Link to="/kits">Football Kits</Link><ArrowRight size={14} /><span>{product?.name ?? 'Product details'}</span></section>
+    {loading ? <section className="kits-detail-state" role="status">Loading football kit…</section>
+      : error ? <section className="kits-detail-state" role="alert"><CircleAlert size={30} /><h1>Football kit unavailable</h1><p>{error}</p><Link to="/kits">Return to football kits</Link></section>
+        : product && <>
+          <section className="kits-detail-layout">
+            <div className="kits-detail-gallery">
+              <div className="kits-detail-thumbs">{imageUrls.map((url, index) => <button type="button" key={`${url}-${index}`} className={index === imageIndex ? 'is-active' : ''} onClick={() => { setImageIndex(index); setImageError(false) }}><img src={url} alt={`${product.name} view ${index + 1}`} /></button>)}</div>
+              <div className="kits-detail-main-image">{imageUrl && !imageError ? <img src={imageUrl} alt={product.name} onError={() => setImageError(true)} /> : <div className="kits-product-image-empty"><Store size={40} /><span>Image unavailable</span></div>}<span>{imageUrls.length ? `${imageIndex + 1} / ${imageUrls.length}` : '0 / 0'}</span></div>
+            </div>
+            <article className="kits-detail-info">
+              <span className="kits-detail-league">{leagueName}</span>
+              <h1>{product.name}</h1>
+              <div className="kits-detail-club"><span>{clubName}</span>{product.season && <i>{product.season}</i>}</div>
+              <div className="kits-detail-price"><strong>KSh {new Intl.NumberFormat('en-KE').format(currentPrice)}</strong>{discount > 0 && <><del>KSh {new Intl.NumberFormat('en-KE').format(basePrice)}</del><span>-{discount}%</span></>}</div>
+              <p className="kits-detail-description">{product.description || 'Official football kit selected for matchday and everyday wear.'}</p>
+              <div className="kits-detail-meta"><span><strong>League</strong>{leagueName}</span><span><strong>Club</strong>{clubName}</span><span><strong>Season</strong>{product.season ?? 'Current season'}</span></div>
+              <div className="kits-detail-size"><strong>Select Size</strong><div>{availableVariants.map((variant) => <button type="button" key={variant.id} className={selectedVariantId === variant.id ? 'is-active' : ''} onClick={() => setSelectedVariantId(variant.id)}>{variant.size}</button>)}</div></div>
+              <div className="kits-detail-quantity"><span>Quantity</span><div><button type="button" aria-label="Decrease quantity" onClick={() => setQuantity((current) => Math.max(1, current - 1))}>−</button><strong>{quantity}</strong><button type="button" aria-label="Increase quantity" disabled={quantity >= quantityLimit} onClick={() => setQuantity((current) => Math.min(quantityLimit, current + 1))}>+</button></div></div>
+              <div className="kits-detail-actions"><button type="button" disabled={!selectedVariant} onClick={addSelectedToCart}><ShoppingCart size={18} />{added ? 'Added to Cart' : 'Add to Cart'}</button><button type="button" disabled={!selectedVariant} onClick={() => setCheckoutProduct(product)}><Zap size={18} fill="currentColor" />Buy Now</button></div>
+              {whatsappHref ? <a className="kits-detail-whatsapp" href={whatsappHref} target="_blank" rel="noreferrer"><FaWhatsapp size={22} />Chat on WhatsApp</a> : <button className="kits-detail-whatsapp" type="button" disabled><FaWhatsapp size={22} />Chat on WhatsApp</button>}
+              <div className="kits-detail-benefits"><span><Check size={16} /> Verified kit</span><span><Check size={16} /> Secure M-Pesa</span><span><Check size={16} /> Support available</span></div>
+            </article>
+          </section>
+          <section className="kits-detail-copy"><span className="kits-detail-eyebrow">PRODUCT DETAILS</span><h2>About this football kit</h2><p>{product.description || 'Official football kit selected for matchday and everyday wear.'}</p></section>
+          {related.length > 0 && <section className="kits-detail-related"><div><span className="kits-detail-eyebrow">YOU MAY ALSO LIKE</span><h2>Related football kits</h2></div><div className="kits-card-grid">{related.map((item) => <KitsProductCard key={item.id} product={item} onSelect={setCheckoutProduct} whatsappNumber={whatsappNumber} />)}</div></section>}
+        </>}
+    <KitsFooter />
+    {checkoutProduct && <KitsCheckoutOverlay product={checkoutProduct} cart={cart} onAdd={addFromOverlay} onClose={() => setCheckoutProduct(null)} />}
   </main>
 }
 

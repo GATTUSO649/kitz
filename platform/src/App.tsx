@@ -10,7 +10,7 @@ import { MarketplaceAdminPage } from './MarketplaceAdmin'
 import { SellerForgotPasswordPage, SellerPortalPage, SellerResetPasswordPage, SellerSignupPage, SellerVerifyPage } from './SellerPortal'
 import { RentalSellerLoginPage, RentalShopActivationPage, SecondHandSellerLoginPage } from './SellerAuthPages'
 import { RentalSellerPortalPage } from './RentalSellerPortal'
-import { KitsAuthPage, KitsPage, RentalPublicShopPage, RentalShopHomePage, RentalShopLegalPage, RentalShopProductPage, RentalShopsDirectoryPage } from './RentalShopfrontPages'
+import { KitsAuthPage, KitsPage, KitsProductDetailPage, RentalPublicShopPage, RentalShopHomePage, RentalShopLegalPage, RentalShopProductPage, RentalShopsDirectoryPage } from './RentalShopfrontPages'
 import { RentalProductCreatePage } from './RentalProductCreatePage'
 import { RentalApplicationPage } from './RentalApplicationPage'
 
@@ -1511,6 +1511,7 @@ export function App() {
     <Route path="/kits/login" element={<KitsAuthPage mode="login" />} />
     <Route path="/kits/signup" element={<KitsAuthPage mode="signup" />} />
     <Route path="/kits/forgot-password" element={<KitsAuthPage mode="forgot" />} />
+    <Route path="/kits/products/:slug" element={<KitsProductDetailPage />} />
     <Route path="/kits/*" element={<KitsPage />} />
     <Route path="/marketplace" element={<MarketplaceHome />} />
     <Route path="/laundry" element={<LaundryHomePage />} />
