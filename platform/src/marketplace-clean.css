@@ -189,18 +189,24 @@
   .matrix-marketplace-shops .market-search { min-height: 44px; }
 
   .matrix-marketplace-shops .category-select-section.shop-directory-filters {
-    min-height: 58px;
-    height: 58px;
+    min-height: 0;
+    height: auto;
     margin: 8px 12px 0;
     padding: 8px;
-    grid-template-columns: 48px minmax(0,1fr) 42px;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
     gap: 6px;
-    align-items: center;
   }
+  .matrix-marketplace-shops .shop-directory-filters > label,
+  .matrix-marketplace-shops .shop-directory-filters > select,
+  .matrix-marketplace-shops .shop-directory-filters > .shop-category-menu,
+  .matrix-marketplace-shops .shop-directory-filters > .kits-sort-control,
+  .matrix-marketplace-shops .shop-directory-filters > span { width: 100%; }
   .matrix-marketplace-shops .shop-directory-filters label { font-size: 10px; }
   .matrix-marketplace-shops .shop-category-menu summary { min-height: 40px; height: 40px; padding: 0 8px; font-size: 10px; }
   .matrix-marketplace-shops .shop-category-menu summary span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .matrix-marketplace-shops .shop-directory-filters > span { max-width: 42px; text-align: right; font-size: 9px; }
+  .matrix-marketplace-shops .shop-directory-filters > span { max-width: none; margin-left: 0; text-align: left; font-size: 9px; }
 
   .matrix-marketplace-shops .rental-shop-list {
     margin: 8px auto 18px;
