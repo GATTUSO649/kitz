@@ -10,6 +10,7 @@ export type KitProductCardProduct = {
   name: string
   slug: string
   season?: string | null
+  productType?: string | null
   price: string
   salePrice?: string | null
   imageUrl: string | null
@@ -44,6 +45,9 @@ export function KitProductCard<Product extends KitProductCardProduct>({ product,
   const displayName = product.name || `${teamName} Home Jersey`
   const clubLabel = product.team?.name ?? 'Football kit'
   const inStock = product.variants.some((variant) => variant.stock > 0)
+  const normalizedProductType = product.productType?.toLowerCase().replaceAll('_', '-').replaceAll(' ', '-') ?? ''
+  const knownSecondHand = normalizedProductType.includes('second-hand') || normalizedProductType === 'used'
+  const knownNew = normalizedProductType === 'new' || normalizedProductType.includes('brand-new')
 
   return <article className={`product-card kitz-kit-card${portalMode ? ' portal-kit-card' : ''}`}>
     <div className="product-media kit-card-media">
@@ -57,6 +61,7 @@ export function KitProductCard<Product extends KitProductCardProduct>({ product,
       <div className="kit-card-copy">
         <Link className="kit-card-name" to={productPath}>{displayName}</Link>
         {portalMode && <small className="kit-card-club">{clubLabel}</small>}
+        {portalMode && <div className="portal-kit-meta"><span className={`portal-condition-badge${knownSecondHand ? ' is-used' : ''}${!knownSecondHand && !knownNew ? ' is-unlisted' : ''}`}>{knownSecondHand ? 'Second hand' : knownNew ? 'New' : 'Condition not listed'}</span><span>{product.season || 'Current season'}</span></div>}
       </div>
       <div className="kit-card-price-review">
         <div className="kit-card-price-row">
@@ -66,8 +71,12 @@ export function KitProductCard<Product extends KitProductCardProduct>({ product,
         {!portalMode && <div className="kit-card-rating"><KitRating productId={product.id} productName={product.name} rating={product.ratingAverage} count={product.reviewCount} reviewLabel />{!product.reviewCount && <span className="kit-card-new-rating">New kit</span>}</div>}
       </div>
       <span className={`stock-label${inStock ? '' : ' sold-out'}`}>{inStock ? 'In Stock' : 'Out of Stock'}</span>
+      {portalMode && <div className="portal-kit-sizes"><span>Sizes:</span> {product.variants.map((variant) => variant.size).join(', ') || 'Unavailable'}</div>}
       <div className="product-card-actions kit-card-actions">
-        {portalMode ? <Link className="product-card-buy kit-card-buy" to={productPath} state={{ openBuyFlow: true, selectedVariantId: selectedVariant?.id }} aria-disabled={!selectedVariant}><Zap size={15} fill="currentColor" />Buy Now</Link> : <>
+        {portalMode ? <>
+          <button className="quick-add kit-card-add" type="button" disabled={!selectedVariant} onClick={() => selectedVariant && onAdd(product, selectedVariant)}><ShoppingCart size={15} />Add to Cart</button>
+          <Link className="product-card-buy kit-card-buy" to={productPath} state={{ openBuyFlow: true, selectedVariantId: selectedVariant?.id }} aria-disabled={!selectedVariant} onClick={(event) => { if (!selectedVariant) event.preventDefault() }}><Zap size={15} fill="currentColor" />Buy Now</Link>
+        </> : <>
           <button className="quick-add kit-card-add" type="button" disabled={!selectedVariant} onClick={() => selectedVariant && onAdd(product, selectedVariant)}><ShoppingCart size={16} />Add to Cart</button>
           <Link className="product-card-buy kit-card-buy" to={productPath} state={{ openBuyFlow: true, selectedVariantId: selectedVariant?.id }} aria-disabled={!selectedVariant} onClick={(event) => { if (!selectedVariant) event.preventDefault() }}><Zap size={15} fill="currentColor" />Buy Now</Link>
         </>}

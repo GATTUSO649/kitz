@@ -13,6 +13,8 @@ import './public-theme.css'
 import './admin-theme.css'
 import './site-images.css'
 import './portal-exact.css'
+import './customer-portal.css'
+import './customer-marketplace.css'
 import type { BuyNowCheckoutDetails, ShopProduct, ShopPurchaseSelection, ShopVariant } from './pages/ShopPages'
 import { KitProductCard } from './components/KitProductCard'
 import { GoogleMapView } from './components/GoogleMapView'
@@ -901,7 +903,7 @@ function App() {
             </form>}
           </section>
       : pagePath === '/account/marketplace' || isPortalMarketplaceTeam
-        ? <MarketplacePage portalMode onSave={(productId) => void saveToWishlist(productId)} />
+        ? <MarketplacePage portalMode onSave={(productId) => void saveToWishlist(productId)} onAdd={(product, variant) => addToCart(product, variant)} />
         : isPortalMarketplaceProduct
           ? <ProductPage portalMode onAdd={addToCart} onBuyNow={buyNow} accountUser={accountUser} onSave={(productId) => void saveToWishlist(productId)} />
       : pagePath === '/account/orders'

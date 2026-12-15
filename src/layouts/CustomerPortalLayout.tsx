@@ -110,8 +110,15 @@ export function CustomerPortalLayout({
       <header className="portal-topbar">
         <button type="button" className="portal-menu-toggle" aria-label={drawerOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={drawerOpen} onClick={() => setDrawerOpen((open) => !open)}>{drawerOpen ? <X size={20} /> : <Menu size={20} />}</button>
         <Link to="/account/dashboard" className="portal-topbar-title" aria-label="MATRIX customer portal"><img src="/matrix-full-logo.png" alt="MATRIX" /></Link>
+        <nav className="portal-market-nav" aria-label="Marketplace navigation">
+          <Link to="/account/dashboard" aria-current={currentPath === '/account/dashboard' ? 'page' : undefined}><Home size={14} /> Home</Link>
+          <Link to="/account/marketplace" aria-current={portalRoute === 'marketplace' ? 'page' : undefined}><Trophy size={14} /> Football Kits</Link>
+          <Link to="/account/marketplace?sort=newest"><Package size={14} /> Recently Added</Link>
+          <Link to="/account/marketplace?sort=featured"><span aria-hidden="true">✦</span> Featured</Link>
+        </nav>
         <form className="portal-header-search" role="search" onSubmit={(event) => { event.preventDefault(); const query = search.trim(); if (query) navigate(`/account/marketplace?q=${encodeURIComponent(query)}`) }}><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Search products" placeholder="Search for products…" /><button type="submit" aria-label="Search"><Search size={15} /></button></form>
         <div className="portal-topbar-actions">
+          <Link to="/account/wishlist" className="portal-wishlist-link" aria-label="Wishlist" title="Wishlist"><Heart size={17} /></Link>
           <Link to="/account/cart" className="portal-cart-link" aria-label={`Shopping cart, ${itemCount} ${itemCount === 1 ? 'item' : 'items'}`} title="Shopping cart"><ShoppingCart size={17} /><span className="portal-cart-count">{itemCount}</span></Link>
           <Link to="/account/notifications" className="portal-notification-link" aria-label="Notifications" title="Notifications"><Bell size={17} /></Link>
           <Link to="/account/support" aria-label="Help and support" title="Help and support"><CircleHelp size={17} /></Link>

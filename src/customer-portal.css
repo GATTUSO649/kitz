@@ -1,0 +1,130 @@
+.portal-shell {
+  --customer-ink: #1d2b3a;
+  --customer-muted: #687889;
+  --customer-line: #e2e8ee;
+  --customer-paper: #f7f9fb;
+  --customer-accent: #1769aa;
+  background: var(--customer-paper) !important;
+  color: var(--customer-ink) !important;
+  font-family: 'DM Sans', sans-serif;
+}
+.portal-shell .portal-sidebar { border-right: 1px solid var(--customer-line); background: #fff !important; color: var(--customer-ink) !important; box-shadow: none; }
+.portal-shell .portal-sidebar-brand { border-bottom-color: var(--customer-line); color: var(--customer-ink); }
+.portal-shell .portal-sidebar-brand img { width: 138px; }
+.portal-shell .portal-sidebar-brand small,
+.portal-shell .portal-nav-group h2 { color: #78889a !important; }
+.portal-shell .portal-nav-group { border-bottom-color: var(--customer-line); }
+.portal-shell .portal-nav-group a { color: #46596c !important; }
+.portal-shell .portal-nav-group a svg { color: #78889a !important; }
+.portal-shell .portal-nav-group a:hover { background: #f3f6f9 !important; color: var(--customer-ink) !important; }
+.portal-shell .portal-nav-group a.active { background: #edf4fa !important; box-shadow: inset 3px 0 var(--customer-accent) !important; color: #124e7f !important; }
+.portal-shell .portal-nav-group a.active svg { color: #1769aa !important; }
+.portal-shell .portal-continue-shopping { border-color: var(--customer-line); background: #f8fafc; color: var(--customer-accent); }
+.portal-shell .portal-sidebar-identity { border-top-color: var(--customer-line); }
+.portal-shell .portal-sidebar-identity strong { color: var(--customer-ink) !important; }
+.portal-shell .portal-sidebar-identity small { color: var(--customer-muted) !important; }
+.portal-shell .portal-avatar { border-color: #d3e2ef; background: #eaf2f8 !important; color: #174e78 !important; }
+.portal-shell .portal-workspace,
+.portal-shell .portal-main { background: var(--customer-paper) !important; color: var(--customer-ink) !important; }
+.portal-shell .portal-topbar { border-bottom: 1px solid var(--customer-line); background: #fff !important; box-shadow: none; }
+.portal-shell .portal-topbar-title,
+.portal-shell .portal-page-header h1,
+.portal-shell .portal-section-heading h2,
+.portal-shell .portal-dashboard-lower h2 { color: var(--customer-ink) !important; }
+.portal-shell .portal-topbar-title img { width: 116px; height: 40px; }
+.portal-shell .portal-topbar-actions > a,
+.portal-shell .portal-account-menu > button { border-color: var(--customer-line); background: #fff !important; color: var(--customer-ink) !important; }
+.portal-shell .portal-topbar-actions > a:hover,
+.portal-shell .portal-account-menu > button:hover { border-color: #b7c9d9; color: var(--customer-accent) !important; }
+.portal-shell .portal-cart-count { border-color: #fff; background: #e6404f; color: #fff; }
+.portal-shell .portal-account-dropdown { border-color: var(--customer-line); background: #fff; color: var(--customer-ink); box-shadow: 0 12px 30px #152b401a; }
+.portal-shell .portal-account-dropdown > small { color: var(--customer-muted); }
+.portal-shell .portal-account-dropdown > a,
+.portal-shell .portal-account-dropdown > button { color: #46596c; }
+.portal-shell .portal-footer { border-top-color: var(--customer-line); color: var(--customer-muted); }
+.portal-shell .portal-footer-brand { color: var(--customer-ink); }
+.portal-shell .portal-main { padding-top: 24px; }
+.portal-shell .portal-market-nav { display: none; }
+.portal-shell .customer-portal-content { width: min(100%, 1380px); color: var(--customer-ink); }
+.portal-shell .portal-page-header { margin-bottom: 18px; }
+.portal-shell .portal-page-header h1 { margin: 0; font-family: 'DM Sans', sans-serif; font-size: 27px; font-weight: 800; line-height: 1.2; }
+.portal-shell .portal-page-header .standalone-intro { color: var(--customer-muted); font-size: 12px; }
+.portal-shell .portal-panel,
+.portal-shell .portal-form,
+.portal-shell .portal-address-card,
+.portal-shell .portal-order-card,
+.portal-shell .portal-order-detail,
+.portal-shell .portal-cart-panel,
+.portal-shell .standalone-card { border: 1px solid var(--customer-line); border-radius: 6px; background: #fff; box-shadow: none; }
+.portal-shell .portal-panel { padding: 18px; }
+.portal-shell .portal-section-heading h2,
+.portal-shell .portal-form h2 { color: var(--customer-ink) !important; font-family: 'DM Sans', sans-serif; font-size: 16px; }
+.portal-shell .portal-note,
+.portal-shell .portal-inline-state,
+.portal-shell .portal-page-header p { color: var(--customer-muted); }
+.portal-shell .portal-form { gap: 13px; padding: 18px; }
+.portal-shell .portal-form label { color: #43566a; }
+.portal-shell .portal-form input,
+.portal-shell .portal-form select,
+.portal-shell .portal-form textarea,
+.portal-shell .portal-main select,
+.portal-shell .portal-main input:not([type='checkbox']):not([type='radio']) { border-color: #d8e0e8; border-radius: 4px; background: #fff; color: var(--customer-ink); }
+.portal-shell .portal-form input:focus,
+.portal-shell .portal-form select:focus,
+.portal-shell .portal-form textarea:focus { outline-color: #8db4d4; }
+.portal-shell .portal-main .button-green { border-color: #1769aa; border-radius: 4px; background: #1769aa; color: #fff; }
+.portal-shell .portal-main .button-outline { border-color: var(--customer-line); border-radius: 4px; background: #fff; color: var(--customer-ink); }
+.portal-shell .portal-row-actions button,
+.portal-shell .portal-notification-filter button { border-color: var(--customer-line); border-radius: 4px; background: #fff; color: var(--customer-ink); }
+.portal-shell .portal-row-actions button:hover,
+.portal-shell .portal-notification-filter button[aria-pressed='true'] { background: #edf4fa; color: #124e7f; }
+.portal-shell .portal-address-card,
+.portal-shell .portal-notification-list article,
+.portal-shell .portal-order-card,
+.portal-shell .portal-support-list article { border-color: var(--customer-line); border-radius: 5px; background: #fff; }
+.portal-shell .portal-default { background: #edf4fa; color: #1769aa; }
+.portal-shell .portal-notification-list article.is-unread { border-left-color: #1769aa; background: #f4f8fc; }
+.portal-shell .portal-order-summary,
+.portal-shell .portal-order-total { border-color: var(--customer-line); }
+.portal-shell .portal-track-link { background: #1769aa; }
+.portal-shell .portal-wishlist-card { overflow: hidden; border: 1px solid var(--customer-line); border-radius: 5px; background: #fff; box-shadow: none; }
+.portal-shell .portal-wishlist-card img { object-fit: contain; background: #f4f6f8; }
+.portal-shell .portal-page-header .admin-kicker,
+.portal-shell .portal-section-heading .admin-kicker { color: #718197; }
+
+.auth-layout:has(.auth-card) { min-height: 100vh; background: #f5f7fa !important; color: var(--customer-ink); font-family: 'DM Sans', sans-serif; }
+.auth-layout:has(.auth-card) .auth-content { display: grid; min-height: 100vh; place-items: center; padding: 36px 20px; background: #f5f7fa !important; }
+.auth-layout:has(.auth-card) .auth-content-inner { width: min(100%, 450px); }
+.auth-layout:has(.auth-card) .auth-card { overflow: hidden; border: 1px solid var(--customer-line); border-radius: 7px; background: #fff; box-shadow: 0 12px 34px #20374c10; }
+.auth-layout:has(.auth-card) .auth-card-fields { padding: 30px !important; background: #fff !important; color: var(--customer-ink); }
+.customer-auth-layout .auth-card-split .auth-card-fields.matrix-login-card { padding-top: 44px !important; }
+.auth-layout:has(.auth-card) .matrix-login-logo-band { margin: -30px -30px 24px; background: var(--market-navy, #0b2b50); }
+.auth-layout:has(.auth-card) .auth-kicker { color: #65768a; font-size: 10px; font-weight: 800; }
+.auth-layout:has(.auth-card) .auth-card h1,
+.auth-layout:has(.auth-card) .auth-info-card h1 { color: var(--customer-ink); font-family: 'DM Sans', sans-serif; font-size: 25px; font-weight: 800; line-height: 1.2; }
+.auth-layout:has(.auth-card) .auth-description,
+.auth-layout:has(.auth-card) .auth-info-card p { color: var(--customer-muted); }
+.customer-auth-layout .auth-card-fields h1,
+.customer-auth-layout .auth-info-card h1 { color: #1d2b3a !important; }
+.customer-auth-layout .auth-card-fields .auth-description,
+.customer-auth-layout .auth-info-card p { color: #687889 !important; }
+.customer-auth-layout .auth-card-fields { color: #1d2b3a !important; }
+.auth-layout:has(.auth-card) .auth-card label { color: #43566a; }
+.auth-layout:has(.auth-card) .auth-card input:not([type='checkbox']) { min-height: 42px; border: 1px solid #d8e0e8; border-radius: 4px; background: #fff; color: var(--customer-ink); }
+.auth-layout:has(.auth-card) .auth-card .auth-submit { border-radius: 4px; background: #1769aa; color: #fff; }
+.auth-layout:has(.auth-card) .auth-switch,
+.auth-layout:has(.auth-card) .auth-forgot-row { color: var(--customer-muted); }
+.auth-layout:has(.auth-card) .auth-switch a,
+.auth-layout:has(.auth-card) .auth-forgot-row a { color: #1769aa; }
+.auth-layout:has(.auth-card) .auth-legal { color: #78889a; }
+
+@media (max-width: 760px) {
+  .portal-shell .portal-main { padding: 16px 14px 22px; }
+  .portal-shell .portal-page-header h1 { font-size: 23px; }
+  .portal-shell .portal-panel,
+  .portal-shell .portal-form { padding: 14px; }
+  .auth-layout:has(.auth-card) .auth-content { padding: 18px 12px; }
+  .auth-layout:has(.auth-card) .auth-card-fields { padding: 22px !important; }
+  .customer-auth-layout .auth-card-split .auth-card-fields.matrix-login-card { padding-top: 44px !important; }
+  .auth-layout:has(.auth-card) .matrix-login-logo-band { margin: -22px -22px 20px; }
+}

@@ -11,7 +11,7 @@ export function AuthBrandPanel({ audience = 'customer' }: { audience?: 'customer
 }
 
 export function AuthLayout({ children }: { children: ReactNode }) {
-  return <main className="auth-layout">
+  return <main className="auth-layout customer-auth-layout">
     <section className="auth-content">
       <div className="auth-content-inner">
         {children}

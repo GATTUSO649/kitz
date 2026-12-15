@@ -1,0 +1,298 @@
+.portal-route-marketplace {
+  --market-navy: #0b2b50;
+  --market-ink: #172a41;
+  --market-muted: #6f7c8c;
+  --market-line: #dfe6ee;
+  --market-paper: #f7f9fc;
+  --market-green: #079b4b;
+  display: block !important;
+  min-height: 100vh;
+  background: var(--market-paper) !important;
+  color: var(--market-ink) !important;
+  font-family: 'DM Sans', sans-serif;
+}
+
+.portal-route-marketplace .portal-sidebar { display: none; }
+.portal-route-marketplace .portal-workspace { grid-column: auto; min-width: 0; padding: 0; background: var(--market-paper) !important; }
+.portal-route-marketplace .portal-topbar {
+  position: sticky;
+  z-index: 30;
+  top: 0;
+  display: flex;
+  min-height: 44px;
+  height: 44px;
+  align-items: center;
+  gap: 20px;
+  padding: 0 max(16px, calc((100vw - 1420px) / 2));
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(100deg, #082746, #0d3157 55%, #082746) !important;
+  box-shadow: 0 2px 6px #0b25401c;
+}
+.portal-route-marketplace .portal-topbar-title { display: flex; flex: 0 0 150px; height: 100%; align-items: center; }
+.portal-route-marketplace .portal-topbar-title img { width: 140px; height: 34px; object-fit: contain; }
+.portal-route-marketplace .portal-market-nav { display: flex; height: 100%; align-items: center; gap: 0; white-space: nowrap; }
+.portal-route-marketplace .portal-market-nav a {
+  display: inline-flex;
+  height: 24px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 15px;
+  border-right: 1px solid #ffffff27;
+  color: #e7eef8;
+  font-size: 11px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.portal-route-marketplace .portal-market-nav a:last-child { border-right: 0; }
+.portal-route-marketplace .portal-market-nav a:hover,
+.portal-route-marketplace .portal-market-nav a[aria-current='page'] { color: #ffd128; }
+.portal-route-marketplace .portal-header-search { display: none; }
+.portal-route-marketplace .portal-topbar-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; margin-left: auto; }
+.portal-route-marketplace .portal-topbar-actions > a,
+.portal-route-marketplace .portal-account-menu > button {
+  display: inline-flex;
+  width: 34px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 3px;
+  background: transparent !important;
+  color: #fff !important;
+}
+.portal-route-marketplace .portal-account-menu > button { width: auto; gap: 5px; }
+.portal-route-marketplace .portal-avatar { width: 28px; height: 28px; border: 0; background: #d7e3f0 !important; color: #193958 !important; font-size: 10px; }
+.portal-route-marketplace .portal-cart-count { top: 1px; right: 0; min-width: 14px; height: 14px; border: 1px solid var(--market-navy); background: #e82740; color: white; font-size: 8px; }
+.portal-route-marketplace .portal-menu-toggle { display: none; }
+.portal-route-marketplace .portal-main { min-height: calc(100vh - 44px); padding: 0 14px 30px; background: var(--market-paper) !important; color: var(--market-ink) !important; }
+.portal-route-marketplace .portal-marketplace-page { width: min(100%, 1420px); max-width: none; margin: 0 auto; padding: 12px 0 20px; }
+.portal-route-marketplace .portal-market-titlebar { display: flex; min-height: 48px; align-items: center; justify-content: space-between; gap: 18px; }
+.portal-route-marketplace .portal-market-titlebar h1 { margin: 0; color: var(--market-ink); font-size: 20px; font-weight: 800; line-height: 1.15; }
+.portal-route-marketplace .portal-market-titlebar p { margin: 3px 0 0; color: var(--market-muted); font-size: 10px; }
+.portal-route-marketplace .portal-market-search { display: flex; width: min(460px, 52%); height: 35px; align-items: center; gap: 8px; padding-left: 11px; border: 1px solid var(--market-line); border-radius: 6px; background: #fff; color: #78889a; }
+.portal-route-marketplace .portal-market-search input { width: 100%; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; color: var(--market-ink); font-size: 10px; }
+.portal-route-marketplace .portal-market-search button { display: grid; width: 39px; height: 33px; flex: 0 0 auto; place-items: center; border: 0; border-radius: 4px; background: var(--market-navy); color: #fff; cursor: pointer; }
+.portal-route-marketplace .marketplace-results-heading { min-height: 48px; align-items: center; justify-content: space-between; margin: 0; }
+.portal-route-marketplace .marketplace-results-heading > div { display: flex; align-items: center; gap: 9px; }
+.portal-route-marketplace .marketplace-results-heading > div::before { content: ' '; width: 5px; height: 27px; border-radius: 2px; background: var(--market-navy); }
+.portal-route-marketplace .marketplace-results-heading .eyebrow { display: none; }
+.portal-route-marketplace .marketplace-results-heading h2 { margin: 0; color: var(--market-ink); font-family: 'DM Sans', sans-serif; font-size: 20px; font-weight: 800; line-height: 1.15; }
+.portal-route-marketplace .marketplace-results-heading p { margin: 2px 0 0; color: var(--market-muted); font-size: 11px; }
+.portal-route-marketplace .marketplace-league-shortcuts {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 8px 0 10px;
+  padding: 6px 12px;
+  overflow-x: auto;
+  border: 1px solid var(--market-line);
+  border-radius: 7px;
+  background: #fff;
+  scrollbar-width: thin;
+}
+.portal-route-marketplace .marketplace-league-shortcuts button {
+  display: inline-flex;
+  min-width: max-content;
+  height: 34px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 13px;
+  border: 1px solid #edf1f5;
+  border-radius: 9px;
+  background: #f7f9fc;
+  color: #203851;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.portal-route-marketplace .marketplace-league-shortcuts button.is-selected { border-color: var(--market-navy); background: var(--market-navy); color: #fff; }
+.portal-route-marketplace .marketplace-league-shortcut-logo { display: grid; width: 19px; height: 19px; place-items: center; }
+.portal-route-marketplace .marketplace-league-shortcut-logo img { width: 18px; height: 18px; object-fit: contain; }
+.portal-route-marketplace .marketplace-league-shortcut-logo small { font-size: 8px; }
+.portal-route-marketplace .marketplace-filter-panel { margin: 0 0 12px; padding: 8px 10px; border: 1px solid var(--market-line); border-radius: 7px; background: #fff; }
+.portal-route-marketplace .marketplace-filter-heading { display: none; }
+.portal-route-marketplace .marketplace-filter-grid { display: grid; grid-template-columns: repeat(5, minmax(110px, 1fr)); gap: 8px; align-items: center; }
+.portal-route-marketplace .marketplace-filter-grid label { display: grid; min-width: 0; gap: 4px; color: #657487; font-size: 10px; font-weight: 700; }
+.portal-route-marketplace .marketplace-filter-grid label > span:first-child { display: none; }
+.portal-route-marketplace .marketplace-search { grid-column: span 1; }
+.portal-route-marketplace .marketplace-search-input,
+.portal-route-marketplace .marketplace-filter-grid select {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  height: 31px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 9px;
+  border: 1px solid #dfe5ec;
+  border-radius: 5px;
+  background: #fff;
+  color: #263b51;
+  font-size: 10px;
+}
+.portal-route-marketplace .marketplace-search-input input { width: 100%; min-width: 0; border: 0; outline: 0; color: var(--market-ink); font-size: 10px; }
+.portal-route-marketplace .marketplace-search-input input::placeholder { color: #8793a1; }
+.portal-route-marketplace .marketplace-filter-grid select { appearance: auto; }
+.portal-route-marketplace .portal-stock-toggle { display: flex !important; height: 31px; align-items: center; justify-content: center; gap: 8px !important; color: #43566a !important; font-size: 10px !important; font-weight: 700 !important; white-space: nowrap; }
+.portal-route-marketplace .portal-stock-toggle input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.portal-route-marketplace .portal-stock-toggle > span[aria-hidden='true'] { position: relative; width: 29px; height: 16px; flex: 0 0 auto; border-radius: 10px; background: #aab4bf; transition: background .15s ease; }
+.portal-route-marketplace .portal-stock-toggle > span[aria-hidden='true']::after { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; content: ''; transition: transform .15s ease; }
+.portal-route-marketplace .portal-stock-toggle input:checked + span[aria-hidden='true'] { background: #08a34e; }
+.portal-route-marketplace .portal-stock-toggle input:checked + span[aria-hidden='true']::after { transform: translateX(13px); }
+.portal-route-marketplace .portal-stock-toggle input:focus-visible + span[aria-hidden='true'] { outline: 2px solid #1769aa; outline-offset: 3px; }
+.portal-route-marketplace .marketplace-filter-submit { min-height: 31px; justify-content: center; padding: 0 8px; border: 0; border-radius: 5px; background: var(--market-navy); color: white; font-size: 10px; }
+.portal-route-marketplace .marketplace-results { margin-top: 6px; }
+.portal-route-marketplace .marketplace-results-heading + .catalogue-state { margin-top: 12px; }
+.portal-route-marketplace .marketplace-results > .catalogue-results { display: none; }
+.portal-route-marketplace .product-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }
+.portal-route-marketplace .portal-kit-card {
+  display: grid;
+  min-width: 0;
+  min-height: 208px;
+  grid-template-columns: minmax(96px, 42%) minmax(0, 1fr);
+  grid-template-rows: 1fr;
+  overflow: hidden;
+  border: 1px solid #e4e9ef;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: none;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.portal-route-marketplace .portal-kit-card:hover { border-color: #bac8d7; box-shadow: 0 3px 12px #112c4710; transform: none; }
+.portal-route-marketplace .portal-kit-card .kit-card-media { position: relative; min-width: 0; height: 100%; min-height: 138px; overflow: hidden; background: #f2f5f8; }
+.portal-route-marketplace .portal-kit-card .kit-card-media > a { display: block; width: 100%; height: 100%; }
+.portal-route-marketplace .portal-kit-card .kit-card-media img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.portal-route-marketplace .portal-kit-card .product-tag { top: 7px; left: 7px; border-radius: 9px; padding: 3px 6px; font-size: 8px; }
+.portal-route-marketplace .portal-kit-card .product-favourite { top: 5px; right: 5px; width: 25px; height: 25px; border: 0; background: #ffffffd9; color: #8291a3; }
+.portal-route-marketplace .portal-kit-card .kit-card-body { display: flex; min-width: 0; flex-direction: column; justify-content: flex-start; gap: 5px; padding: 10px 9px 8px; }
+.portal-route-marketplace .portal-kit-card .kit-card-copy { display: flex; min-width: 0; flex-direction: column; gap: 1px; }
+.portal-route-marketplace .portal-kit-card .kit-card-name { display: -webkit-box; min-height: 28px; overflow: hidden; color: #142a42; font-size: 11px; font-weight: 800; line-height: 1.25; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.portal-route-marketplace .portal-kit-card .kit-card-club { overflow: hidden; color: #344a61; font-size: 10px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.portal-route-marketplace .portal-kit-meta { display: flex; min-width: 0; align-items: center; gap: 5px; color: #768496; font-size: 8px; }
+.portal-route-marketplace .portal-condition-badge { width: max-content; padding: 3px 6px; border-radius: 9px; background: #d8f6e5; color: #087c3d; font-size: 8px; font-weight: 800; white-space: nowrap; }
+.portal-route-marketplace .portal-condition-badge.is-used { background: #dceaff; color: #1762a1; }
+.portal-route-marketplace .portal-condition-badge.is-unlisted { background: #eef1f4; color: #637184; }
+.portal-route-marketplace .portal-kit-card .kit-card-price-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px; }
+.portal-route-marketplace .portal-kit-card .kit-card-price-row strong { color: #142a42; font-size: 12px; font-weight: 800; }
+.portal-route-marketplace .portal-kit-card .kit-card-price-row del { color: #8591a0; font-size: 8px; }
+.portal-route-marketplace .portal-kit-card .kit-card-discount { padding: 2px 4px; border-radius: 7px; background: #ffebee; color: #dc3545; font-size: 8px; font-weight: 800; }
+.portal-route-marketplace .portal-kit-card .stock-label { width: max-content; color: #079448; font-size: 9px; font-weight: 700; }
+.portal-route-marketplace .portal-kit-card .stock-label::before { width: 7px; height: 7px; margin-right: 4px; }
+.portal-route-marketplace .portal-kit-card .stock-label.sold-out { color: #c33b46; }
+.portal-route-marketplace .portal-kit-sizes { overflow: hidden; color: #384b5f; font-size: 8px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.portal-route-marketplace .portal-kit-sizes span { font-weight: 800; }
+.portal-route-marketplace .portal-kit-card .kit-card-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin: auto 0 0; padding: 0; }
+.portal-route-marketplace .portal-kit-card .kit-card-actions > button,
+.portal-route-marketplace .portal-kit-card .kit-card-actions > a { display: flex; min-width: 0; min-height: 25px; align-items: center; justify-content: center; gap: 4px; padding: 0 4px; border-radius: 5px; font-size: 8px; font-weight: 800; white-space: nowrap; }
+.portal-route-marketplace .portal-kit-card .kit-card-actions .kit-card-add { border: 0; background: var(--market-navy); color: #fff; }
+.portal-route-marketplace .portal-kit-card .kit-card-actions .kit-card-buy { border: 0; background: var(--market-green); color: #fff; }
+.portal-route-marketplace .portal-kit-card .kit-card-actions .kit-card-add:disabled { opacity: .55; }
+.portal-route-marketplace .portal-kit-card .kit-card-whatsapp { grid-column: 1 / -1; }
+.portal-route-marketplace .portal-kit-card .kit-card-whatsapp a { display: flex; min-height: 24px; align-items: center; justify-content: center; gap: 5px; border: 1px solid #e3e9f0; border-radius: 5px; background: #f6f8fb; color: #263d53; font-size: 8px; font-weight: 700; }
+.portal-route-marketplace .portal-market-pagination { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 16px 0 3px; color: #546477; font-size: 11px; }
+.portal-route-marketplace .portal-market-pagination button { display: inline-flex; min-height: 30px; align-items: center; gap: 4px; padding: 0 9px; border: 1px solid var(--market-line); border-radius: 5px; background: #fff; color: var(--market-ink); font-size: 10px; font-weight: 700; cursor: pointer; }
+.portal-route-marketplace .portal-market-pagination button:disabled { opacity: .45; cursor: not-allowed; }
+.portal-route-marketplace .marketplace-results-heading { display: none; }
+.portal-route-marketplace .portal-footer { display: none; }
+.portal-route-marketplace .portal-product-page { width: min(100%, 1260px); max-width: none; margin: 0 auto; padding: 18px 0 34px; }
+.portal-route-marketplace .product-section-nav { display: none; }
+.portal-route-marketplace .product-detail { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(360px, .95fr); gap: clamp(24px, 4vw, 56px); align-items: start; }
+.portal-route-marketplace .product-detail-image { position: relative; overflow: hidden; border: 1px solid var(--market-line); border-radius: 7px; background: #fff; }
+.portal-route-marketplace .product-detail-image .product-image-zoom { display: block; width: 100%; aspect-ratio: 1 / .9; padding: 16px; border: 0; background: #fff; cursor: zoom-in; }
+.portal-route-marketplace .product-detail-image img { width: 100%; height: 100%; object-fit: contain; }
+.portal-route-marketplace .product-gallery-thumbnails { display: flex; gap: 8px; margin-top: 9px; overflow-x: auto; }
+.portal-route-marketplace .product-gallery-thumbnails button { width: 68px; height: 76px; flex: 0 0 auto; overflow: hidden; border: 1px solid var(--market-line); border-radius: 5px; background: #fff; }
+.portal-route-marketplace .product-gallery-thumbnails button.active { border: 2px solid var(--market-navy); }
+.portal-route-marketplace .product-gallery-thumbnails img { width: 100%; height: 100%; object-fit: contain; }
+.portal-route-marketplace .product-detail-copy { position: sticky; top: 62px; display: flex; flex-direction: column; align-items: stretch; gap: 13px; padding: 4px 0; }
+.portal-route-marketplace .product-detail-copy > .product-category { color: #647589; font-size: 11px; font-weight: 700; }
+.portal-route-marketplace .product-detail-copy h1 { margin: 0; color: var(--market-ink); font-size: clamp(22px, 3vw, 30px); line-height: 1.2; }
+.portal-route-marketplace .product-detail-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 9px; color: var(--market-ink); font-size: 24px; }
+.portal-route-marketplace .product-detail-price del { color: #7d8996; font-size: 14px; font-weight: 500; }
+.portal-route-marketplace .product-price-note { margin: 0; color: var(--market-muted); font-size: 12px; line-height: 1.55; }
+.portal-route-marketplace .product-size-card { padding: 13px; border: 1px solid var(--market-line); border-radius: 6px; background: #fff; }
+.portal-route-marketplace .product-size-card h2 { margin: 0 0 10px; color: var(--market-ink); font-size: 14px; }
+.portal-route-marketplace .product-size-list { display: grid; gap: 6px; }
+.portal-route-marketplace .product-size-option { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 9px; border: 1px solid #e6ebf0; border-radius: 5px; background: #fff; }
+.portal-route-marketplace .product-size-option.is-selected { border-color: #9ab4ce; background: #f5f8fb; }
+.portal-route-marketplace .product-size-choice { display: flex; min-width: 0; align-items: center; gap: 8px; color: var(--market-ink); }
+.portal-route-marketplace .product-size-choice strong { font-size: 11px; }
+.portal-route-marketplace .product-size-choice small { color: var(--market-muted); font-size: 9px; }
+.portal-route-marketplace .product-size-quantity { display: flex; align-items: center; gap: 5px; }
+.portal-route-marketplace .product-size-quantity button { width: 25px; height: 25px; border: 1px solid var(--market-line); border-radius: 4px; background: #fff; color: var(--market-ink); }
+.portal-route-marketplace .product-size-quantity input { width: 34px; height: 25px; border: 1px solid var(--market-line); border-radius: 4px; text-align: center; }
+.portal-route-marketplace .product-size-limit { display: block; margin-top: 8px; color: var(--market-muted); font-size: 10px; }
+.portal-route-marketplace .product-purchase-total { display: flex; justify-content: space-between; margin: 0; padding: 10px 0; border-top: 1px solid var(--market-line); color: var(--market-muted); font-size: 12px; }
+.portal-route-marketplace .product-purchase-total strong { color: var(--market-ink); font-size: 15px; }
+.portal-route-marketplace .product-detail-copy > .button { display: flex; min-height: 42px; align-items: center; justify-content: center; gap: 8px; border-radius: 5px; font-size: 12px; font-weight: 800; }
+.portal-route-marketplace .product-detail-copy > .product-buy-now { background: var(--market-green); }
+.portal-route-marketplace .product-secondary-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.portal-route-marketplace .product-secondary-actions > button,
+.portal-route-marketplace .product-secondary-actions .whatsapp-product-link { display: flex; min-height: 36px; align-items: center; justify-content: center; gap: 5px; padding: 5px; border: 1px solid var(--market-line); border-radius: 5px; background: #fff; color: var(--market-ink); font-size: 10px; font-weight: 700; text-align: center; }
+.portal-route-marketplace .product-secondary-actions .whatsapp-product-actions { display: contents; }
+.portal-route-marketplace .product-secondary-actions .whatsapp-product-link { width: 100%; cursor: pointer; }
+.portal-route-marketplace .product-secondary-actions .product-chat-button { color: #1762a1; }
+.portal-route-marketplace .product-reviews { margin-top: 28px; padding: 18px; border: 1px solid var(--market-line); border-radius: 6px; background: #fff; }
+.portal-route-marketplace .product-reviews h2 { color: var(--market-ink); }
+.portal-route-marketplace .product-description,
+.portal-route-marketplace .product-recommendations { margin-top: 18px; }
+
+@media (max-width: 1100px) {
+  .portal-route-marketplace .portal-topbar { gap: 10px; }
+  .portal-route-marketplace .portal-topbar-title { flex-basis: 120px; }
+  .portal-route-marketplace .portal-topbar-title img { width: 115px; }
+  .portal-route-marketplace .portal-market-nav a { padding: 0 9px; font-size: 10px; }
+  .portal-route-marketplace .marketplace-filter-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .portal-route-marketplace .marketplace-search { grid-column: span 2; }
+  .portal-route-marketplace .portal-kit-card { grid-template-columns: minmax(90px, 40%) minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .portal-route-marketplace .portal-topbar { min-height: 48px; height: 48px; gap: 10px; padding: 0 12px; }
+  .portal-route-marketplace .portal-menu-toggle { display: grid; width: 30px; height: 30px; place-items: center; border: 0; background: transparent; color: #fff; }
+  .portal-route-marketplace .portal-topbar-title { flex-basis: 110px; }
+  .portal-route-marketplace .portal-topbar-title img { width: 105px; height: 32px; }
+  .portal-route-marketplace .portal-market-nav { display: none; }
+  .portal-route-marketplace .portal-topbar-actions { gap: 1px; }
+  .portal-route-marketplace .portal-topbar-actions > a { width: 29px; }
+  .portal-route-marketplace .portal-notification-link,
+  .portal-route-marketplace .portal-topbar-actions > a[aria-label='Help and support'] { display: none; }
+  .portal-route-marketplace .portal-account-menu > button { gap: 2px; }
+  .portal-route-marketplace .portal-account-menu > button > svg { display: none; }
+  .portal-route-marketplace .portal-sidebar.is-open { position: fixed; z-index: 60; top: 48px; bottom: 0; left: 0; display: flex; width: min(290px, 84vw); padding: 16px; background: #082746; box-shadow: 8px 0 24px #071a2c30; }
+  .portal-route-marketplace .portal-sidebar-collapse { display: none; }
+  .portal-route-marketplace .portal-drawer-scrim { position: fixed; z-index: 55; inset: 48px 0 0; display: block; border: 0; background: #102b4666; }
+  .portal-route-marketplace .portal-main { padding: 0 10px 24px; }
+  .portal-route-marketplace .portal-marketplace-page { padding-top: 8px; }
+  .portal-route-marketplace .portal-market-titlebar { align-items: flex-start; flex-direction: column; gap: 8px; padding: 2px 0 8px; }
+  .portal-route-marketplace .portal-market-search { width: 100%; }
+  .portal-route-marketplace .marketplace-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .portal-route-marketplace .marketplace-league-shortcuts { justify-content: flex-start; margin: 7px 0; padding: 5px; }
+  .portal-route-marketplace .marketplace-league-shortcuts button { height: 31px; padding: 0 9px; font-size: 10px; }
+  .portal-route-marketplace .product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+  .portal-route-marketplace .portal-kit-card { min-height: 190px; grid-template-columns: 39% minmax(0, 1fr); }
+  .portal-route-marketplace .portal-kit-card .kit-card-body { gap: 4px; padding: 8px 7px 7px; }
+  .portal-route-marketplace .portal-kit-card .kit-card-name { min-height: 26px; font-size: 10px; }
+  .portal-route-marketplace .portal-kit-card .kit-card-club { font-size: 9px; }
+  .portal-route-marketplace .portal-kit-card .kit-card-price-row strong { font-size: 11px; }
+  .portal-route-marketplace .portal-kit-card .kit-card-actions { grid-template-columns: 1fr; gap: 4px; }
+  .portal-route-marketplace .portal-kit-card .kit-card-actions > button,
+  .portal-route-marketplace .portal-kit-card .kit-card-actions > a { min-height: 25px; font-size: 8px; }
+  .portal-route-marketplace .portal-kit-card .kit-card-whatsapp { grid-column: auto; }
+  .portal-route-marketplace .product-detail { grid-template-columns: minmax(0, 1fr); gap: 17px; }
+  .portal-route-marketplace .product-detail-copy { position: static; }
+  .portal-route-marketplace .product-detail-image .product-image-zoom { aspect-ratio: 1 / .85; }
+}
+@media (max-width: 430px) {
+  .portal-route-marketplace .portal-topbar-title { flex-basis: 94px; }
+  .portal-route-marketplace .portal-topbar-title img { width: 90px; }
+  .portal-route-marketplace .portal-account-menu { display: none; }
+  .portal-route-marketplace .portal-marketplace-page .marketplace-results-heading h2 { font-size: 18px; }
+  .portal-route-marketplace .portal-kit-card { min-height: 180px; grid-template-columns: 36% minmax(0, 1fr); }
+  .portal-route-marketplace .portal-kit-card .kit-card-body { padding: 7px 6px; }
+  .portal-route-marketplace .portal-kit-card .kit-card-actions > button,
+  .portal-route-marketplace .portal-kit-card .kit-card-actions > a { font-size: 7px; }
+}

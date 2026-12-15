@@ -5,6 +5,7 @@ import { ArrowRight, ChevronLeft, ChevronRight, Filter, Grid2X2, List, MapPin, M
 import { GoogleMapView } from '../components/GoogleMapView'
 import { KenyanPhoneInput } from '../components/KenyanPhoneInput'
 import { KitProductCard } from '../components/KitProductCard'
+import { WhatsAppProductLink } from '../components/WhatsAppProductLink'
 import { StoreImage } from '../components/StoreImage'
 import { leagueLogoUrl } from '../footballLogos'
 import { useStoreWhatsAppNumber } from '../components/whatsapp-product'
@@ -46,6 +47,8 @@ export type ShopProduct = {
   description: string
   price: string
   salePrice?: string | null
+  season?: string | null
+  productType?: string | null
   trending?: boolean
   imageUrl: string | null
   images?: ShopImage[]
@@ -94,6 +97,14 @@ async function readData<T>(url: string): Promise<T> {
   return result.data
 }
 
+async function readProductPage(url: string): Promise<{ products: ShopProduct[]; hasMore: boolean }> {
+  let response: Response
+  try { response = await fetch(url) } catch (error) { throw new Error(userFacingErrorMessage(error, 'Could not load these kits.')) }
+  const result = await response.json() as { data?: ShopProduct[]; pagination?: { hasMore?: boolean }; error?: { message?: string } }
+  if (!response.ok || !result.data) throw new Error(result.error?.message ?? 'Could not load these kits.')
+  return { products: result.data, hasMore: result.pagination?.hasMore ?? false }
+}
+
 async function readAllProducts(path: string): Promise<ShopProduct[]> {
   const products: ShopProduct[] = []
   let page = 1
@@ -132,9 +143,14 @@ export function MarketplacePage({ onSave, onAdd, portalMode = false }: { onSave:
   const jerseyCategorySlug = searchParams.get('type') ?? ''
   const collectionSlug = searchParams.get('category') ?? ''
   const searchQuery = searchParams.get('q')?.trim() ?? ''
+  const sizeFilter = searchParams.get('size') ?? ''
+  const availabilityFilter = searchParams.get('availability') ?? 'in-stock'
+  const conditionFilter = searchParams.get('condition') ?? ''
+  const sortOrder = searchParams.get('sort') ?? 'newest'
+  const currentPage = Math.max(1, Number(searchParams.get('page')) || 1)
   const marketplaceRoot = portalMode ? '/account/marketplace' : '/marketplace'
   const isTeamPage = Boolean(routeLeagueSlug && routeTeamSlug)
-  const hasFilters = Boolean(leagueSlug || teamSlug || jerseyCategorySlug || collectionSlug || searchQuery)
+  const hasFilters = Boolean(leagueSlug || teamSlug || jerseyCategorySlug || collectionSlug || searchQuery || sizeFilter || conditionFilter || availabilityFilter !== 'all')
   useEffect(() => setSearch(searchParams.get('q') ?? ''), [searchParams])
   const directoryQuery = useQuery({
     queryKey: ['marketplace-directory'],
@@ -152,9 +168,14 @@ export function MarketplacePage({ onSave, onAdd, portalMode = false }: { onSave:
   if (teamSlug) productUrl.set('team', teamSlug)
   if (jerseyCategorySlug) productUrl.set('jerseyCategory', jerseyCategorySlug)
   if (collectionSlug) productUrl.set('category', collectionSlug)
+  if (sizeFilter) productUrl.set('size', sizeFilter)
+  if (availabilityFilter) productUrl.set('availability', availabilityFilter)
+  productUrl.set('sort', sortOrder)
+  productUrl.set('page', String(currentPage))
+  productUrl.set('limit', '12')
   const productsQuery = useQuery({
-    queryKey: ['marketplace-products', searchQuery, leagueSlug, teamSlug, jerseyCategorySlug, collectionSlug],
-    queryFn: () => readData<ShopProduct[]>(`/api/v1/products?${productUrl.toString()}`),
+    queryKey: ['marketplace-products', searchQuery, leagueSlug, teamSlug, jerseyCategorySlug, collectionSlug, sizeFilter, availabilityFilter, sortOrder, currentPage],
+    queryFn: () => readProductPage(`/api/v1/products?${productUrl.toString()}`),
   })
   const featuredQuery = useQuery({
     queryKey: ['marketplace-featured'],
@@ -174,13 +195,14 @@ export function MarketplacePage({ onSave, onAdd, portalMode = false }: { onSave:
   const selectedTeam = selectedLeague?.teams.find((team) => team.slug === teamSlug)
   const selectedCategory = jerseyCategories.find((category) => category.slug === jerseyCategorySlug)
 
-  function updateFilters(updates: Partial<Record<'league' | 'team' | 'type' | 'category' | 'q', string>>) {
+  function updateFilters(updates: Partial<Record<'league' | 'team' | 'type' | 'category' | 'q' | 'size' | 'availability' | 'condition' | 'sort', string>>) {
     const params = new URLSearchParams(searchParams)
     if (isTeamPage) {
       if (routeLeagueSlug && !params.has('league')) params.set('league', routeLeagueSlug)
       if (routeTeamSlug && !params.has('team')) params.set('team', routeTeamSlug)
     }
     if ('league' in updates) params.delete('team')
+    if (!('page' in updates)) params.delete('page')
     for (const [key, value] of Object.entries(updates)) {
       if (value) params.set(key, value)
       else params.delete(key)
@@ -193,32 +215,43 @@ export function MarketplacePage({ onSave, onAdd, portalMode = false }: { onSave:
   return <section className={`shop-section page-width marketplace-page${portalMode ? ' portal-marketplace-page' : ''}`}>
     {!portalMode && <section className="hero matrix-hero-kitz" aria-label="KitCulture club marketplace">
       <div className="hero-copy"><div className="hero-eyebrow">THE WORLD OF FOOTBALL</div><h1>Football <em>Jersey Store</em></h1><p>Choose a league, club, jersey style or collection to find the kit you want.</p><form className="matrix-hero-search" onSubmit={(event) => { event.preventDefault(); updateFilters({ q: search.trim() }) }}><Search size={18} /><input aria-label="Search football jerseys" placeholder="Search for clubs, leagues or jerseys..." value={search} onChange={(event) => setSearch(event.target.value)} /><button type="submit">Search</button></form></div><div className="hero-image hero-kit-image" aria-hidden="true" /></section>}
+    {portalMode && <header className="portal-market-titlebar"><div><h1>Football Kits</h1><p>Browse available kits</p></div><form className="portal-market-search" role="search" onSubmit={(event) => { event.preventDefault(); updateFilters({ q: search.trim() }) }}><Search size={16} /><input aria-label="Search kits, clubs or players" placeholder="Search for kits, clubs or players…" value={search} onChange={(event) => setSearch(event.target.value)} /><button type="submit" aria-label="Search kits"><Search size={17} /></button></form></header>}
     {!portalMode && <><div className="eyebrow"><span className="eyebrow-line" /> The world of football</div>
     <div className="shop-page-title"><h1>{selectedTeam?.name ?? 'Find your kit'}</h1><p>{selectedTeam ? `Browse ${selectedTeam.name} kits, choose a jersey style, and find your size.` : 'Choose a league, club, jersey style or collection to find the kit you want.'}</p></div></>}
-    {!portalMode && !directoryQuery.isPending && !directoryQuery.isError && <nav className="marketplace-league-shortcuts" aria-label="Browse kits by league"><button type="button" className={!leagueSlug ? 'is-selected' : ''} aria-pressed={!leagueSlug} onClick={() => updateFilters({ league: '', team: '' })}>All leagues</button>{leagues.map((league) => <button type="button" className={leagueSlug === league.slug ? 'is-selected' : ''} aria-pressed={leagueSlug === league.slug} key={league.id} onClick={() => updateFilters({ league: league.slug, team: '' })}><span className="marketplace-league-shortcut-logo">{leagueLogoUrl(league.slug) && <img src={leagueLogoUrl(league.slug)!} alt="" loading="lazy" onError={(event) => { event.currentTarget.hidden = true }} />}<small>{league.countryCode}</small></span><span>{league.name}</span></button>)}</nav>}
+    {!directoryQuery.isPending && !directoryQuery.isError && <nav className="marketplace-league-shortcuts" aria-label="Browse kits by league"><button type="button" className={!leagueSlug ? 'is-selected' : ''} aria-pressed={!leagueSlug} onClick={() => updateFilters({ league: '', team: '' })}>All leagues</button>{leagues.map((league) => <button type="button" className={leagueSlug === league.slug ? 'is-selected' : ''} aria-pressed={leagueSlug === league.slug} key={league.id} onClick={() => updateFilters({ league: league.slug, team: '' })}><span className="marketplace-league-shortcut-logo">{leagueLogoUrl(league.slug) && <img src={leagueLogoUrl(league.slug)!} alt="" loading="lazy" onError={(event) => { event.currentTarget.hidden = true }} />}<small>{league.countryCode}</small></span><span>{league.name}</span></button>)}</nav>}
     {directoryQuery.isPending || categoriesQuery.isPending ? <div className="catalogue-state"><strong>Loading leagues, teams, and kit collections…</strong></div>
       : directoryQuery.isError || categoriesQuery.isError ? <div className="catalogue-state error-state"><strong>Marketplace unavailable</strong><span>{directoryQuery.error?.message ?? categoriesQuery.error?.message}</span></div>
         : <>
-          {!portalMode && <section className="marketplace-filter-panel" aria-label="Filter football kits">
+          <section className="marketplace-filter-panel" aria-label="Filter football kits">
             <div className="marketplace-filter-heading"><span><Filter size={16} /> Refine your search</span>{hasFilters && <button type="button" className="marketplace-reset" onClick={() => { setSearch(''); navigate(marketplaceRoot) }}>Clear filters</button>}</div>
-            <form className="marketplace-filter-grid" onSubmit={(event) => { event.preventDefault(); updateFilters({ q: search.trim() }) }}>
-              <label className="marketplace-search"><span>Search kits</span><span className="marketplace-search-input"><Search size={16} /><input aria-label="Search kits, teams, leagues, or jersey styles" placeholder="Team, league, or jersey…" value={search} onChange={(event) => setSearch(event.target.value)} /></span></label>
-              <label><span>League</span><select value={leagueSlug} onChange={(event) => updateFilters({ league: event.target.value, team: '' })}><option value="">All leagues</option>{leagues.map((league) => <option key={league.id} value={league.slug}>{league.name}</option>)}</select></label>
-              <label><span>Club</span><select value={teamSlug} disabled={!selectedLeague} onChange={(event) => updateFilters({ team: event.target.value })}><option value="">All clubs</option>{selectedLeague?.teams.map((team) => <option key={team.id} value={team.slug}>{team.name}</option>)}</select></label>
-              <label><span>Jersey style</span><select value={jerseyCategorySlug} onChange={(event) => updateFilters({ type: event.target.value })}><option value="">All styles</option>{jerseyCategories.map((category) => <option key={category.id} value={category.slug}>{category.name}</option>)}</select></label>
-              <label><span>Collection</span><select value={collectionSlug} onChange={(event) => updateFilters({ category: event.target.value })}><option value="">All collections</option>{categories.map((category) => <option key={category.id} value={category.slug}>{category.name}</option>)}</select></label>
-              <button className="button button-green marketplace-filter-submit" type="submit"><Search size={15} /> Find kits</button>
+            <form className="marketplace-filter-grid" onSubmit={(event) => { event.preventDefault(); if (!portalMode) updateFilters({ q: search.trim() }) }}>
+              {!portalMode && <label className="marketplace-search"><span>Search kits</span><span className="marketplace-search-input"><Search size={16} /><input aria-label="Search kits, teams, leagues, or jersey styles" placeholder="Team, league, or jersey…" value={search} onChange={(event) => setSearch(event.target.value)} /></span></label>}
+              {!portalMode && <label><span>League</span><select value={leagueSlug} onChange={(event) => updateFilters({ league: event.target.value, team: '' })}><option value="">All leagues</option>{leagues.map((league) => <option key={league.id} value={league.slug}>{league.name}</option>)}</select></label>}
+              {!portalMode && <label><span>Club</span><select value={teamSlug} disabled={!selectedLeague} onChange={(event) => updateFilters({ team: event.target.value })}><option value="">All clubs</option>{selectedLeague?.teams.map((team) => <option key={team.id} value={team.slug}>{team.name}</option>)}</select></label>}
+              {!portalMode && <label><span>Jersey style</span><select value={jerseyCategorySlug} onChange={(event) => updateFilters({ type: event.target.value })}><option value="">All styles</option>{jerseyCategories.map((category) => <option key={category.id} value={category.slug}>{category.name}</option>)}</select></label>}
+              {portalMode && <label><span>Category</span><select value={collectionSlug} onChange={(event) => updateFilters({ category: event.target.value })}><option value="">All categories</option>{categories.map((category) => <option key={category.id} value={category.slug}>{category.name}</option>)}</select></label>}
+              {portalMode && <label><span>Size</span><select value={sizeFilter} onChange={(event) => updateFilters({ size: event.target.value })}><option value="">All sizes</option>{['S', 'M', 'L', 'XL', 'XXL'].map((size) => <option key={size} value={size}>{size}</option>)}</select></label>}
+              {portalMode && <label><span>Condition</span><select value={conditionFilter} onChange={(event) => updateFilters({ condition: event.target.value })}><option value="">All conditions</option><option value="new">New</option><option value="second-hand">Second hand</option></select></label>}
+              {portalMode && <label><span>Sort by</span><select value={sortOrder} onChange={(event) => updateFilters({ sort: event.target.value })}><option value="newest">Newest first</option><option value="featured">Featured</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="popular">Popular</option></select></label>}
+              {portalMode && <label className="portal-stock-toggle"><input type="checkbox" checked={availabilityFilter === 'in-stock'} onChange={(event) => updateFilters({ availability: event.target.checked ? 'in-stock' : 'all' })} /><span aria-hidden="true" /><span>In Stock Only</span></label>}
+              {!portalMode && <label><span>Collection</span><select value={collectionSlug} onChange={(event) => updateFilters({ category: event.target.value })}><option value="">All collections</option>{categories.map((category) => <option key={category.id} value={category.slug}>{category.name}</option>)}</select></label>}
+              {!portalMode && <button className="button button-green marketplace-filter-submit" type="submit"><Search size={15} /> Find kits</button>}
             </form>
-          </section>}
+          </section>
           {!portalMode && !hasFilters && <div className="marketplace-discovery">
             <section className="marketplace-discovery-section"><div className="marketplace-results-heading"><div><span className="eyebrow">Picked for you</span><h2>Featured kits</h2></div></div>{featuredQuery.isPending ? <ProductGridSkeleton label="Loading featured kits" /> : featuredQuery.isError ? <div className="catalogue-state error-state"><strong>Featured kits are unavailable</strong><span>{featuredQuery.error.message}</span></div> : <ProductsGrid products={featuredQuery.data ?? []} onSave={onSave} onAdd={onAdd} portalMode={portalMode} whatsappNumber={whatsappNumber} />}</section>
             <section className="marketplace-discovery-section"><div className="marketplace-results-heading"><div><span className="eyebrow">Popular right now</span><h2>Trending kits</h2></div></div>{trendingQuery.isPending ? <ProductGridSkeleton label="Loading trending kits" /> : trendingQuery.isError ? <div className="catalogue-state error-state"><strong>Trending kits are unavailable</strong><span>{trendingQuery.error.message}</span></div> : <ProductsGrid products={trendingQuery.data ?? []} onSave={onSave} onAdd={onAdd} portalMode={portalMode} whatsappNumber={whatsappNumber} />}</section>
           </div>}
           <div className="marketplace-results">
-            {!portalMode && <div className="marketplace-results-heading"><div><span className="eyebrow">{hasFilters ? 'Your results' : 'The full lineup'}</span><h2>{selectedTeam?.name ?? selectedLeague?.name ?? (hasFilters ? 'Filtered kits' : 'All kits')}{selectedCategory ? ` · ${selectedCategory.name}` : ''}{selectedCollection ? ` · ${selectedCollection.name}` : ''}</h2><p>{selectedLeague ? `${selectedLeague.country} · ${selectedLeague.season}` : hasFilters ? 'Matching kits from across the catalogue.' : 'Browse every available club and national team jersey.'}</p></div></div>}
+            <div className="marketplace-results-heading"><div><span className="eyebrow">{hasFilters ? 'Your results' : 'The full lineup'}</span><h2>{portalMode ? 'Football Kits' : selectedTeam?.name ?? selectedLeague?.name ?? (hasFilters ? 'Filtered kits' : 'All kits')}{!portalMode && selectedCategory ? ` · ${selectedCategory.name}` : ''}{!portalMode && selectedCollection ? ` · ${selectedCollection.name}` : ''}</h2><p>{selectedLeague ? `${selectedLeague.country} · ${selectedLeague.season}` : portalMode ? 'Browse available kits from the catalogue.' : hasFilters ? 'Matching kits from across the catalogue.' : 'Browse every available club and national team jersey.'}</p></div></div>
             {productsQuery.isPending ? <div className="catalogue-state"><strong>Finding your colours…</strong></div>
               : productsQuery.isError ? <div className="catalogue-state error-state"><strong>Jerseys could not be loaded</strong><span>{productsQuery.error.message}</span></div>
-                : <>{!portalMode && <p className="catalogue-results">{productsQuery.data.length} {productsQuery.data.length === 1 ? 'jersey' : 'jerseys'} shown</p>}<ProductsGrid products={productsQuery.data} onSave={onSave} onAdd={onAdd} portalMode={portalMode} whatsappNumber={whatsappNumber} /></>}
+                : <>{!portalMode && <p className="catalogue-results">{productsQuery.data.products.length} {productsQuery.data.products.length === 1 ? 'jersey' : 'jerseys'} shown</p>}<ProductsGrid products={conditionFilter ? productsQuery.data.products.filter((product) => {
+                  const type = product.productType?.toLowerCase().replaceAll('_', '-').replaceAll(' ', '-') ?? ''
+                  return conditionFilter === 'new' ? type === 'new' || type.includes('brand-new') : type.includes('second-hand') || type === 'used'
+                }) : productsQuery.data.products} onSave={onSave} onAdd={onAdd} portalMode={portalMode} whatsappNumber={whatsappNumber} />
+                  {portalMode && <nav className="portal-market-pagination" aria-label="Product pages"><button type="button" disabled={currentPage <= 1} onClick={() => { const params = new URLSearchParams(searchParams); currentPage <= 2 ? params.delete('page') : params.set('page', String(currentPage - 1)); setSearchParams(params) }}><ChevronLeft size={16} /> Previous</button><span>Page {currentPage}</span><button type="button" disabled={!productsQuery.data.hasMore} onClick={() => { const params = new URLSearchParams(searchParams); params.set('page', String(currentPage + 1)); setSearchParams(params) }}>Next <ChevronRight size={16} /></button></nav>}
+                </>}
 
           </div>
         </>}
@@ -748,6 +781,7 @@ export function ProductPage({ onAdd, onBuyNow, onSave, accountUser, portalMode =
         <button className="button button-outline product-add" type="button" disabled={!selectedItems.length} onClick={() => selectedItems.length && onAdd(product, selectedItems)}>Add to bag<ArrowRight size={16} /></button>
         <button className="button button-green product-buy-now" type="button" disabled={!product.variants.some((variant) => variant.stock > 0)} onClick={() => { setBuyFlowStep(0); setBuyFlowPaymentMethod(!portalMode && !accountUser ? 'mpesa' : 'pay_on_delivery'); setBuyFlowError(''); setBuyFlowConfirmation(''); setGuestOrderNumber(''); setBuyFlowIdempotencyKey(crypto.randomUUID()); setPayerPhone(accountUser?.phone ?? ''); setBuyFlowOpen(true) }}>Buy</button>
         <div className="product-secondary-actions"><button className="wishlist-add" type="button" onClick={() => onSave(product.id)}>Save to wishlist</button>
+        {portalMode && whatsappNumber && <WhatsAppProductLink phone={whatsappNumber} product={product} label="Contact on WhatsApp" />}
         {portalMode && <button className="product-chat-button" type="button" onClick={() => navigate('/account/chat', { state: {
           draft: `Hi KitCulture Admin, I’m interested in ${product.name}. The listed price is ${money.format(startingPrice)}. Is it available?`,
           product: { name: product.name, price: startingPrice, imageUrl: imageUrl ?? null, productUrl: pathname },
