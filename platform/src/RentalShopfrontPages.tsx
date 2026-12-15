@@ -352,7 +352,7 @@ function KitsCheckoutOverlay({ product, cart, onAdd, onClose }: {
 
   useEffect(() => {
     const controller = new AbortController()
-    loadKitzData<KitzDeliveryZone[]>('/api/v1/orders/delivery/zones', controller.signal).then(setZones).catch((issue) => {
+    loadKitzData<KitzDeliveryZone[]>('/api/v1/delivery/zones', controller.signal).then(setZones).catch((issue) => {
       if (!controller.signal.aborted) setError(issue instanceof Error ? issue.message : 'Delivery locations are unavailable.')
     })
     return () => controller.abort()

@@ -457,7 +457,13 @@ adminEcosystemRouter.post('/ecosystem/administrators/invite', async (request, re
   })
   if (!created) return response.status(409).json({ error: { code: 'ADMIN_EMAIL_EXISTS', message: 'An administrator with that email already exists.' } })
   const url = buildAbsoluteUrl(`/admin/activate?token=${encodeURIComponent(rawToken)}`)
-  const delivery = await sendTransactionalEmail({ to: email, subject: 'Your KitCulture administrator invitation', text: `Open this secure onboarding link: ${url}`, html: customerEmailTemplate({ title: 'Administrator invitation', intro: `Your role number is ${created.roleNumber}. Complete secure onboarding before activation.`, actionLabel: 'Complete administrator onboarding', actionUrl: url, footer: 'This invitation expires in 72 hours.' }), notificationType: 'email_verification' })
+  const delivery = await (async () => {
+    try {
+      return await sendTransactionalEmail({ to: email, subject: 'Your KitCulture administrator invitation', text: `Open this secure onboarding link: ${url}`, html: customerEmailTemplate({ title: 'Administrator invitation', intro: `Your role number is ${created.roleNumber}. Complete secure onboarding before activation.`, actionLabel: 'Complete administrator onboarding', actionUrl: url, footer: 'This invitation expires in 72 hours.' }), notificationType: 'email_verification' })
+    } catch {
+      return { accepted: false, status: 'failed' as const, reason: 'EMAIL_DELIVERY_FAILED' }
+    }
+  })()
   await adminDb.update(adminInvitations).set({ deliveredAt: delivery.status === 'accepted' ? new Date() : null, deliveryStatus: delivery.status, deliveryErrorCode: delivery.reason?.slice(0, 80) ?? null }).where(eq(adminInvitations.adminUserId, created.id))
   response.status(201).json({ data: { id: created.id, roleNumber: created.roleNumber, deliveryStatus: delivery.status === 'accepted' ? 'accepted' : delivery.status } })
 })
