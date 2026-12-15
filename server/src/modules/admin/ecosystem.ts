@@ -614,7 +614,7 @@ adminEcosystemRouter.get('/portal/:role', authenticateAdmin, async (request, res
   let records: Record<string, unknown>[] = []
   let series: { label: string; value: number }[] = []
 
-  if (requestedRole === 'sales_admin' || requestedRole === 'super_admin') {
+  if (requestedRole === 'sales_admin' || requestedRole === 'kits_admin' || requestedRole === 'super_admin') {
     const [orderCount, customerCount, supportCount] = await Promise.all([
       db.select({ total: count() }).from(orders),
       db.select({ total: count() }).from(users),

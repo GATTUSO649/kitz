@@ -151,6 +151,9 @@ test('portal summary endpoints require the role-specific dashboard permission', 
 
 test('administrator portal destination and login role come from server policy', () => {
   assert.equal(administratorPortal('sales_admin'), '/sales-admin/dashboard')
+  assert.equal(administratorPortal('kits_admin'), '/kits-admin/dashboard')
+  assert.equal(administratorLoginPath('kits_admin'), '/kits-admin/login')
+  assert.equal(requiredAdministratorRole('/kits-admin/login'), 'kits_admin')
   assert.equal(administratorPortal('it_admin'), '/operations')
   assert.equal(administratorLoginPath('it_admin'), '/operations')
   assert.equal(administratorLoginPath('super_admin'), '/super-admin/login')
@@ -163,6 +166,14 @@ test('administrator portal destination and login role come from server policy', 
   assert.equal(requiredAdministratorRole('/laundry-admin/login'), 'laundry_admin')
   assert.equal(administratorPortal('laundry_admin'), '/laundry-admin/dashboard')
   assert.equal(requiredAdministratorRole('/login'), 'sales_admin')
+})
+
+test('Kits Admin receives the dedicated kits sales permissions', () => {
+  assert.equal(adminLoginSchema.safeParse({ identity: 'KITS-0001', password: 'temporary-password', expectedRole: 'kits_admin' }).success, true)
+  assert.equal(administratorRoles.includes('kits_admin'), true)
+  assert.equal(rolePrefix('kits_admin'), 'KITS')
+  assert.equal(defaultAdministratorPermissions.kits_admin.has('sales.manage_products'), true)
+  assert.equal(defaultAdministratorPermissions.kits_admin.has('finance.view'), false)
 })
 
 test('Laundry Admin receives only laundry operations and audit permissions', () => {

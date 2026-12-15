@@ -271,7 +271,7 @@ function App() {
   const isOperationsPage = pagePath === '/operations'
   const isItAdminPage = /^\/it-admin(?:\/|$)/.test(pagePath)
   const isSuperAdminPage = pagePath.startsWith('/super-admin')
-  const roleAdminPage = /^\/((finance|inventory|marketing|content)-admin|laundry-admin)(\/|$)/.test(pagePath)
+  const roleAdminPage = /^\/((finance|inventory|marketing|content|kits)-admin|laundry-admin)(\/|$)/.test(pagePath)
   const isAdminPage = /^\/(?:admin|sales-admin)(?:\/|$)/.test(pagePath)
   const isHomePage = pagePath === '/'
   const isShopPage = pagePath === '/shop' || pagePath.startsWith('/categories/')

@@ -11,6 +11,7 @@ const roleConfig = {
   'inventory-admin': { role: 'inventory_admin', title: 'Inventory and Logistics', modules: ['Dashboard', 'Stock Management', 'Stock Movements', 'Low Stock', 'Out of Stock', 'Suppliers', 'Purchase Orders', 'Goods Receiving', 'Fulfillment', 'Returns', 'Analytics', 'Reports', 'Audit Logs', 'Notifications', 'Settings'], endpoints: { 'Stock Management': '/api/v1/admin/products', 'Stock Movements': '/api/v1/admin/inventory/movements', Fulfillment: '/api/v1/admin/orders', 'Audit Logs': '/api/v1/admin/audit' }, icon: Boxes },
   'marketing-admin': { role: 'marketing_admin', title: 'Marketing Operations', modules: ['Dashboard', 'Campaigns', 'Promotions', 'Coupons', 'Audiences', 'Email Marketing', 'Notifications', 'Content Promotion', 'Analytics', 'Reports', 'Audit Logs', 'Settings'], endpoints: { Campaigns: '/api/v1/admin/notifications', Notifications: '/api/v1/admin/notifications', 'Audit Logs': '/api/v1/admin/audit' }, icon: Megaphone },
   'content-admin': { role: 'content_admin', title: 'Products and Content', modules: ['Overview', 'Products', 'Categories', 'Homepage', 'Site Pages'], endpoints: { Products: '/api/v1/admin/products', Categories: '/api/v1/admin/categories', Homepage: '/api/v1/admin/homepage', 'Site Pages': '/api/v1/admin/homepage/site-content' }, icon: Package },
+  'kits-admin': { role: 'kits_admin', title: 'Kits Admin', modules: ['Portal setup'], endpoints: {}, icon: Shirt },
   'laundry-admin': { role: 'laundry_admin', title: 'Laundry Admin', modules: ['Dashboard', 'Bookings', 'Payments', 'Pickup Locations'], endpoints: {}, icon: Shirt },
 } as const
 
@@ -22,6 +23,7 @@ const portalByRole: Record<string, string> = {
   inventory_admin: '/inventory-admin/dashboard',
   marketing_admin: '/marketing-admin/dashboard',
   content_admin: '/content-admin/dashboard',
+  kits_admin: '/kits-admin/dashboard',
   laundry_admin: '/laundry-admin/dashboard',
 }
 const financeDefaultSettlementDate = new Date().toISOString().slice(0, 10)

@@ -58,13 +58,14 @@ export function hasAnyPermission(granted: ReadonlySet<AdministratorPermission>, 
 }
 
 export function hasDedicatedAdministratorGuard(path: string) {
-  return path === '/me' || path.startsWith('/it/') || /^\/portal\/(?:super_admin|it_admin|sales_admin|finance_admin|inventory_admin|marketing_admin|content_admin|second_hand_admin|rental_admin|seller_support_admin|marketplace_finance_admin|marketplace_moderator|laundry_admin)$/.test(path)
+  return path === '/me' || path.startsWith('/it/') || /^\/portal\/(?:super_admin|it_admin|sales_admin|kits_admin|finance_admin|inventory_admin|marketing_admin|content_admin|second_hand_admin|rental_admin|seller_support_admin|marketplace_finance_admin|marketplace_moderator|laundry_admin)$/.test(path)
 }
 
 const portalPermissions: Record<AdministratorRole, AdministratorPermission> = {
   super_admin: 'analytics.system',
   it_admin: 'it.view_operations',
   sales_admin: 'sales.view',
+  kits_admin: 'sales.view',
   finance_admin: 'finance.view',
   inventory_admin: 'inventory.dashboard.view',
   marketing_admin: 'marketing.dashboard.view',

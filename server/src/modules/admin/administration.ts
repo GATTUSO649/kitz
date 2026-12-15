@@ -1,6 +1,6 @@
 import type { AdministratorRole } from '../../database/admin-schema.js'
 
-export const administratorRoles: AdministratorRole[] = ['super_admin', 'it_admin', 'sales_admin', 'finance_admin', 'inventory_admin', 'marketing_admin', 'content_admin', 'second_hand_admin', 'rental_admin', 'seller_support_admin', 'marketplace_finance_admin', 'marketplace_moderator', 'laundry_admin']
+export const administratorRoles: AdministratorRole[] = ['super_admin', 'it_admin', 'sales_admin', 'kits_admin', 'finance_admin', 'inventory_admin', 'marketing_admin', 'content_admin', 'second_hand_admin', 'rental_admin', 'seller_support_admin', 'marketplace_finance_admin', 'marketplace_moderator', 'laundry_admin']
 export const marketplaceAdministratorRoles: ReadonlySet<AdministratorRole> = new Set(['second_hand_admin', 'rental_admin', 'seller_support_admin', 'marketplace_finance_admin', 'marketplace_moderator'])
 
 export function isMarketplaceRoleNumberActivation(input: { role: AdministratorRole | null; status: string; roleNumber: string | null; emailVerifiedAt: Date | null; password: string }): boolean {
@@ -113,6 +113,7 @@ export const defaultAdministratorPermissions: Record<AdministratorRole, Readonly
   super_admin: new Set(administratorPermissions),
   it_admin: new Set(['administrators.view', 'audit.view', 'it.view_operations', 'it.manage_monitoring']),
   sales_admin: new Set(['sales.view', 'sales.manage_orders', 'sales.manage_customers', 'sales.manage_products', 'sales.manage_catalogue', 'application.manage_settings', 'audit.view']),
+  kits_admin: new Set(['sales.view', 'sales.manage_orders', 'sales.manage_customers', 'sales.manage_products', 'sales.manage_catalogue', 'application.manage_settings', 'audit.view']),
   finance_admin: new Set(['finance.view', 'finance.view_transactions', 'finance.manage_reconciliation', 'finance.manage_refunds', 'finance.manage_expenses', 'finance.manage_settings', 'audit.view']),
   inventory_admin: new Set(['inventory.dashboard.view', 'inventory.stock.view', 'inventory.stock.adjust', 'inventory.stock.movements.view', 'inventory.suppliers.view', 'inventory.suppliers.manage', 'inventory.purchase_orders.view', 'inventory.purchase_orders.create', 'inventory.purchase_orders.approve', 'inventory.receiving.manage', 'inventory.fulfillment.view', 'inventory.fulfillment.manage', 'inventory.returns.view', 'inventory.returns.approve', 'inventory.reports.view', 'inventory.reports.export', 'inventory.audit.view', 'inventory.settings.manage', 'inventory.manage_stock', 'inventory.manage_suppliers', 'inventory.manage_fulfilment', 'audit.view']),
   marketing_admin: new Set(['marketing.dashboard.view', 'marketing.campaigns.view', 'marketing.campaigns.create', 'marketing.campaigns.edit', 'marketing.campaigns.publish', 'marketing.promotions.view', 'marketing.promotions.manage', 'marketing.coupons.view', 'marketing.coupons.manage', 'marketing.audiences.view', 'marketing.audiences.manage', 'marketing.email.view', 'marketing.email.create', 'marketing.email.send', 'marketing.notifications.manage', 'marketing.content.manage', 'marketing.analytics.view', 'marketing.reports.export', 'marketing.audit.view', 'marketing.settings.manage', 'marketing.manage_campaigns', 'marketing.manage_promotions', 'audit.view']),
@@ -130,7 +131,7 @@ export function hasAdministratorPermission(role: AdministratorRole | null | unde
 }
 
 export function rolePrefix(role: AdministratorRole) {
-  return ({ super_admin: 'SUPER', it_admin: 'IT', sales_admin: 'SALES', finance_admin: 'FIN', inventory_admin: 'INV', marketing_admin: 'MKT', content_admin: 'CONTENT', second_hand_admin: 'SH', rental_admin: 'RENTAL', seller_support_admin: 'SS', marketplace_finance_admin: 'MF', marketplace_moderator: 'MM', laundry_admin: 'LAUNDRY' })[role]
+  return ({ super_admin: 'SUPER', it_admin: 'IT', sales_admin: 'SALES', kits_admin: 'KITS', finance_admin: 'FIN', inventory_admin: 'INV', marketing_admin: 'MKT', content_admin: 'CONTENT', second_hand_admin: 'SH', rental_admin: 'RENTAL', seller_support_admin: 'SS', marketplace_finance_admin: 'MF', marketplace_moderator: 'MM', laundry_admin: 'LAUNDRY' })[role]
 }
 
 export function administratorPortal(role: AdministratorRole) {
@@ -138,6 +139,7 @@ export function administratorPortal(role: AdministratorRole) {
     super_admin: '/super-admin/dashboard',
     it_admin: '/operations',
     sales_admin: '/sales-admin/dashboard',
+    kits_admin: '/kits-admin/dashboard',
     finance_admin: '/finance-admin/dashboard',
     inventory_admin: '/inventory-admin/dashboard',
     marketing_admin: '/marketing-admin/dashboard',
@@ -158,6 +160,7 @@ export function administratorLoginPath(role: AdministratorRole | null) {
     super_admin: '/super-admin/login',
     it_admin: '/operations',
     sales_admin: '/sales-admin/login',
+    kits_admin: '/kits-admin/login',
     finance_admin: '/finance-admin/login',
     inventory_admin: '/inventory-admin/login',
     marketing_admin: '/marketing-admin/login',
@@ -174,6 +177,7 @@ export function administratorLoginPath(role: AdministratorRole | null) {
 export function requiredAdministratorRole(requestPath: string, expectedRole?: AdministratorRole) {
   const loginRoles: Record<string, AdministratorRole> = {
     '/login': 'sales_admin',
+    '/kits-admin/login': 'kits_admin',
     '/super-admin/login': 'super_admin',
     '/it-admin/login': 'it_admin',
     '/finance-admin/login': 'finance_admin',
