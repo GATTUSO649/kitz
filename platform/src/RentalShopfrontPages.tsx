@@ -316,11 +316,10 @@ function KitsProductCard({ product, onSelect }: { product: KitzProduct; onSelect
   </article>
 }
 
-function KitsCheckoutOverlay({ product, cart, onAdd, onRemove, onClose }: {
+function KitsCheckoutOverlay({ product, cart, onAdd, onClose }: {
   product: KitzProduct
   cart: KitzCartItem[]
   onAdd: (item: KitzCartItem) => void
-  onRemove: (variantId: number) => void
   onClose: () => void
 }) {
   const availableVariants = product.variants.filter((variant) => variant.stock > 0)
@@ -384,8 +383,11 @@ function KitsCheckoutOverlay({ product, cart, onAdd, onRemove, onClose }: {
     return () => { cancelled = true; window.clearInterval(interval) }
   }, [orderNumber, paymentStatus, step])
 
-  function addCurrentSelection() {
-    if (!selectedVariant) return
+  function continueToDelivery() {
+    if (!selectedVariant) {
+      setError('Choose an available size before continuing.')
+      return
+    }
     onAdd({
       productId: product.id,
       variantId: selectedVariant.id,
@@ -395,6 +397,7 @@ function KitsCheckoutOverlay({ product, cart, onAdd, onRemove, onClose }: {
       unitPrice,
     })
     setError('')
+    setStep('delivery')
   }
 
   function pinLocation() {
@@ -491,9 +494,7 @@ function KitsCheckoutOverlay({ product, cart, onAdd, onRemove, onClose }: {
         <label>Size<select value={selectedVariantId} onChange={(event) => setSelectedVariantId(Number(event.target.value))}>{availableVariants.map((variant) => <option key={variant.id} value={variant.id}>{variant.size} · {variant.stock} in stock</option>)}</select></label>
         <div className="kits-quantity-row"><span>Quantity</span><div><button type="button" aria-label="Decrease quantity" onClick={() => setQuantity((current) => Math.max(1, current - 1))}>−</button><strong>{quantity}</strong><button type="button" aria-label="Increase quantity" disabled={quantity >= quantityLimit} onClick={() => setQuantity((current) => Math.min(quantityLimit, current + 1))}>+</button></div></div>
         <div className="kits-selection-price"><span>Selected price</span><strong>KSh {new Intl.NumberFormat('en-KE').format(unitPrice * quantity)}</strong></div>
-        <button className="kits-checkout-primary" type="button" onClick={addCurrentSelection}><ShoppingCart size={18} />Add to cart</button>
-        <div className="kits-cart-summary"><h3>Your cart ({cart.length})</h3>{cart.length ? cart.map((item) => <div className="kits-cart-item" key={item.variantId}><span><strong>{item.productName}</strong><small>{item.size} · Qty {item.quantity}</small></span><strong>KSh {new Intl.NumberFormat('en-KE').format(item.unitPrice * item.quantity)}</strong><button type="button" aria-label={`Remove ${item.productName} ${item.size}`} onClick={() => onRemove(item.variantId)}>×</button></div>) : <p>Your cart is empty.</p>}<div className="kits-cart-total"><span>Subtotal</span><strong>KSh {new Intl.NumberFormat('en-KE').format(subtotal)}</strong></div></div>
-        <div className="kits-checkout-actions"><button type="button" onClick={onClose}>Continue shopping</button><button className="kits-checkout-primary" type="button" disabled={!cart.length} onClick={() => setStep('delivery')}>Continue to delivery</button></div>
+        <div className="kits-checkout-actions"><button type="button" onClick={onClose}>Cancel</button><button className="kits-checkout-primary" type="button" onClick={continueToDelivery}>Continue to delivery</button></div>
       </div>}
       {step === 'delivery' && <form className="kits-checkout-form" onSubmit={continueToPayment}>
         <div className="kits-location-toggle"><button type="button" className={locationMode === 'zone' ? 'active' : ''} onClick={() => setLocationMode('zone')}>Choose listed location</button><button type="button" className={locationMode === 'pin' ? 'active' : ''} onClick={() => setLocationMode('pin')}>Pin my location</button></div>
@@ -610,7 +611,7 @@ export function KitsPage() {
           : <div className="kits-card-grid">{products.map((product) => <KitsProductCard key={product.id} product={product} onSelect={setCheckoutProduct} />)}</div>}
       {pagination && (page > 1 || pagination.hasMore) && <nav className="catalogue-pagination" aria-label="Football kit pages"><button type="button" disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>Previous</button><span>Page {page}</span><button type="button" disabled={!pagination.hasMore} onClick={() => setPage((current) => current + 1)}>Next</button></nav>}
     </section>
-    {checkoutProduct && <KitsCheckoutOverlay product={checkoutProduct} cart={cart} onAdd={addToCart} onRemove={(variantId) => setCart((current) => current.filter((item) => item.variantId !== variantId))} onClose={() => setCheckoutProduct(null)} />}
+    {checkoutProduct && <KitsCheckoutOverlay product={checkoutProduct} cart={cart} onAdd={addToCart} onClose={() => setCheckoutProduct(null)} />}
     <KitsFooter />
   </main>
 }

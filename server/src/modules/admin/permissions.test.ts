@@ -173,7 +173,10 @@ test('Kits Admin receives the dedicated kits sales permissions', () => {
   assert.equal(administratorRoles.includes('kits_admin'), true)
   assert.equal(rolePrefix('kits_admin'), 'KITS')
   assert.equal(defaultAdministratorPermissions.kits_admin.has('sales.manage_products'), true)
-  assert.equal(defaultAdministratorPermissions.kits_admin.has('finance.view'), false)
+  assert.equal(defaultAdministratorPermissions.kits_admin.has('finance.view'), true)
+  assert.equal(defaultAdministratorPermissions.kits_admin.has('inventory.stock.view'), true)
+  assert.equal(defaultAdministratorPermissions.kits_admin.has('marketing.coupons.manage'), true)
+  assert.equal(defaultAdministratorPermissions.kits_admin.has('administrators.manage'), false)
 })
 
 test('Laundry Admin receives only laundry operations and audit permissions', () => {

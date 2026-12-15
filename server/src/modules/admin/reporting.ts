@@ -106,7 +106,10 @@ export async function buildAdminDashboardReport(database: typeof db, range: Repo
     }).from(productVariants),
     database.select({ total: count() }).from(orders).where(eq(orders.status, 'pending_payment')),
     database.select({ total: count(), newCustomers: sql<number>`COALESCE(SUM(CASE WHEN ${users.createdAt} >= ${range.from} AND ${users.createdAt} < ${range.toExclusive} THEN 1 ELSE 0 END), 0)` }).from(users),
-    database.select({ total: count() }).from(products),
+    database.select({
+      total: count(),
+      published: sql<number>`COALESCE(SUM(CASE WHEN ${products.published} THEN 1 ELSE 0 END), 0)`,
+    }).from(products),
   ])
 
   const paidRevenue = Number(revenueSummary[0]?.revenue ?? 0)
@@ -192,6 +195,7 @@ export async function buildAdminDashboardReport(database: typeof db, range: Repo
     newCustomers: Number(customerSummary[0]?.newCustomers ?? 0),
     returningCustomers: Number(returningCustomerSummary?.total ?? 0),
     totalProducts: Number(productSummary[0]?.total ?? 0),
+    publishedProducts: Number(productSummary[0]?.published ?? 0),
     inventoryUnits: Number(inventorySummary[0]?.units ?? 0),
     lowStockVariants: Number(inventorySummary[0]?.lowStock ?? 0),
     outOfStockVariants: Number(inventorySummary[0]?.outOfStock ?? 0),

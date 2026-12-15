@@ -84,7 +84,7 @@ export function administratorPortalPermission(role: string): AdministratorPermis
 
 const salesDashboardFields = [
   'period', 'from', 'to', 'totalOrders', 'pendingOrders', 'totalCustomers', 'newCustomers', 'returningCustomers',
-  'totalProducts', 'recentOrders', 'bestSellers', 'worstSellers', 'salesByCategory', 'salesByLocation',
+  'totalProducts', 'publishedProducts', 'recentOrders', 'bestSellers', 'worstSellers', 'salesByCategory', 'salesByLocation',
 ] as const
 
 export function projectDashboardForRole(role: string | null, data: Record<string, unknown>, granted?: ReadonlySet<AdministratorPermission>) {

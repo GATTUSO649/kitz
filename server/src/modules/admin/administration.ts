@@ -109,11 +109,16 @@ export const administratorPermissions = [
 
 export type AdministratorPermission = typeof administratorPermissions[number]
 
+const kitsAdminOperationalPermissions = administratorPermissions.filter((permission) => ![
+  'administrators.manage', 'administrators.view', 'roles.manage', 'permissions.manage',
+  'invitations.manage', 'sessions.revoke', 'it.view_operations', 'it.manage_monitoring',
+].includes(permission) && !permission.startsWith('marketplace.') && !permission.startsWith('laundry.')) as AdministratorPermission[]
+
 export const defaultAdministratorPermissions: Record<AdministratorRole, ReadonlySet<AdministratorPermission>> = {
   super_admin: new Set(administratorPermissions),
   it_admin: new Set(['administrators.view', 'audit.view', 'it.view_operations', 'it.manage_monitoring']),
   sales_admin: new Set(['sales.view', 'sales.manage_orders', 'sales.manage_customers', 'sales.manage_products', 'sales.manage_catalogue', 'application.manage_settings', 'audit.view']),
-  kits_admin: new Set(['sales.view', 'sales.manage_orders', 'sales.manage_customers', 'sales.manage_products', 'sales.manage_catalogue', 'application.manage_settings', 'audit.view']),
+  kits_admin: new Set(kitsAdminOperationalPermissions),
   finance_admin: new Set(['finance.view', 'finance.view_transactions', 'finance.manage_reconciliation', 'finance.manage_refunds', 'finance.manage_expenses', 'finance.manage_settings', 'audit.view']),
   inventory_admin: new Set(['inventory.dashboard.view', 'inventory.stock.view', 'inventory.stock.adjust', 'inventory.stock.movements.view', 'inventory.suppliers.view', 'inventory.suppliers.manage', 'inventory.purchase_orders.view', 'inventory.purchase_orders.create', 'inventory.purchase_orders.approve', 'inventory.receiving.manage', 'inventory.fulfillment.view', 'inventory.fulfillment.manage', 'inventory.returns.view', 'inventory.returns.approve', 'inventory.reports.view', 'inventory.reports.export', 'inventory.audit.view', 'inventory.settings.manage', 'inventory.manage_stock', 'inventory.manage_suppliers', 'inventory.manage_fulfilment', 'audit.view']),
   marketing_admin: new Set(['marketing.dashboard.view', 'marketing.campaigns.view', 'marketing.campaigns.create', 'marketing.campaigns.edit', 'marketing.campaigns.publish', 'marketing.promotions.view', 'marketing.promotions.manage', 'marketing.coupons.view', 'marketing.coupons.manage', 'marketing.audiences.view', 'marketing.audiences.manage', 'marketing.email.view', 'marketing.email.create', 'marketing.email.send', 'marketing.notifications.manage', 'marketing.content.manage', 'marketing.analytics.view', 'marketing.reports.export', 'marketing.audit.view', 'marketing.settings.manage', 'marketing.manage_campaigns', 'marketing.manage_promotions', 'audit.view']),

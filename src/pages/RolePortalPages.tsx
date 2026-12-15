@@ -5,6 +5,7 @@ import { AlertTriangle, BarChart3, Boxes, CalendarDays, Check, CircleDollarSign,
 import '../admin-theme.css'
 import '../role-portal-theme.css'
 import { MatrixLoginLogoBand } from '../components/MatrixLoginLogoBand'
+import { KitsAdminLoginPage, KitsAdminPortal } from './KitsAdminPortal'
 
 const roleConfig = {
   'finance-admin': { role: 'finance_admin', title: 'Finance Operations', modules: ['Dashboard', 'Payments', 'M-Pesa', 'Reconciliation', 'Refunds', 'Revenue', 'Outstanding Payments', 'Expenses', 'Financial Reports', 'Analytics', 'Audit Logs', 'Notifications', 'Settings'], endpoints: { Payments: '/api/v1/admin/payments', Expenses: '/api/v1/admin/expenses', 'Financial Reports': '/api/v1/admin/reports/financial', 'Audit Logs': '/api/v1/admin/audit', Notifications: '/api/v1/admin/notifications' }, icon: CircleDollarSign },
@@ -1067,11 +1068,12 @@ export function RolePortalRoute() {
       window.removeEventListener('kitculture:admin-session-expired', expireSession)
     }
   }, [isLoginRoute, navigate, prefix, queryClient, session.data?.user.role, session.isError, session.isFetching, session.isPending])
-  if (location.pathname.endsWith('/login')) return <RolePortalLoginPage />
+  if (location.pathname.endsWith('/login')) return prefix === 'kits-admin' ? <KitsAdminLoginPage /> : <RolePortalLoginPage />
   if (session.isPending || session.isFetching) return <main className="role-portal-auth-check" role="status">Verifying administrator access...</main>
   if (session.isError || (session.data?.user.role !== roleConfig[prefix].role && session.data?.user.role !== 'super_admin')) {
     return <main className="role-portal-auth-check" role="status">Redirecting to administrator sign in...</main>
   }
+  if (prefix === 'kits-admin') return <KitsAdminPortal />
   if (prefix === 'laundry-admin') return <LaundryAdminUnavailableWorkspace />
   return <RolePortalDashboard />
 }
