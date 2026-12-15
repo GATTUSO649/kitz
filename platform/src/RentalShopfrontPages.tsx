@@ -273,6 +273,7 @@ function KitsProductCard({ product }: { product: KitzProduct }) {
   const gallery = [...(product.images ?? [])].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.sortOrder - b.sortOrder)
   const imageUrls = gallery.length ? gallery.map((image) => image.imageUrl) : product.imageUrl ? [product.imageUrl] : []
   const [imageIndex, setImageIndex] = useState(0)
+  const [imageError, setImageError] = useState(false)
   const imageUrl = imageUrls[imageIndex] ?? null
   const basePrice = Number(product.price)
   const currentPrice = Number(product.salePrice ?? product.price)
@@ -286,10 +287,10 @@ function KitsProductCard({ product }: { product: KitzProduct }) {
 
   return <article className="kits-product-card">
     <div className="kits-product-media">
-      {imageUrl ? <img src={imageUrl} alt={product.name} loading="lazy" /> : <div className="kits-product-image-empty"><Store size={32} /><span>Image unavailable</span></div>}
+      {imageUrl && !imageError ? <img src={imageUrl} alt={product.name} loading="lazy" onError={() => setImageError(true)} /> : <div className="kits-product-image-empty"><Store size={32} /><span>Image unavailable</span></div>}
       <span className={`kits-condition-badge${condition === 'Second Hand' ? ' is-used' : ''}`}>{condition}</span>
       <Link className="kits-wishlist-button" to="/kits/login" aria-label={`Sign in to save ${product.name} to your wishlist`} title="Sign in to save to wishlist"><Heart size={22} /></Link>
-      {imageUrls.length > 1 && <><button className="kits-gallery-previous" type="button" aria-label="Previous kit image" onClick={() => setImageIndex((index) => (index - 1 + imageUrls.length) % imageUrls.length)}><ArrowLeft size={17} /></button><button className="kits-gallery-next" type="button" aria-label="Next kit image" onClick={() => setImageIndex((index) => (index + 1) % imageUrls.length)}><ArrowRight size={17} /></button></>}
+      {imageUrls.length > 1 && <><button className="kits-gallery-previous" type="button" aria-label="Previous kit image" onClick={() => { setImageError(false); setImageIndex((index) => (index - 1 + imageUrls.length) % imageUrls.length) }}><ArrowLeft size={17} /></button><button className="kits-gallery-next" type="button" aria-label="Next kit image" onClick={() => { setImageError(false); setImageIndex((index) => (index + 1) % imageUrls.length) }}><ArrowRight size={17} /></button></>}
       <span className="kits-image-count"><ImageIcon size={16} /> {imageUrls.length ? imageIndex + 1 : 0} / {imageUrls.length}</span>
     </div>
     <div className="kits-product-body">
@@ -298,7 +299,7 @@ function KitsProductCard({ product }: { product: KitzProduct }) {
       <div className="kits-product-prices"><strong>KSh {new Intl.NumberFormat('en-KE').format(currentPrice)}</strong>{discount > 0 && <><del>KSh {new Intl.NumberFormat('en-KE').format(basePrice)}</del><span className="kits-discount">-{discount}%</span></>}</div>
       <div className="kits-sizes"><strong>Sizes:</strong>{['S', 'M', 'L', 'XL', 'XXL'].map((size) => <span className={availableVariants.some((variant) => variant.size.toUpperCase() === size) ? '' : 'is-unavailable'} key={size}>{size}</span>)}</div>
       <div className="kits-product-condition"><span className={availableVariants.length ? 'kits-stock is-available' : 'kits-stock'}>{availableVariants.length > 0 && <Check size={15} />} {availableVariants.length > 0 ? 'In Stock' : 'Out of Stock'}</span><i /><span className="kits-condition-label"><Tag size={15} /> Condition: {condition}</span></div>
-      <div className="kits-product-actions"><button className="kits-cart-icon" type="button" disabled title="Cart connection will be added next"><ShoppingCart size={21} /><span className="sr-only">Add to cart</span></button><button className="kits-add-cart" type="button" disabled>Add to Cart</button><button className="kits-buy-now" type="button" disabled><Zap size={17} fill="currentColor" />Buy Now</button></div>
+      <div className="kits-product-actions"><button className="kits-add-cart" type="button" disabled title="Cart connection will be added next"><ShoppingCart size={18} />Add to Cart</button><button className="kits-buy-now" type="button" disabled title="Checkout connection will be added next"><Zap size={17} fill="currentColor" />Buy Now</button></div>
       <button className="kits-whatsapp" type="button" disabled title="WhatsApp connection will be added next"><FaWhatsapp size={23} /> Chat on WhatsApp</button>
     </div>
   </article>
