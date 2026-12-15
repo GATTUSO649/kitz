@@ -155,7 +155,7 @@ const adminLoginHandler = async (request: Request, response: Response, allowedRo
   const requiredRole = allowedRoles ? undefined : requiredAdministratorRole(request.path, input.data.expectedRole)
   if ((allowedRoles && !allowedRoles.includes(admin.role ?? '')) || (requiredRole && requiredRole !== admin.role)) {
     await adminDb.insert(adminLoginAttempts).values({ identity: normalizedIdentity, adminUserId: admin.id, success: false, failureCode: 'PORTAL_ROLE_MISMATCH' })
-    response.status(403).json({ error: { code: 'PORTAL_ROLE_MISMATCH', message: allowedRoles ? 'Only verified IT Admin and Super Admin accounts can access Operations.' : 'These credentials do not belong to this administrator portal.' } })
+    response.status(403).json({ error: { code: 'PORTAL_ROLE_MISMATCH', message: invalidAdminCredentialsMessage } })
     return
   }
   if (admin.status === 'pending' && admin.roleNumber && (normalizedIdentity === admin.roleNumber || normalizedIdentity === admin.email) && input.data.password === admin.roleNumber) {
