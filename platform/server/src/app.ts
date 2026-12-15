@@ -40,7 +40,7 @@ const kitzApiOrigin = (() => {
 app.use(helmet({ contentSecurityPolicy: { directives: {
   connectSrc: ["'self'", kitzApiOrigin],
   frameAncestors: ["'self'", kitzApiOrigin],
-  imgSrc: ["'self'", 'data:', 'blob:', 'https://res.cloudinary.com'],
+  imgSrc: ["'self'", 'data:', 'blob:', 'https://'],
 } }, frameguard: false, crossOriginResourcePolicy: { policy: 'cross-origin' } }))
 app.use((_request, response, next) => {
   response.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self), usb=()')

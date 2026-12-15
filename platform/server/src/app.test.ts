@@ -182,11 +182,11 @@ test('rental seller and physical shop APIs fail closed when the marketplace data
   }
 })
 
-test('content security policy allows seller previews and Cloudinary product images', async () => {
+test('content security policy allows seller previews and HTTPS product images', async () => {
   const response = await fetch(`${origin}/health/live`)
   const policy = response.headers.get('content-security-policy') ?? ''
   assert.match(policy, /img-src[^;]*'self'[^;]*data:[^;]*blob:/)
-  assert.match(policy, /img-src[^;]*https:\/\/res\.cloudinary\.com/)
+  assert.match(policy, /img-src[^;]*https:/)
   assert.match(policy, /connect-src[^;]*'self'[^;]*https:\/\/kitz\.example\.test/)
   assert.match(policy, /frame-ancestors[^;]*'self'[^;]*https:\/\/kitz\.example\.test/)
   assert.equal(response.headers.get('permissions-policy'), 'camera=(), microphone=(), geolocation=(self), usb=()')
