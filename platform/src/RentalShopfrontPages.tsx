@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { ArrowLeft, ArrowRight, ChevronDown, CircleAlert, Search, Store } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, ChevronDown, CircleAlert, Heart, Image as ImageIcon, Search, ShoppingCart, Store, Tag, Zap } from 'lucide-react'
+import { FaWhatsapp } from 'react-icons/fa6'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { marketplaceFetch } from './api'
 import { SiteImage } from './SiteImages'
@@ -32,6 +33,7 @@ type ShopProduct = {
   county: string
   town: string
   imageUrl: string | null
+  images?: { imageUrl: string; isPrimary: boolean; sortOrder: number }[]
   shopName?: string
   shopSlug?: string
 }
@@ -232,7 +234,9 @@ type KitzProduct = {
   price: string
   salePrice: string | null
   season: string | null
+  productType: string | null
   imageUrl: string | null
+  images?: { imageUrl: string; isPrimary: boolean; sortOrder: number }[]
   featured: boolean
   team: { name: string } | null
   league: { name: string; slug: string } | null
@@ -252,6 +256,52 @@ async function loadKitzData<T>(path: string, signal?: AbortSignal): Promise<T> {
   const payload = await response.json().catch(() => ({})) as { data?: T; error?: { message?: string } }
   if (!response.ok || payload.data === undefined) throw new Error(payload.error?.message ?? 'Football kits are unavailable.')
   return payload.data
+}
+
+function footballCrestUrl(teamName?: string) {
+  const crests: Record<string, number> = {
+    arsenal: 57, liverpool: 64, 'manchester city': 65, 'manchester united': 66, chelsea: 61,
+    'tottenham hotspur': 73, 'real madrid': 86, barcelona: 81, 'atletico madrid': 78,
+    'bayern munich': 5, 'borussia dortmund': 4, 'bayer leverkusen': 3,
+    'paris saint-germain': 524, inter: 108, juventus: 109, milan: 98, napoli: 113, roma: 100,
+  }
+  const id = teamName ? crests[teamName.toLowerCase()] : undefined
+  return id ? `https://crests.football-data.org/${id}.png` : null
+}
+
+function KitsProductCard({ product }: { product: KitzProduct }) {
+  const gallery = [...(product.images ?? [])].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.sortOrder - b.sortOrder)
+  const imageUrls = gallery.length ? gallery.map((image) => image.imageUrl) : product.imageUrl ? [product.imageUrl] : []
+  const [imageIndex, setImageIndex] = useState(0)
+  const imageUrl = imageUrls[imageIndex] ?? null
+  const basePrice = Number(product.price)
+  const currentPrice = Number(product.salePrice ?? product.price)
+  const discount = product.salePrice && basePrice > 0 ? Math.max(0, Math.round((1 - currentPrice / basePrice) * 100)) : 0
+  const availableVariants = product.variants.filter((variant) => variant.stock > 0)
+  const teamName = product.team?.name ?? product.league?.name ?? 'Football kit'
+  const productType = product.productType?.toLowerCase().replaceAll('_', '-').replaceAll(' ', '-') ?? ''
+  const condition = productType === 'new' || productType.includes('brand-new') ? 'New'
+    : productType.includes('second-hand') || productType === 'used' ? 'Second Hand'
+      : 'Condition not listed'
+
+  return <article className="kits-product-card">
+    <div className="kits-product-media">
+      {imageUrl ? <img src={imageUrl} alt={product.name} loading="lazy" /> : <div className="kits-product-image-empty"><Store size={32} /><span>Image unavailable</span></div>}
+      <span className={`kits-condition-badge${condition === 'Second Hand' ? ' is-used' : ''}`}>{condition}</span>
+      <Link className="kits-wishlist-button" to="/kits/login" aria-label={`Sign in to save ${product.name} to your wishlist`} title="Sign in to save to wishlist"><Heart size={22} /></Link>
+      {imageUrls.length > 1 && <><button className="kits-gallery-previous" type="button" aria-label="Previous kit image" onClick={() => setImageIndex((index) => (index - 1 + imageUrls.length) % imageUrls.length)}><ArrowLeft size={17} /></button><button className="kits-gallery-next" type="button" aria-label="Next kit image" onClick={() => setImageIndex((index) => (index + 1) % imageUrls.length)}><ArrowRight size={17} /></button></>}
+      <span className="kits-image-count"><ImageIcon size={16} /> {imageUrls.length ? imageIndex + 1 : 0} / {imageUrls.length}</span>
+    </div>
+    <div className="kits-product-body">
+      <h3>{product.name}</h3>
+      <div className="kits-product-club">{footballCrestUrl(product.team?.name) && <img src={footballCrestUrl(product.team?.name)!} alt="" loading="lazy" />}<span>{teamName}</span></div>
+      <div className="kits-product-prices"><strong>KSh {new Intl.NumberFormat('en-KE').format(currentPrice)}</strong>{discount > 0 && <><del>KSh {new Intl.NumberFormat('en-KE').format(basePrice)}</del><span className="kits-discount">-{discount}%</span></>}</div>
+      <div className="kits-sizes"><strong>Sizes:</strong>{['S', 'M', 'L', 'XL', 'XXL'].map((size) => <span className={availableVariants.some((variant) => variant.size.toUpperCase() === size) ? '' : 'is-unavailable'} key={size}>{size}</span>)}</div>
+      <div className="kits-product-condition"><span className={availableVariants.length ? 'kits-stock is-available' : 'kits-stock'}>{availableVariants.length > 0 && <Check size={15} />} {availableVariants.length > 0 ? 'In Stock' : 'Out of Stock'}</span><i /><span className="kits-condition-label"><Tag size={15} /> Condition: {condition}</span></div>
+      <div className="kits-product-actions"><button className="kits-cart-icon" type="button" disabled title="Cart connection will be added next"><ShoppingCart size={21} /><span className="sr-only">Add to cart</span></button><button className="kits-add-cart" type="button" disabled>Add to Cart</button><button className="kits-buy-now" type="button" disabled><Zap size={17} fill="currentColor" />Buy Now</button></div>
+      <button className="kits-whatsapp" type="button" disabled title="WhatsApp connection will be added next"><FaWhatsapp size={23} /> Chat on WhatsApp</button>
+    </div>
+  </article>
 }
 
 function KitsHeader() {
@@ -328,7 +378,7 @@ export function KitsPage() {
     <section className="rental-shop-list"><div className="section-title"><span /><h2>{leagues.find((item) => item.slug === league)?.name ?? 'All Football Kits'}</h2></div>
       {error ? <div className="catalogue-message" role="alert"><CircleAlert /><strong>Football kits are unavailable</strong><span>{error}</span><button type="button" className="kits-retry" onClick={() => setRetry((current) => current + 1)}>Retry</button></div>
         : loading ? <div className="listing-grid" role="status" aria-label="Loading football kits">{Array.from({ length: 6 }, (_, index) => <div className="listing-skeleton" key={index} />)}</div>
-          : <div className="kits-card-slot" aria-live="polite"><Store size={22} /><strong>Kit cards are being redesigned</strong></div>}
+          : <div className="kits-card-grid">{products.map((product) => <KitsProductCard key={product.id} product={product} />)}</div>}
       {pagination && (page > 1 || pagination.hasMore) && <nav className="catalogue-pagination" aria-label="Football kit pages"><button type="button" disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>Previous</button><span>Page {page}</span><button type="button" disabled={!pagination.hasMore} onClick={() => setPage((current) => current + 1)}>Next</button></nav>}
     </section>
     <KitsFooter />
