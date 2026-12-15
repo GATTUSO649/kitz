@@ -311,13 +311,13 @@
 .portal-shell .kitz-kit-card .kit-card-club { margin-top: 3px; color: #69798a !important; font-size: 10px; }
 .portal-shell .kitz-kit-card .kit-card-team-copy small { color: #69798a !important; }
 .portal-shell .kitz-kit-card .kit-card-price-row { gap: 6px; align-items: baseline; }
-.portal-shell .kitz-kit-card .kit-card-price-row > strong { color: #10243d !important; font-size: 21px; line-height: 1; }
-.portal-shell .kitz-kit-card .kit-card-price-row del { color: #7a8995 !important; font-size: 14px; line-height: 1; }
+.portal-shell .kitz-kit-card .kit-card-price-row > strong { color: #10243d !important; font-size: 24px; line-height: 1; }
+.portal-shell .kitz-kit-card .kit-card-price-row del { color: #7a8995 !important; font-size: 15px; line-height: 1; }
 .portal-shell .kitz-kit-card .stock-label { min-height: 12px; color: #16804a !important; font-size: 10px; font-weight: 750; }
 .portal-shell .kitz-kit-card .product-card-actions { width: calc(100% - 4px); min-width: 0; margin-left: 2px; margin-right: 2px; gap: 6px; grid-template-columns: repeat(2,minmax(0,1fr)); }
 .portal-shell .kitz-kit-card .kit-card-add,
 .portal-shell .kitz-kit-card .kit-card-buy,
-.portal-shell .kitz-kit-card .kit-card-whatsapp .whatsapp-product-link { min-height: 30px; border-radius: 5px; font-size: 8px; }
+.portal-shell .kitz-kit-card .kit-card-whatsapp .whatsapp-product-link { min-height: 40px; border-radius: 6px; font-size: 10px; }
 .portal-shell .kitz-kit-card .kit-card-add { background: #10a84b; box-shadow: none; }
 .portal-shell .kitz-kit-card .kit-card-buy { background: #1769aa; box-shadow: none; white-space: nowrap; }
 .portal-shell.portal-route-dashboard .kitz-kit-card .kit-card-whatsapp .whatsapp-product-link { background: #10a84b; box-shadow: none; }
@@ -453,7 +453,7 @@
 .portal-shell .portal-cart-panel { background: #fff !important; }
 .portal-shell .portal-cart-panel .cart-page-lines .cart-line { border-bottom: 1px solid #dfe7ef; background: #fff; }
 .portal-shell .portal-cart-panel .cart-page-total { border-left: 1px solid #dfe7ef; background: #fff; }
-.portal-shell .portal-footer { border-top: 1px solid #dfe7ef; background: #fff !important; color: #69798a !important; }
+  .portal-shell .portal-footer { min-height: 72px; display: flex; align-items: center; border-top: 1px solid #dfe7ef; background: #fff !important; color: #69798a !important; }
 
 /* Mobile reference */
 @media (max-width: 1100px) {
