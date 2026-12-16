@@ -109,7 +109,9 @@ test('Admin delete migration grants only administrator-row deletion and its RLS 
 test('Super Admin console exposes Kits Admin for invitation and role changes', () => {
   const source = readFileSync(new URL('../../../../src/pages/SuperAdminPages.tsx', import.meta.url), 'utf8')
 
-  assert.match(source, /['"]kits_admin['"]/)   assert.match(source, /kits_admin:\s*['"]Kits Admin['"]/) })
+  assert.match(source, /['"]kits_admin['"]/)
+  assert.match(source, /kits_admin:\s*['"]Kits Admin['"]/)
+})
 
 test('password reset delivery failures are logged without changing the generic acknowledgement flow', async () => {
   const warnings: { fields: Record<string, unknown>; message: string }[] = []
