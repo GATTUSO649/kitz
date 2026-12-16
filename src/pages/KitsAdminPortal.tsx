@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { BarChart3, Bell, Boxes, Building2, ChevronRight, CircleAlert, LayoutDashboard, LogOut, MapPin, Megaphone, MessageCircle, Package, Receipt, Search, Settings, ShieldCheck, Shirt, ShoppingBag, Tags, Trophy, Users } from 'lucide-react'
+import { BarChart3, Bell, Boxes, Building2, ChevronRight, CircleAlert, LayoutDashboard, LogOut, MapPin, Megaphone, MessageCircle, Package, Receipt, Search, Settings, Shirt, ShoppingBag, Tags, Trophy, Users } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import '../kits-admin.css'
 
@@ -19,7 +19,7 @@ const modules = [
   { id: 'reports', label: 'Reports', icon: BarChart3 },
   { id: 'notifications', label: 'Notifications', icon: Bell },
   { id: 'settings', label: 'Store settings', icon: Settings },
-  { id: 'audit', label: 'Activity log', icon: ShieldCheck },
+
 ] as const
 
 type ModuleId = typeof modules[number]['id']
@@ -595,10 +595,6 @@ function CustomersModule() {
   return <section className="kits-admin-section"><div className="kits-admin-section-heading"><div><span>CUSTOMER DIRECTORY</span><h1>Guest customers</h1><p>Guest records are derived from real orders and normalized phone data.</p></div></div>{loading ? <div className="kits-admin-loading">Loading customers…</div> : error ? <KitsAdminError message={error} /> : <KitsAdminTable rows={rows} columns={[{ key: 'fullName', label: 'Name' }, { key: 'phone', label: 'Phone' }, { key: 'email', label: 'Email' }, { key: 'source', label: 'Source' }, { key: 'orderNumber', label: 'Latest order' }, { key: 'total', label: 'Order total' }]} />}</section>
 }
 
-function AuditModule() {
-  return <ApiTableModule path="/api/v1/admin/audit" eyebrow="ADMINISTRATOR ACTIVITY" title="Activity log" description="Recorded administrator actions and audit targets." columns={[{ key: 'action', label: 'Action' }, { key: 'targetType', label: 'Target' }, { key: 'targetId', label: 'Target ID' }, { key: 'actorName', label: 'Administrator' }, { key: 'createdAt', label: 'Date' }]} />
-}
-
 function CategoriesModule() {
   const [rows, setRows] = useState<CategoryRecord[]>([])
   const [error, setError] = useState('')
@@ -620,17 +616,11 @@ function CategoriesModule() {
       await load()
     } catch (issue) { setError(issue instanceof Error ? issue.message : 'Category could not be created.') }
   }
-  async function toggle(row: CategoryRecord) {
-    try {
-      await kitsAdminRequest<{ id: number }>(`/api/v1/admin/categories/${row.id}`, { method: 'PATCH', body: JSON.stringify({ active: !row.active }) })
-      await load()
-    } catch (issue) { setError(issue instanceof Error ? issue.message : 'Category status could not be changed.') }
-  }
   return <section className="kits-admin-section"><div className="kits-admin-section-heading"><div><span>CATALOGUE TAXONOMY</span><h1>Categories</h1><p>Create and activate football-kit categories.</p></div></div>
     {error && <KitsAdminError message={error} />}
     <form className="kits-admin-inline-form" onSubmit={(event) => void create(event)}><label>Name<input name="name" required /></label><label>Slug<input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" /></label><label>Sort order<input name="sortOrder" type="number" min="0" defaultValue="0" /></label><label className="kits-admin-checkbox"><input name="active" type="checkbox" defaultChecked />Active</label><button className="kits-admin-primary" type="submit">Create category</button></form>
     {loading ? <div className="kits-admin-loading">Loading categories…</div> : <KitsAdminTable rows={rows as unknown as Record<string, unknown>[]} columns={[{ key: 'name', label: 'Category' }, { key: 'slug', label: 'Slug' }, { key: 'sortOrder', label: 'Order' }, { key: 'active', label: 'Active' }]} />}
-    {!loading && rows.length > 0 && <div className="kits-admin-action-list">{rows.map((row) => <button type="button" key={row.id} onClick={() => void toggle(row)}>{row.active ? 'Deactivate' : 'Activate'} {row.name}</button>)}</div>}
+
   </section>
 }
 
@@ -705,7 +695,7 @@ function DeliveryModule() {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     try {
-      await kitsAdminRequest<{ id: number }>('/api/v1/admin/delivery/zones', { method: 'POST', body: JSON.stringify({ name: String(form.get('name')).trim(), fee: String(form.get('fee')).trim(), active: form.get('active') === 'on' }) })
+      await kitsAdminRequest<{ id: number }>('/api/v1/admin/delivery/zones', { method: 'POST', body: JSON.stringify({ name: String(form.get('name')).trim(), fee: '0.00', active: form.get('active') === 'on' }) })
       event.currentTarget.reset()
       await load()
     } catch (issue) { setError(issue instanceof Error ? issue.message : 'Delivery zone could not be created.') }
@@ -717,8 +707,8 @@ function DeliveryModule() {
     } catch (issue) { setError(issue instanceof Error ? issue.message : 'Delivery zone status could not be changed.') }
   }
   return <section className="kits-admin-section"><div className="kits-admin-section-heading"><div><span>DELIVERY CONFIGURATION</span><h1>Delivery locations</h1><p>Manage the listed locations used by `/kits` checkout.</p></div></div>{error && <KitsAdminError message={error} />}
-    <form className="kits-admin-inline-form" onSubmit={(event) => void create(event)}><label>Location name<input name="name" required /></label><label>Delivery fee<input name="fee" required inputMode="decimal" pattern="[0-9]+(?:\\.[0-9]{1,2})?" /></label><label className="kits-admin-checkbox"><input name="active" type="checkbox" defaultChecked />Active</label><button className="kits-admin-primary" type="submit">Create location</button></form>
-    {loading ? <div className="kits-admin-loading">Loading locations…</div> : <KitsAdminTable rows={zones as unknown as Record<string, unknown>[]} columns={[{ key: 'name', label: 'Location' }, { key: 'fee', label: 'Fee' }, { key: 'active', label: 'Active' }]} />}
+    <form className="kits-admin-inline-form" onSubmit={(event) => void create(event)}><label>Location name<input name="name" required /></label><label className="kits-admin-checkbox"><input name="active" type="checkbox" defaultChecked />Active</label><button className="kits-admin-primary" type="submit">Create location</button></form>
+    {loading ? <div className="kits-admin-loading">Loading locations…</div> : <KitsAdminTable rows={zones as unknown as Record<string, unknown>[]} columns={[{ key: 'name', label: 'Location' }, { key: 'active', label: 'Active' }]} />}
     {!loading && zones.map((zone) => <button className="kits-admin-action-chip" type="button" key={zone.id} onClick={() => void toggle(zone)}>{zone.active ? 'Deactivate' : 'Activate'} {zone.name}</button>)}
   </section>
 }
@@ -921,7 +911,6 @@ export function KitsAdminPortal() {
                             : activeModule === 'reports' ? <ReportsModule />
                               : activeModule === 'notifications' ? <NotificationsModule />
                                 : activeModule === 'settings' ? <SettingsModule />
-                                  : activeModule === 'audit' ? <AuditModule />
                                     : <section className="kits-admin-section"><div className="kits-admin-section-heading"><div><span>MODULE BUILD</span><h1>{modules.find((item) => item.id === activeModule)?.label}</h1><p>This dedicated Kits Admin module is being implemented next.</p></div></div><div className="kits-admin-empty"><Package size={28} /><strong>Module is ready for implementation</strong><span>The route, role, and backend API boundary are connected.</span></div></section>}
     </section>
   </main>

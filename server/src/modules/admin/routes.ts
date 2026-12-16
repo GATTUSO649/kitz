@@ -174,7 +174,7 @@ const categorySchema = z.object({
 })
 const zoneSchema = z.object({
   name: z.string().trim().min(2).max(120),
-  fee: z.string().regex(/^\d{1,8}(?:\.\d{1,2})?$/),
+  fee: z.string().regex(/^\d{1,8}(?:\.\d{1,2})?$/).optional().default('0.00'),
   active: z.boolean().default(true),
 })
 const expenseSchema = z.object({
