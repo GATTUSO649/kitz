@@ -10,7 +10,7 @@ import { createAdminMigrationSslOptions } from '../src/config/postgres-ssl.mjs'
 const repositoryDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const migrationDir = path.join(repositoryDir, 'server/src/database/admin-postgres-migrations')
 const journalPath = path.join(migrationDir, 'meta/_journal.json')
-const migrationTag = '0010_admin_runtime_ecosystem_status_access'
+const migrationTag = '0011_admin_runtime_user_delete_access'
 const tables = [
   'admin_users',
   'admin_invitations',
@@ -38,6 +38,7 @@ const sequences = [
 const policies = [
   ['admin_runtime_login_read', 'SELECT'],
   ['admin_runtime_login_update', 'UPDATE'],
+  ['admin_runtime_user_delete', 'DELETE'],
   ['admin_runtime_invitation_read', 'SELECT'],
   ['admin_runtime_invitation_update', 'UPDATE'],
   ['admin_runtime_login_attempt_insert', 'INSERT'],
@@ -70,9 +71,11 @@ const targetPolicyNames = [
   'admin_runtime_operations_sessions_insert',
   'admin_runtime_operations_sessions_delete',
   'admin_runtime_operations_audit_insert',
+  'admin_runtime_user_delete',
 ]
 const privileges = [
   { table: 'admin_users', privilege: 'SELECT' },
+  { table: 'admin_users', privilege: 'DELETE' },
   { table: 'admin_users', column: 'last_login_at', privilege: 'UPDATE' },
   ...['status', 'suspended_at', 'suspended_reason']
     .map((column) => ({ table: 'admin_users', column, privilege: 'UPDATE' })),
@@ -133,8 +136,8 @@ function roleFromUrl(url) {
 }
 
 export function validateMigrationGates(env) {
-  if (env.ADMIN_MIGRATION_CONFIRMATION !== 'APPLY ADMIN MIGRATION 0010') {
-    throw new Error('Type the exact confirmation: APPLY ADMIN MIGRATION 0010.')
+  if (env.ADMIN_MIGRATION_CONFIRMATION !== 'APPLY ADMIN MIGRATION 0011') {
+    throw new Error('Type the exact confirmation: APPLY ADMIN MIGRATION 0011.')
   }
   if (env.ADMIN_MIGRATION_APPROVED !== 'YES') {
     throw new Error('Set ADMIN_MIGRATION_APPROVED=YES to authorize this one-time run.')
@@ -357,7 +360,7 @@ export function createPreflightReport({ phase, targetIdentity, ledger }) {
     phase,
     targetIdentity,
     migrationTag,
-    ledgerMigrationsVerified: phase === 'pre-migration' ? 10 : 11,
+    ledgerMigrationsVerified: phase === 'pre-migration' ? 11 : 12,
     pendingMigrationTags: ledger.pendingMigrationTags ?? [],
     readOnly: true,
   }

@@ -78,6 +78,13 @@
       "when": 1797379201000,
       "tag": "0010_admin_runtime_ecosystem_status_access",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797379202000,
+      "tag": "0011_admin_runtime_user_delete_access",
+      "breakpoints": true
     }
   ]
 }

@@ -79,7 +79,7 @@ No live source/target project IDs, role grants, PostgreSQL version, extension in
 
 ## Local Admin Migration
 
-Run the Admin migration from the VS Code terminal with one command:
+Admin migration `0011_admin_runtime_user_delete_access.sql` adds the missing least-privilege delete grant and RLS policy for permanently deleting already-archived administrators. Run the Admin migration from the VS Code terminal with one command:
 
 ```powershell
 npm run db:migrate:admin

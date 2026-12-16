@@ -96,6 +96,16 @@ test('Admin ecosystem migration grants status changes and the scoped Operations 
   assert.doesNotMatch(migration, /GRANT\s+ALL\s+PRIVILEGES|ALTER ROLE[\s\S]+BYPASSRLS|SUPERUSER/i)
 })
 
+test('Admin delete migration grants only administrator-row deletion and its RLS policy', () => {
+  const migration = readFileSync(new URL('../../database/admin-postgres-migrations/0011_admin_runtime_user_delete_access.sql', import.meta.url), 'utf8')
+  const journal = JSON.parse(readFileSync(new URL('../../database/admin-postgres-migrations/meta/_journal.json', import.meta.url), 'utf8')) as { entries: { tag: string }[] }
+
+  assert.ok(journal.entries.some(({ tag }) => tag === '0011_admin_runtime_user_delete_access'))
+  assert.match(migration, /GRANT DELETE ON TABLE public\.admin_users TO admin_runtime/)
+  assert.match(migration, /CREATE POLICY admin_runtime_user_delete ON public\.admin_users\s+FOR DELETE TO admin_runtime USING \(true\)/)
+  assert.doesNotMatch(migration, /GRANT\s+ALL\s+PRIVILEGES|ALTER ROLE[\s\S]+BYPASSRLS|SUPERUSER/i)
+})
+
 test('password reset delivery failures are logged without changing the generic acknowledgement flow', async () => {
   const warnings: { fields: Record<string, unknown>; message: string }[] = []
   await attemptPasswordResetDelivery(
