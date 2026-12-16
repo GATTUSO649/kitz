@@ -399,7 +399,12 @@ function KitsCheckoutOverlay({ product, cartLines = [], onClose }: {
   const selectedZone = zones.find((zone) => zone.id === selectedZoneId)
   const quantityLimit = Math.min(5, selectedVariant?.stock ?? 1)
   const unitPrice = Number(selectedVariant?.price ?? product.salePrice ?? product.price)
-  const subtotal = unitPrice * quantity
+  const subtotal = cartLines.length
+    ? cartLines.reduce((sum, item) => {
+        const variant = availableVariants.find((entry) => entry.id === item.variantId)
+        return sum + Number(variant?.price ?? product.salePrice ?? product.price) * item.quantity
+      }, 0)
+    : unitPrice * quantity
   const deliveryFee = locationMode === 'zone' ? Number(selectedZone?.fee ?? 0) : 0
   const total = subtotal + deliveryFee
 
@@ -492,7 +497,7 @@ function KitsCheckoutOverlay({ product, cartLines = [], onClose }: {
         const body = {
           items: cartLines.length
             ? cartLines.map((item) => ({ variantId: item.variantId, quantity: item.quantity }))
-            : [{ variantId: selectedVariant.id, quantity }] ,
+            : [{ variantId: selectedVariant.id, quantity }],
           ...(locationMode === 'zone' ? { deliveryZoneId: selectedZoneId } : {}),
           email,
           payerPhone: paymentPhone,
