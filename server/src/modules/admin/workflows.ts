@@ -3,6 +3,7 @@ import { Router } from 'express'
 import { z } from 'zod'
 import { buildAbsoluteUrl, renderHtmlEmail, sendTransactionalEmail } from '../../config/email.js'
 import { db } from '../../config/database.js'
+import { inspectDatabaseError } from '../../config/database-diagnostics.js'
 import { authenticatedAdmin } from '../../middleware/authenticate.js'
 import { recordAdminAudit } from './auth.js'
 import {
@@ -347,7 +348,15 @@ adminWorkflowsRouter.patch('/inventory/returns/:id', async (request, response) =
 
 adminWorkflowsRouter.get('/marketing/coupons', async (_request, response) => {
   if (!db) return response.status(503).json({ error: { code: 'DATABASE_UNAVAILABLE', message: 'Coupons are unavailable.' } })
-  response.json({ data: await db.select().from(marketingCoupons).orderBy(desc(marketingCoupons.createdAt)).limit(250) })
+  try {
+    response.json({ data: await db.select().from(marketingCoupons).orderBy(desc(marketingCoupons.createdAt)).limit(250) })
+  } catch (error) {
+    if (inspectDatabaseError(error).category === 'missing_table') {
+      response.status(503).json({ error: { code: 'COUPON_TABLE_UNAVAILABLE', message: 'Coupon migration is not installed yet.' } })
+      return
+    }
+    throw error
+  }
 })
 
 adminWorkflowsRouter.post('/marketing/coupons', async (request, response) => {
@@ -361,6 +370,10 @@ adminWorkflowsRouter.post('/marketing/coupons', async (request, response) => {
     response.status(201).json({ data: coupon })
   } catch (error) {
     if (String((error as { code?: string }).code ?? '') === '23505') return response.status(409).json({ error: { code: 'COUPON_CODE_EXISTS', message: 'That coupon code already exists.' } })
+    if (inspectDatabaseError(error).category === 'missing_table') {
+      response.status(503).json({ error: { code: 'COUPON_TABLE_UNAVAILABLE', message: 'Coupon migration is not installed yet.' } })
+      return
+    }
     throw error
   }
 })

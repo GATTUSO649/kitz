@@ -860,7 +860,8 @@ adminRouter.patch('/products/:id', async (request, response) => {
   const id = z.coerce.number().int().positive().safeParse(request.params.id)
   const input = patchProductSchema.safeParse(request.body)
   if (!id.success || !input.success) {
-    response.status(400).json({ error: { code: 'INVALID_INPUT', message: 'Product update is invalid.' } })
+    const details = input.success ? '' : ` ${input.error.issues.map((issue) => `${issue.path.join('.') || 'product'}: ${issue.message}`).join(' ')}`
+    response.status(400).json({ error: { code: 'INVALID_INPUT', message: `Product update is invalid.${details}` } })
     return
   }
   if (!db) {
