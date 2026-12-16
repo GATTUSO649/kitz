@@ -150,6 +150,16 @@ test('Kits cleanup migration removes every non-Kits role permission', () => {
   assert.match(migration, /WHERE role = 'kits_admin'[\s\S]+permission NOT LIKE 'kits\.%'/) 
 })
 
+test('permission read migration grants role and user permission reads', () => {
+  const migration = readFileSync(new URL('../../database/admin-postgres-migrations/0016_admin_runtime_permission_read_access.sql', import.meta.url), 'utf8')
+  const journal = JSON.parse(readFileSync(new URL('../../database/admin-postgres-migrations/meta/_journal.json', import.meta.url), 'utf8')) as { entries: { tag: string }[] }
+
+  assert.ok(journal.entries.some(({ tag }) => tag === '0016_admin_runtime_permission_read_access'))
+  assert.match(migration, /GRANT SELECT ON TABLE public\.admin_role_permissions TO admin_runtime/)
+  assert.match(migration, /GRANT SELECT ON TABLE public\.admin_user_permissions TO admin_runtime/)
+  assert.match(migration, /FOR SELECT TO admin_runtime USING \(true\)/)
+})
+
 test('password reset delivery failures are logged without changing the generic acknowledgement flow', async () => {
   const warnings: { fields: Record<string, unknown>; message: string }[] = []
   await attemptPasswordResetDelivery(

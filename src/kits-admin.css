@@ -14,6 +14,14 @@
 .kits-admin-login-card form { display: grid; gap: 15px; }
 .kits-admin-login-card label { display: grid; gap: 7px; color: #334960; font-size: 11px; font-weight: 800; }
 .kits-admin-login-card input { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid #b8c5d3; border-radius: 5px; background: #fff; color: #10243c; font: inherit; }
+.kits-admin-login-card input:-webkit-autofill,
+.kits-admin-login-card input:-webkit-autofill:hover,
+.kits-admin-login-card input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #10243c;
+  caret-color: #10243c;
+  -webkit-box-shadow: 0 0 0 1000px #fff inset;
+  transition: background-color 9999s ease-out 0s;
+}
 .kits-admin-login-card button { min-height: 46px; display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 5px; background: #0a2542; color: #fff; font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; }
 .kits-admin-login-card button:disabled { opacity: .6; cursor: wait; }
 .kits-admin-login-link { display: block; margin-top: 18px; color: #0a2542; font-size: 11px; font-weight: 700; text-align: center; }

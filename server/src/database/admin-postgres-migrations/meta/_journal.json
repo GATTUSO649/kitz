@@ -113,6 +113,13 @@
       "when": 1797379206000,
       "tag": "0015_admin_runtime_kits_only_permissions",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797379207000,
+      "tag": "0016_admin_runtime_permission_read_access",
+      "breakpoints": true
     }
   ]
 }
