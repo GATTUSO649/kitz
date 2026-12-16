@@ -109,7 +109,7 @@ export function KitsAdminLoginPage() {
 
   return <main className="kits-admin-login-page">
     <section className="kits-admin-login-card">
-      <div className="kits-admin-login-brand"><span className="kits-admin-brand-mark"><img src="/matrix-full-logo.png" alt="MATRIX" /></span><div><small>MATRIX</small><strong>KITS ADMIN</strong></div></div>
+      <div className="kits-admin-login-brand"><span className="kits-admin-brand-mark"><img src="/matrix-logo.png" alt="MATRIX" /></span></div>
       <div className="kits-admin-login-heading"><span>SECURE MANAGEMENT ACCESS</span><h1>Sign in to Kits Admin</h1><p>Use your assigned Kits Admin role number or email.</p></div>
       <form onSubmit={(event) => void submit(event)}>
         <label>Role number or email<input value={identity} onChange={(event) => setIdentity(event.target.value)} autoComplete="username" required /></label>
@@ -425,7 +425,7 @@ function ProductsModule() {
   }
 
   const filtered = products.filter((product) => `${product.name} ${product.team?.name ?? ''} ${product.league?.name ?? ''}`.toLowerCase().includes(query.toLowerCase()))
-  if (loading) return <div className="kits-admin-loading">Loading football kits…</div>
+  if (loading) return <div className="kits-admin-section"><div className="kits-admin-section-heading"><div><span>CATALOGUE CONTROL</span><h1>Football kits</h1></div></div></div>
   return <section className="kits-admin-section">
     <div className="kits-admin-section-heading"><div><span>CATALOGUE CONTROL</span><h1>Football kits</h1><p>Create, search, publish, and manage the products shown on `/kits`.</p></div><button className="kits-admin-primary" type="button" onClick={() => setShowForm(true)}>Create new kit</button></div>
     {showForm && <KitsAdminProductForm onCreated={() => { setShowForm(false); void loadProducts() }} onCancel={() => setShowForm(false)} />}
@@ -875,7 +875,7 @@ export function KitsAdminPortal() {
 
   return <main className="kits-admin-shell">
     <aside className="kits-admin-sidebar">
-      <div className="kits-admin-brand"><span><img src="/matrix-full-logo.png" alt="MATRIX" /></span><div><small>MATRIX</small><strong>KITS ADMIN</strong></div></div>
+      <div className="kits-admin-brand"><span><img src="/matrix-logo.png" alt="MATRIX" /></span></div>
       <nav aria-label="Kits Admin modules">{modules.map((item) => {
         const Icon = item.icon
         return <button type="button" key={item.id} className={activeModule === item.id ? 'active' : ''} onClick={() => navigate(`/kits-admin/dashboard?module=${item.id}`)}><Icon size={18} /><span>{item.label}</span></button>

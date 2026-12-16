@@ -4,6 +4,7 @@ import { Router } from 'express'
 import express from 'express'
 import { z } from 'zod'
 import { adminDb, adminPool, db, pool } from '../../config/database.js'
+import { inspectDatabaseError } from '../../config/database-diagnostics.js'
 import { env, isAllowedClientOrigin } from '../../config/env.js'
 import { adminAuditLogs, adminSessions, adminUsers, itAccessRoles, operationsAuditEvents, operationsIncidentEvents, operationsIncidents, operationsOperators, operationsSessions, operationsUsers } from '../../database/admin-schema.js'
 import { nextSessionExpiry, operationsSessionAbsoluteLifetimeMs, operationsSessionIdleTimeoutMs } from '../../config/session-policy.js'
@@ -284,8 +285,20 @@ adminRouter.get('/products', async (_request, response) => {
     response.status(503).json({ error: { code: 'DATABASE_UNAVAILABLE', message: 'Catalogue services are not configured.' } })
     return
   }
-  const [rows, variants, images, videos, leagueRows, teamRows, jerseyCategoryRows] = await Promise.all([
-    db.select().from(products).orderBy(asc(products.name)),
+  let rows
+  try {
+    rows = await db.select().from(products).orderBy(asc(products.name))
+  } catch (error) {
+    if (inspectDatabaseError(error).category !== 'missing_column') throw error
+    rows = await db.select({
+      id: products.id, categoryId: products.categoryId, teamId: products.teamId, jerseyCategoryId: products.jerseyCategoryId,
+      name: products.name, slug: products.slug, description: products.description, price: products.price,
+      salePrice: products.salePrice, cost: products.cost, season: products.season, productType: products.productType,
+      imageUrl: products.imageUrl, published: products.published, featured: products.featured, trending: products.trending,
+      createdAt: products.createdAt, updatedAt: products.updatedAt,
+    }).from(products).orderBy(asc(products.name))
+  }
+  const [variants, images, videos, leagueRows, teamRows, jerseyCategoryRows] = await Promise.all([
     db.select().from(productVariants),
     db.select().from(productImages).orderBy(asc(productImages.sortOrder)),
     db.select().from(productVideos).orderBy(asc(productVideos.sortOrder)),
@@ -773,10 +786,6 @@ adminRouter.post('/products', async (request, response) => {
       featured: input.data.featured,
       published: input.data.published,
       trending: input.data.trending,
-      newArrival: input.data.newArrival,
-      addToCartEnabled: input.data.addToCartEnabled,
-      buyNowEnabled: input.data.buyNowEnabled,
-      whatsappEnabled: input.data.whatsappEnabled,
     }).returning({ id: products.id })
     await transaction.insert(productVariants).values(input.data.variants.map((variant) => ({ ...variant, productId: created.id })))
     if (input.data.variants.some((variant) => variant.stock > 0)) {
@@ -851,7 +860,13 @@ adminRouter.patch('/products/:id', async (request, response) => {
   }
   const { leagueId: _leagueId, variants, ...productChanges } = input.data
   await db.transaction(async (transaction) => {
-    await transaction.update(products).set(productChanges).where(eq(products.id, id.data))
+    try {
+      await transaction.update(products).set(productChanges).where(eq(products.id, id.data))
+    } catch (error) {
+      if (inspectDatabaseError(error).category !== 'missing_column') throw error
+      const { newArrival: _newArrival, addToCartEnabled: _addToCart, buyNowEnabled: _buyNow, whatsappEnabled: _whatsapp, ...legacyChanges } = productChanges
+      await transaction.update(products).set(legacyChanges).where(eq(products.id, id.data))
+    }
     if (input.data.teamId !== undefined || input.data.leagueId !== undefined || input.data.name !== undefined) {
       const targetLeagueId = effectiveLeagueId
       const targetTeamId = effectiveTeamId
