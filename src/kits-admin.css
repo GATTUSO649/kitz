@@ -31,13 +31,15 @@
 .kits-admin-sidebar { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; padding: 22px 16px; background: #071d34; color: #fff; }
 .kits-admin-brand { display: flex; align-items: center; gap: 11px; padding: 2px 8px 22px; border-bottom: 1px solid #ffffff1f; }
 .kits-admin-brand > span { display: grid; width: 42px; height: 42px; place-items: center; border-radius: 5px; background: #f7c84b; color: #071d34; }
-.kits-admin-brand small { color: #89a0b8; }
+.kits-admin-brand small { color: #d5dce6; }
 .kits-admin-brand strong { color: #fff; }
 .kits-admin-sidebar nav { display: grid; gap: 5px; margin-top: 18px; }
-.kits-admin-sidebar nav button, .kits-admin-signout { display: flex; width: 100%; min-height: 42px; align-items: center; gap: 10px; padding: 9px 11px; border: 0; border-radius: 5px; background: transparent; color: #b6c5d5; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; text-align: left; }
-.kits-admin-sidebar nav button:hover, .kits-admin-sidebar nav button.active { background: #ffffff12; color: #fff; }
+.kits-admin-sidebar nav button, .kits-admin-signout { display: flex; width: 100%; min-height: 42px; align-items: center; gap: 10px; padding: 9px 11px; border: 0; border-radius: 5px; background: transparent; color: #eef3f8; font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; text-align: left; opacity: 1; }
+.kits-admin-sidebar nav button svg, .kits-admin-signout svg { color: #f8fafc; stroke-width: 2; }
+.kits-admin-sidebar nav button:hover, .kits-admin-sidebar nav button:focus-visible, .kits-admin-sidebar nav button.active { background: #ffffff18; color: #fff; }
+.kits-admin-sidebar nav button:focus-visible, .kits-admin-signout:focus-visible { outline: 2px solid #f7c84b; outline-offset: 2px; }
 .kits-admin-sidebar nav button.active { box-shadow: inset 3px 0 #f7c84b; }
-.kits-admin-signout { margin-top: auto; color: #e7b8bd; }
+.kits-admin-signout { margin-top: auto; color: #f3f6fa; }
 .kits-admin-main { min-width: 0; }
 .kits-admin-topbar { min-height: 70px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px clamp(18px, 3vw, 38px); border-bottom: 1px solid #dde4ec; background: #fff; }
 .kits-admin-topbar > div { display: grid; gap: 3px; }
