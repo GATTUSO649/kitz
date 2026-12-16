@@ -436,6 +436,31 @@ function KitsAdminProductEditForm({ product, onSaved, onCancel }: { product: Pro
   </form>
 }
 
+function KitsAdminEditPage({ productId }: { productId: number }) {
+  const navigate = useNavigate()
+  const [product, setProduct] = useState<ProductRecord | null>(null)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    let active = true
+    kitsAdminRequest<ProductRecord[]>('/api/v1/admin/products')
+      .then((products) => { if (active) setProduct(products.find((item) => item.id === productId) ?? null) })
+      .catch((issue) => { if (active) setError(issue instanceof Error ? issue.message : 'The kit could not be loaded.') })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [productId])
+
+  if (loading) return <div className="kits-admin-loading">Loading kit…</div>
+  if (error) return <KitsAdminError message={error} />
+  if (!product) return <section className="kits-admin-section"><KitsAdminError message="The kit could not be found." /></section>
+
+  return <section className="kits-admin-section">
+    <div className="kits-admin-form-heading"><div><span>EDIT FOOTBALL KIT</span><h2>{product.name}</h2></div><button type="button" onClick={() => navigate('/kits-admin/dashboard?module=products')}>Back to football kits</button></div>
+    <KitsAdminProductEditForm product={product} onSaved={() => navigate('/kits-admin/dashboard?module=products')} onCancel={() => navigate('/kits-admin/dashboard?module=products')} />
+  </section>
+}
+
 function KitsAdminImageUpload({ product, onUploaded, onCancel }: { product: ProductRecord; onUploaded: () => void; onCancel: () => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -472,7 +497,6 @@ function ProductsModule() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
-  const [editingProduct, setEditingProduct] = useState<ProductRecord | null>(null)
   const [uploadingProduct, setUploadingProduct] = useState<ProductRecord | null>(null)
 
   async function loadProducts() {
@@ -517,13 +541,12 @@ function ProductsModule() {
   return <section className="kits-admin-section">
     <div className="kits-admin-section-heading"><div><span>CATALOGUE CONTROL</span><h1>Football kits</h1><p>Create, search, publish, and manage the products shown on `/kits`.</p></div><button className="kits-admin-primary" type="button" onClick={() => setShowForm(true)}>Create new kit</button></div>
     {showForm && <KitsAdminProductForm onCreated={() => { setShowForm(false); void loadProducts() }} onCancel={() => setShowForm(false)} />}
-    {editingProduct && <KitsAdminProductEditForm product={editingProduct} onSaved={() => { setEditingProduct(null); void loadProducts() }} onCancel={() => setEditingProduct(null)} />}
     {uploadingProduct && <KitsAdminImageUpload product={uploadingProduct} onUploaded={() => { setUploadingProduct(null); void loadProducts() }} onCancel={() => setUploadingProduct(null)} />}
     {error && <KitsAdminError message={error} />}
     <div className="kits-admin-toolbar"><label><Search size={17} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search team, league or category" /></label><span>{filtered.length} products</span></div>
     <div className="kits-admin-table-wrap"><table className="kits-admin-table"><thead><tr><th>Kit</th><th>Club / league</th><th>Price</th><th>Stock</th><th>Status</th><th>Action</th></tr></thead><tbody>{filtered.map((product) => {
       const stock = product.variants?.reduce((sum, variant) => sum + variant.stock, 0) ?? 0
-      return <tr key={product.id}><td><strong>{product.name}</strong><small>{product.season ?? 'Season not set'}</small></td><td>{product.team?.name ?? '—'}<small>{product.league?.name ?? 'League not set'}</small></td><td>KSh {Number(product.salePrice ?? product.price).toLocaleString('en-KE')}</td><td>{stock}</td><td><span className={product.published ? 'kits-admin-status is-live' : 'kits-admin-status'}>{product.published ? 'Published' : 'Draft'}</span></td><td><div className="kits-admin-row-actions"><button className="kits-admin-table-action" type="button" onClick={() => setEditingProduct(product)}>Edit</button><button className="kits-admin-table-action" type="button" onClick={() => setUploadingProduct(product)}>Upload image</button><button className="kits-admin-table-action" type="button" onClick={() => void togglePublished(product)}>{product.published ? 'Unpublish' : 'Publish'}</button><button className="kits-admin-table-action kits-admin-delete-action" type="button" onClick={() => void deleteProduct(product)}>Delete kit</button></div></td></tr>
+      return <tr key={product.id}><td><strong>{product.name}</strong><small>{product.season ?? 'Season not set'}</small></td><td>{product.team?.name ?? '—'}<small>{product.league?.name ?? 'League not set'}</small></td><td>KSh {Number(product.salePrice ?? product.price).toLocaleString('en-KE')}</td><td>{stock}</td><td><span className={product.published ? 'kits-admin-status is-live' : 'kits-admin-status'}>{product.published ? 'Published' : 'Draft'}</span></td><td><div className="kits-admin-row-actions"><button className="kits-admin-table-action" type="button" onClick={() => window.open(`/kits-admin/dashboard?module=products&edit=${product.id}`, '_blank', 'noopener,noreferrer')}>Edit</button><button className="kits-admin-table-action" type="button" onClick={() => setUploadingProduct(product)}>Upload image</button><button className="kits-admin-table-action" type="button" onClick={() => void togglePublished(product)}>{product.published ? 'Unpublish' : 'Publish'}</button><button className="kits-admin-table-action kits-admin-delete-action" type="button" onClick={() => void deleteProduct(product)}>Delete kit</button></div></td></tr>
     })}</tbody></table></div>
   </section>
 }
@@ -945,6 +968,7 @@ export function KitsAdminPortal() {
   const navigate = useNavigate()
   const moduleId = (new URLSearchParams(location.search).get('module') ?? 'overview') as ModuleId
   const activeModule = modules.some((item) => item.id === moduleId) ? moduleId : 'overview'
+  const editProductId = Number(new URLSearchParams(location.search).get('edit') ?? 0) || null
 
   async function signOut() {
     await fetch('/api/v1/admin/logout', { method: 'POST', credentials: 'include' }).catch(() => undefined)
@@ -962,7 +986,7 @@ export function KitsAdminPortal() {
     </aside>
     <section className="kits-admin-main">
       <header className="kits-admin-topbar"><div><span>KITS MANAGEMENT WORKSPACE</span><strong>{modules.find((item) => item.id === activeModule)?.label}</strong></div></header>
-      {activeModule === 'overview' ? <DashboardModule />
+      {editProductId && activeModule === 'products' ? <KitsAdminEditPage productId={editProductId} /> : activeModule === 'overview' ? <DashboardModule />
         : activeModule === 'products' ? <ProductsModule />
           : activeModule === 'inventory' ? <InventoryModule />
             : activeModule === 'orders' ? <OrdersModule />
