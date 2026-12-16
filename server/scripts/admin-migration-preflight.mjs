@@ -10,7 +10,7 @@ import { createAdminMigrationSslOptions } from '../src/config/postgres-ssl.mjs'
 const repositoryDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const migrationDir = path.join(repositoryDir, 'server/src/database/admin-postgres-migrations')
 const journalPath = path.join(migrationDir, 'meta/_journal.json')
-const migrationTag = '0011_admin_runtime_user_delete_access'
+const migrationTag = '0012_admin_runtime_administrator_invite_access'
 const tables = [
   'admin_users',
   'admin_invitations',
@@ -25,6 +25,8 @@ const tables = [
   'operations_audit_events',
 ]
 const sequences = [
+  'admin_users_id_seq',
+  'admin_invitations_id_seq',
   'admin_login_attempts_id_seq',
   'admin_sessions_id_seq',
   'admin_audit_logs_id_seq',
@@ -38,9 +40,11 @@ const sequences = [
 const policies = [
   ['admin_runtime_login_read', 'SELECT'],
   ['admin_runtime_login_update', 'UPDATE'],
+  ['admin_runtime_user_insert', 'INSERT'],
   ['admin_runtime_user_delete', 'DELETE'],
   ['admin_runtime_invitation_read', 'SELECT'],
   ['admin_runtime_invitation_update', 'UPDATE'],
+  ['admin_runtime_invitation_insert', 'INSERT'],
   ['admin_runtime_login_attempt_insert', 'INSERT'],
   ['admin_runtime_session_insert', 'INSERT'],
   ['admin_runtime_session_read', 'SELECT'],
@@ -72,14 +76,18 @@ const targetPolicyNames = [
   'admin_runtime_operations_sessions_delete',
   'admin_runtime_operations_audit_insert',
   'admin_runtime_user_delete',
+  'admin_runtime_user_insert',
+  'admin_runtime_invitation_insert',
 ]
 const privileges = [
   { table: 'admin_users', privilege: 'SELECT' },
+  ...['email', 'password_hash', 'full_name', 'role', 'status'].map((column) => ({ table: 'admin_users', column, privilege: 'INSERT' })),
   { table: 'admin_users', privilege: 'DELETE' },
   { table: 'admin_users', column: 'last_login_at', privilege: 'UPDATE' },
   ...['status', 'suspended_at', 'suspended_reason']
     .map((column) => ({ table: 'admin_users', column, privilege: 'UPDATE' })),
   { table: 'admin_invitations', privilege: 'SELECT' },
+  ...['invitation_id', 'admin_user_id', 'email', 'role', 'token_hash', 'expires_at', 'delivery_status'].map((column) => ({ table: 'admin_invitations', column, privilege: 'INSERT' })),
   { table: 'admin_invitations', column: 'token_hash', privilege: 'UPDATE' },
   { table: 'admin_invitations', column: 'expires_at', privilege: 'UPDATE' },
   ...['identity', 'admin_user_id', 'success', 'failure_code', 'request_id', 'ip_hash', 'created_at']
@@ -136,8 +144,8 @@ function roleFromUrl(url) {
 }
 
 export function validateMigrationGates(env) {
-  if (env.ADMIN_MIGRATION_CONFIRMATION !== 'APPLY ADMIN MIGRATION 0011') {
-    throw new Error('Type the exact confirmation: APPLY ADMIN MIGRATION 0011.')
+  if (env.ADMIN_MIGRATION_CONFIRMATION !== 'APPLY ADMIN MIGRATION 0012') {
+    throw new Error('Type the exact confirmation: APPLY ADMIN MIGRATION 0012.')
   }
   if (env.ADMIN_MIGRATION_APPROVED !== 'YES') {
     throw new Error('Set ADMIN_MIGRATION_APPROVED=YES to authorize this one-time run.')
@@ -360,7 +368,7 @@ export function createPreflightReport({ phase, targetIdentity, ledger }) {
     phase,
     targetIdentity,
     migrationTag,
-    ledgerMigrationsVerified: phase === 'pre-migration' ? 11 : 12,
+    ledgerMigrationsVerified: phase === 'pre-migration' ? 12 : 13,
     pendingMigrationTags: ledger.pendingMigrationTags ?? [],
     readOnly: true,
   }

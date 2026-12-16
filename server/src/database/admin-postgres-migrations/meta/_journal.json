@@ -85,6 +85,13 @@
       "when": 1797379202000,
       "tag": "0011_admin_runtime_user_delete_access",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797379203000,
+      "tag": "0012_admin_runtime_administrator_invite_access",
+      "breakpoints": true
     }
   ]
 }

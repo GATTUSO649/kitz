@@ -113,6 +113,18 @@ test('Super Admin console exposes Kits Admin for invitation and role changes', (
   assert.match(source, /kits_admin:\s*['"]Kits Admin['"]/)
 })
 
+test('Admin invitation migration grants only administrator and invitation inserts', () => {
+  const migration = readFileSync(new URL('../../database/admin-postgres-migrations/0012_admin_runtime_administrator_invite_access.sql', import.meta.url), 'utf8')
+  const journal = JSON.parse(readFileSync(new URL('../../database/admin-postgres-migrations/meta/_journal.json', import.meta.url), 'utf8')) as { entries: { tag: string }[] }
+
+  assert.ok(journal.entries.some(({ tag }) => tag === '0012_admin_runtime_administrator_invite_access'))
+  assert.match(migration, /GRANT INSERT \(email, password_hash, full_name, role, status\)[\s\S]+ON TABLE public\.admin_users TO admin_runtime/)
+  assert.match(migration, /GRANT INSERT \(invitation_id, admin_user_id, email, role, token_hash, expires_at, delivery_status\)[\s\S]+ON TABLE public\.admin_invitations TO admin_runtime/)
+  assert.match(migration, /CREATE POLICY admin_runtime_user_insert ON public\.admin_users/)
+  assert.match(migration, /CREATE POLICY admin_runtime_invitation_insert ON public\.admin_invitations/)
+  assert.doesNotMatch(migration, /GRANT\s+ALL\s+PRIVILEGES|ALTER ROLE[^;]*BYPASSRLS|SUPERUSER/i)
+})
+
 test('password reset delivery failures are logged without changing the generic acknowledgement flow', async () => {
   const warnings: { fields: Record<string, unknown>; message: string }[] = []
   await attemptPasswordResetDelivery(
