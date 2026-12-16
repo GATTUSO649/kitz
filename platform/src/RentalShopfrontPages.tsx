@@ -369,8 +369,9 @@ function KitsProductCard({ product, onAdd, onBuyNow, whatsappNumber }: { product
   </article>
 }
 
-function KitsCheckoutOverlay({ product, onClose }: {
+function KitsCheckoutOverlay({ product, cartLines = [], onClose }: {
   product: KitzProduct
+  cartLines?: KitzCartItem[]
   onClose: () => void
 }) {
   const availableVariants = product.variants.filter((variant) => variant.stock > 0)
@@ -488,7 +489,9 @@ function KitsCheckoutOverlay({ product, onClose }: {
           ...(locationMode === 'pin' && latitude !== null && longitude !== null ? { latitude, longitude } : {}),
         }
         const body = {
-          items: [{ variantId: selectedVariant.id, quantity }] ,
+          items: cartLines.length
+            ? cartLines.map((item) => ({ variantId: item.variantId, quantity: item.quantity }))
+            : [{ variantId: selectedVariant.id, quantity }] ,
           ...(locationMode === 'zone' ? { deliveryZoneId: selectedZoneId } : {}),
           email,
           payerPhone: paymentPhone,
@@ -680,6 +683,8 @@ export function KitsPage() {
 
 export function KitsCartPage() {
   const [cart, setCart] = useState<KitzCartItem[]>(readKitsCart)
+  const [checkoutProduct, setCheckoutProduct] = useState<KitzProduct | null>(null)
+  const [checkoutError, setCheckoutError] = useState('')
 
   useEffect(() => {
     let active = true
@@ -703,6 +708,28 @@ export function KitsCartPage() {
   const itemCount = cart.reduce((sum, item) => sum + item.quantity, 0)
   const subtotal = cart.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0)
 
+  async function buyCart() {
+    setCheckoutError('')
+    if (!cart.length) return
+    try {
+      const response = await fetch(`${kitzOrigin}/api/v1/products?limit=60&page=1&sort=name`, { credentials: 'omit' })
+      const payload = await response.json().catch(() => ({})) as KitzProductPage
+      if (!response.ok || !payload.data) throw new Error('The cart could not be opened for checkout.')
+      const cartVariantIds = new Set(cart.map((item) => item.variantId))
+      const product = payload.data.find((item) => item.variants.some((variant) => cartVariantIds.has(variant.id)))
+      if (!product) throw new Error('One or more selected kit variants are no longer available.')
+      setCheckoutProduct({
+        ...product,
+        variants: product.variants.map((variant) => {
+          const line = cart.find((item) => item.variantId === variant.id)
+          return line ? { ...variant, stock: Math.max(variant.stock, line.quantity) } : variant
+        }),
+      })
+    } catch (issue) {
+      setCheckoutError(issue instanceof Error ? issue.message : 'Checkout could not be opened.')
+    }
+  }
+
   function updateQuantity(item: KitzCartItem, quantity: number) {
     setCart((current) => quantity > 0
       ? current.map((entry) => entry.variantId === item.variantId ? { ...entry, quantity: Math.min(5, quantity) } : entry)
@@ -715,9 +742,10 @@ export function KitsCartPage() {
       <div className="kits-cart-heading"><div><span className="hero-eyebrow">MATRIX FOOTBALL KITS</span><h1>Shopping cart</h1></div><span>{itemCount} {itemCount === 1 ? 'kit' : 'kits'}</span></div>
       {cart.length === 0 ? <div className="kits-cart-empty"><ShoppingCart size={34} /><strong>Your cart is empty</strong><span>Add a kit size before checkout.</span><Link className="kits-checkout-primary" to="/kits">Continue shopping</Link></div> : <div className="kits-cart-layout">
         <div className="kits-cart-list">{cart.map((item) => <article className="kits-cart-row" key={item.variantId}>{item.imageUrl ? <img className="kits-cart-row-image" src={item.imageUrl} alt={item.productName} /> : <div className="kits-cart-row-image kits-cart-row-image-empty">KC</div>}<div className="kits-cart-row-main"><strong>{item.productName}</strong><small>Size {item.size}</small><strong>KSh {new Intl.NumberFormat('en-KE').format(item.unitPrice * item.quantity)}</strong></div><div className="kits-cart-controls"><button type="button" aria-label={`Decrease ${item.productName} quantity`} onClick={() => updateQuantity(item, item.quantity - 1)}>−</button><span>{item.quantity}</span><button type="button" aria-label={`Increase ${item.productName} quantity`} onClick={() => updateQuantity(item, item.quantity + 1)}>+</button></div><button type="button" className="kits-cart-remove" onClick={() => updateQuantity(item, 0)}>Remove</button></article>)}</div>
-        <aside className="kits-cart-summary-panel"><h3>Cart total</h3><div className="kits-cart-total"><span>Subtotal</span><strong>KSh {new Intl.NumberFormat('en-KE').format(subtotal)}</strong></div><button type="button" className="kits-checkout-primary" onClick={() => setCart([])}>Clear cart</button><button type="button" className="kits-checkout-primary" onClick={() => { window.location.assign('/checkout') }}>Buy now · KSh {new Intl.NumberFormat('en-KE').format(subtotal)}</button><Link className="kits-checkout-primary" to="/kits">Continue shopping</Link></aside>
+        <aside className="kits-cart-summary-panel"><h3>Cart total</h3><div className="kits-cart-total"><span>Subtotal</span><strong>KSh {new Intl.NumberFormat('en-KE').format(subtotal)}</strong></div>{checkoutError && <p className="kits-checkout-error" role="alert">{checkoutError}</p>}<button type="button" className="kits-checkout-primary" onClick={() => setCart([])}>Clear cart</button><button type="button" className="kits-checkout-primary" onClick={() => void buyCart()}>Buy now · KSh {new Intl.NumberFormat('en-KE').format(subtotal)}</button><Link className="kits-checkout-primary" to="/kits">Continue shopping</Link></aside>
       </div>}
     </section>
+    {checkoutProduct && <KitsCheckoutOverlay product={checkoutProduct} cartLines={cart} onClose={() => setCheckoutProduct(null)} />}
     <KitsFooter />
   </main>
 }
