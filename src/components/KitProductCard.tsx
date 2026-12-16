@@ -18,6 +18,10 @@ export type KitProductCardProduct = {
   reviewCount?: number
   featured?: boolean
   trending?: boolean
+  newArrival?: boolean
+  addToCartEnabled?: boolean
+  buyNowEnabled?: boolean
+  whatsappEnabled?: boolean
   category?: { name: string } | null
   team?: { name: string; slug?: string; logoUrl?: string | null } | null
   league?: { name: string; slug?: string; logoUrl?: string | null } | null
@@ -74,13 +78,13 @@ export function KitProductCard<Product extends KitProductCardProduct>({ product,
       {portalMode && <div className="portal-kit-sizes"><span>Sizes:</span> {product.variants.map((variant) => variant.size).join(', ') || 'Unavailable'}</div>}
       <div className="product-card-actions kit-card-actions">
         {portalMode ? <>
-          <button className="quick-add kit-card-add" type="button" disabled={!selectedVariant} onClick={() => selectedVariant && onAdd(product, selectedVariant)}><ShoppingCart size={15} />Add to Cart</button>
-          <Link className="product-card-buy kit-card-buy" to={productPath} state={{ openBuyFlow: true, selectedVariantId: selectedVariant?.id }} aria-disabled={!selectedVariant} onClick={(event) => { if (!selectedVariant) event.preventDefault() }}><Zap size={15} fill="currentColor" />Buy Now</Link>
+          {product.addToCartEnabled !== false && <button className="quick-add kit-card-add" type="button" disabled={!selectedVariant} onClick={() => selectedVariant && onAdd(product, selectedVariant)}><ShoppingCart size={15} />Add to Cart</button>}
+          {product.buyNowEnabled !== false && <Link className="product-card-buy kit-card-buy" to={productPath} state={{ openBuyFlow: true, selectedVariantId: selectedVariant?.id }} aria-disabled={!selectedVariant} onClick={(event) => { if (!selectedVariant) event.preventDefault() }}><Zap size={15} fill="currentColor" />Buy Now</Link>}
         </> : <>
-          <button className="quick-add kit-card-add" type="button" disabled={!selectedVariant} onClick={() => selectedVariant && onAdd(product, selectedVariant)}><ShoppingCart size={16} />Add to Cart</button>
-          <Link className="product-card-buy kit-card-buy" to={productPath} state={{ openBuyFlow: true, selectedVariantId: selectedVariant?.id }} aria-disabled={!selectedVariant} onClick={(event) => { if (!selectedVariant) event.preventDefault() }}><Zap size={15} fill="currentColor" />Buy Now</Link>
+          {product.addToCartEnabled !== false && <button className="quick-add kit-card-add" type="button" disabled={!selectedVariant} onClick={() => selectedVariant && onAdd(product, selectedVariant)}><ShoppingCart size={16} />Add to Cart</button>}
+          {product.buyNowEnabled !== false && <Link className="product-card-buy kit-card-buy" to={productPath} state={{ openBuyFlow: true, selectedVariantId: selectedVariant?.id }} aria-disabled={!selectedVariant} onClick={(event) => { if (!selectedVariant) event.preventDefault() }}><Zap size={15} fill="currentColor" />Buy Now</Link>}
         </>}
-        {whatsappNumber && <div className="kit-card-whatsapp"><WhatsAppProductLink phone={whatsappNumber} product={product} label={portalMode ? 'WhatsApp' : 'Contact on WhatsApp'} /></div>}
+        {whatsappNumber && product.whatsappEnabled !== false && <div className="kit-card-whatsapp"><WhatsAppProductLink phone={whatsappNumber} product={product} label={portalMode ? 'WhatsApp' : 'Contact on WhatsApp'} /></div>}
       </div>
     </div>
   </article>

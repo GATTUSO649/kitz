@@ -503,6 +503,26 @@ test('jersey products can be classified by league, team and jersey category', ()
   assert.equal(createProductSchema.safeParse({ ...product, jerseyCategoryId: 0 }).success, false)
 })
 
+test('kit publishing actions are validated as product settings', () => {
+  const product = {
+    name: 'Real Madrid',
+    slug: 'real-madrid-home',
+    description: 'Real Madrid home football kit.',
+    price: '2500.00',
+    salePrice: '2200.00',
+    leagueId: 1,
+    jerseyCategoryId: 1,
+    featured: true,
+    published: true,
+    newArrival: true,
+    addToCartEnabled: true,
+    buyNowEnabled: true,
+    whatsappEnabled: true,
+    variants: [{ sku: 'REAL-MADRID-S', size: 'S', stock: 10 }],
+  }
+  assert.equal(createProductSchema.safeParse(product).success, true)
+})
+
 test('product sale pricing stays below the regular price', () => {
   const product = {
     name: 'Match jersey',

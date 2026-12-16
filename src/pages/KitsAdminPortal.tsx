@@ -35,6 +35,10 @@ type ProductRecord = {
   productType: string | null
   description?: string
   cost?: string | null
+  newArrival: boolean
+  addToCartEnabled: boolean
+  buyNowEnabled: boolean
+  whatsappEnabled: boolean
   categoryId?: number | null
   teamId?: number | null
   leagueId?: number | null
@@ -105,7 +109,7 @@ export function KitsAdminLoginPage() {
 
   return <main className="kits-admin-login-page">
     <section className="kits-admin-login-card">
-      <div className="kits-admin-login-brand"><span className="kits-admin-brand-mark"><Shirt size={27} /></span><div><small>MATRIX</small><strong>KITS ADMIN</strong></div></div>
+      <div className="kits-admin-login-brand"><span className="kits-admin-brand-mark"><img src="/matrix-full-logo.png" alt="MATRIX" /></span><div><small>MATRIX</small><strong>KITS ADMIN</strong></div></div>
       <div className="kits-admin-login-heading"><span>SECURE MANAGEMENT ACCESS</span><h1>Sign in to Kits Admin</h1><p>Use your assigned Kits Admin role number or email.</p></div>
       <form onSubmit={(event) => void submit(event)}>
         <label>Role number or email<input value={identity} onChange={(event) => setIdentity(event.target.value)} autoComplete="username" required /></label>
@@ -156,9 +160,10 @@ function DashboardModule() {
 function KitsAdminProductForm({ onCreated, onCancel }: { onCreated: () => void; onCancel: () => void }) {
   const [options, setOptions] = useState<CatalogueOptions>({ leagues: [], teams: [], jerseyCategories: [] })
   const [categories, setCategories] = useState<CategoryRecord[]>([])
-  const [selectedTeamId, setSelectedTeamId] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [files, setFiles] = useState<File[]>([])
+  const [mainIndex, setMainIndex] = useState(0)
 
   useEffect(() => {
     let active = true
@@ -173,48 +178,59 @@ function KitsAdminProductForm({ onCreated, onCancel }: { onCreated: () => void; 
     return () => { active = false }
   }, [])
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  async function createKit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setBusy(true)
     setError('')
     const form = new FormData(event.currentTarget)
     const name = String(form.get('name') ?? '').trim()
-    const slug = String(form.get('slug') ?? '').trim() || name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
-    const team = options.teams.find((item) => item.id === selectedTeamId)
+    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+    if (!files.length) { setError('Choose a main product image.'); setBusy(false); return }
     const sizes = ['S', 'M', 'L', 'XL', 'XXL']
     const variants = sizes.map((size) => ({
       sku: `${slug}-${size}`.toUpperCase(),
       size,
       stock: Number(form.get(`stock-${size}`) ?? 0),
-      price: String(form.get(`variant-price-${size}`) ?? '').trim() || null,
-    })).filter((variant) => variant.stock > 0 || variant.price !== null)
-    if (!variants.length) {
-      setError('Add stock or a size-specific price for at least one size.')
-      setBusy(false)
-      return
-    }
+      price: null,
+    }))
     try {
-      await kitsAdminRequest<{ id: number }>('/api/v1/admin/products', {
+      const created = await kitsAdminRequest<{ id: number }>('/api/v1/admin/products', {
         method: 'POST',
         body: JSON.stringify({
           name, slug,
           description: String(form.get('description') ?? '').trim(),
-          price: String(form.get('price') ?? '').trim(),
-          salePrice: String(form.get('salePrice') ?? '').trim() || null,
-          cost: String(form.get('cost') ?? '').trim() || null,
+          price: String(form.get('salePrice') ?? '').trim() || String(form.get('price') ?? '').trim(),
+          salePrice: String(form.get('salePrice') ?? '').trim() ? String(form.get('price') ?? '').trim() : null,
           season: String(form.get('season') ?? '').trim() || null,
-          productType: String(form.get('productType') ?? '').trim() || null,
           categoryId: Number(form.get('categoryId') ?? 0) || null,
-          leagueId: team?.leagueId ?? null,
-          teamId: team?.id ?? null,
+          leagueId: Number(form.get('leagueId') ?? 0) || null,
           jerseyCategoryId: Number(form.get('jerseyCategoryId') ?? 0) || null,
-          imageUrl: String(form.get('imageUrl') ?? '').trim() || null,
           featured: form.get('featured') === 'on',
           published: form.get('published') === 'on',
-          trending: false,
+          trending: form.get('newArrival') === 'on',
+          newArrival: form.get('newArrival') === 'on',
+          addToCartEnabled: form.get('addToCart') === 'on',
+          buyNowEnabled: form.get('buyNow') === 'on',
+          whatsappEnabled: form.get('whatsapp') === 'on',
           variants,
         }),
       })
+      let mainImageId: number | null = null
+      for (let index = 0; index < files.length; index += 1) {
+        const file = files[index]
+        const response = await fetch(`/api/v1/admin/kits/products/${created.id}/images`, {
+          method: 'POST', credentials: 'include',
+          headers: { 'Content-Type': 'application/octet-stream', 'X-Image-Alt': `${name} football kit` },
+          body: await file.arrayBuffer(),
+        })
+        const payload = await response.json().catch(() => ({})) as ApiPayload<{ id: number }>
+        if (!response.ok || !payload.data) throw new Error(payload.error?.message ?? 'Image upload failed.')
+        if (index === mainIndex) mainImageId = payload.data.id
+      }
+      if (mainImageId) {
+        const mainResponse = await fetch(`/api/v1/admin/kits/products/${created.id}/images/${mainImageId}`, { method: 'PATCH', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ isPrimary: true }) })
+        if (!mainResponse.ok) throw new Error('The main product image could not be selected.')
+      }
       onCreated()
     } catch (issue) {
       setError(issue instanceof Error ? issue.message : 'The kit could not be created.')
@@ -223,53 +239,88 @@ function KitsAdminProductForm({ onCreated, onCancel }: { onCreated: () => void; 
     }
   }
 
-  return <form className="kits-admin-product-form" onSubmit={(event) => void submit(event)}>
+  return <form className="kits-admin-product-form" onSubmit={(event) => void createKit(event)}>
     <div className="kits-admin-form-heading"><div><span>NEW FOOTBALL KIT</span><h2>Create catalogue item</h2></div><button type="button" onClick={onCancel}>Close</button></div>
     {error && <KitsAdminError message={error} />}
     <div className="kits-admin-form-grid">
-      <label>Product name<input name="name" required minLength={2} maxLength={180} /></label>
-      <label>Slug<input name="slug" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" placeholder="auto-generated when empty" /></label>
-      <label>Season<input name="season" placeholder="2025/26" /></label>
-      <label>Condition<select name="productType"><option value="">Not set</option><option value="new">New</option><option value="second_hand">Second hand</option></select></label>
-      <label>Regular price<input name="price" required inputMode="decimal" pattern="[0-9]+(?:\\.[0-9]{1,2})?" /></label>
-      <label>Sale price<input name="salePrice" inputMode="decimal" pattern="[0-9]+(?:\\.[0-9]{1,2})?" /></label>
-      <label>Cost<input name="cost" inputMode="decimal" pattern="[0-9]+(?:\\.[0-9]{1,2})?" /></label>
+      <label>Product name (team name)<input name="name" required minLength={2} maxLength={180} /></label>
+      <label>Season (optional)<input name="season" placeholder="2025/26" /></label>
+      <label>Selling price (KSh)<input name="price" required inputMode="decimal" pattern="[0-9]+(?:\\.[0-9]{1,2})?" /></label>
+      <label>Previous price (KSh)<input name="salePrice" inputMode="decimal" pattern="[0-9]+(?:\\.[0-9]{1,2})?" /></label>
       <label>Category<select name="categoryId"><option value="">Uncategorised</option>{categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-      <label>Team<select name="teamId" value={selectedTeamId} onChange={(event) => setSelectedTeamId(Number(event.target.value))}><option value="0">Select team</option>{options.teams.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-      <label>Jersey style<select name="jerseyCategoryId"><option value="">Not set</option>{options.jerseyCategories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      <label>League<select name="leagueId" required><option value="">Select league</option>{options.leagues.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      <label>Kit classification<select name="jerseyCategoryId"><option value="">Not set</option>{options.jerseyCategories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
       <label className="kits-admin-form-wide">Description<textarea name="description" required minLength={5} maxLength={10000} rows={4} /></label>
-      <label className="kits-admin-form-wide">Primary HTTPS image URL<input name="imageUrl" type="url" placeholder="https://..." /></label>
     </div>
-    <div className="kits-admin-size-grid"><span>Size-specific stock</span>{['S', 'M', 'L', 'XL', 'XXL'].map((size) => <label key={size}>{size}<input name={`stock-${size}`} type="number" min="0" max="100000" defaultValue="0" /><small>Stock</small><input name={`variant-price-${size}`} inputMode="decimal" placeholder="Optional price" /></label>)}</div>
-    <div className="kits-admin-form-options"><label><input name="featured" type="checkbox" />Featured kit</label><label><input name="published" type="checkbox" />Publish immediately</label></div>
+    <label className="kits-admin-form-wide">Product images<input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(event) => { const selected = Array.from(event.target.files ?? []); setFiles(selected); setMainIndex(0) }} /></label>
+    {files.length > 0 && <div className="kits-admin-image-list">{files.map((file, index) => <article key={`${file.name}-${index}`}><img src={URL.createObjectURL(file)} alt={file.name} /><label><input type="radio" checked={mainIndex === index} onChange={() => setMainIndex(index)} />Main image</label><button type="button" onClick={() => { setFiles((current) => current.filter((_, itemIndex) => itemIndex !== index)); setMainIndex((current) => current === index ? 0 : current > index ? current - 1 : current) }}>Remove</button></article>)}</div>}
+    <div className="kits-admin-size-grid"><span>Available sizes and stock</span>{['S', 'M', 'L', 'XL', 'XXL'].map((size) => <label key={size}>{size}<input name={`stock-${size}`} type="number" min="0" max="100000" defaultValue="0" /><small>Quantity</small></label>)}</div>
+    <div className="kits-admin-form-options"><label><input name="published" type="checkbox" />Published</label><label><input name="featured" type="checkbox" />Featured kit</label><label><input name="newArrival" type="checkbox" />New arrival</label><label><input name="addToCart" type="checkbox" defaultChecked />Add to Cart</label><label><input name="buyNow" type="checkbox" defaultChecked />Buy Now</label><label><input name="whatsapp" type="checkbox" defaultChecked />WhatsApp</label></div>
     <button className="kits-admin-primary" type="submit" disabled={busy}>{busy ? 'Creating kit…' : 'Create football kit'}</button>
   </form>
 }
 
 function KitsAdminProductEditForm({ product, onSaved, onCancel }: { product: ProductRecord; onSaved: () => void; onCancel: () => void }) {
+  const [options, setOptions] = useState<CatalogueOptions>({ leagues: [], teams: [], jerseyCategories: [] })
+  const [categories, setCategories] = useState<CategoryRecord[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [existingImages, setExistingImages] = useState(product.images ?? [])
+  const [newFiles, setNewFiles] = useState<File[]>([])
+  const [primaryImage, setPrimaryImage] = useState<string>(product.images?.find((image) => image.isPrimary)?.id ? `existing-${product.images.find((image) => image.isPrimary)?.id}` : 'existing-first')
+
+  useEffect(() => {
+    Promise.all([
+      kitsAdminRequest<CatalogueOptions>('/api/v1/admin/catalogue-options'),
+      kitsAdminRequest<CategoryRecord[]>('/api/v1/admin/categories'),
+    ]).then(([catalogue, categoryRows]) => { setOptions(catalogue); setCategories(categoryRows) })
+      .catch((issue) => setError(issue instanceof Error ? issue.message : 'Catalogue options are unavailable.'))
+  }, [])
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setBusy(true)
     setError('')
     const form = new FormData(event.currentTarget)
+    const sizes = ['S', 'M', 'L', 'XL', 'XXL']
+    const variants = sizes.map((size) => {
+      const existing = product.variants?.find((variant) => variant.size === size)
+      return { sku: existing?.id ? `${product.slug}-${size}`.toUpperCase() : `${String(form.get('name')).trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${size}`.toUpperCase(), size, stock: Number(form.get(`stock-${size}`) ?? existing?.stock ?? 0), price: existing?.price ?? null }
+    })
     try {
       await kitsAdminRequest<{ id: number }>(`/api/v1/admin/products/${product.id}`, {
         method: 'PATCH', body: JSON.stringify({
           name: String(form.get('name')).trim(),
           description: String(form.get('description')).trim(),
-          price: String(form.get('price')).trim(),
-          salePrice: String(form.get('salePrice') ?? '').trim() || null,
-          cost: String(form.get('cost') ?? '').trim() || null,
+          price: String(form.get('salePrice') ?? '').trim() || String(form.get('price')).trim(),
+          salePrice: String(form.get('salePrice') ?? '').trim() ? String(form.get('price')).trim() : null,
           season: String(form.get('season') ?? '').trim() || null,
-          productType: String(form.get('productType') ?? '').trim() || null,
-          imageUrl: String(form.get('imageUrl') ?? '').trim() || null,
+          categoryId: Number(form.get('categoryId') ?? 0) || null,
+          leagueId: Number(form.get('leagueId') ?? 0) || null,
+          jerseyCategoryId: Number(form.get('jerseyCategoryId') ?? 0) || null,
           featured: form.get('featured') === 'on',
           published: form.get('published') === 'on',
-          trending: false,
+          trending: form.get('newArrival') === 'on',
+          newArrival: form.get('newArrival') === 'on',
+          addToCartEnabled: form.get('addToCart') === 'on',
+          buyNowEnabled: form.get('buyNow') === 'on',
+          whatsappEnabled: form.get('whatsapp') === 'on',
+          variants,
         }),
       })
+
+      for (const image of existingImages) {
+        await fetch(`/api/v1/admin/kits/products/${product.id}/images/${image.id}`, { method: 'PATCH', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sortOrder: existingImages.indexOf(image), isPrimary: primaryImage === `existing-${image.id}` }) })
+      }
+      let uploadedPrimaryId: number | null = null
+      for (let index = 0; index < newFiles.length; index += 1) {
+        const file = newFiles[index]
+        const response = await fetch(`/api/v1/admin/kits/products/${product.id}/images`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/octet-stream', 'X-Image-Alt': `${String(form.get('name')).trim()} football kit` }, body: await file.arrayBuffer() })
+        const payload = await response.json().catch(() => ({})) as ApiPayload<{ id: number }>
+        if (!response.ok || !payload.data) throw new Error(payload.error?.message ?? 'Image upload failed.')
+        if (primaryImage === `new-${index}`) uploadedPrimaryId = payload.data.id
+      }
+      if (uploadedPrimaryId) await fetch(`/api/v1/admin/kits/products/${product.id}/images/${uploadedPrimaryId}`, { method: 'PATCH', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ isPrimary: true }) })
       onSaved()
     } catch (issue) {
       setError(issue instanceof Error ? issue.message : 'The kit could not be updated.')
@@ -277,11 +328,33 @@ function KitsAdminProductEditForm({ product, onSaved, onCancel }: { product: Pro
       setBusy(false)
     }
   }
+
+  async function removeExistingImage(imageId: number) {
+    try {
+      const response = await fetch(`/api/v1/admin/kits/products/${product.id}/images/${imageId}`, { method: 'DELETE', credentials: 'include' })
+      if (!response.ok) throw new Error('The image could not be removed.')
+      setExistingImages((current) => current.filter((image) => image.id !== imageId))
+    } catch (issue) { setError(issue instanceof Error ? issue.message : 'The image could not be removed.') }
+  }
+
   return <form className="kits-admin-product-form" onSubmit={(event) => void submit(event)}>
     <div className="kits-admin-form-heading"><div><span>EDIT FOOTBALL KIT</span><h2>{product.name}</h2></div><button type="button" onClick={onCancel}>Close</button></div>
     {error && <KitsAdminError message={error} />}
-    <div className="kits-admin-form-grid"><label>Product name<input name="name" required defaultValue={product.name} /></label><label>Season<input name="season" defaultValue={product.season ?? ''} /></label><label>Condition<select name="productType" defaultValue={product.productType ?? ''}><option value="">Not set</option><option value="new">New</option><option value="second_hand">Second hand</option></select></label><label>Regular price<input name="price" required defaultValue={product.price} /></label><label>Sale price<input name="salePrice" defaultValue={product.salePrice ?? ''} /></label><label>Cost<input name="cost" defaultValue={product.cost ?? ''} /></label><label className="kits-admin-form-wide">Description<textarea name="description" required minLength={5} rows={4} defaultValue={product.description ?? ''} /></label><label className="kits-admin-form-wide">Primary HTTPS image URL<input name="imageUrl" type="url" defaultValue={product.imageUrl ?? ''} /></label></div>
-    <div className="kits-admin-form-options"><label><input name="featured" type="checkbox" defaultChecked={product.featured} />Featured kit</label><label><input name="published" type="checkbox" defaultChecked={product.published} />Published</label></div>
+    <div className="kits-admin-form-grid">
+      <label>Product name (team name)<input name="name" required defaultValue={product.name} /></label>
+      <label>Season (optional)<input name="season" defaultValue={product.season ?? ''} /></label>
+      <label>Selling price (KSh)<input name="price" required defaultValue={product.salePrice ?? product.price} /></label>
+      <label>Previous price (KSh)<input name="salePrice" defaultValue={product.salePrice ? product.price : ''} /></label>
+      <label>Category<select name="categoryId" defaultValue={product.categoryId ?? ''}><option value="">Uncategorised</option>{categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      <label>League<select name="leagueId" required defaultValue={product.leagueId ?? ''}><option value="">Select league</option>{options.leagues.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      <label>Kit classification<select name="jerseyCategoryId" defaultValue={product.jerseyCategoryId ?? ''}><option value="">Not set</option>{options.jerseyCategories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      <label className="kits-admin-form-wide">Description<textarea name="description" required minLength={5} rows={4} defaultValue={product.description ?? ''} /></label>
+    </div>
+    <div className="kits-admin-form-wide"><strong>Existing and replacement images</strong><div className="kits-admin-image-list">{existingImages.map((image) => <article key={image.id}><img src={image.imageUrl} alt="Existing product" /><label><input type="radio" checked={primaryImage === `existing-${image.id}`} onChange={() => setPrimaryImage(`existing-${image.id}`)} />Main image</label><button type="button" onClick={() => void removeExistingImage(image.id)}>Remove</button></article>)}</div></div>
+    <label className="kits-admin-form-wide">Add product images<input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(event) => setNewFiles(Array.from(event.target.files ?? []))} /></label>
+    {newFiles.length > 0 && <div className="kits-admin-image-list">{newFiles.map((file, index) => <article key={`${file.name}-${index}`}><img src={URL.createObjectURL(file)} alt={file.name} /><label><input type="radio" checked={primaryImage === `new-${index}`} onChange={() => setPrimaryImage(`new-${index}`)} />Main image</label><button type="button" onClick={() => setNewFiles((current) => current.filter((_, itemIndex) => itemIndex !== index))}>Remove</button></article>)}</div>}
+    <div className="kits-admin-size-grid"><span>Available sizes and stock</span>{['S', 'M', 'L', 'XL', 'XXL'].map((size) => { const variant = product.variants?.find((item) => item.size === size); return <label key={size}>{size}<input name={`stock-${size}`} type="number" min="0" max="100000" defaultValue={variant?.stock ?? 0} /><small>Quantity</small></label> })}</div>
+    <div className="kits-admin-form-options"><label><input name="published" type="checkbox" defaultChecked={product.published} />Published</label><label><input name="featured" type="checkbox" defaultChecked={product.featured} />Featured kit</label><label><input name="newArrival" type="checkbox" defaultChecked={product.newArrival} />New arrival</label><label><input name="addToCart" type="checkbox" defaultChecked={product.addToCartEnabled} />Add to Cart</label><label><input name="buyNow" type="checkbox" defaultChecked={product.buyNowEnabled} />Buy Now</label><label><input name="whatsapp" type="checkbox" defaultChecked={product.whatsappEnabled} />WhatsApp</label></div>
     <button className="kits-admin-primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save kit changes'}</button>
   </form>
 }
@@ -359,10 +432,10 @@ function ProductsModule() {
     {editingProduct && <KitsAdminProductEditForm product={editingProduct} onSaved={() => { setEditingProduct(null); void loadProducts() }} onCancel={() => setEditingProduct(null)} />}
     {uploadingProduct && <KitsAdminImageUpload product={uploadingProduct} onUploaded={() => { setUploadingProduct(null); void loadProducts() }} onCancel={() => setUploadingProduct(null)} />}
     {error && <KitsAdminError message={error} />}
-    <div className="kits-admin-toolbar"><label><Search size={17} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search kit, club or league" /></label><span>{filtered.length} products</span></div>
+    <div className="kits-admin-toolbar"><label><Search size={17} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search team, league or category" /></label><span>{filtered.length} products</span></div>
     <div className="kits-admin-table-wrap"><table className="kits-admin-table"><thead><tr><th>Kit</th><th>Club / league</th><th>Price</th><th>Stock</th><th>Status</th><th>Action</th></tr></thead><tbody>{filtered.map((product) => {
       const stock = product.variants?.reduce((sum, variant) => sum + variant.stock, 0) ?? 0
-      return <tr key={product.id}><td><strong>{product.name}</strong><small>{product.season ?? 'Season not set'} · {product.productType ?? 'Condition not set'}</small></td><td>{product.team?.name ?? '—'}<small>{product.league?.name ?? 'League not set'}</small></td><td>KSh {Number(product.salePrice ?? product.price).toLocaleString('en-KE')}</td><td>{stock}</td><td><span className={product.published ? 'kits-admin-status is-live' : 'kits-admin-status'}>{product.published ? 'Published' : 'Draft'}</span></td><td><div className="kits-admin-row-actions"><button className="kits-admin-table-action" type="button" onClick={() => setEditingProduct(product)}>Edit</button><button className="kits-admin-table-action" type="button" onClick={() => setUploadingProduct(product)}>Upload image</button><button className="kits-admin-table-action" type="button" onClick={() => void togglePublished(product)}>{product.published ? 'Unpublish' : 'Publish'}</button></div></td></tr>
+      return <tr key={product.id}><td><strong>{product.name}</strong><small>{product.season ?? 'Season not set'}</small></td><td>{product.team?.name ?? '—'}<small>{product.league?.name ?? 'League not set'}</small></td><td>KSh {Number(product.salePrice ?? product.price).toLocaleString('en-KE')}</td><td>{stock}</td><td><span className={product.published ? 'kits-admin-status is-live' : 'kits-admin-status'}>{product.published ? 'Published' : 'Draft'}</span></td><td><div className="kits-admin-row-actions"><button className="kits-admin-table-action" type="button" onClick={() => setEditingProduct(product)}>Edit</button><button className="kits-admin-table-action" type="button" onClick={() => setUploadingProduct(product)}>Upload image</button><button className="kits-admin-table-action" type="button" onClick={() => void togglePublished(product)}>{product.published ? 'Unpublish' : 'Publish'}</button></div></td></tr>
     })}</tbody></table></div>
   </section>
 }
@@ -802,7 +875,7 @@ export function KitsAdminPortal() {
 
   return <main className="kits-admin-shell">
     <aside className="kits-admin-sidebar">
-      <div className="kits-admin-brand"><span><Shirt size={23} /></span><div><small>MATRIX</small><strong>KITS ADMIN</strong></div></div>
+      <div className="kits-admin-brand"><span><img src="/matrix-full-logo.png" alt="MATRIX" /></span><div><small>MATRIX</small><strong>KITS ADMIN</strong></div></div>
       <nav aria-label="Kits Admin modules">{modules.map((item) => {
         const Icon = item.icon
         return <button type="button" key={item.id} className={activeModule === item.id ? 'active' : ''} onClick={() => navigate(`/kits-admin/dashboard?module=${item.id}`)}><Icon size={18} /><span>{item.label}</span></button>

@@ -77,7 +77,7 @@ type HomepageSlide = {
 }
 type HomepageTeam = { id: number; name: string; slug: string; productCount: number }
 type HomepageLeague = { id: number; name: string; slug: string; country: string; countryCode: string; season: string; teams: (HomepageTeam & { leagueId: number; sortOrder: number })[] }
-type HomepageData = { slides: HomepageSlide[]; leagues: HomepageLeague[] }
+type HomepageData = { slides: HomepageSlide[]; leagues: HomepageLeague[]; jerseyCategories: { id: number; name: string; slug: string }[] }
 type CartLine = { productId: number; variantId?: number; name: string; price: number; imageUrl: string | null; size: string; stock: number; quantity: number }
 type AccountUser = { id: number; email: string; fullName: string; phone: string | null }
 type AccountSummary = { orderCount: number; savedAddressCount: number; wishlistCount: number }
@@ -467,7 +467,10 @@ function App() {
       return matchesQuery && matchesCategory
     })
   }, [products, query, activeCategory])
-  const homeCategoryOptions = (homepageQuery.data?.leagues ?? []).map((league) => league.name).sort((left, right) => left.localeCompare(right))
+  const homeCategoryOptions = [...new Set([
+    ...(homepageQuery.data?.leagues ?? []).map((league) => league.name),
+    ...(homepageQuery.data?.jerseyCategories ?? []).map((category) => category.name),
+  ])].sort((left, right) => left.localeCompare(right))
   const homeFeaturedProducts = visibleProducts
 
   const itemCount = cart.reduce((total, line) => total + line.quantity, 0)

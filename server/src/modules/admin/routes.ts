@@ -139,6 +139,10 @@ const productFieldsSchema = z.object({
   featured: z.boolean().default(false),
   published: z.boolean().default(false),
   trending: z.boolean().default(false),
+  newArrival: z.boolean().default(false),
+  addToCartEnabled: z.boolean().default(true),
+  buyNowEnabled: z.boolean().default(true),
+  whatsappEnabled: z.boolean().default(true),
   variants: z.array(variantInput).min(1).max(40).superRefine((variants, context) => {
     const sizes = new Set<string>()
     const skus = new Set<string>()
@@ -155,7 +159,7 @@ export const createProductSchema = productFieldsSchema.superRefine((value, conte
     context.addIssue({ code: 'custom', path: ['salePrice'], message: 'Sale price must be less than the regular price.' })
   }
 })
-const patchProductSchema = productFieldsSchema.omit({ variants: true, slug: true }).partial().superRefine((value, context) => {
+const patchProductSchema = productFieldsSchema.omit({ slug: true }).partial().superRefine((value, context) => {
   if (value.salePrice && value.price && Number(value.salePrice) >= Number(value.price)) {
     context.addIssue({ code: 'custom', path: ['salePrice'], message: 'Sale price must be less than the regular price.' })
   }
@@ -314,6 +318,7 @@ adminRouter.get('/products', async (_request, response) => {
     ...product,
     team: product.teamId ? teamById.get(product.teamId) ?? null : null,
     league: product.teamId ? leagueById.get(teamById.get(product.teamId)?.leagueId ?? -1) ?? null : null,
+    leagueId: product.teamId ? teamById.get(product.teamId)?.leagueId ?? null : null,
     jerseyCategory: product.jerseyCategoryId ? jerseyCategoryById.get(product.jerseyCategoryId) ?? null : null,
     variants: variantsByProduct.get(product.id) ?? [],
     images: imagesByProduct.get(product.id) ?? [],
@@ -720,9 +725,6 @@ adminRouter.post('/products', async (request, response) => {
       response.status(400).json({ error: { code: 'INVALID_TEAM', message: 'Choose an active team from the selected league.' } })
       return
     }
-  } else if (input.data.leagueId) {
-    response.status(400).json({ error: { code: 'INVALID_TEAM', message: 'Choose a team from the selected league.' } })
-    return
   }
   if (input.data.jerseyCategoryId) {
     const [jerseyCategory] = await db.select({ id: jerseyCategories.id, active: jerseyCategories.active }).from(jerseyCategories)
@@ -743,6 +745,18 @@ adminRouter.post('/products', async (request, response) => {
   let productId: number
   try {
     productId = await db.transaction(async (transaction) => {
+    let teamId = input.data.teamId ?? null
+    if (!teamId && input.data.leagueId) {
+      const teamSlug = input.data.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+      const [existingTeam] = await transaction.select({ id: teams.id }).from(teams)
+        .where(and(eq(teams.leagueId, input.data.leagueId), sql`LOWER(${teams.name}) = LOWER(${input.data.name})`)).limit(1)
+      if (existingTeam) {
+        teamId = existingTeam.id
+      } else {
+        const [createdTeam] = await transaction.insert(teams).values({ leagueId: input.data.leagueId, name: input.data.name, slug: teamSlug, active: true }).returning({ id: teams.id })
+        teamId = createdTeam.id
+      }
+    }
     const [created] = await transaction.insert(products).values({
       name: input.data.name,
       slug: input.data.slug,
@@ -753,12 +767,16 @@ adminRouter.post('/products', async (request, response) => {
       season: input.data.season ?? null,
       productType: input.data.productType ?? null,
       categoryId: input.data.categoryId ?? null,
-      teamId: input.data.teamId ?? null,
+      teamId,
       jerseyCategoryId: input.data.jerseyCategoryId ?? null,
       imageUrl: input.data.imageUrl ?? null,
       featured: input.data.featured,
       published: input.data.published,
       trending: input.data.trending,
+      newArrival: input.data.newArrival,
+      addToCartEnabled: input.data.addToCartEnabled,
+      buyNowEnabled: input.data.buyNowEnabled,
+      whatsappEnabled: input.data.whatsappEnabled,
     }).returning({ id: products.id })
     await transaction.insert(productVariants).values(input.data.variants.map((variant) => ({ ...variant, productId: created.id })))
     if (input.data.variants.some((variant) => variant.stock > 0)) {
@@ -796,6 +814,8 @@ adminRouter.patch('/products/:id', async (request, response) => {
     id: products.id,
     price: products.price,
     salePrice: products.salePrice,
+    name: products.name,
+    slug: products.slug,
     teamId: products.teamId,
     leagueId: teams.leagueId,
   }).from(products).leftJoin(teams, eq(products.teamId, teams.id)).where(eq(products.id, id.data)).limit(1)
@@ -829,8 +849,36 @@ adminRouter.patch('/products/:id', async (request, response) => {
       return
     }
   }
-  const { leagueId: _leagueId, ...productChanges } = input.data
-  await db.update(products).set(productChanges).where(eq(products.id, id.data))
+  const { leagueId: _leagueId, variants, ...productChanges } = input.data
+  await db.transaction(async (transaction) => {
+    await transaction.update(products).set(productChanges).where(eq(products.id, id.data))
+    if (input.data.teamId !== undefined || input.data.leagueId !== undefined || input.data.name !== undefined) {
+      const targetLeagueId = effectiveLeagueId
+      const targetTeamId = effectiveTeamId
+      if (targetTeamId && targetLeagueId) {
+        const teamSlug = (input.data.name ?? existing.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+        await transaction.update(teams).set({ name: input.data.name ?? existing.name, slug: teamSlug, leagueId: targetLeagueId }).where(eq(teams.id, targetTeamId))
+      }
+    }
+    if (variants) {
+      for (const variant of variants) {
+        const [existingVariant] = await transaction.select({ id: productVariants.id, stock: productVariants.stock }).from(productVariants)
+          .where(and(eq(productVariants.productId, id.data), eq(productVariants.size, variant.size))).limit(1)
+        if (existingVariant) {
+          await transaction.update(productVariants).set({ stock: variant.stock, price: variant.price ?? null, sku: variant.sku }).where(eq(productVariants.id, existingVariant.id))
+          const stockDelta = variant.stock - existingVariant.stock
+          if (stockDelta !== 0) await transaction.insert(inventoryMovements).values({ variantId: existingVariant.id, movementType: stockDelta > 0 ? 'restock' : 'adjustment', quantityChange: stockDelta, note: 'Kits Admin stock update' })
+        } else {
+          const [createdVariant] = await transaction.insert(productVariants).values({ ...variant, productId: id.data }).returning({ id: productVariants.id })
+          if (variant.stock > 0) await transaction.insert(inventoryMovements).values({ variantId: createdVariant.id, movementType: 'restock', quantityChange: variant.stock, note: 'Kits Admin stock update' })
+        }
+      }
+      const submittedSizes = variants.map((variant) => variant.size)
+      if (submittedSizes.length) {
+        await transaction.delete(productVariants).where(and(eq(productVariants.productId, id.data), sql`${productVariants.size} NOT IN (${sql.join(submittedSizes.map((size) => sql`${size}`), sql`, `)})`))
+      }
+    }
+  })
   const actor = authenticatedAdmin(request)
   if (actor) await recordAdminAudit(actor.id, 'product.updated', 'product', String(id.data))
   response.json({ data: { id: id.data } })

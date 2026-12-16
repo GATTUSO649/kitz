@@ -105,6 +105,10 @@ export const products = mysqlTable('products', {
   published: boolean('published').default(false).notNull(),
   featured: boolean('featured').default(false).notNull(),
   trending: boolean('trending').default(false).notNull(),
+  newArrival: boolean('new_arrival').default(false).notNull(),
+  addToCartEnabled: boolean('add_to_cart_enabled').default(true).notNull(),
+  buyNowEnabled: boolean('buy_now_enabled').default(true).notNull(),
+  whatsappEnabled: boolean('whatsapp_enabled').default(true).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().$onUpdateFn(() => new Date()).notNull(),
 }, (table) => [index('products_category_published_idx').on(table.categoryId, table.published)])
