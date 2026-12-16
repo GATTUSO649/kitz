@@ -165,6 +165,8 @@
 .kits-admin-table th { border-bottom-color: #343a42; background: #171b20; color: #75aaff; }
 .kits-admin-table td { border-bottom-color: #30363d; color: #f4f7fb; }
 .kits-admin-table tbody tr:hover td { background: #171b20; }
+.kits-admin-delete-action { border-color: #a94a58; background: #4a171d; color: #fff; }
+.kits-admin-delete-action { border-color: #a94a58; background: #4a171d; color: #fff; }
 .kits-admin-table-action,
 .kits-admin-action-chip { border-color: #2f6fad; background: #0f2d4f; color: #fff; }
 .kits-admin-status { background: #29303a; color: #dce7f4; }

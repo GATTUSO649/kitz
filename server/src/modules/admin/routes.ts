@@ -544,11 +544,13 @@ adminRouter.delete('/products/:id/images/:imageId', async (request, response) =>
   const [image] = await db.select().from(productImages)
     .where(and(eq(productImages.id, imageId.data), eq(productImages.productId, productId.data))).limit(1)
   if (!image) return response.status(404).json({ error: { code: 'IMAGE_NOT_FOUND', message: 'Product image not found.' } })
-  try {
-    await deleteProductImage(image.publicId)
-  } catch (error) {
-    if (!(error instanceof ImageStorageError)) throw error
-    return response.status(error.statusCode).json({ error: { code: 'IMAGE_DELETE_FAILED', message: error.message } })
+  if (!image.publicId.startsWith('remote-')) {
+    try {
+      await deleteProductImage(image.publicId)
+    } catch (error) {
+      if (!(error instanceof ImageStorageError)) throw error
+      return response.status(error.statusCode).json({ error: { code: 'IMAGE_DELETE_FAILED', message: error.message } })
+    }
   }
 
   await db.transaction(async (transaction) => {
@@ -979,9 +981,26 @@ adminRouter.delete('/products/:id', async (request, response) => {
     response.status(503).json({ error: { code: 'DATABASE_UNAVAILABLE', message: 'Catalogue services are not configured.' } })
     return
   }
-  await db.update(products).set({ published: false }).where(eq(products.id, id.data))
+  const [existing] = await db.select({ id: products.id }).from(products).where(eq(products.id, id.data)).limit(1)
+  if (!existing) {
+    response.status(404).json({ error: { code: 'PRODUCT_NOT_FOUND', message: 'The kit was not found.' } })
+    return
+  }
+  const [orderReference] = await db.select({ productId: orderItems.productId }).from(orderItems).where(eq(orderItems.productId, id.data)).limit(1)
+  if (orderReference) {
+    await db.update(products).set({ published: false }).where(eq(products.id, id.data))
+    const actor = authenticatedAdmin(request)
+    if (actor) await recordAdminAudit(actor.id, 'product.unpublished', 'product', String(id.data))
+    response.status(409).json({ error: { code: 'PRODUCT_HAS_ORDERS', message: 'This kit has existing orders, so it was unpublished instead of deleted.' } })
+    return
+  }
+  await db.transaction(async (transaction) => {
+    await transaction.delete(productImages).where(eq(productImages.productId, id.data))
+    await transaction.delete(productVariants).where(eq(productVariants.productId, id.data))
+    await transaction.delete(products).where(eq(products.id, id.data))
+  })
   const actor = authenticatedAdmin(request)
-  if (actor) await recordAdminAudit(actor.id, 'product.unpublished', 'product', String(id.data))
+  if (actor) await recordAdminAudit(actor.id, 'product.deleted', 'product', String(id.data))
   response.status(204).end()
 })
 

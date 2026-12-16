@@ -564,7 +564,7 @@ function KitsHeader() {
   return <header className="marketplace-header rental-shop-header kits-header">
     <Link to="/kits" className="market-brand" aria-label="MATRIX Football Kits home"><SiteImage slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" /></Link>
     <nav aria-label="Football kits navigation"><Link className="market-home" to="/kits">Football Kits</Link><Link to="/marketplace">Second-Hand</Link><Link to="/rental-shop">Shops</Link></nav>
-    <div className="market-actions"><Link className="kits-cart-link" to="/kits" aria-label={`Add to Cart, ${cartCount} items`}><ShoppingCart size={20} /><b>{cartCount}</b></Link><Link className="rent-shop-link" to="/kits/login">Customer Login</Link></div>
+    <div className="market-actions"><Link className="kits-cart-link" to="/kits/cart" aria-label={`Shopping cart, ${cartCount} items`}><ShoppingCart size={20} /><b>{cartCount}</b></Link><Link className="rent-shop-link" to="/kits/login">Customer Login</Link></div>
   </header>
 }
 
@@ -655,6 +655,33 @@ export function KitsPage() {
       {pagination && (page > 1 || pagination.hasMore) && <nav className="catalogue-pagination" aria-label="Football kit pages"><button type="button" disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>Previous</button><span>Page {page}</span><button type="button" disabled={!pagination.hasMore} onClick={() => setPage((current) => current + 1)}>Next</button></nav>}
     </section>
     {checkoutProduct && <KitsCheckoutOverlay product={checkoutProduct} onClose={() => setCheckoutProduct(null)} />}
+    <KitsFooter />
+  </main>
+}
+
+export function KitsCartPage() {
+  const [cart, setCart] = useState<KitzCartItem[]>(readKitsCart)
+
+  useEffect(() => persistKitsCart(cart), [cart])
+
+  const itemCount = cart.reduce((sum, item) => sum + item.quantity, 0)
+  const subtotal = cart.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0)
+
+  function updateQuantity(item: KitzCartItem, quantity: number) {
+    setCart((current) => quantity > 0
+      ? current.map((entry) => entry.variantId === item.variantId ? { ...entry, quantity: Math.min(5, quantity) } : entry)
+      : current.filter((entry) => entry.variantId !== item.variantId))
+  }
+
+  return <main className="marketplace-shell matrix-marketplace matrix-marketplace-shops rental-shopfront rental-home-page">
+    <KitsHeader />
+    <section className="kits-cart-page">
+      <div className="kits-cart-heading"><div><span className="hero-eyebrow">MATRIX FOOTBALL KITS</span><h1>Shopping cart</h1></div><span>{itemCount} {itemCount === 1 ? 'kit' : 'kits'}</span></div>
+      {cart.length === 0 ? <div className="kits-cart-empty"><ShoppingCart size={34} /><strong>Your cart is empty</strong><span>Add a kit size before checkout.</span><Link className="kits-checkout-primary" to="/kits">Continue shopping</Link></div> : <div className="kits-cart-layout">
+        <div className="kits-cart-list">{cart.map((item) => <article className="kits-cart-row" key={item.variantId}><div className="kits-cart-row-main"><strong>{item.productName}</strong><small>Size {item.size}</small><strong>KSh {new Intl.NumberFormat('en-KE').format(item.unitPrice * item.quantity)}</strong></div><div className="kits-cart-controls"><button type="button" aria-label={`Decrease ${item.productName} quantity`} onClick={() => updateQuantity(item, item.quantity - 1)}>−</button><span>{item.quantity}</span><button type="button" aria-label={`Increase ${item.productName} quantity`} onClick={() => updateQuantity(item, item.quantity + 1)}>+</button></div><button type="button" className="kits-cart-remove" onClick={() => updateQuantity(item, 0)}>Remove</button></article>)}</div>
+        <aside className="kits-cart-summary-panel"><h3>Cart total</h3><div className="kits-cart-total"><span>Subtotal</span><strong>KSh {new Intl.NumberFormat('en-KE').format(subtotal)}</strong></div><button type="button" className="kits-checkout-primary" onClick={() => setCart([])}>Clear cart</button><Link className="kits-checkout-primary" to="/kits">Continue shopping</Link></aside>
+      </div>}
+    </section>
     <KitsFooter />
   </main>
 }

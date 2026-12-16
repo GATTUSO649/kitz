@@ -500,6 +500,17 @@ function ProductsModule() {
     }
   }
 
+  async function deleteProduct(product: ProductRecord) {
+    if (!window.confirm(`Delete ${product.name}? This removes the kit, its images and stock variants.`)) return
+    setError('')
+    try {
+      await kitsAdminRequest<{ id: number }>(`/api/v1/admin/products/${product.id}`, { method: 'DELETE' })
+      await loadProducts()
+    } catch (issue) {
+      setError(issue instanceof Error ? issue.message : 'The kit could not be deleted.')
+    }
+  }
+
   const filtered = products.filter((product) => `${product.name} ${product.team?.name ?? ''} ${product.league?.name ?? ''}`.toLowerCase().includes(query.toLowerCase()))
   if (loading) return <div className="kits-admin-section"><div className="kits-admin-section-heading"><div><span>CATALOGUE CONTROL</span><h1>Football kits</h1></div></div></div>
   return <section className="kits-admin-section">
@@ -511,7 +522,7 @@ function ProductsModule() {
     <div className="kits-admin-toolbar"><label><Search size={17} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search team, league or category" /></label><span>{filtered.length} products</span></div>
     <div className="kits-admin-table-wrap"><table className="kits-admin-table"><thead><tr><th>Kit</th><th>Club / league</th><th>Price</th><th>Stock</th><th>Status</th><th>Action</th></tr></thead><tbody>{filtered.map((product) => {
       const stock = product.variants?.reduce((sum, variant) => sum + variant.stock, 0) ?? 0
-      return <tr key={product.id}><td><strong>{product.name}</strong><small>{product.season ?? 'Season not set'}</small></td><td>{product.team?.name ?? '—'}<small>{product.league?.name ?? 'League not set'}</small></td><td>KSh {Number(product.salePrice ?? product.price).toLocaleString('en-KE')}</td><td>{stock}</td><td><span className={product.published ? 'kits-admin-status is-live' : 'kits-admin-status'}>{product.published ? 'Published' : 'Draft'}</span></td><td><div className="kits-admin-row-actions"><button className="kits-admin-table-action" type="button" onClick={() => setEditingProduct(product)}>Edit</button><button className="kits-admin-table-action" type="button" onClick={() => setUploadingProduct(product)}>Upload image</button><button className="kits-admin-table-action" type="button" onClick={() => void togglePublished(product)}>{product.published ? 'Unpublish' : 'Publish'}</button></div></td></tr>
+      return <tr key={product.id}><td><strong>{product.name}</strong><small>{product.season ?? 'Season not set'}</small></td><td>{product.team?.name ?? '—'}<small>{product.league?.name ?? 'League not set'}</small></td><td>KSh {Number(product.salePrice ?? product.price).toLocaleString('en-KE')}</td><td>{stock}</td><td><span className={product.published ? 'kits-admin-status is-live' : 'kits-admin-status'}>{product.published ? 'Published' : 'Draft'}</span></td><td><div className="kits-admin-row-actions"><button className="kits-admin-table-action" type="button" onClick={() => setEditingProduct(product)}>Edit</button><button className="kits-admin-table-action" type="button" onClick={() => setUploadingProduct(product)}>Upload image</button><button className="kits-admin-table-action" type="button" onClick={() => void togglePublished(product)}>{product.published ? 'Unpublish' : 'Publish'}</button><button className="kits-admin-table-action kits-admin-delete-action" type="button" onClick={() => void deleteProduct(product)}>Delete kit</button></div></td></tr>
     })}</tbody></table></div>
   </section>
 }

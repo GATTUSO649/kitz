@@ -1621,6 +1621,21 @@ details.faq-card {
 .kits-cart-item small { color: #687b91; }
 .kits-cart-item > button { border: 0; background: transparent; color: #9d2035; font-size: 20px; cursor: pointer; }
 .kits-cart-total { padding-top: 10px; border-top: 1px solid #dfe6f0; }
+.kits-cart-page { width: min(960px, calc(100% - 32px)); margin: 28px auto 60px; }
+.kits-cart-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+.kits-cart-heading h1 { margin: 4px 0 0; }
+.kits-cart-layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; }
+.kits-cart-list { display: grid; gap: 10px; }
+.kits-cart-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 14px; border: 1px solid #dfe6f0; border-radius: 8px; background: #fff; }
+.kits-cart-row-main { display: grid; gap: 4px; }
+.kits-cart-row-main strong { font-size: 15px; }
+.kits-cart-row-main small { color: #687b91; }
+.kits-cart-controls { display: flex; align-items: center; gap: 8px; }
+.kits-cart-controls button { width: 34px; height: 34px; border: 1px solid #bdcad9; border-radius: 6px; background: #fff; cursor: pointer; }
+.kits-cart-remove { border: 0; background: transparent; color: #9d2035; font-weight: 800; cursor: pointer; }
+.kits-cart-summary-panel { align-self: start; display: grid; gap: 12px; padding: 16px; border: 1px solid #dfe6f0; border-radius: 8px; background: #fff; }
+.kits-cart-empty { display: grid; min-height: 240px; place-items: center; align-content: center; gap: 8px; border: 1px solid #dfe6f0; border-radius: 8px; background: #fff; text-align: center; }
+@media (max-width: 720px) { .kits-cart-layout { grid-template-columns: 1fr; } .kits-cart-row { grid-template-columns: 1fr auto; } .kits-cart-remove { grid-column: 1 / -1; justify-self: start; } }
 .kits-checkout-actions { display: flex; justify-content: space-between; gap: 10px; }
 .kits-checkout-actions > button:not(.kits-checkout-primary) { min-height: 42px; padding: 9px 12px; border: 1px solid #bdcad9; border-radius: 6px; background: #fff; color: #183958; font-weight: 800; cursor: pointer; }
 .kits-location-toggle { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
