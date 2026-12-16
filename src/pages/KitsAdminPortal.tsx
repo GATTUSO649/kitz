@@ -60,7 +60,10 @@ type CouponRecord = { id: number; code: string; discountType: 'percent' | 'fixed
 type NotificationRecord = { id: number; title: string; body: string; href: string | null; audienceType: string; recipientCount: number; unreadCount: number; createdAt: string }
 
 async function kitsAdminRequest<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, {
+  const dedicatedPath = path.startsWith('/api/v1/admin/')
+    ? `/api/v1/admin/kits/${path.slice('/api/v1/admin/'.length)}`
+    : path
+  const response = await fetch(dedicatedPath, {
     ...init,
     credentials: 'include',
     headers: { ...(init?.body ? { 'Content-Type': 'application/json' } : {}), ...init?.headers },
@@ -298,7 +301,7 @@ function KitsAdminImageUpload({ product, onUploaded, onCancel }: { product: Prod
       return
     }
     try {
-      const response = await fetch(`/api/v1/admin/products/${product.id}/images`, {
+      const response = await fetch(`/api/v1/admin/kits/products/${product.id}/images`, {
         method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/octet-stream', 'X-Image-Alt': String(form.get('altText')).trim() }, body: await file.arrayBuffer(),
       })
       const payload = await response.json().catch(() => ({})) as ApiPayload<{ id: number }>

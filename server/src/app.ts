@@ -173,6 +173,7 @@ app.use('/api/v1/admin', (request, response, next) => {
 app.use('/api/v1/super-admin/biometrics', adminBiometricsRouter)
 app.use('/api/v1/admin', adminEcosystemRouter)
 app.use('/api/v1/operations', operationsRouter)
+app.use('/api/v1/admin/kits', adminRouter)
 app.use('/api/v1/admin', adminRouter)
 app.use(publicSeoRouter)
 app.use('/api/v1/laundry', publicLaundryRouter)
