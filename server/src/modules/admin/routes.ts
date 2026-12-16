@@ -814,8 +814,16 @@ adminRouter.post('/products', async (request, response) => {
       if (existingTeam) {
         teamId = existingTeam.id
       } else {
-        const [createdTeam] = await transaction.insert(teams).values({ leagueId: input.data.leagueId, name: input.data.name, slug: teamSlug, active: true }).returning({ id: teams.id })
-        teamId = createdTeam.id
+        try {
+          const [createdTeam] = await transaction.insert(teams).values({ leagueId: input.data.leagueId, name: input.data.name, slug: teamSlug, active: true }).returning({ id: teams.id })
+          teamId = createdTeam.id
+        } catch (teamError) {
+          if (!isDuplicateKeyError(teamError)) throw teamError
+          const [existingTeamAfterConflict] = await transaction.select({ id: teams.id }).from(teams)
+            .where(and(eq(teams.leagueId, input.data.leagueId), sql`LOWER(${teams.name}) = LOWER(${input.data.name})`)).limit(1)
+          if (!existingTeamAfterConflict) throw teamError
+          teamId = existingTeamAfterConflict.id
+        }
       }
     }
     const [created] = await transaction.insert(products).values({
@@ -842,14 +850,27 @@ adminRouter.post('/products', async (request, response) => {
         const requested = input.data.variants.find((variant) => variant.sku === createdVariant.sku)
         return requested?.stock ? [{ variantId: createdVariant.id, movementType: 'restock' as const, quantityChange: requested.stock, note: 'Initial catalogue quantity' }] : []
       })
-      await transaction.insert(inventoryMovements).values(movementRows)
+      if (movementRows.length) {
+        try {
+          await transaction.insert(inventoryMovements).values(movementRows)
+        } catch (movementError) {
+          if (inspectDatabaseError(movementError).category !== 'missing_table') throw movementError
+        }
+      }
     }
     return created.id
     })
   } catch (error) {
-    if (!isDuplicateKeyError(error)) throw error
-    response.status(409).json({ error: { code: 'PRODUCT_CONFLICT', message: 'A product slug or variant SKU is already in use. Change the product name or sizes and try again.' } })
-    return
+    if (isDuplicateKeyError(error)) {
+      response.status(409).json({ error: { code: 'PRODUCT_CONFLICT', message: 'A product slug or variant SKU is already in use. Change the product name or sizes and try again.' } })
+      return
+    }
+    const databaseError = inspectDatabaseError(error)
+    if (databaseError.category === 'missing_table' || databaseError.category === 'missing_column') {
+      response.status(503).json({ error: { code: 'CATALOGUE_MIGRATION_REQUIRED', message: 'Catalogue database migration is missing. The kit could not be created until migrations are applied.' } })
+      return
+    }
+    throw error
   }
   const actor = authenticatedAdmin(request)
   if (actor) await recordAdminAudit(actor.id, 'product.created', 'product', String(productId))
