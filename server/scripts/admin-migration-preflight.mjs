@@ -10,7 +10,7 @@ import { createAdminMigrationSslOptions } from '../src/config/postgres-ssl.mjs'
 const repositoryDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const migrationDir = path.join(repositoryDir, 'server/src/database/admin-postgres-migrations')
 const journalPath = path.join(migrationDir, 'meta/_journal.json')
-const migrationTag = '0012_admin_runtime_administrator_invite_access'
+const migrationTag = '0013_admin_runtime_kits_role_access'
 const tables = [
   'admin_users',
   'admin_invitations',
@@ -84,6 +84,7 @@ const privileges = [
   ...['email', 'password_hash', 'full_name', 'role', 'status'].map((column) => ({ table: 'admin_users', column, privilege: 'INSERT' })),
   { table: 'admin_users', privilege: 'DELETE' },
   { table: 'admin_users', column: 'last_login_at', privilege: 'UPDATE' },
+  { table: 'admin_users', column: 'role_number', privilege: 'UPDATE' },
   ...['status', 'suspended_at', 'suspended_reason']
     .map((column) => ({ table: 'admin_users', column, privilege: 'UPDATE' })),
   { table: 'admin_invitations', privilege: 'SELECT' },
@@ -144,8 +145,8 @@ function roleFromUrl(url) {
 }
 
 export function validateMigrationGates(env) {
-  if (env.ADMIN_MIGRATION_CONFIRMATION !== 'APPLY ADMIN MIGRATION 0012') {
-    throw new Error('Type the exact confirmation: APPLY ADMIN MIGRATION 0012.')
+  if (env.ADMIN_MIGRATION_CONFIRMATION !== 'APPLY ADMIN MIGRATION 0013') {
+    throw new Error('Type the exact confirmation: APPLY ADMIN MIGRATION 0013.')
   }
   if (env.ADMIN_MIGRATION_APPROVED !== 'YES') {
     throw new Error('Set ADMIN_MIGRATION_APPROVED=YES to authorize this one-time run.')
@@ -368,7 +369,7 @@ export function createPreflightReport({ phase, targetIdentity, ledger }) {
     phase,
     targetIdentity,
     migrationTag,
-    ledgerMigrationsVerified: phase === 'pre-migration' ? 12 : 13,
+    ledgerMigrationsVerified: phase === 'pre-migration' ? 13 : 14,
     pendingMigrationTags: ledger.pendingMigrationTags ?? [],
     readOnly: true,
   }

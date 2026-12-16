@@ -2,18 +2,18 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { assertMigrationTargetOwnership, createPreflightReport, validateAdminMigrationLedger, validateMigrationGates, verifiedTargets } from './admin-migration-preflight.mjs'
 
-const priorEntries = Array.from({ length: 12 }, (_, idx) => ({
+const priorEntries = Array.from({ length: 13 }, (_, idx) => ({
   idx,
   tag: `${String(idx).padStart(4, '0')}_prior_migration`,
   when: 1_000 + idx,
 }))
-const targetEntry = { idx: 12, tag: '0012_admin_runtime_administrator_invite_access', when: 2_000 }
+const targetEntry = { idx: 13, tag: '0013_admin_runtime_kits_role_access', when: 2_000 }
 const entries = [...priorEntries, targetEntry]
 const hashes = new Map(entries.map(({ tag }) => [tag, `${tag}-hash`]))
 const appliedPrior = priorEntries.map(({ tag, when }) => ({ hash: hashes.get(tag), created_at: String(when) }))
 const appliedAll = entries.map(({ tag, when }) => ({ hash: hashes.get(tag), created_at: String(when) }))
 const approvedEnvironment = {
-  ADMIN_MIGRATION_CONFIRMATION: 'APPLY ADMIN MIGRATION 0012',
+  ADMIN_MIGRATION_CONFIRMATION: 'APPLY ADMIN MIGRATION 0013',
   ADMIN_MIGRATION_APPROVED: 'YES',
 }
 const targetEnvironment = {
@@ -30,7 +30,7 @@ test('requires exact one-shot confirmation and explicit approval without externa
   assert.throws(() => validateMigrationGates({ ...approvedEnvironment, ADMIN_MIGRATION_APPROVED: 'NO' }), /ADMIN_MIGRATION_APPROVED=YES/)
 })
 
-test('requires ownership of every Admin table and sequence changed by migration 0012', () => {
+test('requires ownership of every Admin table and sequence changed by migration 0013', () => {
   assert.doesNotThrow(() => assertMigrationTargetOwnership([]))
   assert.throws(() => assertMigrationTargetOwnership([{ relname: 'admin_users' }]), /must own every table and sequence/)
 })
@@ -55,10 +55,10 @@ test('requires distinct Kitz, Admin, and MarketHub targets and a separate migrat
   }), /distinct from admin_runtime/)
 })
 
-test('preflight permits only migration 0012 to be pending after exact prior history', () => {
+test('preflight permits only migration 0013 to be pending after exact prior history', () => {
   assert.deepEqual(validateAdminMigrationLedger(entries, hashes, appliedPrior), {
     status: 'ready',
-    pendingMigrationTags: ['0012_admin_runtime_administrator_invite_access'],
+    pendingMigrationTags: ['0013_admin_runtime_kits_role_access'],
   })
 })
 
@@ -66,13 +66,13 @@ test('preflight blocks prior pending, unexpected, reordered, or checksum-diverge
   assert.throws(() => validateAdminMigrationLedger(entries, hashes, appliedPrior.slice(0, -1)), /unexpected set/)
   assert.throws(() => validateAdminMigrationLedger(entries, hashes, [...appliedPrior, { hash: 'unrecognized', created_at: '1999' }]), /unexpected set/)
   assert.throws(() => validateAdminMigrationLedger(entries, hashes, [{ ...appliedPrior[0], hash: 'changed' }, ...appliedPrior.slice(1)]), /does not match local migration/)
-  assert.throws(() => validateAdminMigrationLedger([...entries, { idx: 13, tag: '0013_unreviewed', when: 3000 }], hashes, appliedPrior), /must be the final Admin journal entry/)
+  assert.throws(() => validateAdminMigrationLedger([...entries, { idx: 14, tag: '0014_unreviewed', when: 3000 }], hashes, appliedPrior), /must be the final Admin journal entry/)
 })
 
 test('post-migration verification requires all journal entries to match', () => {
   assert.deepEqual(validateAdminMigrationLedger(entries, hashes, appliedAll, true), {
     status: 'applied',
-    migrationTag: '0012_admin_runtime_administrator_invite_access',
+    migrationTag: '0013_admin_runtime_kits_role_access',
   })
   assert.throws(() => validateAdminMigrationLedger(entries, hashes, appliedPrior, true), /unexpected set/)
 })
@@ -81,14 +81,14 @@ test('preflight report names only the target migration and marks its connection 
   assert.deepEqual(createPreflightReport({
     phase: 'pre-migration',
     targetIdentity: 'supabase:adminref',
-    ledger: { pendingMigrationTags: ['0012_admin_runtime_administrator_invite_access'] },
+    ledger: { pendingMigrationTags: ['0013_admin_runtime_kits_role_access'] },
   }), {
     status: 'passed',
     phase: 'pre-migration',
     targetIdentity: 'supabase:adminref',
-    migrationTag: '0012_admin_runtime_administrator_invite_access',
-    ledgerMigrationsVerified: 12,
-    pendingMigrationTags: ['0012_admin_runtime_administrator_invite_access'],
+    migrationTag: '0013_admin_runtime_kits_role_access',
+    ledgerMigrationsVerified: 13,
+    pendingMigrationTags: ['0013_admin_runtime_kits_role_access'],
     readOnly: true,
   })
 })

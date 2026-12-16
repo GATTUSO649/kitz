@@ -92,6 +92,13 @@
       "when": 1797379203000,
       "tag": "0012_admin_runtime_administrator_invite_access",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797379204000,
+      "tag": "0013_admin_runtime_kits_role_access",
+      "breakpoints": true
     }
   ]
 }

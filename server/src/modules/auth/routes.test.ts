@@ -125,6 +125,16 @@ test('Admin invitation migration grants only administrator and invitation insert
   assert.doesNotMatch(migration, /GRANT\s+ALL\s+PRIVILEGES|ALTER ROLE[^;]*BYPASSRLS|SUPERUSER/i)
 })
 
+test('Kits role constraint migration includes Kits permissions and the role value', () => {
+  const migration = readFileSync(new URL('../../database/admin-postgres-migrations/0013_admin_runtime_kits_role_access.sql', import.meta.url), 'utf8')
+  const journal = JSON.parse(readFileSync(new URL('../../database/admin-postgres-migrations/meta/_journal.json', import.meta.url), 'utf8')) as { entries: { tag: string }[] }
+
+  assert.ok(journal.entries.some(({ tag }) => tag === '0013_admin_runtime_kits_role_access'))
+  assert.match(migration, /'kits_admin'/)
+  assert.match(migration, /INSERT INTO public\.admin_role_permissions/)
+  assert.match(migration, /sales\.manage_products/)
+})
+
 test('password reset delivery failures are logged without changing the generic acknowledgement flow', async () => {
   const warnings: { fields: Record<string, unknown>; message: string }[] = []
   await attemptPasswordResetDelivery(
