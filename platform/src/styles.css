@@ -1636,7 +1636,11 @@ details.faq-card {
 .kits-cart-controls button { width: 34px; height: 34px; border: 1px solid #bdcad9; border-radius: 6px; background: #fff; cursor: pointer; }
 .kits-cart-remove { border: 0; background: transparent; color: #9d2035; font-weight: 800; cursor: pointer; }
 .kits-footer-social { display: flex; align-items: center; justify-content: center; gap: 8px; }
-.kits-footer-social a { display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid #dfe6f0; border-radius: 50%; background: #fff; color: #183958; }
+.kits-footer-social a, .kits-footer-social span { display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid rgba(255,255,255,.18); border-radius: 50%; color: #fff; }
+.kits-footer-social .kits-social-facebook { background: #1877f2; }
+.kits-footer-social .kits-social-x { background: #111; }
+.kits-footer-social .kits-social-youtube { background: #e62117; }
+.kits-footer-social .kits-social-whatsapp { background: #16a765; }
 .kits-cart-summary-panel { align-self: start; display: grid; gap: 12px; padding: 16px; border: 1px solid #dfe6f0; border-radius: 8px; background: #fff; }
 .kits-cart-empty { display: grid; min-height: 240px; place-items: center; align-content: center; gap: 8px; border: 1px solid #dfe6f0; border-radius: 8px; background: #fff; text-align: center; }
 @media (max-width: 720px) { .kits-cart-layout { grid-template-columns: 1fr; } .kits-cart-row { grid-template-columns: 82px minmax(0, 1fr) auto; } .kits-cart-remove { grid-column: 1 / -1; justify-self: start; } }

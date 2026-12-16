@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { ArrowLeft, ArrowRight, Check, ChevronDown, CircleAlert, Heart, Image as ImageIcon, Search, ShoppingCart, Store, Tag, Zap } from 'lucide-react'
-import { FaFacebookF, FaWhatsapp, FaXTwitter } from 'react-icons/fa6'
+import { FaFacebookF, FaWhatsapp, FaXTwitter, FaYoutube } from 'react-icons/fa6'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { marketplaceFetch } from './api'
 import { SiteImage } from './SiteImages'
@@ -578,7 +578,7 @@ function KitsHeader() {
 }
 
 function KitsFooter() {
-  const [social, setSocial] = useState<{ facebookUrl: string; whatsappUrl: string; xUrl: string }>({ facebookUrl: '', whatsappUrl: '', xUrl: '' })
+  const [social, setSocial] = useState<{ facebookUrl: string; whatsappUrl: string; xUrl: string; youtubeUrl: string }>({ facebookUrl: '', whatsappUrl: '', xUrl: '', youtubeUrl: '' })
   useEffect(() => {
     const controller = new AbortController()
     loadKitzData<Record<string, string>>('/api/v1/store/site-content', controller.signal)
@@ -587,16 +587,17 @@ function KitsFooter() {
         setSocial({
           facebookUrl: content.platformFacebookUrl ?? '',
           xUrl: content.platformXUrl ?? '',
+          youtubeUrl: content.platformYoutubeUrl ?? '',
           whatsappUrl: whatsapp ? `https://wa.me/${whatsapp}` : '',
         })
       })
-      .catch(() => setSocial({ facebookUrl: '', whatsappUrl: '', xUrl: '' }))
+      .catch(() => setSocial({ facebookUrl: '', whatsappUrl: '', xUrl: '', youtubeUrl: '' }))
     return () => controller.abort()
   }, [])
   return <footer className="market-footer rental-shop-footer kits-footer">
     <Link to="/" className="market-footer-brand" aria-label="MATRIX home"><SiteImage slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" /></Link>
     <span className="market-footer-links"><Link to="/rental-shop">Shops</Link><Link to="/marketplace">Second-Hand Marketplace</Link></span>
-    <div className="kits-footer-social" aria-label="Social links">{social.facebookUrl && <a href={social.facebookUrl} target="_blank" rel="noreferrer" aria-label="Facebook"><FaFacebookF /></a>}{social.xUrl && <a href={social.xUrl} target="_blank" rel="noreferrer" aria-label="X"><FaXTwitter /></a>}{social.whatsappUrl && <a href={social.whatsappUrl} target="_blank" rel="noreferrer" aria-label="WhatsApp"><FaWhatsapp /></a>}</div>
+    <div className="kits-footer-social" role="group" aria-label="MATRIX social networks">{social.facebookUrl ? <a className="kits-social-facebook" href={social.facebookUrl} target="_blank" rel="noreferrer" aria-label="MATRIX on Facebook"><FaFacebookF /></a> : <span className="kits-social-facebook" aria-label="Facebook"><FaFacebookF /></span>}{social.xUrl ? <a className="kits-social-x" href={social.xUrl} target="_blank" rel="noreferrer" aria-label="MATRIX on X"><FaXTwitter /></a> : <span className="kits-social-x" aria-label="X"><FaXTwitter /></span>}{social.youtubeUrl ? <a className="kits-social-youtube" href={social.youtubeUrl} target="_blank" rel="noreferrer" aria-label="MATRIX on YouTube"><FaYoutube /></a> : <span className="kits-social-youtube" aria-label="YouTube"><FaYoutube /></span>}{social.whatsappUrl ? <a className="kits-social-whatsapp" href={social.whatsappUrl} target="_blank" rel="noreferrer" aria-label="Message MATRIX on WhatsApp"><FaWhatsapp /></a> : <span className="kits-social-whatsapp" aria-label="WhatsApp"><FaWhatsapp /></span>}</div>
     <small>© {currentYear} MATRIX Football Kits</small>
   </footer>
 }
