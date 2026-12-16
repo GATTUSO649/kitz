@@ -1587,7 +1587,14 @@ adminRouter.patch('/settings', async (request, response) => {
   if (!input.success) return response.status(400).json({ error: { code: 'INVALID_INPUT', message: 'Business settings are invalid.' } })
   if (!db) return response.status(503).json({ error: { code: 'DATABASE_UNAVAILABLE', message: 'Settings services are unavailable.' } })
   await db.transaction(async (transaction) => {
-    for (const [key, value] of Object.entries(input.data)) {
+    const mappedEntries = Object.entries(input.data).map(([key, value]) => {
+      if (key === 'facebookUrl') return ['platformFacebookUrl', value]
+      if (key === 'xUrl') return ['platformXUrl', value]
+      if (key === 'whatsappNumber') return ['platformWhatsappPhone', value]
+      return [key, value]
+    })
+    for (const [key, value] of mappedEntries) {
+      if (typeof value !== 'string') continue
       await transaction.insert(applicationSettings).values({ key, value, updatedBy: null })
         .onConflictDoUpdate({ target: applicationSettings.key, set: { value, updatedBy: null } })
     }
