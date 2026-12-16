@@ -1013,8 +1013,8 @@ export function RolePortalRoute() {
     queryKey: ['role-portal-session', prefix],
     queryFn: () => roleApi<{ user: { role: string | null } }>('/api/v1/admin/me'),
     enabled: Boolean(roleConfig[prefix]) && !isLoginRoute,
-    staleTime: 0,
-    refetchOnMount: 'always',
+    staleTime: 5 * 60_000,
+    refetchOnMount: true,
     retry: false,
   })
   useEffect(() => {
@@ -1069,7 +1069,7 @@ export function RolePortalRoute() {
     }
   }, [isLoginRoute, navigate, prefix, queryClient, session.data?.user.role, session.isError, session.isFetching, session.isPending])
   if (location.pathname.endsWith('/login')) return prefix === 'kits-admin' ? <KitsAdminLoginPage /> : <RolePortalLoginPage />
-  if (session.isPending || session.isFetching) return <main className="role-portal-auth-check" role="status">Verifying administrator access...</main>
+  if (session.isPending) return <main className="role-portal-auth-check" role="status">Verifying administrator access...</main>
   if (session.isError || (session.data?.user.role !== roleConfig[prefix].role && session.data?.user.role !== 'super_admin')) {
     return <main className="role-portal-auth-check" role="status">Redirecting to administrator sign in...</main>
   }
