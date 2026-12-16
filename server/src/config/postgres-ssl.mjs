@@ -57,7 +57,7 @@ function supabaseProjectReference(value) {
   try {
     const url = new URL(value)
     const direct = /^db\.([a-z0-9-]+)\.supabase\.co$/i.exec(url.hostname)?.[1]
-    const pooled = /^(?:postgres|supabase_admin)\.([a-z0-9-]+)$/i.exec(decodeURIComponent(url.username))?.[1]
+    const pooled = /^[^.]+\.([a-z0-9-]+)$/i.exec(decodeURIComponent(url.username))?.[1]
     return (direct ?? pooled)?.toLowerCase() ?? null
   } catch {
     return null

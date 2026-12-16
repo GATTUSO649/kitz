@@ -64,6 +64,25 @@ ALTER TABLE public.admin_biometric_credentials ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.admin_biometric_challenges ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.admin_biometric_events ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS admin_runtime_login_read ON public.admin_users;
+DROP POLICY IF EXISTS admin_runtime_login_update ON public.admin_users;
+DROP POLICY IF EXISTS admin_runtime_invitation_read ON public.admin_invitations;
+DROP POLICY IF EXISTS admin_runtime_invitation_update ON public.admin_invitations;
+DROP POLICY IF EXISTS admin_runtime_login_attempt_insert ON public.admin_login_attempts;
+DROP POLICY IF EXISTS admin_runtime_session_insert ON public.admin_sessions;
+DROP POLICY IF EXISTS admin_runtime_session_read ON public.admin_sessions;
+DROP POLICY IF EXISTS admin_runtime_session_update ON public.admin_sessions;
+DROP POLICY IF EXISTS admin_runtime_audit_insert ON public.admin_audit_logs;
+DROP POLICY IF EXISTS admin_runtime_biometric_credentials_read ON public.admin_biometric_credentials;
+DROP POLICY IF EXISTS admin_runtime_biometric_credentials_insert ON public.admin_biometric_credentials;
+DROP POLICY IF EXISTS admin_runtime_biometric_credentials_update ON public.admin_biometric_credentials;
+DROP POLICY IF EXISTS admin_runtime_biometric_challenges_read ON public.admin_biometric_challenges;
+DROP POLICY IF EXISTS admin_runtime_biometric_challenges_insert ON public.admin_biometric_challenges;
+DROP POLICY IF EXISTS admin_runtime_biometric_challenges_update ON public.admin_biometric_challenges;
+DROP POLICY IF EXISTS admin_runtime_biometric_challenges_delete ON public.admin_biometric_challenges;
+DROP POLICY IF EXISTS admin_runtime_biometric_events_read ON public.admin_biometric_events;
+DROP POLICY IF EXISTS admin_runtime_biometric_events_insert ON public.admin_biometric_events;
+
 CREATE POLICY admin_runtime_login_read ON public.admin_users
   FOR SELECT TO admin_runtime USING (true);
 CREATE POLICY admin_runtime_login_update ON public.admin_users

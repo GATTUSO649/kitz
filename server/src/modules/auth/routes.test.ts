@@ -75,7 +75,24 @@ test('Admin runtime login migration grants only required login privileges withou
   assert.match(migration, /CREATE POLICY admin_runtime_biometric_credentials_insert ON public\.admin_biometric_credentials/)
   assert.match(migration, /GRANT USAGE ON SEQUENCE[\s\S]+TO admin_runtime/)
   assert.match(migration, /CREATE POLICY admin_runtime_login_read ON public\.admin_users/)
+  assert.match(migration, /DROP POLICY IF EXISTS admin_runtime_login_read ON public\.admin_users/)
   assert.match(migration, /rolbypassrls/)
+  assert.doesNotMatch(migration, /GRANT\s+ALL\s+PRIVILEGES|ALTER ROLE[\s\S]+BYPASSRLS|SUPERUSER/i)
+})
+
+test('Admin ecosystem migration grants status changes and the scoped Operations identity bridge', () => {
+  const migration = readFileSync(new URL('../../database/admin-postgres-migrations/0010_admin_runtime_ecosystem_status_access.sql', import.meta.url), 'utf8')
+  const journal = JSON.parse(readFileSync(new URL('../../database/admin-postgres-migrations/meta/_journal.json', import.meta.url), 'utf8')) as { entries: { tag: string }[] }
+
+  assert.ok(journal.entries.some(({ tag }) => tag === '0010_admin_runtime_ecosystem_status_access'))
+  assert.match(migration, /GRANT UPDATE \(status, suspended_at, suspended_reason\)\s+ON TABLE public\.admin_users TO admin_runtime/)
+  assert.match(migration, /GRANT DELETE ON TABLE public\.admin_sessions TO admin_runtime/)
+  assert.match(migration, /CREATE POLICY admin_runtime_session_delete ON public\.admin_sessions\s+FOR DELETE TO admin_runtime/)
+  assert.match(migration, /DROP POLICY IF EXISTS admin_runtime_session_delete ON public\.admin_sessions/)
+  assert.match(migration, /GRANT SELECT \(id, email, admin_user_id, disabled_at\)\s+ON TABLE public\.operations_users TO admin_runtime/)
+  assert.match(migration, /GRANT INSERT \(email, password_hash, admin_user_id, full_name, role\)\s+ON TABLE public\.operations_users TO admin_runtime/)
+  assert.match(migration, /GRANT DELETE ON TABLE public\.operations_sessions TO admin_runtime/)
+  assert.match(migration, /CREATE POLICY admin_runtime_operations_audit_insert ON public\.operations_audit_events/)
   assert.doesNotMatch(migration, /GRANT\s+ALL\s+PRIVILEGES|ALTER ROLE[\s\S]+BYPASSRLS|SUPERUSER/i)
 })
 
@@ -231,6 +248,14 @@ test('Admin migration shares runtime Admin CA only for the same verified Supabas
   })
   assert.equal(sameProjectOptions.ca, runtimeAdminCa)
   assert.equal(sameProjectOptions.rejectUnauthorized, true)
+
+  const customRuntimeOptions = createAdminMigrationSslOptions({
+    migrationUrl: 'postgresql://postgres.admin-project@aws-0-region.pooler.supabase.com:5432/postgres',
+    runtimeAdminUrl: 'postgresql://admin_runtime.admin-project@aws-0-region.pooler.supabase.com:5432/postgres',
+    adminCaContents: runtimeAdminCa,
+    requireCa: true,
+  })
+  assert.equal(customRuntimeOptions.ca, runtimeAdminCa)
 
   const migrationSpecificOptions = createAdminMigrationSslOptions({
     migrationUrl: 'postgresql://postgres.admin-project:secret@db.admin-project.supabase.co:5432/postgres',

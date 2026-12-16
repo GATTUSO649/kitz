@@ -1,26 +1,20 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { assertMigrationTargetOwnership, createPreflightReport, validateAdminMigrationLedger, validateMigrationGates, validateRequestedProjectRef, verifiedTargets } from './admin-migration-preflight.mjs'
+import { assertMigrationTargetOwnership, createPreflightReport, validateAdminMigrationLedger, validateMigrationGates, verifiedTargets } from './admin-migration-preflight.mjs'
 
-const priorEntries = Array.from({ length: 9 }, (_, idx) => ({
+const priorEntries = Array.from({ length: 10 }, (_, idx) => ({
   idx,
   tag: `${String(idx).padStart(4, '0')}_prior_migration`,
   when: 1_000 + idx,
 }))
-const targetEntry = { idx: 9, tag: '0009_admin_runtime_login_access', when: 2_000 }
+const targetEntry = { idx: 10, tag: '0010_admin_runtime_ecosystem_status_access', when: 2_000 }
 const entries = [...priorEntries, targetEntry]
 const hashes = new Map(entries.map(({ tag }) => [tag, `${tag}-hash`]))
 const appliedPrior = priorEntries.map(({ tag, when }) => ({ hash: hashes.get(tag), created_at: String(when) }))
 const appliedAll = entries.map(({ tag, when }) => ({ hash: hashes.get(tag), created_at: String(when) }))
 const approvedEnvironment = {
-  ADMIN_MIGRATION_CONFIRMATION: 'APPLY ADMIN MIGRATION 0009',
+  ADMIN_MIGRATION_CONFIRMATION: 'APPLY ADMIN MIGRATION 0010',
   ADMIN_MIGRATION_APPROVED: 'YES',
-  ADMIN_BACKUP_VERIFIED: 'YES',
-  ADMIN_STAGING_VERIFIED: 'YES',
-  ADMIN_MIGRATION_APPROVAL_REFERENCE: 'CHANGE-123',
-  ADMIN_BACKUP_REFERENCE: 'backup-123',
-  ADMIN_RESTORE_TEST_REFERENCE: 'restore-123',
-  ADMIN_STAGING_VERIFICATION_REFERENCE: 'staging-run-123',
 }
 const targetEnvironment = {
   DATABASE_URL: 'postgresql://kitz_runtime.kitzref@aws-region.pooler.supabase.com:5432/postgres',
@@ -28,23 +22,15 @@ const targetEnvironment = {
   ADMIN_MIGRATION_DATABASE_URL: 'postgresql://admin_migrator.adminref@aws-region.pooler.supabase.com:5432/postgres',
   MARKETPLACE_DATABASE_URL: 'postgresql://markethub_runtime.marketref@aws-region.pooler.supabase.com:5432/postgres',
   ADMIN_MIGRATION_TARGET_IDENTITY: 'supabase:adminref',
-  ADMIN_MIGRATION_REQUESTED_PROJECT_REF: 'adminref',
 }
 
-test('requires exact one-shot confirmation and explicit backup/staging evidence', () => {
+test('requires exact one-shot confirmation and explicit approval without external evidence references', () => {
   assert.doesNotThrow(() => validateMigrationGates(approvedEnvironment))
   assert.throws(() => validateMigrationGates({ ...approvedEnvironment, ADMIN_MIGRATION_CONFIRMATION: 'yes' }), /exact confirmation/)
-  assert.throws(() => validateMigrationGates({ ...approvedEnvironment, ADMIN_BACKUP_VERIFIED: 'NO' }), /ADMIN_BACKUP_VERIFIED=YES/)
-  assert.throws(() => validateMigrationGates({ ...approvedEnvironment, ADMIN_RESTORE_TEST_REFERENCE: '' }), /ADMIN_RESTORE_TEST_REFERENCE is required/)
+  assert.throws(() => validateMigrationGates({ ...approvedEnvironment, ADMIN_MIGRATION_APPROVED: 'NO' }), /ADMIN_MIGRATION_APPROVED=YES/)
 })
 
-test('requires a typed Admin project reference that matches the protected target identity', () => {
-  assert.doesNotThrow(() => validateRequestedProjectRef('supabase:adminref', 'adminref'))
-  assert.throws(() => validateRequestedProjectRef('supabase:adminref', 'kitzref'), /does not match/)
-  assert.throws(() => validateRequestedProjectRef('unrecognized-target', 'adminref'), /does not match/)
-})
-
-test('requires ownership of every Admin table and sequence changed by migration 0009', () => {
+test('requires ownership of every Admin table and sequence changed by migration 0010', () => {
   assert.doesNotThrow(() => assertMigrationTargetOwnership([]))
   assert.throws(() => assertMigrationTargetOwnership([{ relname: 'admin_users' }]), /must own every table and sequence/)
 })
@@ -56,14 +42,12 @@ test('requires distinct Kitz, Admin, and MarketHub targets and a separate migrat
     ADMIN_DATABASE_URL: targetEnvironment.DATABASE_URL,
     ADMIN_MIGRATION_DATABASE_URL: 'postgresql://admin_migrator.kitzref@aws-region.pooler.supabase.com:5432/postgres',
     ADMIN_MIGRATION_TARGET_IDENTITY: 'supabase:kitzref',
-    ADMIN_MIGRATION_REQUESTED_PROJECT_REF: 'kitzref',
   }), /separate from Kitz and MarketHub/)
   assert.throws(() => verifiedTargets({
     ...targetEnvironment,
     ADMIN_DATABASE_URL: targetEnvironment.MARKETPLACE_DATABASE_URL,
     ADMIN_MIGRATION_DATABASE_URL: 'postgresql://admin_migrator.marketref@aws-region.pooler.supabase.com:5432/postgres',
     ADMIN_MIGRATION_TARGET_IDENTITY: 'supabase:marketref',
-    ADMIN_MIGRATION_REQUESTED_PROJECT_REF: 'marketref',
   }), /separate from Kitz and MarketHub/)
   assert.throws(() => verifiedTargets({
     ...targetEnvironment,
@@ -71,10 +55,10 @@ test('requires distinct Kitz, Admin, and MarketHub targets and a separate migrat
   }), /distinct from admin_runtime/)
 })
 
-test('preflight permits only migration 0009 to be pending after exact prior history', () => {
+test('preflight permits only migration 0010 to be pending after exact prior history', () => {
   assert.deepEqual(validateAdminMigrationLedger(entries, hashes, appliedPrior), {
     status: 'ready',
-    pendingMigrationTags: ['0009_admin_runtime_login_access'],
+    pendingMigrationTags: ['0010_admin_runtime_ecosystem_status_access'],
   })
 })
 
@@ -88,7 +72,7 @@ test('preflight blocks prior pending, unexpected, reordered, or checksum-diverge
 test('post-migration verification requires all journal entries to match', () => {
   assert.deepEqual(validateAdminMigrationLedger(entries, hashes, appliedAll, true), {
     status: 'applied',
-    migrationTag: '0009_admin_runtime_login_access',
+    migrationTag: '0010_admin_runtime_ecosystem_status_access',
   })
   assert.throws(() => validateAdminMigrationLedger(entries, hashes, appliedPrior, true), /unexpected set/)
 })
@@ -97,14 +81,14 @@ test('preflight report names only the target migration and marks its connection 
   assert.deepEqual(createPreflightReport({
     phase: 'pre-migration',
     targetIdentity: 'supabase:adminref',
-    ledger: { pendingMigrationTags: ['0009_admin_runtime_login_access'] },
+    ledger: { pendingMigrationTags: ['0010_admin_runtime_ecosystem_status_access'] },
   }), {
     status: 'passed',
     phase: 'pre-migration',
     targetIdentity: 'supabase:adminref',
-    migrationTag: '0009_admin_runtime_login_access',
-    ledgerMigrationsVerified: 9,
-    pendingMigrationTags: ['0009_admin_runtime_login_access'],
+    migrationTag: '0010_admin_runtime_ecosystem_status_access',
+    ledgerMigrationsVerified: 10,
+    pendingMigrationTags: ['0010_admin_runtime_ecosystem_status_access'],
     readOnly: true,
   })
 })

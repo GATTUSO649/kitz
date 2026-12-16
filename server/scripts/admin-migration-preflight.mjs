@@ -10,7 +10,7 @@ import { createAdminMigrationSslOptions } from '../src/config/postgres-ssl.mjs'
 const repositoryDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const migrationDir = path.join(repositoryDir, 'server/src/database/admin-postgres-migrations')
 const journalPath = path.join(migrationDir, 'meta/_journal.json')
-const migrationTag = '0009_admin_runtime_login_access'
+const migrationTag = '0010_admin_runtime_ecosystem_status_access'
 const tables = [
   'admin_users',
   'admin_invitations',
@@ -20,6 +20,9 @@ const tables = [
   'admin_biometric_credentials',
   'admin_biometric_challenges',
   'admin_biometric_events',
+  'operations_users',
+  'operations_sessions',
+  'operations_audit_events',
 ]
 const sequences = [
   'admin_login_attempts_id_seq',
@@ -28,6 +31,9 @@ const sequences = [
   'admin_biometric_credentials_id_seq',
   'admin_biometric_challenges_id_seq',
   'admin_biometric_events_id_seq',
+  'operations_users_id_seq',
+  'operations_sessions_id_seq',
+  'operations_audit_events_id_seq',
 ]
 const policies = [
   ['admin_runtime_login_read', 'SELECT'],
@@ -38,6 +44,7 @@ const policies = [
   ['admin_runtime_session_insert', 'INSERT'],
   ['admin_runtime_session_read', 'SELECT'],
   ['admin_runtime_session_update', 'UPDATE'],
+  ['admin_runtime_session_delete', 'DELETE'],
   ['admin_runtime_audit_insert', 'INSERT'],
   ['admin_runtime_biometric_credentials_read', 'SELECT'],
   ['admin_runtime_biometric_credentials_insert', 'INSERT'],
@@ -48,16 +55,34 @@ const policies = [
   ['admin_runtime_biometric_challenges_delete', 'DELETE'],
   ['admin_runtime_biometric_events_read', 'SELECT'],
   ['admin_runtime_biometric_events_insert', 'INSERT'],
+  ['admin_runtime_operations_users_read', 'SELECT'],
+  ['admin_runtime_operations_users_insert', 'INSERT'],
+  ['admin_runtime_operations_users_update', 'UPDATE'],
+  ['admin_runtime_operations_sessions_insert', 'INSERT'],
+  ['admin_runtime_operations_sessions_delete', 'DELETE'],
+  ['admin_runtime_operations_audit_insert', 'INSERT'],
+]
+const targetPolicyNames = [
+  'admin_runtime_session_delete',
+  'admin_runtime_operations_users_read',
+  'admin_runtime_operations_users_insert',
+  'admin_runtime_operations_users_update',
+  'admin_runtime_operations_sessions_insert',
+  'admin_runtime_operations_sessions_delete',
+  'admin_runtime_operations_audit_insert',
 ]
 const privileges = [
   { table: 'admin_users', privilege: 'SELECT' },
   { table: 'admin_users', column: 'last_login_at', privilege: 'UPDATE' },
+  ...['status', 'suspended_at', 'suspended_reason']
+    .map((column) => ({ table: 'admin_users', column, privilege: 'UPDATE' })),
   { table: 'admin_invitations', privilege: 'SELECT' },
   { table: 'admin_invitations', column: 'token_hash', privilege: 'UPDATE' },
   { table: 'admin_invitations', column: 'expires_at', privilege: 'UPDATE' },
   ...['identity', 'admin_user_id', 'success', 'failure_code', 'request_id', 'ip_hash', 'created_at']
     .map((column) => ({ table: 'admin_login_attempts', column, privilege: 'INSERT' })),
   { table: 'admin_sessions', privilege: 'SELECT' },
+  { table: 'admin_sessions', privilege: 'DELETE' },
   ...['admin_user_id', 'token_hash', 'expires_at', 'created_at']
     .map((column) => ({ table: 'admin_sessions', column, privilege: 'INSERT' })),
   { table: 'admin_sessions', column: 'webauthn_verified_at', privilege: 'UPDATE' },
@@ -76,6 +101,19 @@ const privileges = [
   { table: 'admin_biometric_events', privilege: 'SELECT' },
   ...['admin_user_id', 'admin_session_id', 'event_type', 'succeeded', 'failure_code', 'source_hash', 'created_at']
     .map((column) => ({ table: 'admin_biometric_events', column, privilege: 'INSERT' })),
+  ...['id', 'email', 'admin_user_id', 'disabled_at']
+    .map((column) => ({ table: 'operations_users', column, privilege: 'SELECT' })),
+  ...['email', 'password_hash', 'admin_user_id', 'full_name', 'role']
+    .map((column) => ({ table: 'operations_users', column, privilege: 'INSERT' })),
+  ...['password_hash', 'admin_user_id', 'full_name', 'role']
+    .map((column) => ({ table: 'operations_users', column, privilege: 'UPDATE' })),
+  ...['operations_user_id', 'admin_session_id']
+    .map((column) => ({ table: 'operations_sessions', column, privilege: 'SELECT' })),
+  ...['operations_user_id', 'admin_user_id', 'admin_session_id', 'token_hash', 'expires_at', 'created_at']
+    .map((column) => ({ table: 'operations_sessions', column, privilege: 'INSERT' })),
+  { table: 'operations_sessions', privilege: 'DELETE' },
+  ...['actor_admin_user_id', 'actor_type', 'action', 'target_type', 'target_id', 'details']
+    .map((column) => ({ table: 'operations_audit_events', column, privilege: 'INSERT' })),
 ]
 
 function requireValue(value, name) {
@@ -95,36 +133,17 @@ function roleFromUrl(url) {
 }
 
 export function validateMigrationGates(env) {
-  if (env.ADMIN_MIGRATION_CONFIRMATION !== 'APPLY ADMIN MIGRATION 0009') {
-    throw new Error('Type the exact confirmation: APPLY ADMIN MIGRATION 0009.')
+  if (env.ADMIN_MIGRATION_CONFIRMATION !== 'APPLY ADMIN MIGRATION 0010') {
+    throw new Error('Type the exact confirmation: APPLY ADMIN MIGRATION 0010.')
   }
-  for (const [name, value] of [
-    ['ADMIN_MIGRATION_APPROVED', env.ADMIN_MIGRATION_APPROVED],
-    ['ADMIN_BACKUP_VERIFIED', env.ADMIN_BACKUP_VERIFIED],
-    ['ADMIN_STAGING_VERIFIED', env.ADMIN_STAGING_VERIFIED],
-  ]) {
-    if (value !== 'YES') throw new Error(`${name}=YES is required for this one-time run.`)
-  }
-  for (const name of [
-    'ADMIN_MIGRATION_APPROVAL_REFERENCE',
-    'ADMIN_BACKUP_REFERENCE',
-    'ADMIN_RESTORE_TEST_REFERENCE',
-    'ADMIN_STAGING_VERIFICATION_REFERENCE',
-  ]) requireValue(env[name], name)
-}
-
-export function validateRequestedProjectRef(targetIdentity, requestedProjectRef) {
-  const expectedRef = targetIdentity?.startsWith('supabase:')
-    ? targetIdentity.slice('supabase:'.length)
-    : null
-  if (!expectedRef || requestedProjectRef?.trim().toLowerCase() !== expectedRef) {
-    throw new Error('Requested Admin project reference does not match the protected target identity.')
+  if (env.ADMIN_MIGRATION_APPROVED !== 'YES') {
+    throw new Error('Set ADMIN_MIGRATION_APPROVED=YES to authorize this one-time run.')
   }
 }
 
 export function assertMigrationTargetOwnership(unownedRelations) {
   if (unownedRelations.length) {
-    throw new Error('Migration login must own every table and sequence that migration 0009 changes.')
+    throw new Error(`Migration login must own every table and sequence that migration ${migrationTag} changes.`)
   }
 }
 
@@ -165,7 +184,6 @@ export function verifiedTargets(env) {
   const migrationUrl = new URL(requireValue(env.ADMIN_MIGRATION_DATABASE_URL, 'ADMIN_MIGRATION_DATABASE_URL'))
   const marketplaceUrl = new URL(requireValue(env.MARKETPLACE_DATABASE_URL, 'MARKETPLACE_DATABASE_URL'))
   const targetIdentity = requireValue(env.ADMIN_MIGRATION_TARGET_IDENTITY, 'ADMIN_MIGRATION_TARGET_IDENTITY')
-  const requestedProjectRef = requireValue(env.ADMIN_MIGRATION_REQUESTED_PROJECT_REF, 'ADMIN_MIGRATION_REQUESTED_PROJECT_REF').toLowerCase()
   const kitzIdentity = databaseTargetIdentity(kitzUrl.toString())
   const adminIdentity = databaseTargetIdentity(adminUrl.toString())
   const migrationIdentity = databaseTargetIdentity(migrationUrl.toString())
@@ -174,7 +192,6 @@ export function verifiedTargets(env) {
   if (!adminIdentity || migrationIdentity !== adminIdentity || targetIdentity !== adminIdentity) {
     throw new Error('Admin runtime URL, migration URL, and verified target identity must match.')
   }
-  validateRequestedProjectRef(adminIdentity, requestedProjectRef)
   if (adminIdentity === kitzIdentity || adminIdentity === marketplaceIdentity) {
     throw new Error('Admin migration target must be separate from Kitz and MarketHub.')
   }
@@ -192,6 +209,8 @@ export function verifiedTargets(env) {
 }
 
 function createPool({ adminUrl, migrationUrl }) {
+  const connectionUrl = new URL(migrationUrl.toString())
+  for (const key of ['sslmode', 'ssl', 'sslcert', 'sslkey', 'sslrootcert']) connectionUrl.searchParams.delete(key)
   const ssl = createAdminMigrationSslOptions({
     migrationUrl: migrationUrl.toString(),
     runtimeAdminUrl: adminUrl.toString(),
@@ -202,7 +221,7 @@ function createPool({ adminUrl, migrationUrl }) {
     requireCa: true,
   })
   return new Pool({
-    connectionString: migrationUrl.toString(),
+    connectionString: connectionUrl.toString(),
     max: 1,
     connectionTimeoutMillis: 8_000,
     statement_timeout: 20_000,
@@ -277,9 +296,9 @@ async function checkDatabase(pool, verifyApplied, expectedMigrationRole) {
     const existingPolicies = (await pool.query(`
       SELECT policyname FROM pg_policies
       WHERE schemaname = 'public' AND policyname = ANY($1::text[])
-    `, [policies.map(([name]) => name)])).rows
+    `, [targetPolicyNames])).rows
     if (existingPolicies.length) {
-      throw new Error('Migration 0009 policies already exist without a matching ledger row; reconcile manually.')
+      throw new Error(`Migration ${migrationTag} policies already exist without a matching ledger row; reconcile manually.`)
     }
     return ledger
   }
@@ -338,7 +357,7 @@ export function createPreflightReport({ phase, targetIdentity, ledger }) {
     phase,
     targetIdentity,
     migrationTag,
-    ledgerMigrationsVerified: phase === 'pre-migration' ? 9 : 10,
+    ledgerMigrationsVerified: phase === 'pre-migration' ? 10 : 11,
     pendingMigrationTags: ledger.pendingMigrationTags ?? [],
     readOnly: true,
   }

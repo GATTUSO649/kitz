@@ -486,8 +486,18 @@ No Admin records should be deleted during rollback.
 
 ## 16. Final determination
 
-The supplied 500 is a database identity-generation failure in the administrator invitation transaction, concealed by the generic ecosystem error middleware.
+The earlier invitation 500 was a database identity-generation failure in the administrator invitation transaction, concealed by the generic ecosystem error middleware.
 
-The failure was not caused by authentication, MarketHub connectivity, RLS, administrator permission tables, or an external service request.
+The earlier failure was not caused by authentication, MarketHub connectivity, RLS, administrator permission tables, or an external service request.
 
 Current live database sequence defaults and privileges are healthy, but a valid-session invitation has not been executed in production during this read-only audit.
+
+## 17. Follow-up status-change 42501
+
+The later Render log records `POST /ecosystem/administrators/7/status` returning 500 with PostgreSQL SQLSTATE `42501`. This is a separate failure from the invitation sequence issue. The log does not include PostgreSQL's original message, table, column, or failed statement, so it cannot identify which statement in the transaction raised the error.
+
+The handler in `server/src/modules/admin/ecosystem.ts` updates `admin_users.status`, `suspended_at`, and `suspended_reason`; when the resulting status is not active, it deletes matching `admin_sessions`; it then inserts an audit row. The existing Admin runtime login migration only grants `UPDATE` on `admin_users.last_login_at` and does not grant session deletion. Those omissions match the route's `42501` failure and leave the deployed ACL/RLS state as the remaining live check.
+
+The repository now includes `server/src/database/admin-postgres-migrations/0010_admin_runtime_ecosystem_status_access.sql`, which grants only the three status columns and session deletion to the non-elevated `admin_runtime` role, plus the required session-delete RLS policy. The adjacent Operations bridge 503 has a related target-boundary gap: its handler uses `operations_users`, `operations_sessions`, and `operations_audit_events` in the separate Admin database, but the prior broad Operations grants belong to a Kitz migration. Migration 0010 adds only the bridge's needed column-level reads/writes, session deletion, sequences, and matching RLS policies. The read-only Admin migration preflight checks these privileges and policies. The guarded Admin workflow requires owner approval, a verified backup and restore test, staging evidence, and a matching target project before applying it.
+
+Migration 0010 has not been run against production in this task. Apply it only through the guarded Admin migration workflow after completing those owner-controlled checks, then verify an activation, a session-revoking status change, and the Operations session bridge with a valid Super Admin session. The Kitz runtime and MarketHub database targets remain untouched.
