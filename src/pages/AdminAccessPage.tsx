@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { BarChart3, Boxes, CircleDollarSign, Crown, LogIn, Megaphone, MonitorCog, Shirt, ShoppingCart, ShieldCheck, Store } from 'lucide-react'
 import '../admin-access.css'
 
-const marketHubOrigin = (import.meta.env.VITE_MARKETHUB_ORIGIN || (import.meta.env.DEV ? 'http://127.0.0.1:5178' : 'https://markethub-kfau.onrender.com')).replace(/\/+$/, '')
+const marketHubOrigin = (import.meta.env.VITE_MARKETHUB_ORIGIN || (import.meta.env.DEV ? 'http://127.0.0.1:5178' : 'https://matrixx.co.ke')).replace(/\/+$/, '')
 const marketHubAdminHref = `${marketHubOrigin}/admin/marketplace/login`
 
 const portals = [
@@ -16,7 +16,7 @@ const portals = [
   { title: 'Marketing Admin', detail: 'Campaigns and marketing activities', bullets: ['Campaign management', 'Customer notifications', 'Marketing analytics'], href: '/marketing-admin/login', icon: Megaphone, tone: 'pink' },
   { title: 'Content Admin', detail: 'Products and content operations', bullets: ['Catalogue content', 'Categories and taxonomy', 'Homepage content'], href: '/content-admin/login', icon: BarChart3, tone: 'indigo' },
   { title: 'Second-Hand Admin', detail: 'MarketHub marketplace operations', bullets: ['Listing moderation', 'Seller support', 'Marketplace payments'], href: marketHubAdminHref, icon: Store, tone: 'green' },
-  { title: 'Rental Admin', detail: 'Manage rental shop accounts and rental applications', bullets: ['Review rental applications', 'Manage rental shop accounts', 'Suspend or reactivate rental access'], href: marketHubOrigin ? `${marketHubOrigin}/admin/marketplace/rental/login?section=rental-applications` : null, icon: Store, tone: 'teal' },
+  { title: 'Rental Admin', detail: 'Manage rental shop accounts and rental applications', bullets: ['Review rental applications', 'Manage rental shop accounts', 'Suspend or reactivate rental access'], href: marketHubOrigin ? `${marketHubOrigin}/admin/marketplace/rental/login` : null, icon: Store, tone: 'teal' },
   { title: 'Laundry Admin', detail: 'Laundry administration access', bullets: ['Role-bound sign-in', 'Laundry operations status', 'Booking tools pending API integration'], href: '/laundry-admin/login', icon: Shirt, tone: 'blue' },
 ] as const
 
