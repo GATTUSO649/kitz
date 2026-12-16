@@ -724,6 +724,7 @@ export function KitsProductDetailPage() {
   const discount = product?.salePrice && basePrice > 0 ? Math.max(0, Math.round((1 - currentPrice / basePrice) * 100)) : 0
   const leagueName = product?.league?.name ?? 'League not listed'
   const clubName = product?.team?.name ?? leagueName
+  const relatedProducts = related.length ? related : product ? [product] : []
   const whatsappHref = whatsappNumber && product
     ? `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(`Hello MATRIX, I am interested in ${product.name} (${product.season ?? 'current season'}).`)}`
     : null
@@ -781,7 +782,7 @@ export function KitsProductDetailPage() {
             {detailTab === 'specifications' && <dl className="kits-detail-specs"><div><dt>League</dt><dd>{leagueName}</dd></div><div><dt>Club</dt><dd>{clubName}</dd></div><div><dt>Season</dt><dd>{product.season ?? 'Current season'}</dd></div><div><dt>Kit type</dt><dd>{product.jerseyCategory?.name ?? 'Football kit'}</dd></div><div><dt>Category</dt><dd>{product.category?.name ?? 'Football Kits'}</dd></div><div><dt>Available sizes</dt><dd>{availableVariants.map((variant) => variant.size).join(', ') || 'Unavailable'}</dd></div></dl>}
             {detailTab === 'reviews' && <div className="kits-detail-reviews"><div className="kits-detail-rating"><strong>{Number(product.ratingAverage ?? 0).toFixed(1)}</strong><span>{product.reviewCount ?? product.reviews?.length ?? 0} reviews</span></div>{product.reviews?.length ? product.reviews.map((review) => <article key={review.id}><strong>{review.reviewerName}</strong><span>{'★'.repeat(Math.max(1, Math.min(5, review.rating)))}</span><p>{review.body}</p></article>) : <p>No customer reviews yet.</p>}</div>}
           </section>
-          {related.length > 0 && <section className="kits-detail-related"><div><span className="kits-detail-eyebrow">YOU MAY ALSO LIKE</span><h2>Related football kits</h2></div><div className="kits-card-grid">{related.map((item) => <KitsProductCard key={item.id} product={item} onSelect={setCheckoutProduct} whatsappNumber={whatsappNumber} />)}</div></section>}
+          {relatedProducts.length > 0 && <section className="kits-detail-related"><div><span className="kits-detail-eyebrow">YOU MAY ALSO LIKE</span><h2>Related football kits</h2></div><div className="kits-card-grid">{relatedProducts.map((item) => <KitsProductCard key={item.id} product={item} onSelect={setCheckoutProduct} whatsappNumber={whatsappNumber} />)}</div></section>}
         </>}
     <KitsFooter />
     {checkoutProduct && <KitsCheckoutOverlay product={checkoutProduct} cart={cart} onAdd={addFromOverlay} onClose={() => setCheckoutProduct(null)} />}
