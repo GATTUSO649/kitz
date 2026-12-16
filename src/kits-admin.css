@@ -104,6 +104,10 @@
 .kits-admin-image-list button { min-height: 30px; border: 1px solid #687890; border-radius: 4px; background: #171b20; color: #fff; font: inherit; font-size: 10px; }
 .kits-admin-link-preview { width: 100%; max-width: 220px; height: 140px; margin-top: 8px; object-fit: contain; border: 1px solid #687890; border-radius: 4px; background: #0b0d10; }
 .kits-admin-source-choice { display: flex; align-items: center; gap: 7px; margin-top: 8px; }
+.kits-admin-image-link-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; margin-top: 8px; }
+.kits-admin-image-link-row input[type="url"] { width: 100%; min-height: 39px; padding: 8px 10px; border: 1px solid #687890; border-radius: 4px; background: #0b0d10; color: #f7f9fc; }
+.kits-admin-image-link-row label { display: flex; align-items: center; gap: 5px; }
+.kits-admin-image-link-row button { min-height: 36px; }
 .kits-admin-form-options label { display: flex; align-items: center; gap: 7px; color: #40556d; font-size: 11px; font-weight: 700; }
 .kits-admin-inline-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 11px; margin-bottom: 16px; padding: 14px; border: 1px solid #dce4ec; border-radius: 6px; background: #fff; }
 .kits-admin-inline-form label { display: grid; gap: 6px; color: #40556d; font-size: 10px; font-weight: 800; }

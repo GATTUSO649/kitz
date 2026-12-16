@@ -454,6 +454,54 @@ adminRouter.post('/products/:id/images', express.raw({ type: 'application/octet-
   }
 })
 
+adminRouter.post('/products/:id/images/link', async (request, response) => {
+  const productId = z.coerce.number().int().positive().safeParse(request.params.id)
+  const input = z.object({
+    links: z.array(z.string().url().refine((value) => /^https:\/\//i.test(value), 'Image links must use HTTPS.')).min(1).max(20),
+    mainIndex: z.number().int().min(0).max(19).nullable().optional(),
+    altText: z.string().trim().min(2).max(240).default('Football kit product image'),
+  }).safeParse(request.body)
+  if (!productId.success || !input.success) {
+    return response.status(400).json({ error: { code: 'INVALID_IMAGE_LINKS', message: 'Provide valid HTTPS product image links.' } })
+  }
+  if (!db) return response.status(503).json({ error: { code: 'DATABASE_UNAVAILABLE', message: 'Catalogue services are not configured.' } })
+  const [product] = await db.select({ id: products.id }).from(products).where(eq(products.id, productId.data)).limit(1)
+  if (!product) return response.status(404).json({ error: { code: 'PRODUCT_NOT_FOUND', message: 'Product not found.' } })
+
+  const existing = await db.select({ imageUrl: productImages.imageUrl }).from(productImages).where(eq(productImages.productId, productId.data))
+  const existingUrls = new Set(existing.map((image) => image.imageUrl))
+  for (let index = 0; index < input.data.links.length; index += 1) {
+    const imageUrl = input.data.links[index]
+    if (existingUrls.has(imageUrl)) continue
+    const format = (new URL(imageUrl).pathname.match(/\.([a-z0-9]+)$/i)?.[1] ?? 'remote').slice(0, 12).toLowerCase()
+    await db.insert(productImages).values({
+      productId: productId.data,
+      publicId: `remote-${randomBytes(12).toString('hex')}`,
+      imageUrl,
+      format,
+      byteSize: 0,
+      width: null,
+      height: null,
+      altText: input.data.altText,
+      sortOrder: existing.length + index,
+      isPrimary: input.data.mainIndex === index,
+    })
+  }
+  if (input.data.mainIndex !== null && input.data.mainIndex !== undefined) {
+    const mainUrl = input.data.links[input.data.mainIndex]
+    if (mainUrl) {
+      await db.transaction(async (transaction) => {
+        await transaction.update(productImages).set({ isPrimary: false }).where(eq(productImages.productId, productId.data))
+        await transaction.update(productImages).set({ isPrimary: true }).where(and(eq(productImages.productId, productId.data), eq(productImages.imageUrl, mainUrl)))
+        await transaction.update(products).set({ imageUrl: mainUrl }).where(eq(products.id, productId.data))
+      })
+    }
+  }
+  const actor = authenticatedAdmin(request)
+  if (actor) await recordAdminAudit(actor.id, 'product.image_links_saved', 'product', String(productId.data))
+  return response.status(201).json({ data: { count: input.data.links.length } })
+})
+
 adminRouter.patch('/products/:id/images/:imageId', async (request, response) => {
   const productId = z.coerce.number().int().positive().safeParse(request.params.id)
   const imageId = z.coerce.number().int().positive().safeParse(request.params.imageId)

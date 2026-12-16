@@ -164,7 +164,8 @@ function KitsAdminProductForm({ onCreated, onCancel }: { onCreated: () => void; 
   const [error, setError] = useState('')
   const [files, setFiles] = useState<File[]>([])
   const [mainIndex, setMainIndex] = useState(0)
-  const [imageLink, setImageLink] = useState('')
+  const [imageLinks, setImageLinks] = useState<string[]>([''])
+  const [mainLinkIndex, setMainLinkIndex] = useState(0)
   const [mainSource, setMainSource] = useState<'link' | 'upload'>('upload')
 
   useEffect(() => {
@@ -187,9 +188,9 @@ function KitsAdminProductForm({ onCreated, onCancel }: { onCreated: () => void; 
     const form = new FormData(event.currentTarget)
     const name = String(form.get('name') ?? '').trim()
     const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
-    const imageLinkTrimmed = imageLink.trim()
-    if (!files.length && !imageLinkTrimmed) { setError('Add a product image link or upload at least one image.'); setBusy(false); return }
-    if (imageLinkTrimmed && !/^https:\/\//i.test(imageLinkTrimmed)) { setError('Image links must use HTTPS.'); setBusy(false); return }
+    const validLinks = imageLinks.map((link) => link.trim()).filter(Boolean)
+    if (!files.length && !validLinks.length) { setError('Add a product image link or upload at least one image.'); setBusy(false); return }
+    if (validLinks.some((link) => !/^https:\/\//i.test(link))) { setError('Image links must use HTTPS.'); setBusy(false); return }
     const sizes = ['S', 'M', 'L', 'XL', 'XXL']
     const variants = sizes.map((size) => ({
       sku: `${slug}-${size}`.toUpperCase(),
@@ -209,7 +210,7 @@ function KitsAdminProductForm({ onCreated, onCancel }: { onCreated: () => void; 
           categoryId: Number(form.get('categoryId') ?? 0) || null,
           leagueId: Number(form.get('leagueId') ?? 0) || null,
           jerseyCategoryId: Number(form.get('jerseyCategoryId') ?? 0) || null,
-          imageUrl: mainSource === 'link' ? imageLinkTrimmed : null,
+          imageUrl: mainSource === 'link' ? validLinks[mainLinkIndex] ?? null : null,
           featured: form.get('featured') === 'on',
           published: form.get('published') === 'on',
           trending: form.get('newArrival') === 'on',
@@ -231,6 +232,19 @@ function KitsAdminProductForm({ onCreated, onCancel }: { onCreated: () => void; 
         const payload = await response.json().catch(() => ({})) as ApiPayload<{ id: number }>
         if (!response.ok || !payload.data) throw new Error(payload.error?.message ?? 'Image upload failed.')
         if (index === mainIndex) mainImageId = payload.data.id
+      }
+      if (mainSource === 'link' && validLinks.length) {
+        const linkResponse = await fetch(`/api/v1/admin/kits/products/${created.id}/images/link`, {
+          method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ links: validLinks, mainIndex: mainLinkIndex, altText: `${name} football kit` }),
+        })
+        if (!linkResponse.ok) throw new Error('The product image links could not be saved.')
+      } else if (validLinks.length && mainSource !== 'link') {
+        const linkResponse = await fetch(`/api/v1/admin/kits/products/${created.id}/images/link`, {
+          method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ links: validLinks, mainIndex: null, altText: `${name} football kit` }),
+        })
+        if (!linkResponse.ok) throw new Error('The product image links could not be saved.')
       }
       if (mainImageId && mainSource === 'upload') {
         const mainResponse = await fetch(`/api/v1/admin/kits/products/${created.id}/images/${mainImageId}`, { method: 'PATCH', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ isPrimary: true }) })
@@ -258,7 +272,7 @@ function KitsAdminProductForm({ onCreated, onCancel }: { onCreated: () => void; 
       <label className="kits-admin-form-wide">Description<textarea name="description" required minLength={5} maxLength={10000} rows={4} /></label>
     </div>
     <div className="kits-admin-form-grid">
-      <label className="kits-admin-form-wide">Product image link (HTTPS)<input type="url" value={imageLink} onChange={(event) => setImageLink(event.target.value)} placeholder="https://example.com/kit.jpg" />{imageLink && /^https:\/\//i.test(imageLink) && <img className="kits-admin-link-preview" src={imageLink} alt="Product link preview" />}<label className="kits-admin-source-choice"><input type="radio" checked={mainSource === 'link'} disabled={!/^https:\/\//i.test(imageLink)} onChange={() => setMainSource('link')} />Use link as main image</label></label>
+      <div className="kits-admin-form-wide"><strong>Product image links (HTTPS)</strong>{imageLinks.map((link, index) => <div className="kits-admin-image-link-row" key={index}><input type="url" value={link} onChange={(event) => setImageLinks((current) => current.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} placeholder="https://example.com/kit.jpg" /><label><input type="radio" name="main-image-link" checked={mainSource === 'link' && mainLinkIndex === index} disabled={!/^https:\/\//i.test(link)} onChange={() => { setMainLinkIndex(index); setMainSource('link') }} />Main</label><button type="button" onClick={() => setImageLinks((current) => current.length === 1 ? [''] : current.filter((_, itemIndex) => itemIndex !== index))}>Remove</button></div>)}<button type="button" className="kits-admin-action-chip" onClick={() => setImageLinks((current) => [...current, ''])}>Add another image link</button></div>
       <label className="kits-admin-form-wide">Or upload product images<input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(event) => { const selected = Array.from(event.target.files ?? []); setFiles(selected); setMainIndex(0); if (selected.length) setMainSource('upload') }} /></label>
     </div>
     {files.length > 0 && <div className="kits-admin-image-list">{files.map((file, index) => <article key={`${file.name}-${index}`}><img src={URL.createObjectURL(file)} alt={file.name} /><label><input type="radio" checked={mainIndex === index} onChange={() => { setMainIndex(index); setMainSource('upload') }} />Main image</label><button type="button" onClick={() => { setFiles((current) => current.filter((_, itemIndex) => itemIndex !== index)); setMainIndex((current) => current === index ? 0 : current > index ? current - 1 : current) }}>Remove</button></article>)}</div>}
@@ -276,7 +290,8 @@ function KitsAdminProductEditForm({ product, onSaved, onCancel }: { product: Pro
   const [existingImages, setExistingImages] = useState(product.images ?? [])
   const [newFiles, setNewFiles] = useState<File[]>([])
   const [primaryImage, setPrimaryImage] = useState<string>(product.images?.find((image) => image.isPrimary)?.id ? `existing-${product.images.find((image) => image.isPrimary)?.id}` : 'existing-first')
-  const [imageLink, setImageLink] = useState('')
+  const [imageLinks, setImageLinks] = useState<string[]>([''])
+  const [mainLinkIndex, setMainLinkIndex] = useState(0)
 
   useEffect(() => {
     Promise.all([
@@ -291,8 +306,8 @@ function KitsAdminProductEditForm({ product, onSaved, onCancel }: { product: Pro
     setBusy(true)
     setError('')
     const form = new FormData(event.currentTarget)
-    const imageLinkTrimmed = imageLink.trim()
-    if (imageLinkTrimmed && !/^https:\/\//i.test(imageLinkTrimmed)) {
+    const validLinks = imageLinks.map((link) => link.trim()).filter(Boolean)
+    if (validLinks.some((link) => !/^https:\/\//i.test(link))) {
       setError('Image links must use HTTPS.')
       setBusy(false)
       return
@@ -313,7 +328,7 @@ function KitsAdminProductEditForm({ product, onSaved, onCancel }: { product: Pro
           categoryId: Number(form.get('categoryId') ?? 0) || null,
           leagueId: Number(form.get('leagueId') ?? 0) || null,
           jerseyCategoryId: Number(form.get('jerseyCategoryId') ?? 0) || null,
-          imageUrl: imageLinkTrimmed || undefined,
+          imageUrl: primaryImage === 'link' ? validLinks[mainLinkIndex] ?? undefined : undefined,
           featured: form.get('featured') === 'on',
           published: form.get('published') === 'on',
           trending: form.get('newArrival') === 'on',
@@ -338,6 +353,13 @@ function KitsAdminProductEditForm({ product, onSaved, onCancel }: { product: Pro
         const payload = await response.json().catch(() => ({})) as ApiPayload<{ id: number }>
         if (!response.ok || !payload.data) throw new Error(payload.error?.message ?? 'Image upload failed.')
         if (primaryImage === `new-${index}`) uploadedPrimaryId = payload.data.id
+      }
+      if (validLinks.length) {
+        const linkResponse = await fetch(`/api/v1/admin/kits/products/${product.id}/images/link`, {
+          method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ links: validLinks, mainIndex: primaryImage === 'link' ? mainLinkIndex : null, altText: `${String(form.get('name')).trim()} football kit` }),
+        })
+        if (!linkResponse.ok) throw new Error('The product image links could not be saved.')
       }
       if (uploadedPrimaryId) await fetch(`/api/v1/admin/kits/products/${product.id}/images/${uploadedPrimaryId}`, { method: 'PATCH', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ isPrimary: true }) })
       onSaved()
@@ -371,7 +393,7 @@ function KitsAdminProductEditForm({ product, onSaved, onCancel }: { product: Pro
     </div>
     <div className="kits-admin-form-wide"><strong>Existing and replacement images</strong><div className="kits-admin-image-list">{existingImages.map((image) => <article key={image.id}><img src={image.imageUrl} alt="Existing product" /><label><input type="radio" checked={primaryImage === `existing-${image.id}`} onChange={() => setPrimaryImage(`existing-${image.id}`)} />Main image</label><button type="button" onClick={() => void removeExistingImage(image.id)}>Remove</button></article>)}</div></div>
     <div className="kits-admin-form-grid">
-      <label className="kits-admin-form-wide">Replace main image with a link (HTTPS)<input type="url" value={imageLink} onChange={(event) => setImageLink(event.target.value)} placeholder="https://example.com/kit.jpg" />{imageLink && /^https:\/\//i.test(imageLink) && <img className="kits-admin-link-preview" src={imageLink} alt="Replacement link preview" />}<label className="kits-admin-source-choice"><input type="radio" checked={primaryImage === 'link'} disabled={!/^https:\/\//i.test(imageLink)} onChange={() => setPrimaryImage('link')} />Use link as main image</label></label>
+      <div className="kits-admin-form-wide"><strong>Product image links (HTTPS)</strong>{imageLinks.map((link, index) => <div className="kits-admin-image-link-row" key={index}><input type="url" value={link} onChange={(event) => setImageLinks((current) => current.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} placeholder="https://example.com/kit.jpg" /><label><input type="radio" name="edit-main-image-link" checked={primaryImage === 'link' && mainLinkIndex === index} disabled={!/^https:\/\//i.test(link)} onChange={() => { setMainLinkIndex(index); setPrimaryImage('link') }} />Main</label><button type="button" onClick={() => setImageLinks((current) => current.length === 1 ? [''] : current.filter((_, itemIndex) => itemIndex !== index))}>Remove</button></div>)}<button type="button" className="kits-admin-action-chip" onClick={() => setImageLinks((current) => [...current, ''])}>Add another image link</button></div>
       <label className="kits-admin-form-wide">Or add/upload product images<input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(event) => setNewFiles(Array.from(event.target.files ?? []))} /></label>
     </div>
     {newFiles.length > 0 && <div className="kits-admin-image-list">{newFiles.map((file, index) => <article key={`${file.name}-${index}`}><img src={URL.createObjectURL(file)} alt={file.name} /><label><input type="radio" checked={primaryImage === `new-${index}`} onChange={() => setPrimaryImage(`new-${index}`)} />Main image</label><button type="button" onClick={() => setNewFiles((current) => current.filter((_, itemIndex) => itemIndex !== index))}>Remove</button></article>)}</div>}
