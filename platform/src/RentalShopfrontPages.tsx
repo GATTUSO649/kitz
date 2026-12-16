@@ -264,6 +264,7 @@ type KitzCartItem = {
   size: string
   quantity: number
   unitPrice: number
+  imageUrl?: string | null
 }
 
 const kitsCartStorageKey = 'matrix-kits-cart'
@@ -343,6 +344,7 @@ function KitsProductCard({ product, onAdd, onBuyNow, whatsappNumber }: { product
       size: variant.size,
       quantity: 1,
       unitPrice: Number(variant.price ?? product.salePrice ?? product.price),
+      imageUrl: product.imageUrl,
     }, variant.stock)
   }
 
@@ -678,7 +680,7 @@ export function KitsCartPage() {
     <section className="kits-cart-page">
       <div className="kits-cart-heading"><div><span className="hero-eyebrow">MATRIX FOOTBALL KITS</span><h1>Shopping cart</h1></div><span>{itemCount} {itemCount === 1 ? 'kit' : 'kits'}</span></div>
       {cart.length === 0 ? <div className="kits-cart-empty"><ShoppingCart size={34} /><strong>Your cart is empty</strong><span>Add a kit size before checkout.</span><Link className="kits-checkout-primary" to="/kits">Continue shopping</Link></div> : <div className="kits-cart-layout">
-        <div className="kits-cart-list">{cart.map((item) => <article className="kits-cart-row" key={item.variantId}><div className="kits-cart-row-main"><strong>{item.productName}</strong><small>Size {item.size}</small><strong>KSh {new Intl.NumberFormat('en-KE').format(item.unitPrice * item.quantity)}</strong></div><div className="kits-cart-controls"><button type="button" aria-label={`Decrease ${item.productName} quantity`} onClick={() => updateQuantity(item, item.quantity - 1)}>−</button><span>{item.quantity}</span><button type="button" aria-label={`Increase ${item.productName} quantity`} onClick={() => updateQuantity(item, item.quantity + 1)}>+</button></div><button type="button" className="kits-cart-remove" onClick={() => updateQuantity(item, 0)}>Remove</button></article>)}</div>
+        <div className="kits-cart-list">{cart.map((item) => <article className="kits-cart-row" key={item.variantId}>{item.imageUrl ? <img className="kits-cart-row-image" src={item.imageUrl} alt={item.productName} /> : <div className="kits-cart-row-image kits-cart-row-image-empty">KC</div>}<div className="kits-cart-row-main"><strong>{item.productName}</strong><small>Size {item.size}</small><strong>KSh {new Intl.NumberFormat('en-KE').format(item.unitPrice * item.quantity)}</strong></div><div className="kits-cart-controls"><button type="button" aria-label={`Decrease ${item.productName} quantity`} onClick={() => updateQuantity(item, item.quantity - 1)}>−</button><span>{item.quantity}</span><button type="button" aria-label={`Increase ${item.productName} quantity`} onClick={() => updateQuantity(item, item.quantity + 1)}>+</button></div><button type="button" className="kits-cart-remove" onClick={() => updateQuantity(item, 0)}>Remove</button></article>)}</div>
         <aside className="kits-cart-summary-panel"><h3>Cart total</h3><div className="kits-cart-total"><span>Subtotal</span><strong>KSh {new Intl.NumberFormat('en-KE').format(subtotal)}</strong></div><button type="button" className="kits-checkout-primary" onClick={() => setCart([])}>Clear cart</button><Link className="kits-checkout-primary" to="/kits">Continue shopping</Link></aside>
       </div>}
     </section>
