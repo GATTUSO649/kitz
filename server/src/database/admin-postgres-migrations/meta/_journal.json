@@ -99,6 +99,20 @@
       "when": 1797379204000,
       "tag": "0013_admin_runtime_kits_role_access",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797379205000,
+      "tag": "0014_admin_runtime_kits_independent_permissions",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797379206000,
+      "tag": "0015_admin_runtime_kits_only_permissions",
+      "breakpoints": true
     }
   ]
 }

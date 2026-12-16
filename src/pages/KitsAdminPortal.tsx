@@ -807,7 +807,7 @@ export function KitsAdminPortal() {
       <button className="kits-admin-signout" type="button" onClick={() => void signOut()}><LogOut size={18} />Sign out</button>
     </aside>
     <section className="kits-admin-main">
-      <header className="kits-admin-topbar"><div><span>KITS MANAGEMENT WORKSPACE</span><strong>{modules.find((item) => item.id === activeModule)?.label}</strong></div><Link to="/kits">Open `/kits` marketplace</Link></header>
+      <header className="kits-admin-topbar"><div><span>KITS MANAGEMENT WORKSPACE</span><strong>{modules.find((item) => item.id === activeModule)?.label}</strong></div></header>
       {activeModule === 'overview' ? <DashboardModule />
         : activeModule === 'products' ? <ProductsModule />
           : activeModule === 'inventory' ? <InventoryModule />

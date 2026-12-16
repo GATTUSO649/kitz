@@ -8,11 +8,11 @@ type PermissionRule = {
 }
 
 const rules: PermissionRule[] = [
-  { path: /^\/dashboard\/?$/, read: ['analytics.system', 'sales.view', 'finance.view', 'inventory.dashboard.view'] },
+  { path: /^\/dashboard\/?$/, read: ['analytics.system', 'sales.view', 'kits.dashboard.view', 'finance.view', 'inventory.dashboard.view'] },
   { path: /^\/finance\/refunds(?:\/|$)/, read: ['finance.manage_refunds'], write: ['finance.manage_refunds'] },
   { path: /^\/finance\/reconciliation\/?$/, read: ['finance.view'], write: ['finance.manage_reconciliation'] },
-  { path: /^\/(?:payments)(?:\/|$)/, read: ['finance.view_transactions'] },
-  { path: /^\/reports\/financial\/?$/, read: ['finance.view'] },
+  { path: /^\/(?:payments)(?:\/|$)/, read: ['finance.view_transactions', 'kits.payments.view'] },
+  { path: /^\/reports\/financial\/?$/, read: ['finance.view', 'kits.reports.view'] },
   { path: /^\/finance\/settings\/?$/, read: ['finance.view'], write: ['finance.manage_settings'] },
   { path: /^\/expenses(?:\/|$)/, read: ['finance.view'], write: ['finance.manage_expenses'] },
   { path: /^\/inventory\/suppliers(?:\/|$)/, read: ['inventory.suppliers.view', 'inventory.manage_suppliers'], write: ['inventory.suppliers.manage', 'inventory.manage_suppliers'] },
@@ -20,23 +20,24 @@ const rules: PermissionRule[] = [
   { path: /^\/inventory\/purchase-orders\/?$/, read: ['inventory.purchase_orders.view'], write: ['inventory.purchase_orders.create'] },
   { path: /^\/inventory\/purchase-orders\/[^/]+\/?$/, read: ['inventory.purchase_orders.view'], write: ['inventory.purchase_orders.approve'] },
   { path: /^\/inventory\/returns(?:\/|$)/, read: ['inventory.returns.view'], write: ['inventory.returns.approve'] },
-  { path: /^\/inventory(?:\/|$)/, read: ['inventory.stock.movements.view', 'inventory.manage_stock'], write: ['inventory.stock.adjust', 'inventory.manage_stock'] },
-  { path: /^\/products\/[^/]+\/variants\/[^/]+\/stock\/?$/, read: ['inventory.stock.view', 'inventory.manage_stock'], write: ['inventory.stock.adjust', 'inventory.manage_stock'] },
-  { path: /^\/(?:leagues|jersey-categories)(?:\/|$)/, read: ['sales.manage_catalogue', 'content.manage_categories'], write: ['sales.manage_catalogue', 'content.manage_categories'] },
-  { path: /^\/products(?:\/|$)/, read: ['sales.manage_products', 'content.manage_products', 'inventory.stock.view'], write: ['sales.manage_products', 'content.manage_products'] },
-  { path: /^\/categories(?:\/|$)/, read: ['sales.manage_catalogue', 'content.manage_categories'], write: ['sales.manage_catalogue', 'content.manage_categories'] },
-  { path: /^\/(?:football|catalogue-options)(?:\/|$)/, read: ['sales.manage_catalogue', 'content.manage_categories'], write: ['sales.manage_catalogue', 'content.manage_categories'] },
+  { path: /^\/inventory(?:\/|$)/, read: ['inventory.stock.movements.view', 'inventory.manage_stock', 'kits.inventory.view'], write: ['inventory.stock.adjust', 'inventory.manage_stock', 'kits.inventory.manage'] },
+  { path: /^\/products\/[^/]+\/variants\/[^/]+\/stock\/?$/, read: ['inventory.stock.view', 'inventory.manage_stock', 'kits.inventory.view'], write: ['inventory.stock.adjust', 'inventory.manage_stock', 'kits.inventory.manage'] },
+  { path: /^\/(?:leagues|jersey-categories)(?:\/|$)/, read: ['sales.manage_catalogue', 'kits.catalogue.manage', 'content.manage_categories'], write: ['sales.manage_catalogue', 'kits.catalogue.manage', 'content.manage_categories'] },
+  { path: /^\/products(?:\/|$)/, read: ['sales.manage_products', 'kits.products.view', 'content.manage_products', 'inventory.stock.view'], write: ['sales.manage_products', 'kits.products.manage', 'content.manage_products'] },
+  { path: /^\/categories(?:\/|$)/, read: ['sales.manage_catalogue', 'kits.catalogue.manage', 'content.manage_categories'], write: ['sales.manage_catalogue', 'kits.catalogue.manage', 'content.manage_categories'] },
+  { path: /^\/(?:football|catalogue-options)(?:\/|$)/, read: ['sales.manage_catalogue', 'kits.catalogue.manage', 'content.manage_categories'], write: ['sales.manage_catalogue', 'kits.catalogue.manage', 'content.manage_categories'] },
   { path: /^\/homepage(?:\/|$)/, read: ['sales.manage_catalogue', 'content.manage_content'], write: ['sales.manage_catalogue', 'content.manage_content'] },
-  { path: /^\/orders\/[^/]+\/status\/?$/, read: ['sales.view', 'inventory.manage_fulfilment'], write: ['sales.manage_orders', 'inventory.manage_fulfilment'] },
-  { path: /^\/orders(?:\/|$)/, read: ['sales.view', 'inventory.fulfillment.view', 'inventory.manage_fulfilment'], write: ['sales.manage_orders', 'inventory.fulfillment.manage', 'inventory.manage_fulfilment'] },
-  { path: /^\/guest-orders(?:\/|$)/, read: ['sales.view'], write: ['sales.manage_orders'] },
-  { path: /^\/(?:customers|support)(?:\/|$)/, read: ['sales.manage_customers'], write: ['sales.manage_customers'] },
-  { path: /^\/delivery\/zones(?:\/|$)/, read: ['sales.manage_orders', 'inventory.manage_fulfilment'], write: ['sales.manage_orders', 'inventory.manage_fulfilment'] },
-  { path: /^\/notifications(?:\/|$)/, read: ['sales.manage_customers', 'marketing.notifications.manage', 'marketing.campaigns.view', 'marketing.manage_campaigns'], write: ['sales.manage_customers', 'marketing.notifications.manage', 'marketing.campaigns.publish', 'marketing.manage_campaigns'] },
-  { path: /^\/marketing\/coupons(?:\/|$)/, read: ['marketing.coupons.view'], write: ['marketing.coupons.manage'] },
+  { path: /^\/orders\/[^/]+\/status\/?$/, read: ['sales.view', 'kits.orders.view', 'inventory.manage_fulfilment'], write: ['sales.manage_orders', 'kits.orders.manage', 'inventory.manage_fulfilment'] },
+  { path: /^\/orders(?:\/|$)/, read: ['sales.view', 'kits.orders.view', 'inventory.fulfillment.view', 'inventory.manage_fulfilment'], write: ['sales.manage_orders', 'kits.orders.manage', 'inventory.fulfillment.manage', 'inventory.manage_fulfilment'] },
+  { path: /^\/guest-orders(?:\/|$)/, read: ['sales.view', 'kits.orders.view'], write: ['sales.manage_orders', 'kits.orders.manage'] },
+  { path: /^\/customers(?:\/|$)/, read: ['sales.manage_customers', 'kits.customers.view'], write: ['sales.manage_customers', 'kits.customers.manage'] },
+  { path: /^\/support(?:\/|$)/, read: ['sales.manage_customers', 'kits.support.view'], write: ['sales.manage_customers', 'kits.support.manage'] },
+  { path: /^\/delivery\/zones(?:\/|$)/, read: ['sales.manage_orders', 'kits.orders.view', 'inventory.manage_fulfilment'], write: ['sales.manage_orders', 'kits.orders.manage', 'inventory.manage_fulfilment'] },
+  { path: /^\/notifications(?:\/|$)/, read: ['sales.manage_customers', 'kits.notifications.manage', 'marketing.notifications.manage', 'marketing.campaigns.view', 'marketing.manage_campaigns'], write: ['sales.manage_customers', 'kits.notifications.manage', 'marketing.notifications.manage', 'marketing.campaigns.publish', 'marketing.manage_campaigns'] },
+  { path: /^\/marketing\/coupons(?:\/|$)/, read: ['marketing.coupons.view', 'kits.marketing.manage'], write: ['marketing.coupons.manage', 'kits.marketing.manage'] },
   { path: /^\/marketing\/audiences\/?$/, read: ['marketing.audiences.view'] },
   { path: /^\/marketing\/email-campaigns\/?$/, read: ['marketing.email.view'], write: ['marketing.email.send'] },
-  { path: /^\/settings\/?$/, read: ['application.manage_settings'], write: ['application.manage_settings'] },
+  { path: /^\/settings\/?$/, read: ['application.manage_settings', 'kits.settings.manage'], write: ['application.manage_settings', 'kits.settings.manage'] },
   { path: /^\/laundry\/dashboard\/?$/, read: ['laundry.dashboard.view'] },
   { path: /^\/laundry\/bookings\/[^/]+\/payments(?:\/|$)/, read: ['laundry.payments.view'], write: ['laundry.payments.manage'] },
   { path: /^\/laundry\/bookings(?:\/|$)/, read: ['laundry.bookings.view'], write: ['laundry.bookings.manage'] },
@@ -44,7 +45,7 @@ const rules: PermissionRule[] = [
   { path: /^\/laundry\/locations(?:\/|$)/, read: ['laundry.services.manage'], write: ['laundry.services.manage'] },
   { path: /^\/laundry\/services(?:\/|$)/, read: ['laundry.services.manage'], write: ['laundry.services.manage'] },
   { path: /^\/laundry\/(?:pickups|processing|deliveries|customers|reports|settings|staff)(?:\/|$)/, read: ['laundry.dashboard.view'], write: ['laundry.operations.manage'] },
-  { path: /^\/audit\/?$/, read: ['audit.view', 'inventory.audit.view', 'marketing.audit.view'] },
+  { path: /^\/audit\/?$/, read: ['audit.view', 'kits.audit.view', 'inventory.audit.view', 'marketing.audit.view'] },
 ]
 
 export function administratorPermissionsForRoute(method: string, path: string): readonly AdministratorPermission[] | null {
@@ -65,7 +66,7 @@ const portalPermissions: Record<AdministratorRole, AdministratorPermission> = {
   super_admin: 'analytics.system',
   it_admin: 'it.view_operations',
   sales_admin: 'sales.view',
-  kits_admin: 'sales.view',
+  kits_admin: 'kits.dashboard.view',
   finance_admin: 'finance.view',
   inventory_admin: 'inventory.dashboard.view',
   marketing_admin: 'marketing.dashboard.view',
@@ -91,7 +92,8 @@ export function projectDashboardForRole(role: string | null, data: Record<string
   if (role === 'super_admin') return data
   const permissions = granted ?? (role && role in defaultAdministratorPermissions ? defaultAdministratorPermissions[role as keyof typeof defaultAdministratorPermissions] : new Set<AdministratorPermission>())
   const fields = new Set<string>(['period', 'from', 'to'])
-  if (permissions.has('sales.view')) for (const field of salesDashboardFields) fields.add(field)
+  if (permissions.has('sales.view') || permissions.has('kits.dashboard.view')) for (const field of salesDashboardFields) fields.add(field)
+  if (permissions.has('kits.dashboard.view')) for (const field of ['inventoryUnits', 'lowStockVariants', 'outOfStockVariants', 'paidRevenue', 'paidOrderCount', 'averageOrderValue']) fields.add(field)
   if (permissions.has('finance.view')) for (const field of ['paidRevenue', 'paidOrderCount', 'averageOrderValue', 'paidPayments', 'revenueTrend']) fields.add(field)
   if (permissions.has('inventory.manage_stock')) for (const field of ['inventoryUnits', 'lowStockVariants', 'outOfStockVariants']) fields.add(field)
   return Object.fromEntries([...fields].filter((field) => field in data).map((field) => [field, data[field]]))

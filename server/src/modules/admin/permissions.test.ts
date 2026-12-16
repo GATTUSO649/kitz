@@ -168,14 +168,18 @@ test('administrator portal destination and login role come from server policy', 
   assert.equal(requiredAdministratorRole('/login'), 'sales_admin')
 })
 
-test('Kits Admin receives the dedicated kits sales permissions', () => {
+test('Kits Admin receives independent Kits permissions instead of Sales permissions', () => {
   assert.equal(adminLoginSchema.safeParse({ identity: 'KITS-0001', password: 'temporary-password', expectedRole: 'kits_admin' }).success, true)
   assert.equal(administratorRoles.includes('kits_admin'), true)
   assert.equal(rolePrefix('kits_admin'), 'KITS')
-  assert.equal(defaultAdministratorPermissions.kits_admin.has('sales.manage_products'), true)
-  assert.equal(defaultAdministratorPermissions.kits_admin.has('finance.view'), true)
-  assert.equal(defaultAdministratorPermissions.kits_admin.has('inventory.stock.view'), true)
-  assert.equal(defaultAdministratorPermissions.kits_admin.has('marketing.coupons.manage'), true)
+  assert.equal(defaultAdministratorPermissions.kits_admin.has('kits.dashboard.view'), true)
+  assert.equal(defaultAdministratorPermissions.kits_admin.has('kits.products.manage'), true)
+  assert.equal(defaultAdministratorPermissions.kits_admin.has('kits.orders.manage'), true)
+  assert.equal(defaultAdministratorPermissions.kits_admin.has('kits.payments.view'), true)
+  assert.equal(defaultAdministratorPermissions.kits_admin.has('kits.inventory.manage'), true)
+  assert.equal(defaultAdministratorPermissions.kits_admin.has('sales.manage_products'), false)
+  assert.equal(defaultAdministratorPermissions.kits_admin.has('finance.view'), false)
+  assert.equal(defaultAdministratorPermissions.kits_admin.has('marketing.coupons.manage'), false)
   assert.equal(defaultAdministratorPermissions.kits_admin.has('administrators.manage'), false)
 })
 

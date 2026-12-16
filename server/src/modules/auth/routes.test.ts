@@ -135,6 +135,21 @@ test('Kits role constraint migration includes Kits permissions and the role valu
   assert.match(migration, /sales\.manage_products/)
 })
 
+test('Kits Admin permissions are independent from Sales Admin permissions', () => {
+  const administration = readFileSync(new URL('../../modules/admin/administration.ts', import.meta.url), 'utf8')
+  const migration = readFileSync(new URL('../../database/admin-postgres-migrations/0014_admin_runtime_kits_independent_permissions.sql', import.meta.url), 'utf8')
+
+  assert.match(administration, /kits\.dashboard\.view/)
+  assert.match(administration, /kits\.products\.manage/)
+  assert.match(migration, /DELETE FROM public\.admin_role_permissions[\s\S]+permission LIKE 'sales\.%'/)
+  assert.match(migration, /\('kits_admin', 'kits\.payments\.view'\)/)
+})
+
+test('Kits cleanup migration removes every non-Kits role permission', () => {
+  const migration = readFileSync(new URL('../../database/admin-postgres-migrations/0015_admin_runtime_kits_only_permissions.sql', import.meta.url), 'utf8')
+  assert.match(migration, /WHERE role = 'kits_admin'[\s\S]+permission NOT LIKE 'kits\.%'/) 
+})
+
 test('password reset delivery failures are logged without changing the generic acknowledgement flow', async () => {
   const warnings: { fields: Record<string, unknown>; message: string }[] = []
   await attemptPasswordResetDelivery(

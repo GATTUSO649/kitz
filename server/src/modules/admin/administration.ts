@@ -29,6 +29,24 @@ export const administratorPermissions = [
   'audit.view',
   'analytics.system',
   'application.manage_settings',
+  'kits.dashboard.view',
+  'kits.products.view',
+  'kits.products.manage',
+  'kits.orders.view',
+  'kits.orders.manage',
+  'kits.payments.view',
+  'kits.customers.view',
+  'kits.customers.manage',
+  'kits.inventory.view',
+  'kits.inventory.manage',
+  'kits.catalogue.manage',
+  'kits.support.view',
+  'kits.support.manage',
+  'kits.marketing.manage',
+  'kits.reports.view',
+  'kits.notifications.manage',
+  'kits.settings.manage',
+  'kits.audit.view',
   'it.view_operations',
   'it.manage_monitoring',
   'sales.view',
@@ -109,10 +127,7 @@ export const administratorPermissions = [
 
 export type AdministratorPermission = typeof administratorPermissions[number]
 
-const kitsAdminOperationalPermissions = administratorPermissions.filter((permission) => ![
-  'administrators.manage', 'administrators.view', 'roles.manage', 'permissions.manage',
-  'invitations.manage', 'sessions.revoke', 'it.view_operations', 'it.manage_monitoring',
-].includes(permission) && !permission.startsWith('marketplace.') && !permission.startsWith('laundry.')) as AdministratorPermission[]
+const kitsAdminOperationalPermissions = administratorPermissions.filter((permission) => permission.startsWith('kits.')) as AdministratorPermission[]
 
 export const defaultAdministratorPermissions: Record<AdministratorRole, ReadonlySet<AdministratorPermission>> = {
   super_admin: new Set(administratorPermissions),
