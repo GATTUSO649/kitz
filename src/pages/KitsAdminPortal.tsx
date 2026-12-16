@@ -164,6 +164,8 @@ function KitsAdminProductForm({ onCreated, onCancel }: { onCreated: () => void; 
   const [error, setError] = useState('')
   const [files, setFiles] = useState<File[]>([])
   const [mainIndex, setMainIndex] = useState(0)
+  const [selectedTeamId, setSelectedTeamId] = useState(0)
+  const [selectedLeagueId, setSelectedLeagueId] = useState(0)
   const [filePreviews, setFilePreviews] = useState<string[]>([])
   const [imageLinks, setImageLinks] = useState<string[]>([''])
   const [mainLinkIndex, setMainLinkIndex] = useState(0)
@@ -187,7 +189,13 @@ function KitsAdminProductForm({ onCreated, onCancel }: { onCreated: () => void; 
     setBusy(true)
     setError('')
     const form = new FormData(event.currentTarget)
-    const name = String(form.get('name') ?? '').trim()
+    const selectedTeam = options.teams.find((team) => team.id === selectedTeamId)
+    if (!selectedTeam) {
+      setError('Select a team as the product name.')
+      setBusy(false)
+      return
+    }
+    const name = selectedTeam.name
     const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
     const validLinks = imageLinks.map((link) => link.trim()).filter(Boolean)
     if (!files.length && !validLinks.length) { setError('Add a product image link or upload at least one image.'); setBusy(false); return }
@@ -209,7 +217,8 @@ function KitsAdminProductForm({ onCreated, onCancel }: { onCreated: () => void; 
           salePrice: String(form.get('salePrice') ?? '').trim() ? String(form.get('price') ?? '').trim() : null,
           season: String(form.get('season') ?? '').trim() || null,
           categoryId: Number(form.get('categoryId') ?? 0) || null,
-          leagueId: Number(form.get('leagueId') ?? 0) || null,
+          leagueId: selectedTeam.leagueId,
+          teamId: selectedTeam.id,
           jerseyCategoryId: Number(form.get('jerseyCategoryId') ?? 0) || null,
           imageUrl: mainSource === 'link' ? validLinks[mainLinkIndex] ?? null : null,
           featured: form.get('featured') === 'on',
@@ -263,12 +272,12 @@ function KitsAdminProductForm({ onCreated, onCancel }: { onCreated: () => void; 
     <div className="kits-admin-form-heading"><div><span>NEW FOOTBALL KIT</span><h2>Create catalogue item</h2></div><button type="button" onClick={onCancel}>Close</button></div>
     {error && <KitsAdminError message={error} />}
     <div className="kits-admin-form-grid">
-      <label>Product name * (team name)<input name="name" required minLength={2} maxLength={180} /></label>
+      <label>Product name * (team name)<select name="teamId" required value={selectedTeamId} onChange={(event) => { const teamId = Number(event.target.value); setSelectedTeamId(teamId); const team = options.teams.find((item) => item.id === teamId); if (team) setSelectedLeagueId(team.leagueId) }}><option value="0">Select team</option>{options.teams.filter((team) => !selectedLeagueId || team.leagueId === selectedLeagueId).map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}</select></label>
       <label>Season (optional)<input name="season" placeholder="2025/26" /></label>
       <label>Selling price * (KSh)<input name="price" required inputMode="decimal" pattern="[0-9]+(?:\\.[0-9]{1,2})?" /></label>
       <label>Previous price (KSh)<input name="salePrice" inputMode="decimal" pattern="[0-9]+(?:\\.[0-9]{1,2})?" /></label>
       <label>Category<select name="categoryId"><option value="">Uncategorised</option>{categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-      <label>League *<select name="leagueId" required><option value="">Select league</option>{options.leagues.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      <label>League *<select name="leagueId" required value={selectedLeagueId} onChange={(event) => { setSelectedLeagueId(Number(event.target.value)); setSelectedTeamId(0) }}><option value="0">Select league</option>{options.leagues.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
       <label>Kit classification<select name="jerseyCategoryId"><option value="">Not set</option>{options.jerseyCategories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
       <label className="kits-admin-form-wide">Description *<textarea name="description" required minLength={5} maxLength={10000} rows={4} /></label>
     </div>
@@ -297,6 +306,8 @@ function KitsAdminProductEditForm({ product, onSaved, onCancel }: { product: Pro
   const [newFiles, setNewFiles] = useState<File[]>([])
   const [newFilePreviews, setNewFilePreviews] = useState<string[]>([])
   const [primaryImage, setPrimaryImage] = useState<string>(product.images?.find((image) => image.isPrimary)?.id ? `existing-${product.images.find((image) => image.isPrimary)?.id}` : 'existing-first')
+  const [selectedTeamId, setSelectedTeamId] = useState(product.teamId ?? 0)
+  const [selectedLeagueId, setSelectedLeagueId] = useState(product.leagueId ?? 0)
   const [imageLinks, setImageLinks] = useState<string[]>([''])
   const [mainLinkIndex, setMainLinkIndex] = useState(0)
 
@@ -313,6 +324,12 @@ function KitsAdminProductEditForm({ product, onSaved, onCancel }: { product: Pro
     setBusy(true)
     setError('')
     const form = new FormData(event.currentTarget)
+    const selectedTeam = options.teams.find((team) => team.id === selectedTeamId)
+    if (!selectedTeam) {
+      setError('Select a team as the product name.')
+      setBusy(false)
+      return
+    }
     const validLinks = imageLinks.map((link) => link.trim()).filter(Boolean)
     if (!existingImages.length && !newFiles.length && !validLinks.length) {
       setError('Product images *: keep an existing image, add a link, or upload an image.')
@@ -327,18 +344,19 @@ function KitsAdminProductEditForm({ product, onSaved, onCancel }: { product: Pro
     const sizes = ['S', 'M', 'L', 'XL', 'XXL']
     const variants = sizes.map((size) => {
       const existing = product.variants?.find((variant) => variant.size === size)
-      return { sku: existing?.id ? `${product.slug}-${size}`.toUpperCase() : `${String(form.get('name')).trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${size}`.toUpperCase(), size, stock: Number(form.get(`stock-${size}`) ?? existing?.stock ?? 0), price: existing?.price ?? null }
+      return { sku: existing?.id ? `${product.slug}-${size}`.toUpperCase() : `${selectedTeam.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${size}`.toUpperCase(), size, stock: Number(form.get(`stock-${size}`) ?? existing?.stock ?? 0), price: existing?.price ?? null }
     })
     try {
       await kitsAdminRequest<{ id: number }>(`/api/v1/admin/products/${product.id}`, {
         method: 'PATCH', body: JSON.stringify({
-          name: String(form.get('name')).trim(),
+          name: selectedTeam.name,
           description: String(form.get('description')).trim(),
           price: String(form.get('salePrice') ?? '').trim() || String(form.get('price')).trim(),
           salePrice: String(form.get('salePrice') ?? '').trim() ? String(form.get('price')).trim() : null,
           season: String(form.get('season') ?? '').trim() || null,
           categoryId: Number(form.get('categoryId') ?? 0) || null,
-          leagueId: Number(form.get('leagueId') ?? 0) || null,
+          leagueId: selectedTeam.leagueId,
+          teamId: selectedTeam.id,
           jerseyCategoryId: Number(form.get('jerseyCategoryId') ?? 0) || null,
           imageUrl: primaryImage === 'link' ? validLinks[mainLinkIndex] ?? undefined : undefined,
           featured: form.get('featured') === 'on',
@@ -361,7 +379,7 @@ function KitsAdminProductEditForm({ product, onSaved, onCancel }: { product: Pro
       let uploadedPrimaryId: number | null = null
       for (let index = 0; index < newFiles.length; index += 1) {
         const file = newFiles[index]
-        const response = await fetch(`/api/v1/admin/kits/products/${product.id}/images`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/octet-stream', 'X-Image-Alt': `${String(form.get('name')).trim()} football kit` }, body: await file.arrayBuffer() })
+        const response = await fetch(`/api/v1/admin/kits/products/${product.id}/images`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/octet-stream', 'X-Image-Alt': `${selectedTeam.name} football kit` }, body: await file.arrayBuffer() })
         const payload = await response.json().catch(() => ({})) as ApiPayload<{ id: number }>
         if (!response.ok || !payload.data) throw new Error(payload.error?.message ?? 'Image upload failed.')
         if (primaryImage === `new-${index}`) uploadedPrimaryId = payload.data.id
@@ -369,7 +387,7 @@ function KitsAdminProductEditForm({ product, onSaved, onCancel }: { product: Pro
       if (validLinks.length) {
         const linkResponse = await fetch(`/api/v1/admin/kits/products/${product.id}/images/link`, {
           method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ links: validLinks, mainIndex: primaryImage === 'link' ? mainLinkIndex : null, altText: `${String(form.get('name')).trim()} football kit` }),
+          body: JSON.stringify({ links: validLinks, mainIndex: primaryImage === 'link' ? mainLinkIndex : null, altText: `${selectedTeam.name} football kit` }),
         })
         if (!linkResponse.ok) throw new Error('The product image links could not be saved.')
       }
@@ -394,12 +412,12 @@ function KitsAdminProductEditForm({ product, onSaved, onCancel }: { product: Pro
     <div className="kits-admin-form-heading"><div><span>EDIT FOOTBALL KIT</span><h2>{product.name}</h2></div><button type="button" onClick={onCancel}>Close</button></div>
     {error && <KitsAdminError message={error} />}
     <div className="kits-admin-form-grid">
-      <label>Product name * (team name)<input name="name" required defaultValue={product.name} /></label>
+      <label>Product name * (team name)<select name="teamId" required value={selectedTeamId} onChange={(event) => { const teamId = Number(event.target.value); setSelectedTeamId(teamId); const team = options.teams.find((item) => item.id === teamId); if (team) setSelectedLeagueId(team.leagueId) }}><option value="0">Select team</option>{options.teams.filter((team) => !selectedLeagueId || team.leagueId === selectedLeagueId).map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}</select></label>
       <label>Season (optional)<input name="season" defaultValue={product.season ?? ''} /></label>
       <label>Selling price * (KSh)<input name="price" required defaultValue={product.salePrice ?? product.price} /></label>
       <label>Previous price (KSh)<input name="salePrice" defaultValue={product.salePrice ? product.price : ''} /></label>
       <label>Category<select name="categoryId" defaultValue={product.categoryId ?? ''}><option value="">Uncategorised</option>{categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-      <label>League *<select name="leagueId" required defaultValue={product.leagueId ?? ''}><option value="">Select league</option>{options.leagues.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      <label>League *<select name="leagueId" required value={selectedLeagueId} onChange={(event) => { setSelectedLeagueId(Number(event.target.value)); setSelectedTeamId(0) }}><option value="0">Select league</option>{options.leagues.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
       <label>Kit classification<select name="jerseyCategoryId" defaultValue={product.jerseyCategoryId ?? ''}><option value="">Not set</option>{options.jerseyCategories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
       <label className="kits-admin-form-wide">Description *<textarea name="description" required minLength={5} rows={4} defaultValue={product.description ?? ''} /></label>
     </div>
