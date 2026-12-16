@@ -375,8 +375,9 @@ function KitsCheckoutOverlay({ product, cartLines = [], onClose }: {
   onClose: () => void
 }) {
   const availableVariants = product.variants.filter((variant) => variant.stock > 0)
-  const [selectedVariantId, setSelectedVariantId] = useState(availableVariants[0]?.id ?? 0)
-  const [quantity, setQuantity] = useState(1)
+  const matchingCartLine = cartLines.find((item) => availableVariants.some((variant) => variant.id === item.variantId))
+  const [selectedVariantId, setSelectedVariantId] = useState(matchingCartLine?.variantId ?? availableVariants[0]?.id ?? 0)
+  const [quantity, setQuantity] = useState(matchingCartLine?.quantity ?? 1)
   const [step, setStep] = useState<'selection' | 'delivery' | 'payment'>('selection')
   const [zones, setZones] = useState<KitzDeliveryZone[]>([])
   const [locationMode, setLocationMode] = useState<'zone' | 'pin'>('zone')
@@ -528,11 +529,8 @@ function KitsCheckoutOverlay({ product, cartLines = [], onClose }: {
       <header><div><span>MATRIX FOOTBALL KITS</span><h2>{step === 'selection' ? 'Choose kit options' : step === 'delivery' ? 'Delivery details' : 'M-Pesa payment'}</h2></div><button type="button" aria-label="Close checkout" onClick={onClose}>×</button></header>
       {error && <div className="kits-checkout-error" role="alert"><CircleAlert size={16} />{error}</div>}
       {step === 'selection' && <div className="kits-checkout-selection">
-        <div className="kits-selection-product"><strong>{product.name}</strong><span>{product.team?.name ?? product.league?.name ?? 'Football kit'}</span></div>
-        <label>Size<select value={selectedVariantId} onChange={(event) => setSelectedVariantId(Number(event.target.value))}>{availableVariants.map((variant) => <option key={variant.id} value={variant.id}>{variant.size} · {variant.stock} in stock</option>)}</select></label>
-        <div className="kits-quantity-row"><span>Quantity</span><div><button type="button" aria-label="Decrease quantity" onClick={() => setQuantity((current) => Math.max(1, current - 1))}>−</button><strong>{quantity}</strong><button type="button" aria-label="Increase quantity" disabled={quantity >= quantityLimit} onClick={() => setQuantity((current) => Math.min(quantityLimit, current + 1))}>+</button></div></div>
-        <div className="kits-selection-price"><span>Total</span><strong>KSh {new Intl.NumberFormat('en-KE').format(unitPrice * quantity)}</strong></div>
-        <div className="kits-checkout-actions"><button type="button" onClick={onClose}>Cancel</button><button className="kits-checkout-primary" type="button" onClick={continueToDelivery}>Pay</button></div>
+        {cartLines.length ? <div className="kits-cart-summary"><h3>Review cart</h3>{cartLines.map((item) => { const variant = availableVariants.find((entry) => entry.id === item.variantId); const linePrice = Number(variant?.price ?? product.salePrice ?? product.price); return <div className="kits-cart-item" key={item.variantId}><span><strong>{product.name}</strong><small>Size {item.size} × {item.quantity}</small></span><strong>KSh {new Intl.NumberFormat('en-KE').format(linePrice * item.quantity)}</strong></div> })}<div className="kits-cart-total"><span>Cart total</span><strong>KSh {new Intl.NumberFormat('en-KE').format(cartLines.reduce((sum, item) => { const variant = availableVariants.find((entry) => entry.id === item.variantId); return sum + Number(variant?.price ?? product.salePrice ?? product.price) * item.quantity }, 0))}</strong></div></div> : <><div className="kits-selection-product"><strong>{product.name}</strong><span>{product.team?.name ?? product.league?.name ?? 'Football kit'}</span></div><label>Size<select value={selectedVariantId} onChange={(event) => setSelectedVariantId(Number(event.target.value))}>{availableVariants.map((variant) => <option key={variant.id} value={variant.id}>{variant.size} · {variant.stock} in stock</option>)}</select></label><div className="kits-quantity-row"><span>Quantity</span><div><button type="button" aria-label="Decrease quantity" onClick={() => setQuantity((current) => Math.max(1, current - 1))}>−</button><strong>{quantity}</strong><button type="button" aria-label="Increase quantity" disabled={quantity >= quantityLimit} onClick={() => setQuantity((current) => Math.min(quantityLimit, current + 1))}>+</button></div></div><div className="kits-selection-price"><span>Total</span><strong>KSh {new Intl.NumberFormat('en-KE').format(unitPrice * quantity)}</strong></div></>}
+        <div className="kits-checkout-actions"><button type="button" onClick={onClose}>Cancel</button><button className="kits-checkout-primary" type="button" onClick={continueToDelivery}>{cartLines.length ? 'Continue to delivery' : 'Pay'}</button></div>
       </div>}
       {step === 'delivery' && <form className="kits-checkout-form" onSubmit={continueToPayment}>
         <div className="kits-location-toggle"><button type="button" className={locationMode === 'zone' ? 'active' : ''} onClick={() => setLocationMode('zone')}>Choose listed location</button><button type="button" className={locationMode === 'pin' ? 'active' : ''} onClick={() => setLocationMode('pin')}>Pin my location</button></div>
