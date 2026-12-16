@@ -9,7 +9,7 @@ import { env, isAllowedClientOrigin } from '../../config/env.js'
 import { adminAuditLogs, adminSessions, adminUsers, itAccessRoles, operationsAuditEvents, operationsIncidentEvents, operationsIncidents, operationsOperators, operationsSessions, operationsUsers } from '../../database/admin-schema.js'
 import { nextSessionExpiry, operationsSessionAbsoluteLifetimeMs, operationsSessionIdleTimeoutMs } from '../../config/session-policy.js'
 import { logger } from '../../config/logger.js'
-import { applicationSettings, categories, deliveryZones, expenseCategories, expenses, homepageSlides, inventoryMovements, jerseyCategories, leagues, notificationCampaigns, notificationRecipients, orderItems, orders, payments, productImages, productVariants, productVideos, products, supportMessages, supportRequests, teams, users } from '../../database/schema.js'
+import { applicationSettings, categories, deliveryZones, expenseCategories, expenses, homepageSlides, inventoryMovements, jerseyCategories, leagues, notificationCampaigns, notificationRecipients, orderItems, orders, payments, productImages, productRatings, productReviews, productVariants, productVideos, products, supportMessages, supportRequests, teams, users, wishlists } from '../../database/schema.js'
 import { authenticateAdmin, authenticatedAdmin } from '../../middleware/authenticate.js'
 import { isCustomerOnline, publishChatMessage, publishMessageReceipt, registerAdminStream } from '../../realtime/chat-events.js'
 import { recordAdminAudit } from './auth.js'
@@ -995,6 +995,10 @@ adminRouter.delete('/products/:id', async (request, response) => {
     return
   }
   await db.transaction(async (transaction) => {
+    await transaction.delete(wishlists).where(eq(wishlists.productId, id.data))
+    await transaction.delete(productRatings).where(eq(productRatings.productId, id.data))
+    await transaction.delete(productReviews).where(eq(productReviews.productId, id.data))
+    await transaction.delete(productVideos).where(eq(productVideos.productId, id.data))
     await transaction.delete(productImages).where(eq(productImages.productId, id.data))
     await transaction.delete(productVariants).where(eq(productVariants.productId, id.data))
     await transaction.delete(products).where(eq(products.id, id.data))

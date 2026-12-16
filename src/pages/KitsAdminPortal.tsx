@@ -72,6 +72,7 @@ async function kitsAdminRequest<T>(path: string, init?: RequestInit): Promise<T>
     credentials: 'include',
     headers: { ...(init?.body ? { 'Content-Type': 'application/json' } : {}), ...init?.headers },
   })
+  if (response.status === 204) return undefined as T
   const payload = await response.json().catch(() => ({})) as ApiPayload<T>
   if (!response.ok || payload.data === undefined) throw new Error(payload.error?.message ?? 'The Kits Admin request could not be completed.')
   return payload.data
@@ -505,7 +506,7 @@ function ProductsModule() {
     setError('')
     try {
       await kitsAdminRequest<{ id: number }>(`/api/v1/admin/products/${product.id}`, { method: 'DELETE' })
-      await loadProducts()
+      setProducts((current) => current.filter((item) => item.id !== product.id))
     } catch (issue) {
       setError(issue instanceof Error ? issue.message : 'The kit could not be deleted.')
     }
