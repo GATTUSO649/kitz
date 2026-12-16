@@ -282,10 +282,10 @@ function persistKitsCart(cart: KitzCartItem[]) {
   window.dispatchEvent(new Event('matrix-kits-cart-updated'))
 }
 
-function mergeKitsCart(current: KitzCartItem[], item: KitzCartItem) {
+function mergeKitsCart(current: KitzCartItem[], item: KitzCartItem, stockLimit = 5) {
   const existing = current.find((entry) => entry.variantId === item.variantId)
   const productQuantity = current.filter((entry) => entry.productId === item.productId).reduce((sum, entry) => sum + entry.quantity, 0)
-  const availableQuantity = Math.max(0, 5 - productQuantity + (existing?.quantity ?? 0))
+  const availableQuantity = Math.max(0, Math.min(5 - productQuantity, stockLimit - (existing?.quantity ?? 0)))
   const quantity = Math.min(item.quantity, availableQuantity)
   if (!quantity) return current
   if (!existing) return [...current, { ...item, quantity }]
@@ -318,7 +318,7 @@ function footballCrestUrl(teamName?: string) {
   return id ? `https://crests.football-data.org/${id}.png` : null
 }
 
-function KitsProductCard({ product, onSelect, whatsappNumber }: { product: KitzProduct; onSelect: (product: KitzProduct) => void; whatsappNumber: string }) {
+function KitsProductCard({ product, onAdd, onBuyNow, whatsappNumber }: { product: KitzProduct; onAdd: (item: KitzCartItem, stockLimit: number) => void; onBuyNow: (product: KitzProduct) => void; whatsappNumber: string }) {
   const gallery = [...(product.images ?? [])].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.sortOrder - b.sortOrder)
   const imageUrls = gallery.length ? gallery.map((image) => image.imageUrl) : product.imageUrl ? [product.imageUrl] : []
   const [imageIndex, setImageIndex] = useState(0)
@@ -333,6 +333,18 @@ function KitsProductCard({ product, onSelect, whatsappNumber }: { product: KitzP
   const whatsappHref = whatsappNumber
     ? `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(`Hello MATRIX, I am interested in ${product.name} (${product.season ?? 'current season'}).`)}`
     : null
+  function addToCart() {
+    const variant = availableVariants[0]
+    if (!variant) return
+    onAdd({
+      productId: product.id,
+      variantId: variant.id,
+      productName: product.name,
+      size: variant.size,
+      quantity: 1,
+      unitPrice: Number(variant.price ?? product.salePrice ?? product.price),
+    }, variant.stock)
+  }
 
   return <article className="kits-product-card">
     <div className="kits-product-media">
@@ -348,7 +360,7 @@ function KitsProductCard({ product, onSelect, whatsappNumber }: { product: KitzP
       <div className="kits-product-prices"><strong>KSh {new Intl.NumberFormat('en-KE').format(currentPrice)}</strong>{discount > 0 && <><del>KSh {new Intl.NumberFormat('en-KE').format(basePrice)}</del><span className="kits-discount">-{discount}%</span></>}</div>
       <div className="kits-sizes"><strong>Sizes:</strong>{['S', 'M', 'L', 'XL', 'XXL'].map((size) => <span className={availableVariants.some((variant) => variant.size.toUpperCase() === size) ? '' : 'is-unavailable'} key={size}>{size}</span>)}</div>
       <div className="kits-product-condition"><span className={availableVariants.length ? 'kits-stock is-available' : 'kits-stock'}>{availableVariants.length > 0 && <Check size={15} />} {availableVariants.length > 0 ? 'In Stock' : 'Out of Stock'}</span><i /><span className="kits-condition-label"><Tag size={15} /> League: {leagueName}</span></div>
-      <div className="kits-product-actions"><button className="kits-add-cart" type="button" disabled={!availableVariants.length} onClick={() => onSelect(product)}><ShoppingCart size={18} />Add to Cart</button><button className="kits-buy-now" type="button" disabled={!availableVariants.length} onClick={() => onSelect(product)}><Zap size={17} fill="currentColor" />Buy Now</button></div>
+      <div className="kits-product-actions"><button className="kits-add-cart" type="button" disabled={!availableVariants.length} onClick={addToCart}><ShoppingCart size={18} />Add to Cart</button><button className="kits-buy-now" type="button" disabled={!availableVariants.length} onClick={() => onBuyNow(product)}><Zap size={17} fill="currentColor" />Buy Now</button></div>
       {whatsappHref ? <a className="kits-whatsapp" href={whatsappHref} target="_blank" rel="noreferrer"><FaWhatsapp size={23} /> Chat on WhatsApp</a> : <button className="kits-whatsapp" type="button" disabled title="WhatsApp number is not configured"><FaWhatsapp size={23} /> Chat on WhatsApp</button>}
     </div>
   </article>
@@ -357,7 +369,7 @@ function KitsProductCard({ product, onSelect, whatsappNumber }: { product: KitzP
 function KitsCheckoutOverlay({ product, cart, onAdd, onClose }: {
   product: KitzProduct
   cart: KitzCartItem[]
-  onAdd: (item: KitzCartItem) => void
+  onAdd: (item: KitzCartItem, stockLimit: number) => void
   onClose: () => void
 }) {
   const availableVariants = product.variants.filter((variant) => variant.stock > 0)
@@ -429,7 +441,7 @@ function KitsCheckoutOverlay({ product, cart, onAdd, onClose }: {
       size: selectedVariant.size,
       quantity,
       unitPrice,
-    })
+    }, selectedVariant.stock)
     setError('')
     setStep('delivery')
   }
@@ -638,8 +650,8 @@ export function KitsPage() {
 
   useEffect(() => persistKitsCart(cart), [cart])
 
-  function addToCart(item: KitzCartItem) {
-    setCart((current) => mergeKitsCart(current, item))
+  function addToCart(item: KitzCartItem, stockLimit: number) {
+    setCart((current) => mergeKitsCart(current, item, stockLimit))
   }
 
   return <main className="marketplace-shell matrix-marketplace matrix-marketplace-shops rental-shopfront rental-home-page kits-page">
@@ -649,7 +661,7 @@ export function KitsPage() {
     <section className="rental-shop-list"><div className="section-title"><span /><h2>{leagues.find((item) => item.slug === league)?.name ?? 'All Football Kits'}</h2></div>
       {error ? <div className="catalogue-message" role="alert"><CircleAlert /><strong>Football kits are unavailable</strong><span>{error}</span><button type="button" className="kits-retry" onClick={() => setRetry((current) => current + 1)}>Retry</button></div>
         : loading ? <div className="listing-grid" role="status" aria-label="Loading football kits">{Array.from({ length: 6 }, (_, index) => <div className="listing-skeleton" key={index} />)}</div>
-          : <div className="kits-card-grid">{products.map((product) => <KitsProductCard key={product.id} product={product} onSelect={setCheckoutProduct} whatsappNumber={whatsappNumber} />)}</div>}
+          : <div className="kits-card-grid">{products.map((product) => <KitsProductCard key={product.id} product={product} onAdd={addToCart} onBuyNow={setCheckoutProduct} whatsappNumber={whatsappNumber} />)}</div>}
       {pagination && (page > 1 || pagination.hasMore) && <nav className="catalogue-pagination" aria-label="Football kit pages"><button type="button" disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>Previous</button><span>Page {page}</span><button type="button" disabled={!pagination.hasMore} onClick={() => setPage((current) => current + 1)}>Next</button></nav>}
     </section>
     {checkoutProduct && <KitsCheckoutOverlay product={checkoutProduct} cart={cart} onAdd={addToCart} onClose={() => setCheckoutProduct(null)} />}
@@ -738,12 +750,12 @@ export function KitsProductDetailPage() {
       size: selectedVariant.size,
       quantity,
       unitPrice,
-    }))
+    }, selectedVariant.stock))
     setAdded(true)
   }
 
-  function addFromOverlay(item: KitzCartItem) {
-    setCart((current) => mergeKitsCart(current, item))
+  function addFromOverlay(item: KitzCartItem, stockLimit: number) {
+    setCart((current) => mergeKitsCart(current, item, stockLimit))
   }
 
   return <main className="marketplace-shell matrix-marketplace matrix-marketplace-shops rental-shopfront rental-home-page kits-detail-page">
@@ -782,7 +794,7 @@ export function KitsProductDetailPage() {
             {detailTab === 'specifications' && <dl className="kits-detail-specs"><div><dt>League</dt><dd>{leagueName}</dd></div><div><dt>Club</dt><dd>{clubName}</dd></div><div><dt>Season</dt><dd>{product.season ?? 'Current season'}</dd></div><div><dt>Kit type</dt><dd>{product.jerseyCategory?.name ?? 'Football kit'}</dd></div><div><dt>Category</dt><dd>{product.category?.name ?? 'Football Kits'}</dd></div><div><dt>Available sizes</dt><dd>{availableVariants.map((variant) => variant.size).join(', ') || 'Unavailable'}</dd></div></dl>}
             {detailTab === 'reviews' && <div className="kits-detail-reviews"><div className="kits-detail-rating"><strong>{Number(product.ratingAverage ?? 0).toFixed(1)}</strong><span>{product.reviewCount ?? product.reviews?.length ?? 0} reviews</span></div>{product.reviews?.length ? product.reviews.map((review) => <article key={review.id}><strong>{review.reviewerName}</strong><span>{'★'.repeat(Math.max(1, Math.min(5, review.rating)))}</span><p>{review.body}</p></article>) : <p>No customer reviews yet.</p>}</div>}
           </section>
-          {relatedProducts.length > 0 && <section className="kits-detail-related"><div><span className="kits-detail-eyebrow">YOU MAY ALSO LIKE</span><h2>Related football kits</h2></div><div className="kits-card-grid">{relatedProducts.map((item) => <KitsProductCard key={item.id} product={item} onSelect={setCheckoutProduct} whatsappNumber={whatsappNumber} />)}</div></section>}
+          {relatedProducts.length > 0 && <section className="kits-detail-related"><div><span className="kits-detail-eyebrow">YOU MAY ALSO LIKE</span><h2>Related football kits</h2></div><div className="kits-card-grid">{relatedProducts.map((item) => <KitsProductCard key={item.id} product={item} onAdd={addFromOverlay} onBuyNow={setCheckoutProduct} whatsappNumber={whatsappNumber} />)}</div></section>}
         </>}
     <KitsFooter />
     {checkoutProduct && <KitsCheckoutOverlay product={checkoutProduct} cart={cart} onAdd={addFromOverlay} onClose={() => setCheckoutProduct(null)} />}
