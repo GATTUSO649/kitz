@@ -262,18 +262,23 @@ function KitsAdminProductForm({ onCreated, onCancel }: { onCreated: () => void; 
     <div className="kits-admin-form-heading"><div><span>NEW FOOTBALL KIT</span><h2>Create catalogue item</h2></div><button type="button" onClick={onCancel}>Close</button></div>
     {error && <KitsAdminError message={error} />}
     <div className="kits-admin-form-grid">
-      <label>Product name (team name)<input name="name" required minLength={2} maxLength={180} /></label>
+      <label>Product name * (team name)<input name="name" required minLength={2} maxLength={180} /></label>
       <label>Season (optional)<input name="season" placeholder="2025/26" /></label>
-      <label>Selling price (KSh)<input name="price" required inputMode="decimal" pattern="[0-9]+(?:\\.[0-9]{1,2})?" /></label>
+      <label>Selling price * (KSh)<input name="price" required inputMode="decimal" pattern="[0-9]+(?:\\.[0-9]{1,2})?" /></label>
       <label>Previous price (KSh)<input name="salePrice" inputMode="decimal" pattern="[0-9]+(?:\\.[0-9]{1,2})?" /></label>
       <label>Category<select name="categoryId"><option value="">Uncategorised</option>{categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-      <label>League<select name="leagueId" required><option value="">Select league</option>{options.leagues.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      <label>League *<select name="leagueId" required><option value="">Select league</option>{options.leagues.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
       <label>Kit classification<select name="jerseyCategoryId"><option value="">Not set</option>{options.jerseyCategories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-      <label className="kits-admin-form-wide">Description<textarea name="description" required minLength={5} maxLength={10000} rows={4} /></label>
+      <label className="kits-admin-form-wide">Description *<textarea name="description" required minLength={5} maxLength={10000} rows={4} /></label>
     </div>
     <div className="kits-admin-form-grid">
-      <div className="kits-admin-form-wide"><strong>Product image links (HTTPS)</strong>{imageLinks.map((link, index) => <div className="kits-admin-image-link-row" key={index}><input type="url" value={link} onChange={(event) => setImageLinks((current) => current.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} placeholder="https://example.com/kit.jpg" /><label><input type="radio" name="main-image-link" checked={mainSource === 'link' && mainLinkIndex === index} disabled={!/^https:\/\//i.test(link)} onChange={() => { setMainLinkIndex(index); setMainSource('link') }} />Main</label><button type="button" onClick={() => setImageLinks((current) => current.length === 1 ? [''] : current.filter((_, itemIndex) => itemIndex !== index))}>Remove</button></div>)}<button type="button" className="kits-admin-action-chip" onClick={() => setImageLinks((current) => [...current, ''])}>Add another image link</button></div>
-      <label className="kits-admin-form-wide">Or upload product images<input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(event) => { const selected = Array.from(event.target.files ?? []); setFiles(selected); setMainIndex(0); if (selected.length) setMainSource('upload') }} /></label>
+      <section className="kits-admin-image-section kits-admin-form-wide">
+        <div className="kits-admin-image-section-heading"><strong>Product images *</strong><small>Choose at least one uploaded image or HTTPS link, then select one main image.</small></div>
+        <div className="kits-admin-image-options">
+          <div className="kits-admin-image-option"><strong>Image links</strong>{imageLinks.map((link, index) => <div className="kits-admin-image-link-row" key={index}><input type="url" value={link} onChange={(event) => setImageLinks((current) => current.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} placeholder="https://example.com/kit.jpg" /><label><input type="radio" name="main-image-link" checked={mainSource === 'link' && mainLinkIndex === index} disabled={!/^https:\/\//i.test(link)} onChange={() => { setMainLinkIndex(index); setMainSource('link') }} />Main</label><button type="button" onClick={() => setImageLinks((current) => current.length === 1 ? [''] : current.filter((_, itemIndex) => itemIndex !== index))}>Remove</button></div>)}<button type="button" className="kits-admin-action-chip" onClick={() => setImageLinks((current) => [...current, ''])}>Add another link</button></div>
+          <label className="kits-admin-image-option"><strong>Upload from device</strong><input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(event) => { const selected = Array.from(event.target.files ?? []); setFiles(selected); setMainIndex(0); if (selected.length) setMainSource('upload') }} /><small>JPEG, PNG or WEBP</small></label>
+        </div>
+      </section>
     </div>
     {files.length > 0 && <div className="kits-admin-image-list">{files.map((file, index) => <article key={`${file.name}-${index}`}><img src={URL.createObjectURL(file)} alt={file.name} /><label><input type="radio" checked={mainIndex === index} onChange={() => { setMainIndex(index); setMainSource('upload') }} />Main image</label><button type="button" onClick={() => { setFiles((current) => current.filter((_, itemIndex) => itemIndex !== index)); setMainIndex((current) => current === index ? 0 : current > index ? current - 1 : current) }}>Remove</button></article>)}</div>}
     <div className="kits-admin-size-grid"><span>Available sizes and stock</span>{['S', 'M', 'L', 'XL', 'XXL'].map((size) => <label key={size}>{size}<input name={`stock-${size}`} type="number" min="0" max="100000" defaultValue="0" /><small>Quantity</small></label>)}</div>
@@ -307,6 +312,11 @@ function KitsAdminProductEditForm({ product, onSaved, onCancel }: { product: Pro
     setError('')
     const form = new FormData(event.currentTarget)
     const validLinks = imageLinks.map((link) => link.trim()).filter(Boolean)
+    if (!existingImages.length && !newFiles.length && !validLinks.length) {
+      setError('Product images *: keep an existing image, add a link, or upload an image.')
+      setBusy(false)
+      return
+    }
     if (validLinks.some((link) => !/^https:\/\//i.test(link))) {
       setError('Image links must use HTTPS.')
       setBusy(false)
@@ -382,20 +392,22 @@ function KitsAdminProductEditForm({ product, onSaved, onCancel }: { product: Pro
     <div className="kits-admin-form-heading"><div><span>EDIT FOOTBALL KIT</span><h2>{product.name}</h2></div><button type="button" onClick={onCancel}>Close</button></div>
     {error && <KitsAdminError message={error} />}
     <div className="kits-admin-form-grid">
-      <label>Product name (team name)<input name="name" required defaultValue={product.name} /></label>
+      <label>Product name * (team name)<input name="name" required defaultValue={product.name} /></label>
       <label>Season (optional)<input name="season" defaultValue={product.season ?? ''} /></label>
-      <label>Selling price (KSh)<input name="price" required defaultValue={product.salePrice ?? product.price} /></label>
+      <label>Selling price * (KSh)<input name="price" required defaultValue={product.salePrice ?? product.price} /></label>
       <label>Previous price (KSh)<input name="salePrice" defaultValue={product.salePrice ? product.price : ''} /></label>
       <label>Category<select name="categoryId" defaultValue={product.categoryId ?? ''}><option value="">Uncategorised</option>{categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-      <label>League<select name="leagueId" required defaultValue={product.leagueId ?? ''}><option value="">Select league</option>{options.leagues.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      <label>League *<select name="leagueId" required defaultValue={product.leagueId ?? ''}><option value="">Select league</option>{options.leagues.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
       <label>Kit classification<select name="jerseyCategoryId" defaultValue={product.jerseyCategoryId ?? ''}><option value="">Not set</option>{options.jerseyCategories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-      <label className="kits-admin-form-wide">Description<textarea name="description" required minLength={5} rows={4} defaultValue={product.description ?? ''} /></label>
+      <label className="kits-admin-form-wide">Description *<textarea name="description" required minLength={5} rows={4} defaultValue={product.description ?? ''} /></label>
     </div>
-    <div className="kits-admin-form-wide"><strong>Existing and replacement images</strong><div className="kits-admin-image-list">{existingImages.map((image) => <article key={image.id}><img src={image.imageUrl} alt="Existing product" /><label><input type="radio" checked={primaryImage === `existing-${image.id}`} onChange={() => setPrimaryImage(`existing-${image.id}`)} />Main image</label><button type="button" onClick={() => void removeExistingImage(image.id)}>Remove</button></article>)}</div></div>
-    <div className="kits-admin-form-grid">
-      <div className="kits-admin-form-wide"><strong>Product image links (HTTPS)</strong>{imageLinks.map((link, index) => <div className="kits-admin-image-link-row" key={index}><input type="url" value={link} onChange={(event) => setImageLinks((current) => current.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} placeholder="https://example.com/kit.jpg" /><label><input type="radio" name="edit-main-image-link" checked={primaryImage === 'link' && mainLinkIndex === index} disabled={!/^https:\/\//i.test(link)} onChange={() => { setMainLinkIndex(index); setPrimaryImage('link') }} />Main</label><button type="button" onClick={() => setImageLinks((current) => current.length === 1 ? [''] : current.filter((_, itemIndex) => itemIndex !== index))}>Remove</button></div>)}<button type="button" className="kits-admin-action-chip" onClick={() => setImageLinks((current) => [...current, ''])}>Add another image link</button></div>
-      <label className="kits-admin-form-wide">Or add/upload product images<input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(event) => setNewFiles(Array.from(event.target.files ?? []))} /></label>
-    </div>
+    <section className="kits-admin-image-section kits-admin-form-wide"><div className="kits-admin-image-section-heading"><strong>Product images *</strong><small>Keep existing images, add a link or upload replacements, then select one main image.</small></div>
+      {existingImages.length > 0 && <div className="kits-admin-image-list">{existingImages.map((image) => <article key={image.id}><img src={image.imageUrl} alt="Existing product" /><label><input type="radio" checked={primaryImage === `existing-${image.id}`} onChange={() => setPrimaryImage(`existing-${image.id}`)} />Main image</label><button type="button" onClick={() => void removeExistingImage(image.id)}>Remove</button></article>)}</div>}
+      <div className="kits-admin-image-options">
+        <div className="kits-admin-image-option"><strong>Image links</strong>{imageLinks.map((link, index) => <div className="kits-admin-image-link-row" key={index}><input type="url" value={link} onChange={(event) => setImageLinks((current) => current.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} placeholder="https://example.com/kit.jpg" /><label><input type="radio" name="edit-main-image-link" checked={primaryImage === 'link' && mainLinkIndex === index} disabled={!/^https:\/\//i.test(link)} onChange={() => { setMainLinkIndex(index); setPrimaryImage('link') }} />Main</label><button type="button" onClick={() => setImageLinks((current) => current.length === 1 ? [''] : current.filter((_, itemIndex) => itemIndex !== index))}>Remove</button></div>)}<button type="button" className="kits-admin-action-chip" onClick={() => setImageLinks((current) => [...current, ''])}>Add another link</button></div>
+        <label className="kits-admin-image-option"><strong>Upload replacements</strong><input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(event) => setNewFiles(Array.from(event.target.files ?? []))} /><small>JPEG, PNG or WEBP</small></label>
+      </div>
+    </section>
     {newFiles.length > 0 && <div className="kits-admin-image-list">{newFiles.map((file, index) => <article key={`${file.name}-${index}`}><img src={URL.createObjectURL(file)} alt={file.name} /><label><input type="radio" checked={primaryImage === `new-${index}`} onChange={() => setPrimaryImage(`new-${index}`)} />Main image</label><button type="button" onClick={() => setNewFiles((current) => current.filter((_, itemIndex) => itemIndex !== index))}>Remove</button></article>)}</div>}
     <div className="kits-admin-size-grid"><span>Available sizes and stock</span>{['S', 'M', 'L', 'XL', 'XXL'].map((size) => { const variant = product.variants?.find((item) => item.size === size); return <label key={size}>{size}<input name={`stock-${size}`} type="number" min="0" max="100000" defaultValue={variant?.stock ?? 0} /><small>Quantity</small></label> })}</div>
     <div className="kits-admin-form-options"><label><input name="published" type="checkbox" defaultChecked={product.published} />Published</label><label><input name="featured" type="checkbox" defaultChecked={product.featured} />Featured kit</label><label><input name="newArrival" type="checkbox" defaultChecked={product.newArrival} />New arrival</label><label><input name="addToCart" type="checkbox" defaultChecked={product.addToCartEnabled} />Add to Cart</label><label><input name="buyNow" type="checkbox" defaultChecked={product.buyNowEnabled} />Buy Now</label><label><input name="whatsapp" type="checkbox" defaultChecked={product.whatsappEnabled} />WhatsApp</label></div>
