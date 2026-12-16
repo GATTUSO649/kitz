@@ -307,8 +307,11 @@ export function MarketplaceAdminPage() {
     load().catch((reason: unknown) => {
       if (controller.signal.aborted) return
       const message = reason instanceof Error ? reason.message : 'Marketplace administration is unavailable.'
-      if (message === 'Sign in to continue.') navigate('/admin/marketplace/login', { replace: true })
-      else setError(message)
+      if (message === 'Sign in to continue.') {
+        navigate(window.location.pathname.startsWith('/admin/marketplace/rental/')
+          ? '/admin/marketplace/rental/login'
+          : '/admin/marketplace/login', { replace: true })
+      } else setError(message)
     }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
   }, [emailPage, emailSearch, isLogin, isActivate, isVerify, listingSearch, navigate, paymentFrom, paymentMaxAmount, paymentMinAmount, paymentPage, paymentPurposeFilter, paymentSearch, paymentStatusFilter, paymentTo, revenueFrom, revenueTo, section])
@@ -501,7 +504,9 @@ export function MarketplaceAdminPage() {
 
   async function logout() {
     await marketplaceFetch(`${adminApi}/logout`, { method: 'POST' })
-    navigate('/admin/marketplace/login', { replace: true })
+    navigate(isRentalAdmin || isRentalLogin
+      ? '/admin/marketplace/rental/login'
+      : '/admin/marketplace/login', { replace: true })
   }
 
   async function changeListingStatus(reference: string, status: 'suspended' | 'published' | 'sold' | 'removed') {
