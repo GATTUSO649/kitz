@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { ArrowLeft, ArrowRight, Check, ChevronDown, CircleAlert, Heart, Image as ImageIcon, Search, ShoppingCart, Store, Tag, Zap } from 'lucide-react'
-import { FaWhatsapp } from 'react-icons/fa6'
+import { FaFacebookF, FaWhatsapp, FaXTwitter } from 'react-icons/fa6'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { marketplaceFetch } from './api'
 import { SiteImage } from './SiteImages'
@@ -572,9 +572,25 @@ function KitsHeader() {
 }
 
 function KitsFooter() {
+  const [social, setSocial] = useState<{ facebookUrl: string; whatsappUrl: string; xUrl: string }>({ facebookUrl: '', whatsappUrl: '', xUrl: '' })
+  useEffect(() => {
+    const controller = new AbortController()
+    loadKitzData<Record<string, string>>('/api/v1/store/site-content', controller.signal)
+      .then((content) => {
+        const whatsapp = normalizeWhatsAppNumber(content.platformWhatsappPhone ?? '')
+        setSocial({
+          facebookUrl: content.platformFacebookUrl ?? '',
+          xUrl: content.platformXUrl ?? '',
+          whatsappUrl: whatsapp ? `https://wa.me/${whatsapp}` : '',
+        })
+      })
+      .catch(() => setSocial({ facebookUrl: '', whatsappUrl: '', xUrl: '' }))
+    return () => controller.abort()
+  }, [])
   return <footer className="market-footer rental-shop-footer kits-footer">
     <Link to="/" className="market-footer-brand" aria-label="MATRIX home"><SiteImage slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" /></Link>
     <span className="market-footer-links"><Link to="/rental-shop">Shops</Link><Link to="/marketplace">Second-Hand Marketplace</Link></span>
+    <div className="kits-footer-social" aria-label="Social links">{social.facebookUrl && <a href={social.facebookUrl} target="_blank" rel="noreferrer" aria-label="Facebook"><FaFacebookF /></a>}{social.xUrl && <a href={social.xUrl} target="_blank" rel="noreferrer" aria-label="X"><FaXTwitter /></a>}{social.whatsappUrl && <a href={social.whatsappUrl} target="_blank" rel="noreferrer" aria-label="WhatsApp"><FaWhatsapp /></a>}</div>
     <small>© {currentYear} MATRIX Football Kits</small>
   </footer>
 }
@@ -699,7 +715,7 @@ export function KitsCartPage() {
       <div className="kits-cart-heading"><div><span className="hero-eyebrow">MATRIX FOOTBALL KITS</span><h1>Shopping cart</h1></div><span>{itemCount} {itemCount === 1 ? 'kit' : 'kits'}</span></div>
       {cart.length === 0 ? <div className="kits-cart-empty"><ShoppingCart size={34} /><strong>Your cart is empty</strong><span>Add a kit size before checkout.</span><Link className="kits-checkout-primary" to="/kits">Continue shopping</Link></div> : <div className="kits-cart-layout">
         <div className="kits-cart-list">{cart.map((item) => <article className="kits-cart-row" key={item.variantId}>{item.imageUrl ? <img className="kits-cart-row-image" src={item.imageUrl} alt={item.productName} /> : <div className="kits-cart-row-image kits-cart-row-image-empty">KC</div>}<div className="kits-cart-row-main"><strong>{item.productName}</strong><small>Size {item.size}</small><strong>KSh {new Intl.NumberFormat('en-KE').format(item.unitPrice * item.quantity)}</strong></div><div className="kits-cart-controls"><button type="button" aria-label={`Decrease ${item.productName} quantity`} onClick={() => updateQuantity(item, item.quantity - 1)}>−</button><span>{item.quantity}</span><button type="button" aria-label={`Increase ${item.productName} quantity`} onClick={() => updateQuantity(item, item.quantity + 1)}>+</button></div><button type="button" className="kits-cart-remove" onClick={() => updateQuantity(item, 0)}>Remove</button></article>)}</div>
-        <aside className="kits-cart-summary-panel"><h3>Cart total</h3><div className="kits-cart-total"><span>Subtotal</span><strong>KSh {new Intl.NumberFormat('en-KE').format(subtotal)}</strong></div><button type="button" className="kits-checkout-primary" onClick={() => setCart([])}>Clear cart</button><Link className="kits-checkout-primary" to="/kits">Continue shopping</Link></aside>
+        <aside className="kits-cart-summary-panel"><h3>Cart total</h3><div className="kits-cart-total"><span>Subtotal</span><strong>KSh {new Intl.NumberFormat('en-KE').format(subtotal)}</strong></div><button type="button" className="kits-checkout-primary" onClick={() => setCart([])}>Clear cart</button><button type="button" className="kits-checkout-primary" onClick={() => { window.location.assign('/checkout') }}>Buy now · KSh {new Intl.NumberFormat('en-KE').format(subtotal)}</button><Link className="kits-checkout-primary" to="/kits">Continue shopping</Link></aside>
       </div>}
     </section>
     <KitsFooter />

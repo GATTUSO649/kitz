@@ -229,6 +229,8 @@ export const settingsSchema = z.object({
   contactPhone: z.string().trim().max(30).optional(),
   whatsappNumber: z.string().trim().max(30).optional(),
   instagramUrl: z.string().url().max(500).or(z.literal('')).optional(),
+  facebookUrl: z.string().url().max(500).or(z.literal('')).optional(),
+  xUrl: z.string().url().max(500).or(z.literal('')).optional(),
   dispatchTown: z.string().trim().max(120).optional(),
   mpesaTillName: z.string().trim().max(120).optional(),
   mpesaTillNumber: z.string().trim().regex(/^\d{5,20}$/).or(z.literal('')).optional(),

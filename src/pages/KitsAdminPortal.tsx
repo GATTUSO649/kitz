@@ -785,7 +785,8 @@ function DeliveryModule() {
     const form = new FormData(event.currentTarget)
     try {
       await kitsAdminRequest<{ id: number }>('/api/v1/admin/delivery/zones', { method: 'POST', body: JSON.stringify({ name: String(form.get('name')).trim(), fee: '0.00', active: form.get('active') === 'on' }) })
-      event.currentTarget.reset()
+      const formElement = event.currentTarget
+      formElement.reset()
       await load()
     } catch (issue) { setError(issue instanceof Error ? issue.message : 'Delivery zone could not be created.') }
   }
@@ -957,6 +958,7 @@ function SettingsModule() {
       <label>Business name<input name="businessName" defaultValue={settings.businessName ?? ''} /></label><label>Tagline<input name="tagline" defaultValue={settings.tagline ?? ''} /></label>
       <label>Contact email<input name="contactEmail" type="email" defaultValue={settings.contactEmail ?? ''} /></label><label>Contact phone<input name="contactPhone" defaultValue={settings.contactPhone ?? ''} /></label>
       <label>WhatsApp number<input name="whatsappNumber" defaultValue={settings.whatsappNumber ?? ''} /></label><label>Instagram URL<input name="instagramUrl" type="url" defaultValue={settings.instagramUrl ?? ''} /></label>
+      <label>Facebook URL<input name="facebookUrl" type="url" defaultValue={settings.facebookUrl ?? ''} /></label><label>X / Twitter URL<input name="xUrl" type="url" defaultValue={settings.xUrl ?? ''} /></label>
       <label>Dispatch town<input name="dispatchTown" defaultValue={settings.dispatchTown ?? ''} /></label><label>M-Pesa Till name<input name="mpesaTillName" defaultValue={settings.mpesaTillName ?? ''} /></label>
       <label>M-Pesa Till number<input name="mpesaTillNumber" defaultValue={settings.mpesaTillNumber ?? ''} /></label><label>M-Pesa mobile number<input name="mpesaMobileNumber" defaultValue={settings.mpesaMobileNumber ?? ''} /></label>
     </div><button className="kits-admin-primary" type="submit">Save settings</button></form>
