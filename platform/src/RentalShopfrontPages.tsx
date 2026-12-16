@@ -567,7 +567,7 @@ function KitsHeader() {
   return <header className="marketplace-header rental-shop-header kits-header">
     <Link to="/kits" className="market-brand" aria-label="MATRIX Football Kits home"><SiteImage slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" /></Link>
     <nav aria-label="Football kits navigation"><Link className="market-home" to="/kits">Football Kits</Link><Link to="/marketplace">Second-Hand</Link><Link to="/rental-shop">Shops</Link></nav>
-    <div className="market-actions"><Link className="kits-cart-link" to="/kits/cart" aria-label={`Shopping cart, ${cartCount} items`}><ShoppingCart size={20} /><b>{cartCount}</b></Link><Link className="rent-shop-link" to="/kits/login">Customer Login</Link></div>
+    <div className="market-actions"><Link className="kits-cart-link" to="/kits/cart" aria-label={`Shopping cart, ${cartCount} items`}><ShoppingCart size={20} /><b>{cartCount}</b></Link></div>
   </header>
 }
 
