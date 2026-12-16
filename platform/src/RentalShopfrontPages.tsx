@@ -238,10 +238,14 @@ type KitzProduct = {
   imageUrl: string | null
   images?: { imageUrl: string; isPrimary: boolean; sortOrder: number }[]
   featured: boolean
+  category?: { name: string; slug: string } | null
   team: { name: string } | null
   league: { name: string; slug: string } | null
   jerseyCategory: { name: string } | null
   variants: { id: number; size: string; stock: number; price: string | null }[]
+  reviews?: { id: number; rating: number; body: string; createdAt: string; reviewerName: string }[]
+  ratingAverage?: number
+  reviewCount?: number
 }
 
 type KitzLeagueDirectory = {
@@ -558,7 +562,7 @@ function KitsHeader() {
   return <header className="marketplace-header rental-shop-header kits-header">
     <Link to="/kits" className="market-brand" aria-label="MATRIX Football Kits home"><SiteImage slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" /></Link>
     <nav aria-label="Football kits navigation"><Link className="market-home" to="/kits">Football Kits</Link><Link to="/marketplace">Second-Hand</Link><Link to="/rental-shop">Shops</Link></nav>
-    <div className="market-actions"><Link className="kits-cart-link" to="/kits" aria-label={`Add to Cart, ${cartCount} items`}><ShoppingCart size={18} /><span>Add to Cart</span><b>{cartCount}</b></Link><Link className="rent-shop-link" to="/kits/login">Customer Login</Link></div>
+    <div className="market-actions"><Link className="kits-cart-link" to="/kits" aria-label={`Add to Cart, ${cartCount} items`}><ShoppingCart size={20} /><b>{cartCount}</b></Link><Link className="rent-shop-link" to="/kits/login">Customer Login</Link></div>
   </header>
 }
 
@@ -667,6 +671,7 @@ export function KitsProductDetailPage() {
   const [checkoutProduct, setCheckoutProduct] = useState<KitzProduct | null>(null)
   const [whatsappNumber, setWhatsappNumber] = useState('')
   const [added, setAdded] = useState(false)
+  const [detailTab, setDetailTab] = useState<'description' | 'specifications' | 'reviews'>('description')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -752,7 +757,7 @@ export function KitsProductDetailPage() {
               <div className="kits-detail-main-image">{imageUrl && !imageError ? <img src={imageUrl} alt={product.name} onError={() => setImageError(true)} /> : <div className="kits-product-image-empty"><Store size={40} /><span>Image unavailable</span></div>}<span>{imageUrls.length ? `${imageIndex + 1} / ${imageUrls.length}` : '0 / 0'}</span></div>
             </div>
             <article className="kits-detail-info">
-              <span className="kits-detail-league">{leagueName}</span>
+              <div className="kits-detail-status"><span className="kits-detail-league">{leagueName}</span><span className="kits-detail-stock"><Check size={14} /> In Stock</span></div>
               <h1>{product.name}</h1>
               <div className="kits-detail-club"><span>{clubName}</span>{product.season && <i>{product.season}</i>}</div>
               <div className="kits-detail-price"><strong>KSh {new Intl.NumberFormat('en-KE').format(currentPrice)}</strong>{discount > 0 && <><del>KSh {new Intl.NumberFormat('en-KE').format(basePrice)}</del><span>-{discount}%</span></>}</div>
@@ -762,10 +767,20 @@ export function KitsProductDetailPage() {
               <div className="kits-detail-quantity"><span>Quantity</span><div><button type="button" aria-label="Decrease quantity" onClick={() => setQuantity((current) => Math.max(1, current - 1))}>−</button><strong>{quantity}</strong><button type="button" aria-label="Increase quantity" disabled={quantity >= quantityLimit} onClick={() => setQuantity((current) => Math.min(quantityLimit, current + 1))}>+</button></div></div>
               <div className="kits-detail-actions"><button type="button" disabled={!selectedVariant} onClick={addSelectedToCart}><ShoppingCart size={18} />{added ? 'Added to Cart' : 'Add to Cart'}</button><button type="button" disabled={!selectedVariant} onClick={() => setCheckoutProduct(product)}><Zap size={18} fill="currentColor" />Buy Now</button></div>
               {whatsappHref ? <a className="kits-detail-whatsapp" href={whatsappHref} target="_blank" rel="noreferrer"><FaWhatsapp size={22} />Chat on WhatsApp</a> : <button className="kits-detail-whatsapp" type="button" disabled><FaWhatsapp size={22} />Chat on WhatsApp</button>}
-              <div className="kits-detail-benefits"><span><Check size={16} /> Verified kit</span><span><Check size={16} /> Secure M-Pesa</span><span><Check size={16} /> Support available</span></div>
+              <div className="kits-detail-benefits"><span><Check size={16} /> Fast Delivery</span><span><Check size={16} /> Secure Payment</span><span><Check size={16} /> 24/7 Support</span></div>
             </article>
           </section>
-          <section className="kits-detail-copy"><span className="kits-detail-eyebrow">PRODUCT DETAILS</span><h2>About this football kit</h2><p>{product.description || 'Official football kit selected for matchday and everyday wear.'}</p></section>
+          <section className="kits-detail-copy">
+            <span className="kits-detail-eyebrow">PRODUCT DETAILS</span>
+            <div className="kits-detail-tabs" role="tablist" aria-label="Product details">
+              <button type="button" role="tab" aria-selected={detailTab === 'description'} className={detailTab === 'description' ? 'is-active' : ''} onClick={() => setDetailTab('description')}>Description</button>
+              <button type="button" role="tab" aria-selected={detailTab === 'specifications'} className={detailTab === 'specifications' ? 'is-active' : ''} onClick={() => setDetailTab('specifications')}>Specifications</button>
+              <button type="button" role="tab" aria-selected={detailTab === 'reviews'} className={detailTab === 'reviews' ? 'is-active' : ''} onClick={() => setDetailTab('reviews')}>Reviews ({product.reviewCount ?? product.reviews?.length ?? 0})</button>
+            </div>
+            {detailTab === 'description' && <div className="kits-detail-tab-panel"><h2>About this football kit</h2><p>{product.description || 'Official football kit selected for matchday and everyday wear.'}</p></div>}
+            {detailTab === 'specifications' && <dl className="kits-detail-specs"><div><dt>League</dt><dd>{leagueName}</dd></div><div><dt>Club</dt><dd>{clubName}</dd></div><div><dt>Season</dt><dd>{product.season ?? 'Current season'}</dd></div><div><dt>Kit type</dt><dd>{product.jerseyCategory?.name ?? 'Football kit'}</dd></div><div><dt>Category</dt><dd>{product.category?.name ?? 'Football Kits'}</dd></div><div><dt>Available sizes</dt><dd>{availableVariants.map((variant) => variant.size).join(', ') || 'Unavailable'}</dd></div></dl>}
+            {detailTab === 'reviews' && <div className="kits-detail-reviews"><div className="kits-detail-rating"><strong>{Number(product.ratingAverage ?? 0).toFixed(1)}</strong><span>{product.reviewCount ?? product.reviews?.length ?? 0} reviews</span></div>{product.reviews?.length ? product.reviews.map((review) => <article key={review.id}><strong>{review.reviewerName}</strong><span>{'★'.repeat(Math.max(1, Math.min(5, review.rating)))}</span><p>{review.body}</p></article>) : <p>No customer reviews yet.</p>}</div>}
+          </section>
           {related.length > 0 && <section className="kits-detail-related"><div><span className="kits-detail-eyebrow">YOU MAY ALSO LIKE</span><h2>Related football kits</h2></div><div className="kits-card-grid">{related.map((item) => <KitsProductCard key={item.id} product={item} onSelect={setCheckoutProduct} whatsappNumber={whatsappNumber} />)}</div></section>}
         </>}
     <KitsFooter />
