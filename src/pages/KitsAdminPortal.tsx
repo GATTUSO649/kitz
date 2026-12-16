@@ -345,7 +345,7 @@ function KitsAdminProductEditForm({ product, onSaved, onCancel }: { product: Pro
     const sizes = ['S', 'M', 'L', 'XL', 'XXL']
     const variants = sizes.map((size) => {
       const existing = product.variants?.find((variant) => variant.size === size)
-      return { sku: existing?.id ? `${product.slug}-${size}`.toUpperCase() : `${selectedTeam.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${size}`.toUpperCase(), size, stock: Number(form.get(`stock-${size}`) ?? existing?.stock ?? 0), price: existing?.price ?? null }
+      return { sku: existing?.id ? `${product.slug}-${size}`.toUpperCase() : `${selectedTeam.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${size}`.toUpperCase(), size, stock: Number(form.get(`stock-${size}`) ?? existing?.stock ?? 0), price: null }
     })
     try {
       await kitsAdminRequest<{ id: number }>(`/api/v1/admin/products/${product.id}`, {

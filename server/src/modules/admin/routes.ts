@@ -952,7 +952,7 @@ adminRouter.patch('/products/:id', async (request, response) => {
         const [existingVariant] = await transaction.select({ id: productVariants.id, stock: productVariants.stock }).from(productVariants)
           .where(and(eq(productVariants.productId, id.data), eq(productVariants.size, variant.size))).limit(1)
         if (existingVariant) {
-          await transaction.update(productVariants).set({ stock: variant.stock, price: variant.price ?? null, sku: variant.sku }).where(eq(productVariants.id, existingVariant.id))
+          await transaction.update(productVariants).set({ stock: variant.stock, price: null, sku: variant.sku }).where(eq(productVariants.id, existingVariant.id))
           const stockDelta = variant.stock - existingVariant.stock
           if (stockDelta !== 0) await transaction.insert(inventoryMovements).values({ variantId: existingVariant.id, movementType: stockDelta > 0 ? 'restock' : 'adjustment', quantityChange: stockDelta, note: 'Kits Admin stock update' })
         } else {

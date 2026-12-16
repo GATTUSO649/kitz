@@ -4,6 +4,7 @@ import { FaWhatsapp } from 'react-icons/fa6'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { marketplaceFetch } from './api'
 import { SiteImage } from './SiteImages'
+import { refreshKitsCartPrices } from './KitsCartPriceRefresh'
 
 const currentYear = new Date().getFullYear()
 const kitzOrigin = (import.meta.env.VITE_KITZ_ORIGIN || 'https://kitz.onrender.com').replace(/\/+$/, '')
@@ -663,6 +664,23 @@ export function KitsPage() {
 
 export function KitsCartPage() {
   const [cart, setCart] = useState<KitzCartItem[]>(readKitsCart)
+
+  useEffect(() => {
+    let active = true
+    void refreshKitsCartPrices(cart, async () => {
+      const response = await fetch(`${kitzOrigin}/api/v1/products?limit=60&page=1&sort=name`, { credentials: 'omit' })
+      const payload = await response.json().catch(() => ({})) as { data?: Array<{ price: string; salePrice?: string | null; variants: Array<{ id: number; price?: string | null; stock: number }> }> }
+      if (!response.ok || !payload.data) throw new Error('Live prices unavailable')
+      return payload.data.flatMap((product) => product.variants.map((variant) => ({
+        id: variant.id,
+        price: variant.price,
+        productPrice: product.price,
+        productSalePrice: product.salePrice,
+        stock: variant.stock,
+      })))
+    }).then((refreshed) => { if (active) setCart(refreshed) })
+    return () => { active = false }
+  }, [])
 
   useEffect(() => persistKitsCart(cart), [cart])
 
