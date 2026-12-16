@@ -1463,6 +1463,7 @@ adminRouter.get('/payments', async (_request, response) => {
     verificationMessage: payments.verificationMessage, providerResultCode: payments.providerResultCode,
     createdAt: payments.createdAt, id: payments.id, providerRequestId: payments.providerRequestId, merchantRequestId: payments.merchantRequestId,
   }).from(payments).innerJoin(orders, eq(payments.orderId, orders.id))
+    .where(eq(payments.status, 'succeeded'))
     .orderBy(desc(payments.createdAt)).limit(250)
   response.json({ data: rows })
 })

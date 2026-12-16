@@ -366,10 +366,8 @@ function KitsProductCard({ product, onAdd, onBuyNow, whatsappNumber }: { product
   </article>
 }
 
-function KitsCheckoutOverlay({ product, cart, onAdd, onClose }: {
+function KitsCheckoutOverlay({ product, onClose }: {
   product: KitzProduct
-  cart: KitzCartItem[]
-  onAdd: (item: KitzCartItem, stockLimit: number) => void
   onClose: () => void
 }) {
   const availableVariants = product.variants.filter((variant) => variant.stock > 0)
@@ -396,7 +394,7 @@ function KitsCheckoutOverlay({ product, cart, onAdd, onClose }: {
   const selectedZone = zones.find((zone) => zone.id === selectedZoneId)
   const quantityLimit = Math.min(5, selectedVariant?.stock ?? 1)
   const unitPrice = Number(selectedVariant?.price ?? product.salePrice ?? product.price)
-  const subtotal = cart.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0)
+  const subtotal = unitPrice * quantity
   const deliveryFee = locationMode === 'zone' ? Number(selectedZone?.fee ?? 0) : 0
   const total = subtotal + deliveryFee
 
@@ -434,14 +432,6 @@ function KitsCheckoutOverlay({ product, cart, onAdd, onClose }: {
       setError('Choose an available size before continuing.')
       return
     }
-    onAdd({
-      productId: product.id,
-      variantId: selectedVariant.id,
-      productName: product.name,
-      size: selectedVariant.size,
-      quantity,
-      unitPrice,
-    }, selectedVariant.stock)
     setError('')
     setStep('delivery')
   }
@@ -461,8 +451,8 @@ function KitsCheckoutOverlay({ product, cart, onAdd, onClose }: {
 
   function continueToPayment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!cart.length) {
-      setError('Add a kit size and quantity before continuing.')
+    if (!selectedVariant || quantity < 1) {
+      setError('Choose a kit size and quantity before continuing.')
       return
     }
     if (locationMode === 'zone' && !selectedZone) {
@@ -479,8 +469,8 @@ function KitsCheckoutOverlay({ product, cart, onAdd, onClose }: {
   }
 
   async function submitPayment() {
-    if (!cart.length || !paymentPhone.trim()) {
-      setError('Enter the phone number that should receive the M-Pesa prompt.')
+    if (!selectedVariant || quantity < 1 || !paymentPhone.trim()) {
+      setError('Choose a kit size and enter the phone number that should receive the M-Pesa prompt.')
       return
     }
     setBusy(true)
@@ -495,7 +485,7 @@ function KitsCheckoutOverlay({ product, cart, onAdd, onClose }: {
           ...(locationMode === 'pin' && latitude !== null && longitude !== null ? { latitude, longitude } : {}),
         }
         const body = {
-          items: cart.map((item) => ({ variantId: item.variantId, quantity: item.quantity })),
+          items: [{ variantId: selectedVariant.id, quantity }] ,
           ...(locationMode === 'zone' ? { deliveryZoneId: selectedZoneId } : {}),
           email,
           payerPhone: paymentPhone,
@@ -664,7 +654,7 @@ export function KitsPage() {
           : <div className="kits-card-grid">{products.map((product) => <KitsProductCard key={product.id} product={product} onAdd={addToCart} onBuyNow={setCheckoutProduct} whatsappNumber={whatsappNumber} />)}</div>}
       {pagination && (page > 1 || pagination.hasMore) && <nav className="catalogue-pagination" aria-label="Football kit pages"><button type="button" disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>Previous</button><span>Page {page}</span><button type="button" disabled={!pagination.hasMore} onClick={() => setPage((current) => current + 1)}>Next</button></nav>}
     </section>
-    {checkoutProduct && <KitsCheckoutOverlay product={checkoutProduct} cart={cart} onAdd={addToCart} onClose={() => setCheckoutProduct(null)} />}
+    {checkoutProduct && <KitsCheckoutOverlay product={checkoutProduct} onClose={() => setCheckoutProduct(null)} />}
     <KitsFooter />
   </main>
 }
@@ -797,7 +787,7 @@ export function KitsProductDetailPage() {
           {relatedProducts.length > 0 && <section className="kits-detail-related"><div><span className="kits-detail-eyebrow">YOU MAY ALSO LIKE</span><h2>Related football kits</h2></div><div className="kits-card-grid">{relatedProducts.map((item) => <KitsProductCard key={item.id} product={item} onAdd={addFromOverlay} onBuyNow={setCheckoutProduct} whatsappNumber={whatsappNumber} />)}</div></section>}
         </>}
     <KitsFooter />
-    {checkoutProduct && <KitsCheckoutOverlay product={checkoutProduct} cart={cart} onAdd={addFromOverlay} onClose={() => setCheckoutProduct(null)} />}
+    {checkoutProduct && <KitsCheckoutOverlay product={checkoutProduct} onClose={() => setCheckoutProduct(null)} />}
   </main>
 }
 

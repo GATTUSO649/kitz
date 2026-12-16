@@ -608,7 +608,7 @@ function OrdersModule() {
 }
 
 function PaymentsModule() {
-  return <ApiTableModule path="/api/v1/admin/payments" eyebrow="M-PESA RECONCILIATION" title="Payments" description="Initiated, pending, successful, failed, cancelled, and reviewable M-Pesa records." columns={[{ key: 'orderNumber', label: 'Order' }, { key: 'providerReceipt', label: 'Receipt' }, { key: 'payerPhone', label: 'Phone' }, { key: 'amount', label: 'Amount' }, { key: 'status', label: 'Status' }, { key: 'transactionAt', label: 'Transaction date' }, { key: 'verificationMessage', label: 'Verification' }]} />
+  return <ApiTableModule path="/api/v1/admin/payments" eyebrow="M-PESA RECONCILIATION" title="Payments" description="Successful M-Pesa payments only." columns={[{ key: 'orderNumber', label: 'Order' }, { key: 'providerReceipt', label: 'Receipt' }, { key: 'payerPhone', label: 'Phone' }, { key: 'amount', label: 'Amount' }, { key: 'status', label: 'Status' }, { key: 'transactionAt', label: 'Transaction date' }, { key: 'verificationMessage', label: 'Verification' }]} />
 }
 
 function CustomersModule() {
