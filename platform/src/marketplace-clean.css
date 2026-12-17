@@ -163,7 +163,10 @@
 }
 .matrix-marketplace-shops .catalogue-pagination { margin: 8px 0 16px; }
 .matrix-marketplace-shops .rental-shop-footer { margin-top: 18px; }
-.matrix-marketplace-shops .kits-footer { flex-direction: column; justify-content: center; align-items: center; gap: 12px; text-align: center; }
+.matrix-marketplace-shops.kits-page,
+.matrix-marketplace-shops.kits-detail-page { display: flex; min-height: 100vh; min-height: 100dvh; flex-direction: column; }
+.matrix-marketplace-shops.kits-page > .rental-shop-list { flex: 1; }
+.matrix-marketplace-shops .kits-footer { margin-top: auto; flex-direction: column; justify-content: center; align-items: center; gap: 12px; text-align: center; }
 .matrix-marketplace-shops .kits-footer .market-footer-links { justify-content: center; margin: 0; }
 .matrix-marketplace-shops .kits-footer > small { width: 100%; text-align: center; }
 
@@ -246,7 +249,7 @@
 .kits-product-image-link { display: block; width: 100%; height: 100%; }
 .kits-product-media > .kits-product-image-link > img { display: block; width: 100%; height: 100%; padding: 6px 12px; object-fit: contain; }
 .kits-product-body h3 a { color: inherit; text-decoration: none; }
-.kits-detail-page { min-height: 100vh; color: #173044; background: #f5f7fa; }
+.kits-detail-page { color: #173044; background: #f5f7fa; }
 .kits-detail-breadcrumb { max-width: 1180px; margin: 0 auto; padding: 18px 24px 10px; display: flex; align-items: center; gap: 8px; color: #718294; font-size: 12px; }
 .kits-detail-breadcrumb a { color: #0d4da2; text-decoration: none; }
 .kits-detail-layout { max-width: 1180px; margin: 0 auto; padding: 12px 24px 28px; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(360px, .95fr); gap: 24px; }
@@ -310,7 +313,7 @@
 .kits-detail-related { padding-bottom: 36px; }
 .kits-detail-related .kits-card-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 250px)); justify-content: start; gap: 14px; }
 .kits-detail-related .kits-product-card { width: 100%; }
-.kits-detail-state { max-width: 1180px; min-height: 420px; margin: 0 auto; padding: 80px 24px; display: grid; place-items: center; align-content: center; gap: 8px; text-align: center; }
+.kits-detail-state { width: 100%; max-width: 1180px; min-height: 420px; flex: 1; margin: 0 auto; padding: 80px 24px; display: grid; place-items: center; align-content: center; gap: 8px; text-align: center; }
 .kits-detail-state h1 { margin: 8px 0 0; }
 .kits-detail-state p { margin: 0; color: #526778; }
 .kits-detail-state a { margin-top: 12px; color: #0d4da2; font-weight: 800; }
