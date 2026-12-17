@@ -163,6 +163,9 @@
 }
 .matrix-marketplace-shops .catalogue-pagination { margin: 8px 0 16px; }
 .matrix-marketplace-shops .rental-shop-footer { margin-top: 18px; }
+.matrix-marketplace-shops .kits-footer { flex-direction: column; justify-content: center; align-items: center; gap: 12px; text-align: center; }
+.matrix-marketplace-shops .kits-footer .market-footer-links { justify-content: center; margin: 0; }
+.matrix-marketplace-shops .kits-footer > small { width: 100%; text-align: center; }
 
 @media (max-width: 700px) {
   .matrix-marketplace-shops .marketplace-header {
@@ -305,8 +308,8 @@
 .kits-detail-reviews article span { margin-left: 8px; color: #e4a11b; font-size: 12px; }
 .kits-detail-reviews article p { margin: 5px 0 0; color: #526778; font-size: 12px; }
 .kits-detail-related { padding-bottom: 36px; }
-.kits-detail-related .kits-card-grid { grid-template-columns: repeat(auto-fit, minmax(150px, 175px)); gap: 10px; }
-.kits-detail-related .kits-product-card { width: 175px; }
+.kits-detail-related .kits-card-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 250px)); justify-content: start; gap: 14px; }
+.kits-detail-related .kits-product-card { width: 100%; }
 .kits-detail-state { max-width: 1180px; min-height: 420px; margin: 0 auto; padding: 80px 24px; display: grid; place-items: center; align-content: center; gap: 8px; text-align: center; }
 .kits-detail-state h1 { margin: 8px 0 0; }
 .kits-detail-state p { margin: 0; color: #526778; }
@@ -330,6 +333,6 @@
   .kits-detail-tabs { overflow-x: auto; }
   .kits-detail-tabs button { white-space: nowrap; }
   .kits-detail-specs { grid-template-columns: 1fr; }
-  .kits-detail-related .kits-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .kits-detail-related .kits-product-card { width: 100%; }
+  .kits-detail-related .kits-card-grid { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 12px; }
+  .kits-detail-related .kits-product-card { width: min(100%, 340px); }
 }
