@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { Activity, ArrowRight, BadgeDollarSign, Box, Check, ChevronDown, CircleAlert, Clock3, CreditCard, Eye, EyeOff, LayoutDashboard, LockKeyhole, LogOut, Mail, MapPin, MessageSquareText, Plus, Search, Settings, ShieldCheck, Store, Tag, Tags, Trash2, UserRound } from 'lucide-react'
+import { Activity, ArrowRight, BadgeDollarSign, Box, Check, ChevronDown, CircleAlert, Clock3, CreditCard, Eye, EyeOff, LayoutDashboard, LockKeyhole, LogOut, Mail, MapPin, MessageSquareText, Package, Plus, Search, Settings, ShieldCheck, ShoppingBag, Store, Tag, Tags, Trash2, UserRound } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { marketplaceFetch } from './api'
 import { SiteImage } from './SiteImages'
@@ -39,13 +39,16 @@ type FeePriceBand = { minPriceKes: number; maxPriceKes: number | null; feeKes: n
 type FeeSettings = { publication: FeePriceBand[]; contactUnlock: FeePriceBand[]; listingExpiryDays: number }
 type FooterSocialSettings = { facebookUrl: string; instagramUrl: string; tiktokUrl: string; xUrl: string; youtubeUrl: string; telegramUrl: string; whatsappPhone: string; contactEmail: string; contactPhone: string }
 type Dashboard = { listings: { total: number; published: number; pendingPayment: number; sold: number; expired: number; suspended: number }; payments: { successful: number; failed: number; pending: number; ambiguous: number }; sellers: { total: number; active: number; suspended: number; pending: number }; enquiries: { completed: number }; reports: { open: number }; revenueKes?: { publication: number; contactUnlock: number }; recentListings: Listing[] }
-type RentalDashboard = { shops: { total: number; active: number; suspended: number }; applications: { total: number; pending: number }; tenancies?: { total: number; active: number; expiring: number }; invoices?: { total: number; unpaid: number; overdue: number }; maintenance?: { total: number; open: number }; payments?: { total: number; pending: number; succeeded: number } }
+type RentalDashboard = { shops: { total: number; active: number; suspended: number }; applications: { total: number; pending: number }; tenancies?: { total: number; active: number; expiring: number }; invoices?: { total: number; unpaid: number; overdue: number }; maintenance?: { total: number; open: number }; payments?: { total: number; pending: number; succeeded: number; revenueKes?: number }; units?: { total: number; available: number; occupied: number }; products?: { total: number; published: number; pendingApproval: number; suspended: number }; subscriptions?: { active: number; expired: number }; categories?: { category: string; total: number }[] }
 type RentalTenancy = { id: string; tenancyReference: string; status: string; startsAt: string; endsAt: string; monthlyRentKes: number; securityDepositKes: number; unitNumber: string; unitName: string; sellerEmail: string; sellerStatus: string }
 type RentalInvoice = { id: string; invoiceReference: string; billingPeriod: string; dueAt: string; amountKes: number; paidKes: number; balanceKes: number; status: string; tenancyReference: string; sellerEmail: string }
 type RentalPayment = { id: string; paymentReference: string; amountKes: number; paymentMethod: string; transactionCode: string | null; status: string; verifiedAt: string | null; receiptUrl: string | null; createdAt: string; invoiceReference: string; sellerEmail: string }
 type RentalMaintenance = { id: string; requestReference: string; description: string; priority: string; status: string; assignedPersonnel: string | null; repairCostKes: number; resolutionNotes: string | null; createdAt: string; unitNumber: string; unitName: string; sellerEmail: string }
+type RentalPlan = { id: string; code: string; name: string; monthlyPriceKes: number; listingAllowance: number; imageAllowance: number; features: string[]; active: boolean; createdAt: string; updatedAt: string }
+type RentalOwner = { id: string; email: string; status: string; emailVerifiedAt: string | null; createdAt: string; sellerId: string | null; sellerName: string | null; phone: string | null; whatsapp: string | null; town: string | null; county: string | null; shops: { id: string; name: string; slug: string; status: string }[]; assignmentCount: number }
+type RentalProduct = { id: string; reference: string; slug: string; title: string; status: string; featured: boolean; priceKes: number; condition: string; createdAt: string; category: string; shopName: string; sellerName: string; imageUrl: string | null }
 const adminApi = '/api/v1/admin/marketplace'
-const sectionTitles: Record<string, string> = { dashboard: 'Dashboard', listings: 'Listings', payments: 'All Transactions', buyers: 'Buyers', reports: 'Reports', sellers: 'Sellers', shops: 'Shop Accounts', 'rental-applications': 'Rental Applications', 'physical-shops': 'Physical Shops', tenancies: 'Tenancies', 'rental-invoices': 'Rental Invoices', 'rental-payments': 'Rental Payments', 'rental-maintenance': 'Rental Maintenance', categories: 'Categories', admins: 'Admin Users', settings: 'Settings', revenue: 'Revenue Overview', 'publication-fees': 'Publication Fees', 'contact-unlock-fees': 'Contact Unlock Fees', analytics: 'Marketplace Analytics', 'listing-performance': 'Listing Performance', 'payment-reports': 'Payment Reports', reconciliation: 'M-Pesa Reconciliation', activity: 'Activity Logs', notifications: 'Notifications', 'email-dashboard': 'Email Dashboard', 'email-compose': 'Compose Email', 'email-sent': 'Sent Emails', 'email-failed': 'Failed Emails', 'email-queue': 'Email Queue' }
+const sectionTitles: Record<string, string> = { dashboard: 'Dashboard', listings: 'Listings', payments: 'All Transactions', buyers: 'Buyers', reports: 'Reports', sellers: 'Sellers', shops: 'Shop Accounts', 'rental-applications': 'Rental Applications', 'physical-shops': 'Physical Shops', tenancies: 'Tenancies', 'rental-invoices': 'Rental Invoices', 'rental-payments': 'Rental Payments', 'rental-maintenance': 'Maintenance', 'rental-plans': 'Rental Plans', 'rental-owners': 'Shop Owners', 'rental-products': 'Rental Products', 'rental-orders': 'Shop Orders', 'rental-analytics': 'Rental Analytics', categories: 'Categories', admins: 'Admin Users', settings: 'Settings', revenue: 'Revenue Overview', 'publication-fees': 'Publication Fees', 'contact-unlock-fees': 'Contact Unlock Fees', analytics: 'Marketplace Analytics', 'listing-performance': 'Listing Performance', 'payment-reports': 'Payment Reports', reconciliation: 'M-Pesa Reconciliation', activity: 'Activity Logs', notifications: 'Notifications', 'email-dashboard': 'Email Dashboard', 'email-compose': 'Compose Email', 'email-sent': 'Sent Emails', 'email-failed': 'Failed Emails', 'email-queue': 'Email Queue' }
 const kitzAdminOrigin = import.meta.env.VITE_KITZ_ORIGIN || 'https://kitz.onrender.com'
 const kes = (value: number) => `KSh ${new Intl.NumberFormat('en-KE').format(value)}`
 const formatEAT = (value: string | null | undefined) => value ? new Intl.DateTimeFormat('en-KE', { timeZone: 'Africa/Nairobi', day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZoneName: 'short' }).format(new Date(value)) : 'Not recorded'
@@ -114,7 +117,13 @@ function MarketplaceAdminSidebar({ section, permissions, role, onLogout }: { sec
     <Link to={portalBase} className="admin-logo" aria-label={`MATRIX ${isRentalAdmin ? 'rental' : 'marketplace'} administration`}><Tags /><SiteImage slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" /><span><small>{isRentalAdmin ? 'Rental Admin' : 'Marketplace Admin'}</small></span></Link>
     <nav aria-label={`${isRentalAdmin ? 'Rental' : 'Marketplace'} administration`}>
       {group('OVERVIEW', [link('dashboard', 'Dashboard', LayoutDashboard)])}
-      {isRentalAdmin && group('RENTAL OPERATIONS', [link('physical-shops', 'Physical Shops', Store), link('rental-applications', 'Rental Applications', Store), link('tenancies', 'Tenancies', Activity), link('rental-invoices', 'Rental Invoices', CreditCard), link('rental-payments', 'Rental Payments', BadgeDollarSign), link('rental-maintenance', 'Maintenance', CircleAlert), link('shops', 'Online Shop Accounts', Store)])}
+      {isRentalAdmin && group('SHOP MANAGEMENT', [link('shops', 'All Shops', Store), link('physical-shops', 'Physical Shop Slots', Store), link('rental-applications', 'Pending Applications', Store)])}
+      {isRentalAdmin && group('SHOP OWNERS', [link('rental-owners', 'All Shop Owners', UserRound), link('rental-applications', 'Owner Verification', ShieldCheck)])}
+      {isRentalAdmin && group('RENTAL MANAGEMENT', [link('rental-plans', 'Rental Plans', Settings), link('tenancies', 'Active Rentals', Activity), link('rental-payments', 'Rental Payments', BadgeDollarSign), link('rental-invoices', 'Invoices & Renewals', CreditCard), link('rental-maintenance', 'Maintenance', CircleAlert)])}
+      {isRentalAdmin && group('PRODUCT MANAGEMENT', [link('rental-products', 'All Rental Products', Box), link('rental-products', 'Pending Approvals', Clock3, '/admin/marketplace/rental/dashboard?section=rental-products&productStatus=pending_payment'), link('rental-products', 'Suspended / Rejected', CircleAlert, '/admin/marketplace/rental/dashboard?section=rental-products&productStatus=suspended')])}
+      {isRentalAdmin && group('SALES MANAGEMENT', [link('rental-orders', 'All Orders', ShoppingBag), link('rental-payments', 'Completed Payments', BadgeDollarSign)])}
+      {isRentalAdmin && group('ANALYTICS', [link('rental-analytics', 'Rental Analytics', Activity)])}
+      {isRentalAdmin && group('SETTINGS', [link('rental-plans', 'Rental Configuration', Settings)])}
       {!isRentalAdmin && <>
       {group('MARKETPLACE', [
         ...(permissions.includes('listings:read') || permissions.includes('listings:manage') ? [link('listings', 'Listings', Box)] : []),
@@ -205,6 +214,12 @@ export function MarketplaceAdminPage() {
   const [rentalInvoices, setRentalInvoices] = useState<RentalInvoice[]>([])
   const [rentalPayments, setRentalPayments] = useState<RentalPayment[]>([])
   const [rentalMaintenance, setRentalMaintenance] = useState<RentalMaintenance[]>([])
+  const [rentalPlans, setRentalPlans] = useState<RentalPlan[]>([])
+  const [rentalOwners, setRentalOwners] = useState<RentalOwner[]>([])
+  const [rentalProducts, setRentalProducts] = useState<RentalProduct[]>([])
+  const [rentalProductPagination, setRentalProductPagination] = useState<PaymentPagination | null>(null)
+  const [rentalProductSearch, setRentalProductSearch] = useState('')
+  const [rentalProductStatus, setRentalProductStatus] = useState(searchParams.get('productStatus') ?? '')
   const [unitFormOpen, setUnitFormOpen] = useState(false)
   const [assignmentApplicationId, setAssignmentApplicationId] = useState('')
   const [assignmentUnitId, setAssignmentUnitId] = useState('')
@@ -250,7 +265,7 @@ export function MarketplaceAdminPage() {
       if (!sessionResponse.ok || !session.data) throw new Error(session.error?.message ?? 'Sign in to continue.')
       setAdmin(session.data)
       const isRentalAdmin = session.data.role === 'rental_admin'
-      const rentalSections = ['dashboard', 'shops', 'rental-applications', 'physical-shops', 'tenancies', 'rental-invoices', 'rental-payments', 'rental-maintenance']
+      const rentalSections = ['dashboard', 'shops', 'rental-applications', 'physical-shops', 'tenancies', 'rental-invoices', 'rental-payments', 'rental-maintenance', 'rental-plans', 'rental-owners', 'rental-products', 'rental-orders', 'rental-analytics']
       const onRentalRoute = window.location.pathname.startsWith('/admin/marketplace/rental/')
       if ((isRentalAdmin && (!onRentalRoute || !rentalSections.includes(section))) || (!isRentalAdmin && (onRentalRoute || ['shops', 'rental-applications'].includes(section)))) {
         navigate(isRentalAdmin ? '/admin/marketplace/rental/dashboard?section=dashboard' : '/admin/marketplace/dashboard?section=dashboard', { replace: true })
@@ -293,6 +308,11 @@ export function MarketplaceAdminPage() {
               : section === 'rental-invoices' ? `${adminApi}/shop-rental/invoices`
               : section === 'rental-payments' ? `${adminApi}/shop-rental/payments`
               : section === 'rental-maintenance' ? `${adminApi}/shop-rental/maintenance`
+              : section === 'rental-plans' ? `${adminApi}/shop-rental/plans`
+              : section === 'rental-owners' ? `${adminApi}/shop-rental/owners`
+              : section === 'rental-products' ? `${adminApi}/shop-rental/products?${new URLSearchParams({ page: '1', limit: '50', ...(rentalProductStatus ? { status: rentalProductStatus } : {}), ...(rentalProductSearch.trim() ? { q: rentalProductSearch.trim() } : {}) })}`
+              : section === 'rental-orders' ? `${adminApi}/shop-rental/payments`
+              : section === 'rental-analytics' ? `${adminApi}/shop-rental/dashboard`
               : section.startsWith('email-') ? `${adminApi}/emails?${emailQuery}`
                 : section === 'settings' ? `${adminApi}/settings/fees`
                 : section === 'categories' ? `${adminApi}/categories`
@@ -325,6 +345,11 @@ export function MarketplaceAdminPage() {
       else if (section === 'rental-invoices') setRentalInvoices(result.data as unknown as RentalInvoice[])
       else if (section === 'rental-payments') setRentalPayments(result.data as unknown as RentalPayment[])
       else if (section === 'rental-maintenance') setRentalMaintenance(result.data as unknown as RentalMaintenance[])
+      else if (section === 'rental-plans') setRentalPlans(result.data as unknown as RentalPlan[])
+      else if (section === 'rental-owners') setRentalOwners(result.data as unknown as RentalOwner[])
+      else if (section === 'rental-products') { setRentalProducts(result.data as unknown as RentalProduct[]); setRentalProductPagination(result.pagination ?? null) }
+      else if (section === 'rental-orders') setRentalPayments(result.data as unknown as RentalPayment[])
+      else if (section === 'rental-analytics') setRentalDashboard(result.data as RentalDashboard)
       else if (section === 'settings') {
         setFeeSettings(result.data as FeeSettings)
         const socialResponse = await marketplaceFetch(`${adminApi}/settings/footer-social-links`, { signal: controller.signal })
@@ -355,7 +380,7 @@ export function MarketplaceAdminPage() {
       } else setError(message)
     }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
-  }, [emailPage, emailSearch, isLogin, isActivate, isVerify, listingPage, listingSearch, listingStatusFilter, navigate, paymentFrom, paymentMaxAmount, paymentMinAmount, paymentPage, paymentPurposeFilter, paymentSearch, paymentStatusFilter, paymentTo, revenueFrom, revenueTo, section])
+  }, [emailPage, emailSearch, isLogin, isActivate, isVerify, listingPage, listingSearch, listingStatusFilter, navigate, paymentFrom, paymentMaxAmount, paymentMinAmount, paymentPage, paymentPurposeFilter, paymentSearch, paymentStatusFilter, paymentTo, rentalProductSearch, rentalProductStatus, revenueFrom, revenueTo, section])
 
   function searchListings(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -428,6 +453,63 @@ export function MarketplaceAdminPage() {
     } finally {
       setBusy(false)
     }
+  }
+
+  async function createRentalPlan(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    setBusy(true)
+    setError('')
+    try {
+      const features = String(form.get('features') ?? '').split(',').map((value) => value.trim()).filter(Boolean)
+      const response = await marketplaceFetch(`${adminApi}/shop-rental/plans`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: String(form.get('name') ?? '').trim(), monthlyPriceKes: Number(form.get('price')), listingAllowance: Number(form.get('listingAllowance')), imageAllowance: Number(form.get('imageAllowance')), features, active: form.get('active') === 'on' }) })
+      const result = await response.json() as { data?: RentalPlan; error?: { message?: string } }
+      if (!response.ok || !result.data) throw new Error(result.error?.message ?? 'Rental plan could not be created.')
+      setRentalPlans((current) => [...current, result.data!].sort((left, right) => left.monthlyPriceKes - right.monthlyPriceKes))
+      setNotice('Rental plan created.')
+      event.currentTarget.reset()
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Rental plan could not be created.') }
+    finally { setBusy(false) }
+  }
+
+  async function toggleRentalPlan(plan: RentalPlan) {
+    setBusy(true)
+    setError('')
+    try {
+      const response = await marketplaceFetch(`${adminApi}/shop-rental/plans/${plan.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ active: !plan.active }) })
+      const result = await response.json() as { data?: RentalPlan; error?: { message?: string } }
+      if (!response.ok || !result.data) throw new Error(result.error?.message ?? 'Rental plan could not be updated.')
+      setRentalPlans((current) => current.map((item) => item.id === plan.id ? result.data! : item))
+      setNotice(`Rental plan ${result.data.active ? 'activated' : 'disabled'}.`)
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Rental plan could not be updated.') }
+    finally { setBusy(false) }
+  }
+
+  async function updateRentalOwner(owner: RentalOwner) {
+    const status = owner.status === 'active' ? 'suspended' : 'active'
+    setBusy(true)
+    setError('')
+    try {
+      const response = await marketplaceFetch(`${adminApi}/seller-accounts/${owner.id}/status`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) })
+      const result = await response.json() as { error?: { message?: string } }
+      if (!response.ok) throw new Error(result.error?.message ?? 'Shop owner status could not be updated.')
+      setRentalOwners((current) => current.map((item) => item.id === owner.id ? { ...item, status } : item))
+      setNotice(status === 'suspended' ? 'Shop owner suspended and sessions revoked.' : 'Shop owner reactivated.')
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Shop owner status could not be updated.') }
+    finally { setBusy(false) }
+  }
+
+  async function moderateRentalProduct(product: RentalProduct, patch: { status?: 'published' | 'suspended' | 'sold' | 'removed'; featured?: boolean }) {
+    setBusy(true)
+    setError('')
+    try {
+      const response = await marketplaceFetch(`${adminApi}/shop-rental/products/${product.reference}/status`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) })
+      const result = await response.json() as { error?: { message?: string } }
+      if (!response.ok) throw new Error(result.error?.message ?? 'Rental product could not be updated.')
+      setRentalProducts((current) => current.map((item) => item.id === product.id ? { ...item, ...(patch.status ? { status: patch.status } : {}), ...(patch.featured !== undefined ? { featured: patch.featured } : {}) } : item))
+      setNotice(patch.featured !== undefined ? 'Rental product feature status updated.' : 'Rental product moderation updated.')
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Rental product could not be updated.') }
+    finally { setBusy(false) }
   }
 
   async function updateShopStatus(shop: ShopAccount) {
@@ -887,6 +969,35 @@ export function MarketplaceAdminPage() {
   </div>
 
   if (section === 'admins') return <div className="admin-app"><main className="admin-main"><section className="admin-workspace"><div className="admin-page-title"><div><span>PEOPLE &amp; ACCESS</span><h1>Second-hand administrators</h1></div></div><div className="admin-panel"><p>Administrator invitations, approvals, roles and permissions are managed in KitCulture Super Admin.</p><a className="admin-login-submit" href={`${kitzAdminOrigin}/super-admin/dashboard`}>Open Kitz Super Admin</a></div></section></main></div>
+
+  if (section === 'rental-plans') return <div className="admin-app">
+    <MarketplaceAdminSidebar section={section} permissions={admin?.permissions ?? []} role={admin?.role} onLogout={() => void logout()} />
+    <main className="admin-main"><header className="admin-topbar"><Link to={portalBase}>Rental dashboard</Link><span className="admin-user"><b>{admin?.role.replaceAll('_', ' ')}</b><small>{admin?.email}</small></span></header><section className="admin-workspace">
+      <div className="admin-page-title"><div><span>RENTAL CONFIGURATION</span><h1>Rental Plans</h1></div></div>{error && <div className="admin-alert" role="alert"><CircleAlert size={16} />{error}</div>}{notice && <p className="admin-success-message" role="status">{notice}</p>}
+      <div className="admin-panel rental-plan-create"><header><div><h2>Create rental plan</h2><span>Define duration, price and shop limits</span></div></header><form onSubmit={createRentalPlan}><label>Plan name<input name="name" required minLength={2} maxLength={120} placeholder="Monthly" /></label><label>Monthly-equivalent price (KES)<input name="price" type="number" min="0" max="100000000" required /></label><label>Maximum products<input name="listingAllowance" type="number" min="1" max="100000" defaultValue="20" required /></label><label>Maximum images<input name="imageAllowance" type="number" min="1" max="100" defaultValue="8" required /></label><label className="wide">Features, comma separated<input name="features" placeholder="Shop profile, Analytics, Featured eligibility" /></label><label className="rental-plan-active"><input name="active" type="checkbox" defaultChecked /> Active plan</label><button className="admin-reconcile admin-primary-action" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Create plan'}</button></form></div>
+      <div className="admin-panel"><header><div><h2>Available plans</h2><span>{rentalPlans.length} configured plans</span></div></header><div className="admin-table-wrap"><table className="admin-management-table"><thead><tr><th>Plan</th><th>Code</th><th>Price</th><th>Product limit</th><th>Image limit</th><th>Features</th><th>Status</th><th>Action</th></tr></thead><tbody>{rentalPlans.map((plan) => <tr key={plan.id}><td><b>{plan.name}</b></td><td>{plan.code}</td><td><strong>{kes(plan.monthlyPriceKes)}</strong></td><td>{plan.listingAllowance}</td><td>{plan.imageAllowance}</td><td>{plan.features.length ? plan.features.join(', ') : 'Standard'}</td><td><span className={`status-pill ${plan.active ? 'status-active' : 'status-suspended'}`}>{plan.active ? 'Active' : 'Disabled'}</span></td><td><button className="admin-reconcile" type="button" disabled={busy} onClick={() => void toggleRentalPlan(plan)}>{plan.active ? 'Disable' : 'Activate'}</button></td></tr>)}{!rentalPlans.length && <tr><td colSpan={8}>No rental plans are configured.</td></tr>}</tbody></table></div></div>
+    </section></main>
+  </div>
+
+  if (section === 'rental-owners') return <div className="admin-app">
+    <MarketplaceAdminSidebar section={section} permissions={admin?.permissions ?? []} role={admin?.role} onLogout={() => void logout()} />
+    <main className="admin-main"><header className="admin-topbar"><Link to={portalBase}>Rental dashboard</Link><span className="admin-user"><b>{admin?.role.replaceAll('_', ' ')}</b><small>{admin?.email}</small></span></header><section className="admin-workspace"><div className="admin-page-title"><div><span>SHOP OWNER MANAGEMENT</span><h1>Shop Owners</h1></div></div>{error && <div className="admin-alert" role="alert"><CircleAlert size={16} />{error}</div>}{notice && <p className="admin-success-message" role="status">{notice}</p>}<div className="admin-panel"><header><div><h2>Rental shop owners</h2><span>{rentalOwners.length} registered owners</span></div></header><div className="admin-table-wrap"><table className="admin-management-table"><thead><tr><th>Owner</th><th>Contact</th><th>Location</th><th>Verification</th><th>Assigned shops</th><th>Rentals</th><th>Registered</th><th>Status</th><th>Action</th></tr></thead><tbody>{rentalOwners.map((owner) => <tr key={owner.id}><td><b>{owner.sellerName || 'Owner'}</b></td><td><a href={`mailto:${owner.email}`}>{owner.email}</a><small>{owner.phone || 'Phone unavailable'}{owner.whatsapp ? ` · WA ${owner.whatsapp}` : ''}</small></td><td>{owner.town && owner.county ? `${owner.town}, ${owner.county}` : owner.county || '—'}</td><td><span className={`status-pill ${owner.emailVerifiedAt ? 'status-active' : 'status-pending'}`}>{owner.emailVerifiedAt ? 'Verified' : 'Pending'}</span></td><td>{owner.shops.length ? owner.shops.map((shop) => <small key={shop.id}><a href={`/shops/${shop.slug}`} target="_blank" rel="noreferrer">{shop.name}</a> · {shop.status}</small>) : 'No shop assigned'}</td><td>{owner.assignmentCount}</td><td>{formatEAT(owner.createdAt)}</td><td><span className={`status-pill status-${owner.status}`}>{owner.status}</span></td><td><button className="admin-reconcile" type="button" disabled={busy || !owner.emailVerifiedAt} onClick={() => void updateRentalOwner(owner)}>{owner.status === 'active' ? 'Suspend' : 'Reactivate'}</button></td></tr>)}{!rentalOwners.length && <tr><td colSpan={9}>No rental shop owners are registered.</td></tr>}</tbody></table></div></div></section></main>
+  </div>
+
+  if (section === 'rental-products') return <div className="admin-app">
+    <MarketplaceAdminSidebar section={section} permissions={admin?.permissions ?? []} role={admin?.role} onLogout={() => void logout()} />
+    <main className="admin-main"><header className="admin-topbar"><Link to={portalBase}>Rental dashboard</Link><span className="admin-user"><b>{admin?.role.replaceAll('_', ' ')}</b><small>{admin?.email}</small></span></header><section className="admin-workspace"><div className="admin-page-title"><div><span>RENTAL PRODUCT MANAGEMENT</span><h1>Shop Products</h1></div></div>{error && <div className="admin-alert" role="alert"><CircleAlert size={16} />{error}</div>}{notice && <p className="admin-success-message" role="status">{notice}</p>}<div className="admin-panel"><header><div><h2>All rental shop products</h2><span>{rentalProductPagination?.total ?? rentalProducts.length} products</span></div></header><div className="admin-payment-filters"><label>Search products<input value={rentalProductSearch} onChange={(event) => setRentalProductSearch(event.target.value)} placeholder="Product, shop or owner" /></label><label>Status<select value={rentalProductStatus} onChange={(event) => setRentalProductStatus(event.target.value)}><option value="">All statuses</option><option value="published">Published</option><option value="pending_payment">Pending approval</option><option value="suspended">Suspended</option><option value="sold">Sold</option><option value="removed">Removed</option></select></label><button className="admin-reconcile" type="button" onClick={() => { const next = new URLSearchParams(searchParams); if (rentalProductStatus) next.set('productStatus', rentalProductStatus); else next.delete('productStatus'); next.set('section', 'rental-products'); navigate(`${window.location.pathname}?${next}`) }}>Apply filters</button></div><div className="admin-table-wrap"><table className="admin-management-table"><thead><tr><th>Product</th><th>Shop</th><th>Owner</th><th>Category</th><th>Price</th><th>Condition</th><th>Status</th><th>Moderation</th></tr></thead><tbody>{rentalProducts.map((product) => <tr key={product.id}><td><div className="admin-product-cell">{product.imageUrl ? <img src={product.imageUrl} alt="" /> : <Package />}<div><b>{product.title}</b><small>{product.reference}</small></div></div></td><td><b>{product.shopName}</b></td><td>{product.sellerName}</td><td>{product.category}</td><td><strong>{kes(product.priceKes)}</strong></td><td>{product.condition.replaceAll('_', ' ')}</td><td><span className={`status-pill status-${product.status}`}>{product.status.replaceAll('_', ' ')}</span>{product.featured && <small>Featured</small>}</td><td><div className="admin-listing-actions"><button disabled={busy} onClick={() => void moderateRentalProduct(product, { status: product.status === 'published' ? 'suspended' : 'published' })}>{product.status === 'published' ? 'Suspend' : 'Approve'}</button><button disabled={busy} onClick={() => void moderateRentalProduct(product, { featured: !product.featured })}>{product.featured ? 'Unfeature' : 'Feature'}</button><button className="is-danger" disabled={busy} onClick={() => { if (window.confirm(`Remove "${product.title}" from the rental shop?`)) void moderateRentalProduct(product, { status: 'removed' }) }}>Remove</button></div></td></tr>)}{!rentalProducts.length && <tr><td colSpan={8}>No rental shop products match these filters.</td></tr>}</tbody></table></div></div></section></main>
+  </div>
+
+  if (section === 'rental-orders') return <div className="admin-app">
+    <MarketplaceAdminSidebar section={section} permissions={admin?.permissions ?? []} role={admin?.role} onLogout={() => void logout()} />
+    <main className="admin-main"><header className="admin-topbar"><Link to={portalBase}>Rental dashboard</Link><span className="admin-user"><b>{admin?.role.replaceAll('_', ' ')}</b><small>{admin?.email}</small></span></header><section className="admin-workspace"><div className="admin-page-title"><div><span>SHOP SALES MONITORING</span><h1>Shop Orders &amp; Sales</h1></div></div><div className="admin-panel"><header><h2>Order ledger status</h2></header><div className="admin-empty-panel"><ShoppingBag /><b>No rental shop order ledger is currently persisted</b><p>Customer checkout, order status and customer complaints cannot be reported from fabricated data. Rental payment history is available under Rental Payments.</p><Link className="admin-reconcile" to={`${portalBase}?section=rental-payments`}>View rental payments</Link></div></div></section></main>
+  </div>
+
+  if (section === 'rental-analytics') return <div className="admin-app">
+    <MarketplaceAdminSidebar section={section} permissions={admin?.permissions ?? []} role={admin?.role} onLogout={() => void logout()} />
+    <main className="admin-main"><header className="admin-topbar"><Link to={portalBase}>Rental dashboard</Link><span className="admin-user"><b>{admin?.role.replaceAll('_', ' ')}</b><small>{admin?.email}</small></span></header><section className="admin-workspace"><div className="admin-page-title"><div><span>REAL DATA ANALYTICS</span><h1>Rental Analytics</h1></div></div>{rentalDashboard && <div className="admin-kpis"><article><span><Store /></span><div><small>Registered shops</small><strong>{rentalDashboard.shops.total}</strong></div></article><article><span><Check /></span><div><small>Active shops</small><strong>{rentalDashboard.shops.active}</strong></div></article><article><span><Box /></span><div><small>Rental products</small><strong>{rentalDashboard.products?.total ?? 0}</strong></div></article><article><span><BadgeDollarSign /></span><div><small>Rental revenue</small><strong>{kes(rentalDashboard.payments?.revenueKes ?? 0)}</strong></div></article><article><span><Clock3 /></span><div><small>Pending applications</small><strong>{rentalDashboard.applications.pending}</strong></div></article></div>}<div className="admin-chart-grid"><section className="admin-chart-panel"><header><div><span>SHOP CATEGORY MIX</span><h3>Shop category distribution</h3></div></header><AdminBarChart label="Registered shops by category" items={(rentalDashboard?.categories ?? []).map((item) => ({ label: item.category, value: item.total }))} /></section><section className="admin-chart-panel"><header><div><span>RENTAL STATUS</span><h3>Active versus expired rentals</h3></div></header><AdminBarChart label="Rental subscription status" items={[{ label: 'Active', value: rentalDashboard?.subscriptions?.active ?? 0 }, { label: 'Expired', value: rentalDashboard?.subscriptions?.expired ?? 0 }]} color="#d49a12" /></section></div></section></main>
+  </div>
 
   if (section === 'physical-shops') return <div className="admin-app">
     <MarketplaceAdminSidebar section={section} permissions={admin?.permissions ?? []} role={admin?.role} onLogout={() => void logout()} />

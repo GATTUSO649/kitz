@@ -2912,10 +2912,26 @@ details.faq-card {
 .admin-listing-actions button { min-height: 30px; padding: 0 8px; border: 1px solid #ccd4de; border-radius: 5px; color: #344156; background: #fff; font-size: 10px; cursor: pointer; }
 .admin-listing-actions button.is-danger, .admin-actions button.is-danger { border-color: #e1b8b1; color: #9b3327; }
 .admin-management-table td { min-height: 58px; vertical-align: middle; white-space: normal; }
+.rental-plan-create form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 16px; padding: 18px; }
+.rental-plan-create form label { min-width: 0; display: grid; gap: 7px; color: var(--admin-muted); font-size: 11px; font-weight: 700; }
+.rental-plan-create form input { width: 100%; min-height: 42px; padding: 9px 10px; border: 1px solid #ccd4de; border-radius: 6px; background: #fff; color: var(--admin-text); }
+.rental-plan-create form label.wide { grid-column: span 2; }
+.rental-plan-create .rental-plan-active { display: flex; align-items: center; grid-column: span 2; }
+.rental-plan-create .rental-plan-active input { width: 16px; min-height: 16px; }
+.admin-primary-action { grid-column: 1 / -1; justify-self: start; }
+.admin-product-cell { min-width: 180px; display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 9px; }
+.admin-product-cell > img { width: 48px; height: 48px; border-radius: 6px; object-fit: cover; }
+.admin-product-cell > svg { width: 48px; height: 48px; padding: 12px; border-radius: 6px; color: #647287; background: #eef2f6; }
+.admin-product-cell > div { min-width: 0; display: grid; gap: 4px; }
+.admin-empty-panel { min-height: 220px; display: grid; place-items: center; align-content: center; gap: 8px; padding: 24px; text-align: center; }
+.admin-empty-panel > svg { width: 32px; height: 32px; color: #2467df; }
+.admin-empty-panel p { max-width: 560px; margin: 0; color: var(--admin-muted); font-size: 11px; line-height: 1.6; }
 @media (max-width: 1280px) {
   .admin-kpis { grid-template-columns: repeat(3, minmax(150px, 1fr)); }
 }
 @media (max-width: 900px) {
+  .rental-plan-create form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rental-plan-create form label.wide { grid-column: span 2; }
   .admin-rental-unit-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .admin-rental-assignment-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .admin-app { grid-template-columns: 64px minmax(0, 1fr); }
@@ -2925,6 +2941,8 @@ details.faq-card {
   .admin-analytics-bottom { grid-template-columns: 1fr; }
 }
 @media (max-width: 560px) {
+  .rental-plan-create form { grid-template-columns: minmax(0, 1fr); }
+  .rental-plan-create form label.wide, .rental-plan-create .rental-plan-active { grid-column: auto; }
   .admin-rental-unit-form, .admin-rental-assignment-form { grid-template-columns: minmax(0, 1fr); padding: 12px; }
   .admin-rental-unit-form label.wide { grid-column: auto; }
   .admin-rental-assignment-form button { width: 100%; }
