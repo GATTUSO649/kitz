@@ -1640,7 +1640,9 @@ details.faq-card {
 .kits-cart-remove { border: 0; background: transparent; color: #9d2035; font-weight: 800; cursor: pointer; }
 .kits-footer-social { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .kits-footer-social a, .kits-footer-social span { display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid rgba(255,255,255,.18); border-radius: 50%; color: #fff; }
+.kits-footer-social svg { width: 22px; height: 22px; }
 .kits-footer-social .kits-social-facebook { background: #1877f2; }
+.kits-footer-social .kits-social-instagram { background: #c13584; }
 .kits-footer-social .kits-social-x { background: #111; }
 .kits-footer-social .kits-social-youtube { background: #e62117; }
 .kits-footer-social .kits-social-whatsapp { background: #16a765; }

@@ -310,7 +310,7 @@
 .kits-detail-reviews article strong { color: #173044; font-size: 12px; }
 .kits-detail-reviews article span { margin-left: 8px; color: #e4a11b; font-size: 12px; }
 .kits-detail-reviews article p { margin: 5px 0 0; color: #526778; font-size: 12px; }
-.kits-detail-related { padding-bottom: 36px; }
+.kits-detail-related { width: 100%; padding-bottom: 36px; }
 .kits-detail-related .kits-card-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 250px)); justify-content: start; gap: 14px; }
 .kits-detail-related .kits-product-card { width: 100%; }
 .kits-detail-state { width: 100%; max-width: 1180px; min-height: 420px; flex: 1; margin: 0 auto; padding: 80px 24px; display: grid; place-items: center; align-content: center; gap: 8px; text-align: center; }

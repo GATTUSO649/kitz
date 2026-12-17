@@ -14,6 +14,19 @@ export const catalogueRouter = Router()
 const productRatingLimiter = createSecurityRateLimiter('catalogue.product-rating', { windowMs: 15 * 60_000, limit: 30 })
 export const quickProductRatingSchema = z.object({ rating: z.number().int().min(1).max(5), visitorId: z.string().uuid() })
 
+function safePublicSocialUrl(value: string | undefined, hosts: string[]) {
+  if (!value) return ''
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' && !url.username && !url.password && !url.port
+      && hosts.some((host) => url.hostname === host || url.hostname.endsWith(`.${host}`))
+      ? url.toString()
+      : ''
+  } catch {
+    return ''
+  }
+}
+
 export function combinedRating(reviewAverage: unknown, reviewCount: unknown, quickAverage: unknown, quickCount: unknown) {
   const reviews = Number(reviewCount ?? 0)
   const quickRatings = Number(quickCount ?? 0)
@@ -76,9 +89,15 @@ catalogueRouter.post('/products/:productId/ratings', productRatingLimiter, async
 
 catalogueRouter.get('/store/contact', async (_request, response) => {
   if (!db) return response.status(503).json({ error: { code: 'CONTACT_UNAVAILABLE', message: 'Store contact details are unavailable.' } })
-  const [setting] = await db.select({ value: applicationSettings.value }).from(applicationSettings)
-    .where(eq(applicationSettings.key, 'whatsappNumber')).limit(1)
-  response.json({ data: { whatsappNumber: setting?.value ?? '' } })
+  const rows = await db.select({ key: applicationSettings.key, value: applicationSettings.value }).from(applicationSettings)
+    .where(inArray(applicationSettings.key, ['whatsappNumber', 'platformWhatsappPhone', 'instagramUrl', 'platformFacebookUrl', 'platformXUrl']))
+  const settings = Object.fromEntries(rows.map(({ key, value }) => [key, value])) as Record<string, string>
+  response.json({ data: {
+    whatsappNumber: settings.platformWhatsappPhone ?? settings.whatsappNumber ?? '',
+    instagramUrl: safePublicSocialUrl(settings.instagramUrl, ['instagram.com']),
+    facebookUrl: safePublicSocialUrl(settings.platformFacebookUrl, ['facebook.com', 'fb.com']),
+    xUrl: safePublicSocialUrl(settings.platformXUrl, ['x.com', 'twitter.com']),
+  } })
 })
 
 catalogueRouter.get('/store/branding', async (_request, response) => {
