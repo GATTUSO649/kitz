@@ -2900,10 +2900,24 @@ details.faq-card {
 .admin-alert { border-color: #edc9c3; color: #93382d; background: #fff5f2; }
 .admin-success-message { border-color: #d8e2ba; color: #6a5b10; background: #fffbea; }
 
+.admin-rental-unit-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 16px; padding: 18px; }
+.admin-rental-assignment-form { display: grid; grid-template-columns: repeat(4, minmax(150px, 1fr)); gap: 14px 16px; align-items: end; padding: 18px; }
+.admin-rental-unit-form label, .admin-rental-assignment-form label, .admin-status-filter { min-width: 0; display: grid; gap: 7px; color: var(--admin-muted); font-size: 11px; font-weight: 700; }
+.admin-rental-unit-form input, .admin-rental-unit-form textarea, .admin-rental-assignment-form input, .admin-rental-assignment-form select, .admin-status-filter select { width: 100%; min-height: 42px; padding: 9px 10px; border: 1px solid #ccd4de; border-radius: 6px; color: var(--admin-text); background: #fff; font: 12px 'DM Sans', sans-serif; }
+.admin-rental-unit-form textarea { min-height: 86px; resize: vertical; }
+.admin-rental-unit-form label.wide { grid-column: span 2; }
+.admin-rental-unit-form button { grid-column: 1 / -1; justify-self: start; min-width: 180px; }
+.admin-rental-assignment-form button { min-height: 42px; }
+.admin-listing-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.admin-listing-actions button { min-height: 30px; padding: 0 8px; border: 1px solid #ccd4de; border-radius: 5px; color: #344156; background: #fff; font-size: 10px; cursor: pointer; }
+.admin-listing-actions button.is-danger, .admin-actions button.is-danger { border-color: #e1b8b1; color: #9b3327; }
+.admin-management-table td { min-height: 58px; vertical-align: middle; white-space: normal; }
 @media (max-width: 1280px) {
   .admin-kpis { grid-template-columns: repeat(3, minmax(150px, 1fr)); }
 }
 @media (max-width: 900px) {
+  .admin-rental-unit-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-rental-assignment-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .admin-app { grid-template-columns: 64px minmax(0, 1fr); }
   .admin-workspace { padding: 16px 12px 24px; }
   .admin-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -2911,6 +2925,9 @@ details.faq-card {
   .admin-analytics-bottom { grid-template-columns: 1fr; }
 }
 @media (max-width: 560px) {
+  .admin-rental-unit-form, .admin-rental-assignment-form { grid-template-columns: minmax(0, 1fr); padding: 12px; }
+  .admin-rental-unit-form label.wide { grid-column: auto; }
+  .admin-rental-assignment-form button { width: 100%; }
   .admin-app { grid-template-columns: 52px minmax(0, 1fr); }
   .admin-sidebar { padding-inline: 5px; }
   .admin-workspace { padding: 12px 8px 20px; }

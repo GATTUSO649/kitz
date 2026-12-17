@@ -300,7 +300,10 @@ marketplaceAdminDataRouter.get('/seller-accounts', requireMarketplacePermission(
       sellerId: marketplaceSellers.id,
       sellerName: marketplaceSellers.name,
       phone: marketplaceSellers.phone,
+      whatsapp: marketplaceSellers.whatsapp,
+      subcounty: marketplaceSellers.subcounty,
       town: marketplaceSellers.town,
+      area: marketplaceSellers.area,
       county: marketplaceCounties.name,
     }).from(marketplaceSellerAccounts)
       .leftJoin(marketplaceSellers, eq(marketplaceSellers.accountId, marketplaceSellerAccounts.id))
