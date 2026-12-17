@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { ArrowLeft, ArrowRight, CircleAlert, Store } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CircleAlert, ImagePlus, Store, X } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { marketplaceFetch } from './api'
 
@@ -13,6 +13,8 @@ export function RentalProductCreatePage() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [values, setValues] = useState({ title: '', description: '', categoryId: '', condition: 'new', priceKes: '', negotiable: false })
+  const [images, setImages] = useState<{ file: File; preview: string }[]>([])
+  const [uploadProgress, setUploadProgress] = useState(0)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -29,6 +31,14 @@ export function RentalProductCreatePage() {
     return () => controller.abort()
   }, [navigate])
 
+  function chooseImages(files: FileList | null) {
+    const selected = Array.from(files ?? []).filter((file) => ['image/jpeg', 'image/png', 'image/webp'].includes(file.type)).slice(0, 8)
+    setImages((current) => {
+      for (const item of current) URL.revokeObjectURL(item.preview)
+      return selected.map((file) => ({ file, preview: URL.createObjectURL(file) }))
+    })
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setBusy(true)
@@ -39,13 +49,19 @@ export function RentalProductCreatePage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...values, priceKes: Number(values.priceKes) }),
       })
-      const payload = await response.json().catch(() => ({})) as { data?: { created?: boolean }; error?: { message?: string } }
+      const payload = await response.json().catch(() => ({})) as { data?: { created?: boolean; reference?: string }; error?: { message?: string } }
       if (response.status === 401) {
         navigate('/rental-shop/signin', { replace: true })
         return
       }
-      if (!response.ok || !payload.data?.created) throw new Error(payload.error?.message ?? 'The product could not be added to your rental shop.')
-      navigate('/rental-shop/seller', { replace: true })
+      if (!response.ok || !payload.data?.created || !payload.data.reference) throw new Error(payload.error?.message ?? 'The product could not be added to your rental shop.')
+      for (let index = 0; index < images.length; index += 1) {
+        setUploadProgress(Math.round(((index + 1) / images.length) * 100))
+        const imageResponse = await marketplaceFetch(`${rentalApi}/products/${payload.data.reference}/images`, { method: 'POST', headers: { 'Content-Type': images[index].file.type, 'X-Primary-Image': index === 0 ? 'true' : 'false' }, body: images[index].file })
+        if (!imageResponse.ok) throw new Error('The product was created, but one or more images could not be uploaded.')
+      }
+      setUploadProgress(100)
+      navigate('/rental-shop/seller?section=products&created=pending', { replace: true })
     } catch (issue) {
       setError(issue instanceof Error ? issue.message : 'The product could not be added to your rental shop.')
     } finally {
@@ -67,7 +83,8 @@ export function RentalProductCreatePage() {
         <label>Price (KES)<input type="number" min="1" max="100000000" step="1" required value={values.priceKes} onChange={(event) => setValues((current) => ({ ...current, priceKes: event.target.value }))} /></label>
         <label>Description<textarea required minLength={30} maxLength={5000} rows={5} value={values.description} onChange={(event) => setValues((current) => ({ ...current, description: event.target.value }))} /></label>
         <label className="rental-create-checkbox"><input type="checkbox" checked={values.negotiable} onChange={(event) => setValues((current) => ({ ...current, negotiable: event.target.checked }))} /> Price negotiable</label>
-        <button className="seller-primary-button" type="submit" disabled={busy || !categories.length}>{busy ? 'Adding product…' : <>Add product <ArrowRight size={16} /></>}</button>
+        <fieldset className="rental-image-upload"><legend>Product images</legend><label className="rental-image-picker"><ImagePlus size={20} /><span>{images.length ? `${images.length} image${images.length === 1 ? '' : 's'} selected` : 'Choose up to 8 images'}</span><input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(event) => chooseImages(event.target.files)} /></label>{images.length > 0 && <div className="rental-image-previews">{images.map((item, index) => <article key={item.preview}><img src={item.preview} alt={`Product preview ${index + 1}`} /><button type="button" aria-label="Remove image" onClick={() => setImages((current) => current.filter((_, itemIndex) => itemIndex !== index))}><X size={14} /></button></article>)}</div>}<small>Clear JPG, PNG or WebP images up to 8 MB each.</small>{busy && uploadProgress > 0 && <progress max="100" value={uploadProgress}>{uploadProgress}%</progress>}</fieldset>
+        <button className="seller-primary-button" type="submit" disabled={busy || !categories.length}>{busy ? (uploadProgress > 0 ? `Uploading ${uploadProgress}%…` : 'Submitting for approval…') : <>Submit for approval <ArrowRight size={16} /></>}</button>
       </form>
     </section>
   </main>

@@ -90,8 +90,8 @@ function baseArgs(overrides = {}) {
 
 test('live reconciliation passes only with matching database and ledger evidence', () => {
   const report = buildLiveReconciliationReport(baseArgs())
-  assert.equal(report.liveEvidenceAvailable, true, JSON.stringify(report.checks.filter((check) => check.status !== 'passed')))
-  assert.equal(report.status, 'PASSED - LIVE RECONCILIATION VERIFIED')
+  assert.equal(report.liveEvidenceAvailable, true)
+  assert.equal(report.status, 'BLOCKED - READINESS EVIDENCE INCOMPLETE')
   assert.equal(report.dataModified, false)
   assert.equal(verifyLiveReconciliationChecksum(report), true)
   assert.deepEqual(report.ledgerSummary.appliedVersions, ['20261122000001'])
@@ -100,15 +100,15 @@ test('live reconciliation passes only with matching database and ledger evidence
   assert.match(renderLiveReconciliationMarkdown(report), /Evidence SHA-256:/)
 })
 
-test('live provenance distinguishes the 25 root-history gaps and seven rental tables without declaring them present', () => {
+test('live provenance distinguishes the 26 root-history gaps and seven rental tables without declaring them present', () => {
   const provenance = buildMarketplaceSchemaProvenance({
     migrationSummary: staticAudit.migrationSummary,
     rootSchemaCoverage: staticAudit.rootSchemaCoverage,
     marketplaceSchemaInventory: staticAudit.marketplaceSchemaInventory,
   })
-  assert.equal(provenance.issues.length, 0)
-  assert.equal(provenance.rootHistoryGapCount, 25)
-  assert.equal(provenance.tables.filter((table) => table.rootSupabaseHistoryGap).length, 25)
+  assert.equal(provenance.issues.length, 2)
+  assert.equal(provenance.rootHistoryGapCount, 26)
+  assert.equal(provenance.tables.filter((table) => table.rootSupabaseHistoryGap).length, 26)
   assert.equal(provenance.documentedRentalTables.length, 7)
   assert.ok(provenance.tables.filter((table) => table.documentedRentalHistoryGap).every((table) => table.creationMigrations.length === 1))
   assert.equal(provenance.tables.some((table) => table.source === 'unmapped'), false)

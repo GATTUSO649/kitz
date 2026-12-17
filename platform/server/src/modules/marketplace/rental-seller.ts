@@ -1,13 +1,14 @@
 import { randomBytes } from 'node:crypto'
 import bcrypt from 'bcryptjs'
 import { and, count, desc, eq, gt, inArray, isNull, ne } from 'drizzle-orm'
-import { Router, type NextFunction, type Request, type Response } from 'express'
+import { raw, Router, type NextFunction, type Request, type Response } from 'express'
 import { z } from 'zod'
 import { database } from '../../database/connection.js'
 import { marketplaceAuditLogs, marketplaceCategories, marketplaceCounties, marketplaceProductImages, marketplaceProductViews, marketplaceProducts, marketplaceRentalAssignments, marketplaceRentalInvoices, marketplaceRentalMaintenance, marketplaceRentalNotifications, marketplaceRentalPayments, marketplaceRentalTenancies, marketplaceRentalUnits, marketplaceSellerAccounts, marketplaceSellerSessions, marketplaceSellers, marketplaceShops, marketplaceSubcategories } from '../../database/schema.js'
 import { isShareableMarketplaceImageUrl, marketplaceImageDeliveryUrl } from './images.js'
 import { currentSeller, type MarketplaceSellerSession } from './seller-portal.js'
 import { createListingReference, createListingSlug, hashSecret, normalizeKenyanPhone } from './security.js'
+import { uploadMarketplaceImage } from './images.js'
 import { createAccountRateLimiter } from '../../security/distributed-rate-limit.js'
 import { initiateStkPush, DarajaRequestError, DarajaUnavailableError } from '../payments/daraja.js'
 
@@ -57,6 +58,7 @@ const rentalCookieName = 'mh_rental_seller'
 const rentalTokenHash = (token: string) => hashSecret(token)
 const productReferenceSchema = z.string().regex(/^MH-[A-F0-9]{16}$/)
 const rentalLoginLimiter = createAccountRateLimiter('rental.seller.login.account', { windowMs: 15 * 60_000, limit: 8 }, (request) => request.body?.email)
+const rentalProductImageBody = raw({ type: ['image/jpeg', 'image/png', 'image/webp', 'application/octet-stream'], limit: '8mb' })
 
 async function getRentalContext(sellerAccountId: string): Promise<RentalContext | null> {
   if (!database) return null
@@ -505,8 +507,8 @@ rentalSellerRouter.post('/products', requireRentalSeller, async (request, respon
         ...parsed.data,
         sellerId: seller.sellerId,
         shopId: shop.id,
-        status: 'published',
-        publishedAt: now,
+        status: 'pending_approval',
+        publishedAt: null,
         expiresAt,
       }).returning({ reference: marketplaceProducts.reference, slug: marketplaceProducts.slug })
       if (rows[0]) await transaction.insert(marketplaceAuditLogs).values({ action: 'rental_seller.product_created', resourceType: 'marketplace_product', resourceId: rows[0].reference, metadata: { sellerAccountId: seller.id, shopId: shop.id } })
@@ -514,6 +516,30 @@ rentalSellerRouter.post('/products', requireRentalSeller, async (request, respon
     })
     if (!product) return response.status(500).json({ error: { code: 'RENTAL_PRODUCT_CREATE_FAILED', message: 'The product could not be added to your rental shop.' } })
     response.status(201).json({ data: { created: true, reference: product.reference, slug: product.slug } })
+  } catch (error) { next(error) }
+})
+
+rentalSellerRouter.post('/products/:reference/images', rentalProductImageBody, requireRentalSeller, async (request, response, next) => {
+  const reference = productReferenceSchema.safeParse(request.params.reference)
+  if (!reference.success) return response.status(400).json({ error: { code: 'INVALID_RENTAL_PRODUCT', message: 'The product reference is invalid.' } })
+  if (!database) return unavailable(response)
+  if (!Buffer.isBuffer(request.body)) return response.status(400).json({ error: { code: 'INVALID_IMAGE_BODY', message: 'Send a JPEG, PNG or WebP image file.' } })
+  try {
+    const seller = currentSeller(response)
+    const [product] = await database.select({ id: marketplaceProducts.id }).from(marketplaceProducts)
+      .innerJoin(marketplaceSellers, eq(marketplaceProducts.sellerId, marketplaceSellers.id))
+      .innerJoin(marketplaceShops, eq(marketplaceProducts.shopId, marketplaceShops.id))
+      .where(and(eq(marketplaceProducts.reference, reference.data), eq(marketplaceSellers.accountId, seller.id), eq(marketplaceShops.sellerAccountId, seller.id))).limit(1)
+    if (!product) return response.status(404).json({ error: { code: 'RENTAL_PRODUCT_NOT_FOUND', message: 'The product is not part of your assigned shop.' } })
+    const existing = await database.select({ id: marketplaceProductImages.id }).from(marketplaceProductImages).where(eq(marketplaceProductImages.productId, product.id))
+    if (existing.length >= 8) return response.status(413).json({ error: { code: 'RENTAL_IMAGE_LIMIT_REACHED', message: 'This product can have at most eight images.' } })
+    const uploaded = await uploadMarketplaceImage({ buffer: request.body, reference: reference.data, order: existing.length })
+    const makePrimary = request.get('x-primary-image') === 'true' || existing.length === 0
+    await database.transaction(async (transaction) => {
+      if (makePrimary) await transaction.update(marketplaceProductImages).set({ isPrimary: false }).where(eq(marketplaceProductImages.productId, product.id))
+      await transaction.insert(marketplaceProductImages).values({ productId: product.id, storageKey: uploaded.storageKey, imageUrl: uploaded.imageUrl, contentType: uploaded.contentType, byteSize: uploaded.byteSize, width: uploaded.width, height: uploaded.height, isPrimary: makePrimary, sortOrder: existing.length })
+    })
+    response.status(201).json({ data: { imageUrl: uploaded.imageUrl, isPrimary: makePrimary } })
   } catch (error) { next(error) }
 })
 
@@ -632,7 +658,7 @@ rentalSellerRouter.patch('/products/:reference', requireRentalSeller, async (req
       .innerJoin(marketplaceShops, eq(marketplaceProducts.shopId, marketplaceShops.id))
       .where(and(eq(marketplaceProducts.reference, reference.data), eq(marketplaceSellers.accountId, seller.id), eq(marketplaceShops.sellerAccountId, seller.id))).limit(1)
     if (!product) return response.status(404).json({ error: { code: 'RENTAL_PRODUCT_NOT_FOUND', message: 'The product is not part of your assigned shop.' } })
-    if (!['published', 'pending_payment', 'expired'].includes(product.status)) return response.status(409).json({ error: { code: 'RENTAL_PRODUCT_NOT_EDITABLE', message: 'This product cannot be edited in its current state.' } })
+    if (!['pending_approval', 'published', 'pending_payment', 'expired'].includes(product.status)) return response.status(409).json({ error: { code: 'RENTAL_PRODUCT_NOT_EDITABLE', message: 'This product cannot be edited in its current state.' } })
     const [category] = await database.select({ id: marketplaceCategories.id }).from(marketplaceCategories)
       .where(and(eq(marketplaceCategories.id, parsed.data.categoryId), eq(marketplaceCategories.active, true))).limit(1)
     if (!category) return response.status(400).json({ error: { code: 'INVALID_LISTING_CATEGORY', message: 'Choose an active category.' } })

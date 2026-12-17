@@ -855,6 +855,13 @@ function MarketplaceProductPage() {
   const [paymentPanelOpen, setPaymentPanelOpen] = useState(whatsappIntent)
   const [reportOpen, setReportOpen] = useState(false)
   const [reportMessage, setReportMessage] = useState('')
+  const [reviews, setReviews] = useState<{ id: string; customerName: string; rating: number; body: string; createdAt: string }[]>([])
+  const [reviewAverage, setReviewAverage] = useState(0)
+  const [reviewCount, setReviewCount] = useState(0)
+  const [reviewRating, setReviewRating] = useState(5)
+  const [reviewBody, setReviewBody] = useState('')
+  const [reviewName, setReviewName] = useState(name)
+  const [reviewMessage, setReviewMessage] = useState('')
   const sellerWhatsAppNumber = contact ? normalizeWhatsAppNumber(contact.whatsapp || contact.phone) : null
   useEffect(() => {
     const controller = new AbortController()
@@ -866,6 +873,9 @@ function MarketplaceProductPage() {
         if (!response.ok || !result.data) throw new Error(result.error?.message ?? 'This listing is unavailable.')
         setListing(result.data)
         setSelectedImage(0)
+        marketplaceFetch(`/api/v1/marketplace/products/${encodeURIComponent(slug)}/reviews`, { signal: controller.signal })
+          .then(async (reviewResponse) => { if (reviewResponse.ok) { const reviewResult = await reviewResponse.json() as { data: { averageRating: number; reviewCount: number; reviews: typeof reviews } }; setReviewAverage(reviewResult.data.averageRating); setReviewCount(reviewResult.data.reviewCount); setReviews(reviewResult.data.reviews) } })
+          .catch(() => undefined)
         void marketplaceFetch(`/api/v1/marketplace/products/${encodeURIComponent(slug)}/views`, { method: 'POST', signal: controller.signal }).catch(() => undefined)
         const savedToken = sessionStorage.getItem(`mh_unlock_token_${slug}`)
         if (savedToken) {
@@ -952,6 +962,24 @@ function MarketplaceProductPage() {
     }
   }
 
+  async function submitReview(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setReviewMessage('')
+    if (!unlockToken) {
+      setReviewMessage('Verify contact unlock for this listing before submitting a review.')
+      return
+    }
+    try {
+      const response = await marketplaceFetch(`/api/v1/marketplace/products/${encodeURIComponent(slug)}/reviews`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Review-Token': unlockToken }, body: JSON.stringify({ name: reviewName.trim() || name.trim(), rating: reviewRating, body: reviewBody }) })
+      const result = await response.json() as { error?: { message?: string } }
+      if (!response.ok) throw new Error(result.error?.message ?? 'Review could not be submitted.')
+      setReviewMessage('Your verified review was published.')
+      setReviewBody('')
+      const refresh = await marketplaceFetch(`/api/v1/marketplace/products/${encodeURIComponent(slug)}/reviews`)
+      if (refresh.ok) { const refreshed = await refresh.json() as { data: { averageRating: number; reviewCount: number; reviews: typeof reviews } }; setReviewAverage(refreshed.data.averageRating); setReviewCount(refreshed.data.reviewCount); setReviews(refreshed.data.reviews) }
+    } catch (issue) { setReviewMessage(issue instanceof Error ? issue.message : 'Review could not be submitted.') }
+  }
+
   async function reportListing(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const formData = new FormData(event.currentTarget)
@@ -1025,6 +1053,7 @@ function MarketplaceProductPage() {
           <button type="button" className="report-listing-toggle" onClick={() => setReportOpen((open) => !open)}>{reportOpen ? 'Cancel report' : 'Report this listing'}</button>
           {reportOpen && <form className="report-listing-form" onSubmit={reportListing}><label>Reason<select name="reason" required><option value="">Select a reason</option><option value="fraud">Suspected fraud</option><option value="prohibited">Prohibited item</option><option value="misleading">Misleading description</option><option value="duplicate">Duplicate listing</option><option value="other">Other concern</option></select></label><label>Details (optional)<textarea name="details" maxLength={1000} rows={3} /></label><label>Email for follow-up (optional)<input name="email" type="email" maxLength={254} /></label><button type="submit">Send report</button></form>}
           {reportMessage && <p className="report-message" role="status">{reportMessage}</p>}
+          <section className="product-reviews-section"><header><div><span>VERIFIED REVIEWS</span><h2>Customer feedback</h2></div><strong>{reviewCount ? `${reviewAverage}/5 · ${reviewCount} review${reviewCount === 1 ? '' : 's'}` : 'No reviews yet'}</strong></header>{reviews.length ? <div className="product-review-list">{reviews.map((review) => <article key={review.id}><div><b>{review.customerName}</b><strong>{'★'.repeat(review.rating)}<i>{'★'.repeat(5 - review.rating)}</i></strong></div><p>{review.body}</p><time>{new Date(review.createdAt).toLocaleDateString('en-KE')}</time></article>)}</div> : <p className="product-review-empty">No verified reviews have been published.</p>}{unlockToken && <form className="product-review-form" onSubmit={submitReview}><h3>Write a verified review</h3><label>Your name<input required minLength={2} maxLength={120} value={reviewName} onChange={(event) => setReviewName(event.target.value)} /></label><label>Rating<select value={reviewRating} onChange={(event) => setReviewRating(Number(event.target.value))}><option value={5}>5 - Excellent</option><option value={4}>4 - Good</option><option value={3}>3 - Average</option><option value={2}>2 - Poor</option><option value={1}>1 - Very poor</option></select></label><label>Your review<textarea required minLength={5} maxLength={2000} rows={4} value={reviewBody} onChange={(event) => setReviewBody(event.target.value)} /></label><button type="submit">Publish review</button>{reviewMessage && <p role="status">{reviewMessage}</p>}</form>}{!unlockToken && reviewMessage && <p className="product-review-empty" role="status">{reviewMessage}</p>}</section>
         </section>
       </div>
     </main>

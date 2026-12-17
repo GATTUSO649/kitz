@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "marketplace_product_reviews_payment_uq" ON "marketplace"."marketplace_product_reviews" USING btree ("product_id","payment_id");

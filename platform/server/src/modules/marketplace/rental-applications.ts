@@ -340,7 +340,7 @@ rentalAdminRouter.get('/shop-rental/dashboard', requireRentalAdmin(), async (_re
       products: {
         total: productStates.reduce((total, item) => total + Number(item.total), 0),
         published: productStates.filter((item) => item.status === 'published').reduce((total, item) => total + Number(item.total), 0),
-        pendingApproval: productStates.filter((item) => item.status === 'pending_payment').reduce((total, item) => total + Number(item.total), 0),
+        pendingApproval: productStates.filter((item) => ['pending_payment', 'pending_approval'].includes(item.status)).reduce((total, item) => total + Number(item.total), 0),
         suspended: productStates.filter((item) => item.status === 'suspended').reduce((total, item) => total + Number(item.total), 0),
       },
       subscriptions: {
@@ -430,7 +430,7 @@ rentalAdminRouter.get('/shop-rental/owners', requireRentalAdmin(), async (_reque
 
 rentalAdminRouter.get('/shop-rental/products', requireRentalAdmin(), async (request, response, next) => {
   if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Rental shop products are temporarily unavailable.' } })
-  const input = z.object({ q: z.string().trim().max(120).optional(), status: z.enum(['pending_payment', 'published', 'sold', 'expired', 'suspended', 'removed']).optional(), page: z.coerce.number().int().min(1).default(1), limit: z.coerce.number().int().min(1).max(50).default(25) }).safeParse(request.query)
+  const input = z.object({ q: z.string().trim().max(120).optional(), status: z.enum(['pending_payment', 'pending_approval', 'published', 'sold', 'expired', 'suspended', 'removed']).optional(), page: z.coerce.number().int().min(1).default(1), limit: z.coerce.number().int().min(1).max(50).default(25) }).safeParse(request.query)
   if (!input.success) return response.status(400).json({ error: { code: 'INVALID_RENTAL_PRODUCT_QUERY', message: 'Product filters are invalid.' } })
   try {
     const conditions = [ne(marketplaceProducts.status, 'removed')]

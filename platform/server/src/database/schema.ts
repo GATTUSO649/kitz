@@ -381,7 +381,7 @@ export const marketplaceProducts = marketplaceSchema.table('marketplace_products
   index('marketplace_products_condition_status_idx').on(table.condition, table.status, table.publishedAt),
   check('marketplace_products_price_positive_ck', sql`${table.priceKes} > 0`),
   check('marketplace_products_condition_ck', sql`${table.condition} IN ('new', 'like_new', 'good', 'fair', 'used')`),
-  check('marketplace_products_status_ck', sql`${table.status} IN ('pending_payment', 'published', 'sold', 'expired', 'suspended', 'removed')`),
+  check('marketplace_products_status_ck', sql`${table.status} IN ('pending_payment', 'pending_approval', 'published', 'sold', 'expired', 'suspended', 'removed')`),
 ])
 
 export const marketplaceProductImages = marketplaceSchema.table('marketplace_product_images', {
@@ -532,6 +532,24 @@ export const marketplaceProductReports = marketplaceSchema.table('marketplace_pr
   createdAt: createdAt(),
   resolvedAt: timestamp('resolved_at', { withTimezone: true }),
 }, (table) => [index('marketplace_product_reports_status_idx').on(table.status, table.createdAt), index('marketplace_product_reports_product_idx').on(table.productId)])
+
+export const marketplaceProductReviews = marketplaceSchema.table('marketplace_product_reviews', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  productId: uuid('product_id').notNull().references(() => marketplaceProducts.id, { onDelete: 'cascade' }),
+  paymentId: uuid('payment_id').references(() => marketplacePayments.id, { onDelete: 'set null' }),
+  customerName: varchar('customer_name', { length: 120 }).notNull(),
+  rating: integer('rating').notNull(),
+  body: varchar('body', { length: 2000 }).notNull(),
+  status: varchar('status', { length: 24 }).notNull().default('published'),
+  createdAt: createdAt(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index('marketplace_product_reviews_product_idx').on(table.productId, table.status, table.createdAt),
+  index('marketplace_product_reviews_payment_idx').on(table.paymentId),
+  uniqueIndex('marketplace_product_reviews_payment_uq').on(table.productId, table.paymentId),
+  check('marketplace_product_reviews_rating_ck', sql`${table.rating} >= 1 AND ${table.rating} <= 5`),
+  check('marketplace_product_reviews_status_ck', sql`${table.status} IN ('published', 'hidden', 'removed')`),
+])
 
 export const marketplaceProductViews = marketplaceSchema.table('marketplace_product_views', {
   id: uuid('id').primaryKey().defaultRandom(),

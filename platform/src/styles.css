@@ -1705,6 +1705,16 @@ details.faq-card {
 .rental-product-create-panel .market-category-options, .rental-application-card .market-category-options { width: 100%; max-height: 220px; }
 .rental-create-checkbox { display: flex !important; align-items: center; gap: 8px; }
 .rental-create-checkbox input { width: 16px !important; height: 16px; accent-color: #0d4da2; }
+.rental-image-upload { display: grid; gap: 10px; margin: 0; padding: 14px; border: 1px solid #dce5eb; border-radius: 8px; }
+.rental-image-upload legend { padding: 0 6px; color: #18334f; font-size: 11px; font-weight: 800; }
+.rental-image-picker { min-height: 92px; display: grid !important; place-items: center; align-content: center; gap: 7px; border: 1px dashed #9fb1c2; border-radius: 8px; color: #315778; background: #f7fafd; text-align: center; cursor: pointer; }
+.rental-image-picker input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.rental-image-previews { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.rental-image-previews article { position: relative; aspect-ratio: 1; overflow: hidden; border: 1px solid #dce5eb; border-radius: 7px; background: #eef3f7; }
+.rental-image-previews img { width: 100%; height: 100%; object-fit: cover; }
+.rental-image-previews button { position: absolute; top: 5px; right: 5px; width: 26px; height: 26px; display: grid; place-items: center; border: 0; border-radius: 50%; color: #fff; background: #20242bca; cursor: pointer; }
+.rental-image-upload progress { width: 100%; height: 8px; accent-color: #2467df; }
+.rental-image-upload small { color: #6b7d8e; }
 .rental-shop-legal-content { max-width: 760px; min-height: 60vh; margin: 38px auto; padding: 0 22px; color: #183527; }
 .rental-shop-legal-content h1 { margin: 9px 0 18px; font: 700 32px 'Space Grotesk', sans-serif; }
 .rental-shop-legal-content h2 { margin: 20px 0 5px; font: 700 17px 'Space Grotesk', sans-serif; }
@@ -1803,6 +1813,7 @@ details.faq-card {
   .rental-shop-footer { align-items: center; }
   .rental-product-create-page { align-items: flex-start; padding-top: 82px; }
   .rental-product-create-panel { max-height: none; }
+  .rental-image-previews { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rental-application-categories > div { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {
@@ -1927,6 +1938,27 @@ details.faq-card {
 .report-listing-form label { display: grid; gap: 4px; color: #455b4d; font-size: 9px; font-weight: 700; }
 .report-listing-form input, .report-listing-form textarea, .report-listing-form select { width: 100%; padding: 7px 8px; border: 1px solid #cfdad2; border-radius: 4px; color: #183527; background: white; font: 10px 'DM Sans', sans-serif; }
 .report-listing-form button { min-height: 32px; border: 0; border-radius: 5px; color: white; background: #0d4da2; font-size: 10px; font-weight: 700; cursor: pointer; }
+.product-reviews-section { grid-column: 1 / -1; margin-top: 18px; padding: 18px; border: 1px solid #dde5ef; border-radius: 8px; background: #fff; }
+.product-reviews-section > header { display: flex; align-items: end; justify-content: space-between; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid #edf1f5; }
+.product-reviews-section > header span { color: #2467df; font-size: 9px; font-weight: 800; }
+.product-reviews-section > header h2 { margin: 4px 0 0; color: #17233a; font: 700 18px 'Space Grotesk', sans-serif; }
+.product-reviews-section > header strong { color: #17233a; font-size: 11px; }
+.product-review-list { display: grid; gap: 10px; padding: 12px 0; }
+.product-review-list article { padding: 12px; border: 1px solid #e5ebf2; border-radius: 7px; }
+.product-review-list article > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.product-review-list article strong { color: #d49a12; }
+.product-review-list article strong i { color: #dfe5ed; font-style: normal; }
+.product-review-list article p { margin: 8px 0; color: #52627a; font-size: 12px; line-height: 1.55; }
+.product-review-list article time { color: #7a8797; font-size: 9px; }
+.product-review-empty { color: #718096; font-size: 11px; }
+.product-review-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; margin-top: 12px; padding: 14px; border: 1px solid #dde5ef; border-radius: 8px; background: #f8fafc; }
+.product-review-form h3 { grid-column: 1 / -1; margin: 0; color: #17233a; font: 700 14px 'Space Grotesk', sans-serif; }
+.product-review-form label { display: grid; gap: 5px; color: #52627a; font-size: 10px; font-weight: 700; }
+.product-review-form label:nth-of-type(3) { grid-column: 1 / -1; }
+.product-review-form input, .product-review-form select, .product-review-form textarea { width: 100%; min-height: 38px; padding: 8px 9px; border: 1px solid #ccd7e4; border-radius: 6px; background: #fff; }
+.product-review-form textarea { resize: vertical; }
+.product-review-form button { grid-column: 1 / -1; justify-self: start; min-height: 38px; padding: 0 14px; border: 0; border-radius: 6px; color: #fff; background: #2467df; font-weight: 800; cursor: pointer; }
+.product-review-form p { grid-column: 1 / -1; margin: 0; color: #52627a; font-size: 10px; }
 .report-message { color: #41634b; font-size: 10px; }
 .sell-page { min-height: 100vh; color: #14251b; background: #f5f8f6; }
 .sell-page > header { height: 62px; padding: 0 clamp(18px, 4vw, 64px); display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 20; background: white; }

@@ -5,7 +5,7 @@ import type { NextFunction, Request, Response } from 'express'
 import { Router } from 'express'
 import { z } from 'zod'
 import { database } from '../../database/connection.js'
-import { marketplaceAuditLogs, marketplaceCategories, marketplaceCounties, marketplacePayments, marketplaceProductImages, marketplaceProductViews, marketplaceProducts, marketplaceRentalAssignments, marketplaceRentalPlans, marketplaceRentalTenancies, marketplaceSellerAccounts, marketplaceSellerSessions, marketplaceSellers, marketplaceSellerVerificationTokens, marketplaceShops, marketplaceShopSubscriptions, marketplaceSubcategories } from '../../database/schema.js'
+import { marketplaceAuditLogs, marketplaceCategories, marketplaceCounties, marketplacePayments, marketplaceProductImages, marketplaceProductReviews, marketplaceProductViews, marketplaceProducts, marketplaceRentalAssignments, marketplaceRentalPlans, marketplaceRentalTenancies, marketplaceSellerAccounts, marketplaceSellerSessions, marketplaceSellers, marketplaceSellerVerificationTokens, marketplaceShops, marketplaceShopSubscriptions, marketplaceSubcategories } from '../../database/schema.js'
 import { enqueueMarketplaceEmail } from '../email/outbox.js'
 import { hashSecret, normalizeKenyanPhone } from './security.js'
 import { marketplaceImageDeliveryUrl } from './images.js'
@@ -467,7 +467,7 @@ marketplaceSellerDataRouter.get('/seller/products', requireMarketplaceSeller, as
       .from(marketplaceProductImages).where(inArray(marketplaceProductImages.productId, products.map((product) => product.id))).orderBy(desc(marketplaceProductImages.isPrimary), marketplaceProductImages.sortOrder) : []
     const productIds = products.map((product) => product.id)
     const yearAgo = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000)
-    const [viewTotals, dailyViews, recentActivity, interestedViewers] = await Promise.all([
+    const [viewTotals, dailyViews, recentActivity, interestedViewers, reviews] = await Promise.all([
       productIds.length
         ? database.select({ productId: marketplaceProductViews.productId, total: count() }).from(marketplaceProductViews)
           .where(inArray(marketplaceProductViews.productId, productIds)).groupBy(marketplaceProductViews.productId)
@@ -507,6 +507,10 @@ marketplaceSellerDataRouter.get('/seller/products', requireMarketplaceSeller, as
           ))
           .orderBy(desc(marketplacePayments.verifiedAt)).limit(100)
         : Promise.resolve([]),
+      productIds.length
+        ? database.select({ id: marketplaceProductReviews.id, productId: marketplaceProductReviews.productId, rating: marketplaceProductReviews.rating, body: marketplaceProductReviews.body, customerName: marketplaceProductReviews.customerName, createdAt: marketplaceProductReviews.createdAt })
+          .from(marketplaceProductReviews).where(and(inArray(marketplaceProductReviews.productId, productIds), eq(marketplaceProductReviews.status, 'published'))).orderBy(desc(marketplaceProductReviews.createdAt)).limit(100)
+        : Promise.resolve([]),
     ])
     const imagesByProduct = new Map<string, typeof images>()
     for (const image of images) imagesByProduct.set(image.productId, [...(imagesByProduct.get(image.productId) ?? []), image])
@@ -534,6 +538,7 @@ marketplaceSellerDataRouter.get('/seller/products', requireMarketplaceSeller, as
         dailyViews: dailyViews.map((row) => ({ day: row.day, views: Number(row.total) })),
         viewsByListing: products.map((product) => ({ reference: product.reference, views: viewCountByProduct.get(product.id) ?? 0 })),
         interestedViewers: interestedViewers.map((viewer) => ({ ...viewer, paidAt: viewer.paidAt?.toISOString() ?? null })),
+      reviews: reviews.map((review) => ({ ...review, title: productById.get(review.productId)?.title ?? 'Listing', reference: productById.get(review.productId)?.reference ?? null })),
       },
       recentActivity: [
         ...products.flatMap((product) => [

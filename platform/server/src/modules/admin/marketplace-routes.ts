@@ -3,7 +3,7 @@ import { and, asc, count, desc, eq, gte, ilike, inArray, lte, ne, or, sql } from
 import { Router } from 'express'
 import { z } from 'zod'
 import { database } from '../../database/connection.js'
-import { marketplaceAdminSessions, marketplaceAdminUsers, marketplaceAuditLogs, marketplaceCategories, marketplaceContactUnlocks, marketplaceCounties, marketplaceEmailEvents, marketplaceNotifications, marketplacePaymentCallbacks, marketplacePayments, marketplaceProductReports, marketplaceProductViews, marketplaceProducts, marketplaceSettings, marketplaceSellerAccounts, marketplaceSellerSessions, marketplaceSellers } from '../../database/schema.js'
+import { marketplaceAdminSessions, marketplaceAdminUsers, marketplaceAuditLogs, marketplaceCategories, marketplaceContactUnlocks, marketplaceCounties, marketplaceEmailEvents, marketplaceNotifications, marketplacePaymentCallbacks, marketplacePayments, marketplaceProductReports, marketplaceProductReviews, marketplaceProductViews, marketplaceProducts, marketplaceSettings, marketplaceSellerAccounts, marketplaceSellerSessions, marketplaceSellers } from '../../database/schema.js'
 import { getKitzAdminServiceStatus, requireMarketplacePermission, type MarketplaceAdminSession } from './marketplace-auth.js'
 import { getDarajaReadiness, parseDarajaTimestamp, queryStkPayment } from '../payments/daraja.js'
 import { defaultMarketplaceFeeRanges, isValidFeePriceBands, normalizeKenyanPhone, type MarketplaceFeeRanges } from '../marketplace/security.js'
@@ -1165,6 +1165,33 @@ marketplaceAdminDataRouter.get('/reports', requireMarketplacePermission('support
   } catch (error) {
     next(error)
   }
+})
+
+marketplaceAdminDataRouter.get('/reviews', requireMarketplacePermission('support:manage'), async (request, response, next) => {
+  const query = z.object({ status: z.enum(['published', 'hidden', 'removed']).optional(), page: z.coerce.number().int().min(1).default(1) }).safeParse(request.query)
+  if (!query.success) return response.status(400).json({ error: { code: 'INVALID_REVIEW_QUERY', message: 'Review filters are invalid.' } })
+  if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Marketplace reviews are temporarily unavailable.' } })
+  try {
+    const where = query.data.status ? eq(marketplaceProductReviews.status, query.data.status) : undefined
+    const rows = await database.select({ id: marketplaceProductReviews.id, productId: marketplaceProductReviews.productId, customerName: marketplaceProductReviews.customerName, rating: marketplaceProductReviews.rating, body: marketplaceProductReviews.body, status: marketplaceProductReviews.status, createdAt: marketplaceProductReviews.createdAt, title: marketplaceProducts.title, reference: marketplaceProducts.reference })
+      .from(marketplaceProductReviews).innerJoin(marketplaceProducts, eq(marketplaceProducts.id, marketplaceProductReviews.productId))
+      .where(where).orderBy(desc(marketplaceProductReviews.createdAt)).limit(50).offset((query.data.page - 1) * 50)
+    response.setHeader('Cache-Control', 'no-store')
+    response.json({ data: rows, pagination: { page: query.data.page, limit: 50 } })
+  } catch (error) { next(error) }
+})
+
+marketplaceAdminDataRouter.patch('/reviews/:id', requireMarketplacePermission('support:manage'), async (request, response, next) => {
+  const id = z.string().uuid().safeParse(request.params.id)
+  const input = z.object({ status: z.enum(['published', 'hidden', 'removed']) }).strict().safeParse(request.body)
+  if (!id.success || !input.success) return response.status(400).json({ error: { code: 'INVALID_REVIEW_ACTION', message: 'Choose a valid review status.' } })
+  if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Marketplace reviews are temporarily unavailable.' } })
+  try {
+    const [review] = await database.update(marketplaceProductReviews).set({ status: input.data.status, updatedAt: new Date() }).where(eq(marketplaceProductReviews.id, id.data)).returning({ id: marketplaceProductReviews.id })
+    if (!review) return response.status(404).json({ error: { code: 'REVIEW_NOT_FOUND', message: 'The review could not be found.' } })
+    await database.insert(marketplaceAuditLogs).values({ adminUserId: adminSession(response).id, action: `review.${input.data.status}`, resourceType: 'marketplace_product_review', resourceId: review.id, metadata: { status: input.data.status } })
+    response.json({ data: { id: review.id, status: input.data.status } })
+  } catch (error) { next(error) }
 })
 
 marketplaceAdminDataRouter.patch('/reports/:id', requireMarketplacePermission('support:manage'), async (request, response, next) => {

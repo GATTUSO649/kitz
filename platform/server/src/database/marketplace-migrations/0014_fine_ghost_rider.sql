@@ -1,0 +1,2 @@
+ALTER TABLE "marketplace"."marketplace_products" DROP CONSTRAINT "marketplace_products_status_ck";--> statement-breakpoint
+ALTER TABLE "marketplace"."marketplace_products" ADD CONSTRAINT "marketplace_products_status_ck" CHECK ("marketplace"."marketplace_products"."status" IN ('pending_payment', 'pending_approval', 'published', 'sold', 'expired', 'suspended', 'removed'));

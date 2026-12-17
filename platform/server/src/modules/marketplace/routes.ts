@@ -3,8 +3,8 @@ import { Router } from 'express'
 import { z } from 'zod'
 import { createSecurityRateLimiter } from '../../security/distributed-rate-limit.js'
 import { database } from '../../database/connection.js'
-import { marketplaceAdminUsers, marketplaceCategories, marketplaceCounties, marketplaceProductImages, marketplaceProductReports, marketplaceProductViews, marketplaceProducts, marketplaceSellers, marketplaceSettings, marketplaceShopCategories, marketplaceShops, marketplaceSubcategories } from '../../database/schema.js'
-import { parseMarketplaceFeeRanges, resolveFeeForPrice } from './security.js'
+import { marketplaceAdminUsers, marketplaceCategories, marketplaceContactUnlocks, marketplaceCounties, marketplacePayments, marketplaceProductImages, marketplaceProductReports, marketplaceProductReviews, marketplaceProductViews, marketplaceProducts, marketplaceSellers, marketplaceSettings, marketplaceShopCategories, marketplaceShops, marketplaceSubcategories } from '../../database/schema.js'
+import { hashSecret, parseMarketplaceFeeRanges, resolveFeeForPrice } from './security.js'
 import { parseMarketplaceSocialLinks } from './social-links.js'
 import { enqueueMarketplaceEmail } from '../email/outbox.js'
 import { downloadMarketplaceShareImage, marketplaceImageDeliveryUrl } from './images.js'
@@ -473,4 +473,40 @@ marketplaceRouter.post('/products/:slug/reports', productReportLimiter, async (r
     return [createdReport]
   })
   response.status(201).json({ data: { reportReference: created?.id } })
+})
+
+const productReviewLimiter = createSecurityRateLimiter('marketplace.product-review', { windowMs: 60_000, limit: 5 })
+
+marketplaceRouter.get('/products/:slug/reviews', async (request, response, next) => {
+  const slug = z.string().min(1).max(180).safeParse(request.params.slug)
+  if (!slug.success) return response.status(400).json({ error: { code: 'INVALID_LISTING', message: 'The listing identifier is invalid.' } })
+  if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Marketplace reviews are temporarily unavailable.' } })
+  try {
+    const [product] = await database.select({ id: marketplaceProducts.id }).from(marketplaceProducts).where(and(eq(marketplaceProducts.slug, slug.data), eq(marketplaceProducts.status, 'published'), gt(marketplaceProducts.expiresAt, new Date()))).limit(1)
+    if (!product) return response.status(404).json({ error: { code: 'LISTING_NOT_FOUND', message: 'This listing is not available.' } })
+    const reviews = await database.select({ id: marketplaceProductReviews.id, customerName: marketplaceProductReviews.customerName, rating: marketplaceProductReviews.rating, body: marketplaceProductReviews.body, createdAt: marketplaceProductReviews.createdAt })
+      .from(marketplaceProductReviews).where(and(eq(marketplaceProductReviews.productId, product.id), eq(marketplaceProductReviews.status, 'published'))).orderBy(desc(marketplaceProductReviews.createdAt)).limit(100)
+    const average = reviews.length ? reviews.reduce((total, review) => total + review.rating, 0) / reviews.length : 0
+    response.setHeader('Cache-Control', 'no-store')
+    response.json({ data: { averageRating: Number(average.toFixed(1)), reviewCount: reviews.length, reviews } })
+  } catch (error) { next(error) }
+})
+
+marketplaceRouter.post('/products/:slug/reviews', productReviewLimiter, async (request, response, next) => {
+  const slug = z.string().min(1).max(180).safeParse(request.params.slug)
+  const input = z.object({ name: z.string().trim().min(2).max(120), rating: z.number().int().min(1).max(5), body: z.string().trim().min(5).max(2000) }).strict().safeParse(request.body)
+  const token = request.get('x-review-token')?.trim() ?? ''
+  if (!slug.success || !input.success || !/^[A-Za-z0-9_-]{40,100}$/.test(token)) return response.status(400).json({ error: { code: 'INVALID_REVIEW', message: 'A verified purchase token, name, rating and review are required.' } })
+  if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Marketplace reviews are temporarily unavailable.' } })
+  try {
+    const [product] = await database.select({ id: marketplaceProducts.id }).from(marketplaceProducts).where(and(eq(marketplaceProducts.slug, slug.data), eq(marketplaceProducts.status, 'published'), gt(marketplaceProducts.expiresAt, new Date()))).limit(1)
+    if (!product) return response.status(404).json({ error: { code: 'LISTING_NOT_FOUND', message: 'This listing is not available.' } })
+    const [unlock] = await database.select({ paymentId: marketplaceContactUnlocks.paymentId }).from(marketplaceContactUnlocks).innerJoin(marketplacePayments, eq(marketplacePayments.id, marketplaceContactUnlocks.paymentId)).where(and(eq(marketplaceContactUnlocks.productId, product.id), eq(marketplaceContactUnlocks.tokenHash, hashSecret(token)), gt(marketplaceContactUnlocks.expiresAt, new Date()), eq(marketplacePayments.status, 'succeeded'))).limit(1)
+    if (!unlock) return response.status(403).json({ error: { code: 'VERIFIED_PURCHASE_REQUIRED', message: 'Reviews require a verified contact unlock for this listing.' } })
+    const [existing] = await database.select({ id: marketplaceProductReviews.id }).from(marketplaceProductReviews).where(and(eq(marketplaceProductReviews.productId, product.id), eq(marketplaceProductReviews.paymentId, unlock.paymentId))).limit(1)
+    if (existing) return response.status(409).json({ error: { code: 'REVIEW_ALREADY_SUBMITTED', message: 'A review has already been submitted for this verified purchase.' } })
+    const [created] = await database.insert(marketplaceProductReviews).values({ productId: product.id, paymentId: unlock.paymentId, customerName: input.data.name, rating: input.data.rating, body: input.data.body }).returning({ id: marketplaceProductReviews.id })
+    if (!created) return response.status(500).json({ error: { code: 'REVIEW_CREATE_FAILED', message: 'The review could not be submitted.' } })
+    response.status(201).json({ data: { id: created.id, status: 'published' } })
+  } catch (error) { next(error) }
 })
