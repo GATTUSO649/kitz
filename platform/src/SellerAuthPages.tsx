@@ -63,7 +63,7 @@ export function RentalSellerLoginPage() {
       <div className="seller-auth-card-brand"><img src="/images/matrix-logo-optimized.png" alt="MATRIX" /></div>
       <span className="seller-eyebrow">RENTAL SHOP ACCOUNT</span>
       <h1>Rental Shop Sign In</h1>
-      <p>Sign in to manage the rental shop assigned to you after approval.</p>
+      <p>Sign in to manage the rental shop activated for you after approval.</p>
       {error && <div className="seller-error" role="alert"><CircleAlert size={16} />{error}</div>}
       <form className="seller-account-form" onSubmit={submit}>
         <label>Email address<input required type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} /></label>

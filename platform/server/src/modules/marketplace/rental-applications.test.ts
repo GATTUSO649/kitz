@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { applicationReference, rentalMaintenanceStatusAllowed, shopApplicationDuplicateKey, shopSlugFromName } from './rental-applications.js'
-import { rentalPaymentPhone, rentalPaymentReference } from './rental-seller.js'
+import { rentalPaymentPhone, rentalPaymentReference, rentalShopLoginEligible } from './rental-seller.js'
 
 test('shop rental references are opaque and non-empty', () => {
   const first = applicationReference()
@@ -19,6 +19,14 @@ test('rental maintenance status allowlist rejects unknown lifecycle states', () 
   assert.equal(rentalMaintenanceStatusAllowed('open'), true)
   assert.equal(rentalMaintenanceStatusAllowed('completed'), true)
   assert.equal(rentalMaintenanceStatusAllowed('cancelled'), false)
+})
+
+test('active verified rental shops can sign in without physical assignments', () => {
+  const now = new Date('2026-12-18T10:00:00.000Z')
+  assert.equal(rentalShopLoginEligible('active', new Date('2026-12-18T09:00:00.000Z'), 'active', 'active', new Date('2027-01-18T10:00:00.000Z'), now), true)
+  assert.equal(rentalShopLoginEligible('pending', new Date('2026-12-18T09:00:00.000Z'), 'active', 'active', new Date('2027-01-18T10:00:00.000Z'), now), false)
+  assert.equal(rentalShopLoginEligible('active', new Date('2026-12-18T09:00:00.000Z'), 'active', 'expired', new Date('2027-01-18T10:00:00.000Z'), now), false)
+  assert.equal(rentalShopLoginEligible('active', new Date('2026-12-18T09:00:00.000Z'), 'active', 'active', new Date('2026-12-17T10:00:00.000Z'), now), false)
 })
 
 test('rental payment references and Kenyan phone normalization are stable', () => {

@@ -1167,6 +1167,14 @@ rentalApplicationRouter.post('/shop-rental/activate', async (request, response, 
       const passwordHash = await bcrypt.hash(parsed.data.password, 12)
       const verifiedAt = new Date()
       await transaction.update(marketplaceSellerAccounts).set({ passwordHash, status: 'active', emailVerifiedAt: verifiedAt, updatedAt: verifiedAt }).where(eq(marketplaceSellerAccounts.id, activation.sellerAccountId))
+      const [activeShop] = await transaction.select({ id: marketplaceShops.id }).from(marketplaceShops).where(eq(marketplaceShops.sellerAccountId, activation.sellerAccountId)).limit(1)
+      if (activeShop) {
+        await transaction.update(marketplaceShops).set({ status: 'active', updatedAt: verifiedAt }).where(eq(marketplaceShops.id, activeShop.id))
+        const [subscription] = await transaction.select({ id: marketplaceShopSubscriptions.id }).from(marketplaceShopSubscriptions).where(eq(marketplaceShopSubscriptions.shopId, activeShop.id)).limit(1)
+        if (subscription) {
+          await transaction.update(marketplaceShopSubscriptions).set({ status: 'active', startsAt: verifiedAt, expiresAt: new Date(verifiedAt.getTime() + 30 * 24 * 60 * 60 * 1000), updatedAt: verifiedAt }).where(eq(marketplaceShopSubscriptions.id, subscription.id))
+        }
+      }
       await transaction.update(marketplaceShopRentalApplications).set({ updatedAt: new Date() }).where(eq(marketplaceShopRentalApplications.id, activation.applicationId))
       const draftTenancies = await transaction.select({ id: marketplaceRentalTenancies.id, unitId: marketplaceRentalTenancies.unitId })
         .from(marketplaceRentalTenancies).innerJoin(marketplaceRentalAssignments, eq(marketplaceRentalAssignments.id, marketplaceRentalTenancies.assignmentId))

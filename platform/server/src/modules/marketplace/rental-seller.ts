@@ -4,7 +4,7 @@ import { and, count, desc, eq, gt, inArray, isNull, ne } from 'drizzle-orm'
 import { raw, Router, type NextFunction, type Request, type Response } from 'express'
 import { z } from 'zod'
 import { database } from '../../database/connection.js'
-import { marketplaceAuditLogs, marketplaceCategories, marketplaceCounties, marketplaceProductImages, marketplaceProductViews, marketplaceProducts, marketplaceRentalAssignments, marketplaceRentalInvoices, marketplaceRentalMaintenance, marketplaceRentalNotifications, marketplaceRentalPayments, marketplaceRentalTenancies, marketplaceRentalUnits, marketplaceSellerAccounts, marketplaceSellerSessions, marketplaceSellers, marketplaceShops, marketplaceSubcategories } from '../../database/schema.js'
+import { marketplaceAuditLogs, marketplaceCategories, marketplaceCounties, marketplaceProductImages, marketplaceProductViews, marketplaceProducts, marketplaceRentalAssignments, marketplaceRentalInvoices, marketplaceRentalMaintenance, marketplaceRentalNotifications, marketplaceRentalPayments, marketplaceRentalPlans, marketplaceRentalTenancies, marketplaceRentalUnits, marketplaceSellerAccounts, marketplaceSellerSessions, marketplaceSellers, marketplaceShops, marketplaceShopSubscriptions, marketplaceSubcategories } from '../../database/schema.js'
 import { isShareableMarketplaceImageUrl, marketplaceImageDeliveryUrl } from './images.js'
 import { currentSeller, type MarketplaceSellerSession } from './seller-portal.js'
 import { createListingReference, createListingSlug, hashSecret, normalizeKenyanPhone } from './security.js'
@@ -43,6 +43,13 @@ type RentalContext = {
   endsAt: Date
   tenancyStatus: string
   agreementDocumentUrl: string | null
+}
+
+export function rentalShopLoginEligible(accountStatus: string, emailVerifiedAt: Date | null, shopStatus: string, subscriptionStatus: string | null, subscriptionExpiresAt: Date | null, now = new Date()) {
+  if (accountStatus !== 'active' || !emailVerifiedAt || shopStatus !== 'active') return false
+  if (subscriptionStatus && ['expired', 'suspended', 'cancelled'].includes(subscriptionStatus)) return false
+  if (subscriptionExpiresAt && subscriptionExpiresAt <= now) return false
+  return true
 }
 
 declare global {
@@ -93,7 +100,53 @@ async function getRentalContext(sellerAccountId: string): Promise<RentalContext 
       eq(marketplaceRentalAssignments.status, 'active'),
       inArray(marketplaceRentalTenancies.status, ['active', 'expiring']),
     )).orderBy(desc(marketplaceRentalTenancies.updatedAt)).limit(2)
-  return rows.length === 1 ? rows[0] ?? null : null
+  if (rows.length === 1 && rows[0]) return rows[0]
+
+  const [shop] = await database.select({
+    id: marketplaceShops.id,
+    name: marketplaceShops.name,
+    status: marketplaceShops.status,
+    createdAt: marketplaceShops.createdAt,
+  }).from(marketplaceShops).where(eq(marketplaceShops.sellerAccountId, sellerAccountId)).limit(1)
+  if (!shop || shop.status !== 'active') return null
+
+  const [subscription] = await database.select({
+    status: marketplaceShopSubscriptions.status,
+    startsAt: marketplaceShopSubscriptions.startsAt,
+    expiresAt: marketplaceShopSubscriptions.expiresAt,
+    monthlyPriceKes: marketplaceRentalPlans.monthlyPriceKes,
+  }).from(marketplaceShopSubscriptions)
+    .innerJoin(marketplaceRentalPlans, eq(marketplaceShopSubscriptions.planId, marketplaceRentalPlans.id))
+    .where(eq(marketplaceShopSubscriptions.shopId, shop.id)).orderBy(desc(marketplaceShopSubscriptions.createdAt)).limit(1)
+  if (!rentalShopLoginEligible('active', new Date(), shop.status, subscription?.status ?? null, subscription?.expiresAt ?? null)) return null
+
+  const startsAt = subscription?.startsAt ?? shop.createdAt
+  const expiresAt = subscription?.expiresAt ?? new Date(startsAt.getTime() + 30 * 24 * 60 * 60 * 1000)
+  const zeroId = '00000000-0000-0000-0000-000000000000'
+  return {
+    assignmentId: zeroId,
+    assignmentReference: 'ONLINE-SHOP',
+    sellerAccountId,
+    unitId: zeroId,
+    unitNumber: 'ONLINE',
+    unitName: shop.name,
+    building: 'Online storefront',
+    market: 'Marketplace',
+    town: 'Online',
+    exactLocation: 'Online storefront',
+    floor: null,
+    sizeSqm: null,
+    photographs: [],
+    monthlyRentKes: subscription?.monthlyPriceKes ?? 0,
+    securityDepositKes: 0,
+    unitStatus: 'active',
+    tenancyId: zeroId,
+    tenancyReference: 'ONLINE-SHOP-SUBSCRIPTION',
+    startsAt,
+    endsAt: expiresAt,
+    tenancyStatus: 'active',
+    agreementDocumentUrl: null,
+  }
 }
 
 function readRentalSessionToken(request: Request): string | null {
@@ -148,7 +201,7 @@ function requireRentalSeller(request: Request, response: Response, next: NextFun
     }
     const context = await getRentalContext(seller.id)
     if (!context) {
-      response.status(403).json({ error: { code: 'ACTIVE_RENTAL_ASSIGNMENT_REQUIRED', message: 'An active rental shop assignment is required to use this portal.' } })
+      response.status(403).json({ error: { code: 'ACTIVE_RENTAL_SHOP_REQUIRED', message: 'Your rental shop is not active or your subscription has expired.' } })
       return
     }
     response.locals.marketplaceSeller = seller
@@ -173,7 +226,7 @@ rentalSellerRouter.post('/login', rentalLoginLimiter, async (request, response, 
     if (!account || !validPassword) return response.status(401).json({ error: { code: 'RENTAL_SELLER_INVALID_LOGIN', message: 'Email or password is incorrect.' } })
     if (account.status !== 'active' || !account.emailVerifiedAt) return response.status(403).json({ error: { code: 'RENTAL_SELLER_ACCOUNT_NOT_ACTIVE', message: 'Verify your rental seller account before signing in.' } })
     const context = await getRentalContext(account.id)
-    if (!context) return response.status(403).json({ error: { code: 'ACTIVE_RENTAL_ASSIGNMENT_REQUIRED', message: 'An active rental shop assignment is required to sign in.' } })
+    if (!context) return response.status(403).json({ error: { code: 'ACTIVE_RENTAL_SHOP_REQUIRED', message: 'Your rental shop is not active or your subscription has expired.' } })
     const token = randomBytes(32).toString('base64url')
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
     await database.transaction(async (transaction) => {
