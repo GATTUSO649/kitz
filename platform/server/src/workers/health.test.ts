@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { databaseErrorResponseCode, safeDatabaseError } from '../database/diagnostics.js'
+import { databaseErrorResponseCode, isMarketplaceDatabaseUnavailable, safeDatabaseError } from '../database/diagnostics.js'
 import { classifyWorkerError, safeWorkerError } from './health.js'
 
 test('worker errors distinguish database, provider, and application failures', () => {
@@ -39,5 +39,10 @@ test('PostgreSQL diagnostics classify missing schema, permission, and connection
   assert.equal(databaseErrorResponseCode(missingSchema), 'DATABASE_SCHEMA_MISSING')
   assert.equal(databaseErrorResponseCode(permissionDenied), 'DATABASE_PERMISSION_DENIED')
   assert.equal(databaseErrorResponseCode(connectionTimeout), 'DATABASE_CONNECTION_TIMEOUT')
+  assert.equal(isMarketplaceDatabaseUnavailable(missingSchema), false)
+  assert.equal(isMarketplaceDatabaseUnavailable(permissionDenied), false)
+  assert.equal(isMarketplaceDatabaseUnavailable(connectionTimeout), true)
+  assert.equal(isMarketplaceDatabaseUnavailable(safeDatabaseError(Object.assign(new Error('duplicate key value violates unique constraint'), { code: '23505' }))), false)
+  assert.equal(isMarketplaceDatabaseUnavailable(safeDatabaseError(Object.assign(new Error('password authentication failed'), { code: '28P01' }))), true)
   assert.equal(classifyWorkerError(Object.assign(new Error('connect timed out'), { code: 'ETIMEDOUT' })), 'database')
 })

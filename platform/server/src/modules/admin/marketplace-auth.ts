@@ -152,7 +152,7 @@ export function createMarketplaceAdminLoginHandler(
       try {
         authentication = await authenticateAdmin(parsed.data.email.toLowerCase(), parsed.data.password)
       } catch {
-        response.status(503).json({ error: { code: 'CENTRAL_ADMIN_AUTH_UNAVAILABLE', message: 'Administrator sign in is temporarily unavailable.' } })
+        response.status(502).json({ error: { code: 'CENTRAL_ADMIN_AUTH_UNAVAILABLE', message: 'Administrator sign in is temporarily unavailable.' } })
         return
       }
       if (!authentication) {
@@ -412,7 +412,7 @@ export function requireMarketplacePermission(permission: MarketplacePermission |
       response.locals.marketplaceAdmin = { ...authorization.admin, id: session.id, kitzAdminId: session.kitzAdminId, permissions: authorization.permissions } satisfies MarketplaceAdminSession
       next()
     } catch {
-      response.status(503).json({ error: { code: 'CENTRAL_ADMIN_AUTH_UNAVAILABLE', message: 'Administrator access could not be verified.' } })
+        response.status(502).json({ error: { code: 'CENTRAL_ADMIN_AUTH_UNAVAILABLE', message: 'Administrator access could not be verified.' } })
     }
   }
 }

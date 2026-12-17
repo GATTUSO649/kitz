@@ -458,8 +458,7 @@ export function MarketplaceAdminPage() {
       const response = await marketplaceFetch(`${adminApi}/shop-rental/applications/${application.id}/approve`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ planCode: application.preferredPlanCode, shopName: application.preferredShopName, slug: application.preferredShopName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$|/g, '') }) })
       const result = await response.json() as { data?: { status?: string }; error?: { code?: string; message?: string } }
       if (!response.ok) {
-        const unavailable = response.status === 503 || result.error?.code === 'MARKETPLACE_UNAVAILABLE'
-        throw new Error(unavailable ? 'Rental approval is unavailable because the Marketplace database is not connected. Check the server database configuration and try again.' : result.error?.message ?? 'Application could not be approved.')
+        throw new Error(result.error?.message ?? 'Application could not be approved.')
       }
       setRentalApplications((current) => current.map((item) => item.id === application.id ? { ...item, status: 'approved' } : item))
       setNotice('Application approved. Seller account and shop provisioning email queued.')

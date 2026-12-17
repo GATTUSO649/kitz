@@ -899,7 +899,8 @@ rentalAdminRouter.post('/shop-rental/applications/:id/decline', requireRentalAdm
   try {
     const updated = await database.transaction(async (transaction) => {
       const [application] = await transaction.select().from(marketplaceShopRentalApplications).where(eq(marketplaceShopRentalApplications.id, id.data)).for('update').limit(1)
-      if (!application || application.status === 'approved') return null
+      if (!application || application.status === 'approved' || application.status === 'withdrawn') return null
+      if (application.status === 'rejected') return application
       await transaction.update(marketplaceShopRentalApplications).set({ status: 'rejected', adminNotes: input.data.reason, updatedAt: new Date() }).where(eq(marketplaceShopRentalApplications.id, id.data))
       await transaction.insert(marketplaceShopRentalApplicationHistory).values({ applicationId: id.data, adminUserId: actor.id, fromStatus: application.status, toStatus: 'rejected', note: input.data.reason })
       await transaction.insert(marketplaceAuditLogs).values({ adminUserId: actor.id, action: 'shop_rental.application_declined', resourceType: 'shop_rental_application', resourceId: id.data, metadata: { reason: input.data.reason } })
@@ -914,7 +915,7 @@ rentalAdminRouter.post('/shop-rental/applications/:id/decline', requireRentalAdm
 rentalAdminRouter.post('/shop-rental/applications/:id/approve', requireRentalAdmin(), async (request, response, next) => {
   if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Shop applications are temporarily unavailable.' } })
   const id = z.string().uuid().safeParse(request.params.id)
-  const input = z.object({ planCode: z.string().trim().min(1).max(80).optional(), shopName: z.string().trim().min(2).max(160).optional(), slug: z.string().trim().lowercase().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(180).optional() }).strict().safeParse(request.body)
+  const input = z.object({ planCode: z.string().trim().min(1).max(80).optional(), shopName: z.string().trim().min(2).max(160).optional(), slug: z.string().trim().lowercase().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(180).optional().or(z.literal('')) }).strict().safeParse(request.body)
   if (!id.success || !input.success) return response.status(400).json({ error: { code: 'INVALID_APPROVAL', message: 'The approval fields are invalid.' } })
   const actor = adminSession(response)
   try {
@@ -967,8 +968,8 @@ rentalAdminRouter.post('/shop-rental/applications/:id/approve', requireRentalAdm
         if (!createdAccount) throw new Error('Seller account was not created.')
         accountId = createdAccount.id
       }
-      const shopName = input.data.shopName ?? application.preferredShopName
-      const slug = input.data.slug ?? application.preferredSlug
+      const shopName = input.data.shopName?.trim() || application.preferredShopName?.trim() || application.businessName
+      const slug = input.data.slug?.trim() || application.preferredSlug?.trim() || shopSlugFromName(shopName)
       let uniqueSlug = slug
       const [existingSlug] = await transaction.select({ id: marketplaceShops.id }).from(marketplaceShops).where(eq(marketplaceShops.slug, uniqueSlug)).limit(1)
       if (existingSlug) {
@@ -976,6 +977,13 @@ rentalAdminRouter.post('/shop-rental/applications/:id/approve', requireRentalAdm
         uniqueSlug = `${slug}-${suffix}`.slice(0, 180)
         const [suffixConflict] = await transaction.select({ id: marketplaceShops.id }).from(marketplaceShops).where(eq(marketplaceShops.slug, uniqueSlug)).limit(1)
         if (suffixConflict) throw new Error('A unique shop URL could not be generated.')
+      }
+      const [existingShop] = await transaction.select({ id: marketplaceShops.id, name: marketplaceShops.name, slug: marketplaceShops.slug }).from(marketplaceShops).where(eq(marketplaceShops.sellerAccountId, accountId)).limit(1)
+      if (existingShop) {
+        await transaction.update(marketplaceShopRentalApplications).set({ status: 'approved', sellerAccountId: accountId, shopId: existingShop.id, preferredSlug: existingShop.slug, preferredShopName: existingShop.name, updatedAt: new Date() }).where(eq(marketplaceShopRentalApplications.id, application.id))
+        await transaction.insert(marketplaceShopRentalApplicationHistory).values({ applicationId: application.id, adminUserId: actor.id, fromStatus: application.status, toStatus: 'approved', note: `Approved with existing shop ${existingShop.name}.` })
+        await transaction.insert(marketplaceAuditLogs).values({ adminUserId: actor.id, action: 'shop_rental.application_approved', resourceType: 'shop_rental_application', resourceId: application.id, metadata: { shopId: existingShop.id, accountId, duplicate: true } })
+        return { kind: 'already-approved' as const, shopId: existingShop.id }
       }
       let [shopCategory] = await transaction.select({ id: marketplaceShopCategories.id }).from(marketplaceShopCategories).where(and(eq(marketplaceShopCategories.name, application.businessCategory), eq(marketplaceShopCategories.active, true))).limit(1)
       if (!shopCategory) {

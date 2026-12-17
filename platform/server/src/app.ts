@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import helmet from 'helmet'
 import type { Pool } from 'pg'
 import { marketplaceDatabaseConnectionState, pool } from './database/connection.js'
-import { databaseErrorResponseCode } from './database/diagnostics.js'
+import { databaseErrorResponseCode, isMarketplaceDatabaseUnavailable } from './database/diagnostics.js'
 import { getMarketplaceEmailProviderStatus } from './modules/email/service.js'
 import { getKitzAdminServiceStatus, marketplaceAdminRouter } from './modules/admin/marketplace-auth.js'
 import { marketplaceAdminDataRouter } from './modules/admin/marketplace-routes.js'
@@ -301,7 +301,19 @@ const errorHandler: ErrorRequestHandler = (error, request, response, _next) => {
     ...diagnostics,
   })
   if (databaseFailure) {
-    response.status(503).json({ error: { code: databaseErrorResponseCode(diagnostics.databaseError), message: 'Marketplace database is temporarily unavailable.' } })
+    if (isMarketplaceDatabaseUnavailable(diagnostics.databaseError)) {
+      response.status(503).json({ error: { code: databaseErrorResponseCode(diagnostics.databaseError), message: 'Marketplace database is temporarily unavailable.' } })
+      return
+    }
+    if (diagnostics.databaseError?.failureKind === 'missing_schema' || diagnostics.databaseError?.failureKind === 'missing_relation') {
+      response.status(409).json({ error: { code: databaseErrorResponseCode(diagnostics.databaseError), message: 'A required Marketplace database table or schema is not available.' } })
+      return
+    }
+    if (diagnostics.databaseError?.failureKind === 'permission_denied') {
+      response.status(409).json({ error: { code: databaseErrorResponseCode(diagnostics.databaseError), message: 'The Marketplace database role lacks a required permission.' } })
+      return
+    }
+    response.status(500).json({ error: { code: 'DATABASE_OPERATION_FAILED', message: 'The Marketplace database request could not be completed.' } })
     return
   }
   response.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Something went wrong. Please try again.' } })

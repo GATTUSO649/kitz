@@ -72,6 +72,19 @@ export function safeDatabaseError(error: unknown, env: NodeJS.ProcessEnv = proce
   return output
 }
 
+export function isMarketplaceDatabaseUnavailable(error: SafeDatabaseError | undefined): boolean {
+  switch (error?.failureKind) {
+    case 'authentication_failed':
+    case 'database_missing':
+    case 'connection_timeout':
+    case 'connection_unavailable':
+    case 'query_timeout':
+      return true
+    default:
+      return false
+  }
+}
+
 export function databaseErrorResponseCode(error: SafeDatabaseError | undefined): string {
   switch (error?.failureKind) {
     case 'missing_schema': return 'DATABASE_SCHEMA_MISSING'
