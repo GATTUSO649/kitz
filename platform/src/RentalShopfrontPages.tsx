@@ -855,7 +855,7 @@ export function KitsProductDetailPage() {
               <div className="kits-detail-main-image">{imageUrl && !imageError ? <img src={imageUrl} alt={product.name} onError={() => setImageError(true)} /> : <div className="kits-product-image-empty"><Store size={40} /><span>Image unavailable</span></div>}<span>{imageUrls.length ? `${imageIndex + 1} / ${imageUrls.length}` : '0 / 0'}</span></div>
             </div>
             <article className="kits-detail-info">
-              <div className="kits-detail-status"><span className="kits-detail-league">{leagueName}</span><span className="kits-detail-stock"><Check size={14} /> In Stock</span></div>
+              <div className="kits-detail-status"><span className="kits-detail-league">{leagueName}</span>{availableVariants.length > 0 ? <span className="kits-detail-stock"><Check size={14} /> In Stock</span> : <span className="kits-detail-stock is-out-of-stock">Out of Stock</span>}</div>
               <h1>{product.name}</h1>
               <div className="kits-detail-club"><span>{clubName}</span>{product.season && <i>{product.season}</i>}</div>
               <div className="kits-detail-price"><strong>KSh {new Intl.NumberFormat('en-KE').format(currentPrice)}</strong>{discount > 0 && <><del>KSh {new Intl.NumberFormat('en-KE').format(basePrice)}</del><span>-{discount}%</span></>}</div>

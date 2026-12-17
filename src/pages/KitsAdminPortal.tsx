@@ -786,7 +786,7 @@ function DeliveryModule() {
     const form = new FormData(formElement)
     try {
       await kitsAdminRequest<{ id: number }>('/api/v1/admin/delivery/zones', { method: 'POST', body: JSON.stringify({ name: String(form.get('name')).trim(), fee: '0.00', active: form.get('active') === 'on' }) })
-      formElement.reset()
+      if (formElement.isConnected) formElement.reset()
       await load()
     } catch (issue) { setError(issue instanceof Error ? issue.message : 'Delivery zone could not be created.') }
   }
