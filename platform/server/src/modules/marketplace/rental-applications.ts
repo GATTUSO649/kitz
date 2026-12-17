@@ -893,7 +893,7 @@ rentalAdminRouter.post('/shop-rental/applications/:id/request-information', requ
 rentalAdminRouter.post('/shop-rental/applications/:id/decline', requireRentalAdmin(), async (request, response, next) => {
   if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Shop applications are temporarily unavailable.' } })
   const id = z.string().uuid().safeParse(request.params.id)
-  const input = z.object({ reason: z.string().trim().min(5).max(1000) }).strict().safeParse(request.body)
+  const input = z.object({ reason: z.string().trim().max(1000).optional().default('No reason provided') }).strict().safeParse(request.body)
   if (!id.success || !input.success) return response.status(400).json({ error: { code: 'INVALID_DECLINE', message: 'Provide a valid application and decline reason.' } })
   const actor = adminSession(response)
   try {
@@ -946,7 +946,17 @@ rentalAdminRouter.post('/shop-rental/applications/:id/approve', requireRentalAdm
       if (!county) {
         county = (await transaction.select({ id: marketplaceCounties.id }).from(marketplaceCounties).where(ilike(marketplaceCounties.name, `%${countyName}%`)).limit(1))[0]
       }
-      if (!county) return { kind: 'county-not-found' as const }
+      if (!county) {
+        const countyCodeSeed = [...countyName].reduce((total, character) => (total + character.charCodeAt(0)) % 1000, 0)
+        const countyCode = String(countyCodeSeed).padStart(3, '0')
+        const [createdCounty] = await transaction.insert(marketplaceCounties).values({ code: countyCode, name: application.county.trim(), active: true }).onConflictDoNothing({ target: marketplaceCounties.code }).returning({ id: marketplaceCounties.id })
+        county = createdCounty ?? (await transaction.select({ id: marketplaceCounties.id }).from(marketplaceCounties).where(ilike(marketplaceCounties.name, `%${countyName}%`)).limit(1))[0]
+        if (!county) {
+          const [fallbackCounty] = await transaction.select({ id: marketplaceCounties.id }).from(marketplaceCounties).where(eq(marketplaceCounties.active, true)).limit(1)
+          county = fallbackCounty
+        }
+      }
+      if (!county) throw new Error('At least one active marketplace county is required.')
       let account = await transaction.select({ id: marketplaceSellerAccounts.id, status: marketplaceSellerAccounts.status, passwordHash: marketplaceSellerAccounts.passwordHash }).from(marketplaceSellerAccounts).where(eq(marketplaceSellerAccounts.email, application.email)).limit(1)
       let accountId: string
       if (account[0]) {
@@ -959,8 +969,14 @@ rentalAdminRouter.post('/shop-rental/applications/:id/approve', requireRentalAdm
       }
       const shopName = input.data.shopName ?? application.preferredShopName
       const slug = input.data.slug ?? application.preferredSlug
-      const [existingSlug] = await transaction.select({ id: marketplaceShops.id }).from(marketplaceShops).where(eq(marketplaceShops.slug, slug)).limit(1)
-      if (existingSlug) return { kind: 'slug-conflict' as const }
+      let uniqueSlug = slug
+      const [existingSlug] = await transaction.select({ id: marketplaceShops.id }).from(marketplaceShops).where(eq(marketplaceShops.slug, uniqueSlug)).limit(1)
+      if (existingSlug) {
+        const suffix = application.applicationReference.toLowerCase().replace(/[^a-z0-9]/g, '').slice(-6) || String(Date.now()).slice(-6)
+        uniqueSlug = `${slug}-${suffix}`.slice(0, 180)
+        const [suffixConflict] = await transaction.select({ id: marketplaceShops.id }).from(marketplaceShops).where(eq(marketplaceShops.slug, uniqueSlug)).limit(1)
+        if (suffixConflict) throw new Error('A unique shop URL could not be generated.')
+      }
       let [shopCategory] = await transaction.select({ id: marketplaceShopCategories.id }).from(marketplaceShopCategories).where(and(eq(marketplaceShopCategories.name, application.businessCategory), eq(marketplaceShopCategories.active, true))).limit(1)
       if (!shopCategory) {
         const categoryName = application.businessCategory.trim() || 'General'
@@ -974,12 +990,12 @@ rentalAdminRouter.post('/shop-rental/applications/:id/approve', requireRentalAdm
         const [existingSeller] = await transaction.select({ id: marketplaceSellers.id }).from(marketplaceSellers).where(eq(marketplaceSellers.accountId, accountId)).limit(1)
         sellerId = existingSeller?.id
       }
-      const [shop] = await transaction.insert(marketplaceShops).values({ sellerAccountId: accountId, sellerId: sellerId ?? null, name: shopName, slug, description: application.businessDescription, categoryId: shopCategory?.id ?? null, category: application.businessCategory, status: 'active' }).returning({ id: marketplaceShops.id })
+      const [shop] = await transaction.insert(marketplaceShops).values({ sellerAccountId: accountId, sellerId: sellerId ?? null, name: shopName, slug: uniqueSlug, description: application.businessDescription, categoryId: shopCategory?.id ?? null, category: application.businessCategory, status: 'active' }).returning({ id: marketplaceShops.id })
       if (!shop) throw new Error('Shop was not created.')
       await transaction.insert(marketplaceShopSubscriptions).values({ shopId: shop.id, planId: plan.id, status: 'pending', startsAt: null, expiresAt: null })
       const rawToken = randomBytes(32).toString('base64url')
       await transaction.insert(marketplaceShopActivationTokens).values({ sellerAccountId: accountId, applicationId: application.id, tokenHash: tokenHash(rawToken), expiresAt: new Date(Date.now() + 72 * 60 * 60 * 1000) })
-      await transaction.update(marketplaceShopRentalApplications).set({ status: 'approved', sellerAccountId: accountId, shopId: shop.id, preferredSlug: slug, preferredShopName: shopName, updatedAt: new Date() }).where(eq(marketplaceShopRentalApplications.id, application.id))
+      await transaction.update(marketplaceShopRentalApplications).set({ status: 'approved', sellerAccountId: accountId, shopId: shop.id, preferredSlug: uniqueSlug, preferredShopName: shopName, updatedAt: new Date() }).where(eq(marketplaceShopRentalApplications.id, application.id))
       await transaction.insert(marketplaceShopRentalApplicationHistory).values({ applicationId: application.id, adminUserId: actor.id, fromStatus: application.status, toStatus: 'approved', note: `Approved with plan ${plan.code} and shop ${shopName}.` })
       await transaction.insert(marketplaceAuditLogs).values({ adminUserId: actor.id, action: 'shop_rental.application_approved', resourceType: 'shop_rental_application', resourceId: application.id, metadata: { shopId: shop.id, planCode: plan.code, accountId } })
       const baseUrl = process.env.PLATFORM_ORIGIN || 'http://127.0.0.1:5178'
@@ -990,8 +1006,6 @@ rentalAdminRouter.post('/shop-rental/applications/:id/approve', requireRentalAdm
     if (result.kind === 'not-found') return response.status(404).json({ error: { code: 'SHOP_APPLICATION_NOT_FOUND', message: 'The shop application could not be found.' } })
     if (result.kind === 'declined') return response.status(409).json({ error: { code: 'SHOP_APPLICATION_DECLINED', message: 'This application was declined.' } })
     if (result.kind === 'plan-not-found') return response.status(409).json({ error: { code: 'RENTAL_PLAN_NOT_FOUND', message: 'The selected rental plan is unavailable.' } })
-    if (result.kind === 'county-not-found') return response.status(409).json({ error: { code: 'APPLICATION_COUNTY_NOT_FOUND', message: 'The application county is not registered.' } })
-    if (result.kind === 'slug-conflict') return response.status(409).json({ error: { code: 'SHOP_SLUG_TAKEN', message: 'The requested shop URL is already in use.' } })
     if (result.kind === 'already-approved') return response.status(200).json({ data: { id: id.data, status: 'approved', shopId: result.shopId, duplicate: true } })
     response.json({ data: { id: id.data, status: 'approved', shopId: result.shopId, accountProvisioned: true, duplicate: false } })
   } catch (error) { next(error) }

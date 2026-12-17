@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "dev:server": "tsx watch server/src/server.ts",
+    "dev:server": "tsx watch scripts/dev-server.ts",
     "dev:all": "concurrently -k \"npm:dev\" \"npm:dev:server\"",
     "typecheck": "tsc -b --pretty false && tsc -p server/tsconfig.json --noEmit",
     "build": "npm run typecheck && vite build",

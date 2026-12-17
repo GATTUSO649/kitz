@@ -2772,6 +2772,8 @@ details.faq-card {
 
 /* Second-hand Marketplace administration: clean charcoal/blue/yellow portal */
 .admin-app {
+  height: 100vh;
+  overflow: hidden;
   --admin-charcoal: #20242b;
   --admin-charcoal-2: #171a20;
   --admin-blue: #2467df;
@@ -2785,10 +2787,23 @@ details.faq-card {
   background: #f4f6f8;
 }
 .admin-sidebar {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  max-height: 100vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #596171 #171a20;
   border-right: 1px solid #30343c;
   color: #f7f9fc;
   background: var(--admin-charcoal-2);
 }
+.admin-sidebar::-webkit-scrollbar { width: 8px; }
+.admin-sidebar::-webkit-scrollbar-track { background: #171a20; }
+.admin-sidebar::-webkit-scrollbar-thumb { border: 2px solid #171a20; border-radius: 8px; background: #596171; }
+.admin-sidebar nav { flex: 0 0 auto; }
+.admin-sidebar-bottom { flex: 0 0 auto; }
 .admin-logo { border-bottom-color: #343943; }
 .admin-logo small { color: #aeb6c2; }
 .admin-nav-group > button { color: #909aa8; }
@@ -2799,7 +2814,18 @@ details.faq-card {
 .admin-sidebar-bottom > span > svg { color: var(--admin-yellow); }
 .admin-sidebar-bottom small { color: #9da7b5; }
 .admin-sidebar-bottom button { color: #fff0b7; background: #353942; }
-.admin-main { background: #f4f6f8; }
+.admin-main {
+  height: 100vh;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #b9c2cf #f4f6f8;
+  background: #f4f6f8;
+}
+.admin-main::-webkit-scrollbar { width: 10px; }
+.admin-main::-webkit-scrollbar-track { background: #f4f6f8; }
+.admin-main::-webkit-scrollbar-thumb { border: 3px solid #f4f6f8; border-radius: 10px; background: #b9c2cf; }
 .admin-topbar { height: 64px; border-bottom: 1px solid var(--admin-line); background: #fff; }
 .admin-status { color: var(--admin-blue); }
 .admin-status svg { color: var(--admin-yellow); }
