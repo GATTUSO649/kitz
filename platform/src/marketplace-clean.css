@@ -165,7 +165,7 @@
 .matrix-marketplace-shops .rental-shop-footer { margin-top: 18px; }
 .matrix-marketplace-shops.kits-page,
 .matrix-marketplace-shops.kits-detail-page { display: flex; min-height: 100vh; min-height: 100dvh; flex-direction: column; }
-.matrix-marketplace-shops.kits-page > .rental-shop-list { flex: 1; }
+.matrix-marketplace-shops.kits-page > .rental-shop-list { width: 100%; flex: 1; }
 .matrix-marketplace-shops .kits-footer { margin-top: auto; flex-direction: column; justify-content: center; align-items: center; gap: 12px; text-align: center; }
 .matrix-marketplace-shops .kits-footer .market-footer-links { justify-content: center; margin: 0; }
 .matrix-marketplace-shops .kits-footer > small { width: 100%; text-align: center; }
