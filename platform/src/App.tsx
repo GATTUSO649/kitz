@@ -1559,6 +1559,12 @@ export function App() {
     <Route path="/marketplace/shops/:slug" element={<LegacyShopRedirect />} />
     <Route path="/marketplace/shops" element={<Navigate to="/shops" replace />} />
     <Route path="/marketplace/seller" element={<SellerPortalPage />} />
+    <Route path="/marketplace/seller/dashboard" element={<SellerPortalPage />} />
+    <Route path="/marketplace/seller/listings" element={<SellerPortalPage />} />
+    <Route path="/marketplace/seller/orders" element={<SellerPortalPage />} />
+    <Route path="/marketplace/seller/analytics" element={<SellerPortalPage />} />
+    <Route path="/marketplace/seller/profile" element={<SellerPortalPage />} />
+    <Route path="/marketplace/seller/settings" element={<SellerPortalPage />} />
     <Route path="/marketplace/status" element={<SubmissionStatusPage />} />
     <Route path="/marketplace/products/:slug" element={<MarketplaceProductPage />} />
     <Route path="/terms" element={<LegalPage kind="terms" />} />

@@ -297,15 +297,28 @@ marketplaceAdminDataRouter.get('/seller-accounts', requireMarketplacePermission(
       status: marketplaceSellerAccounts.status,
       emailVerifiedAt: marketplaceSellerAccounts.emailVerifiedAt,
       createdAt: marketplaceSellerAccounts.createdAt,
+      sellerId: marketplaceSellers.id,
       sellerName: marketplaceSellers.name,
+      phone: marketplaceSellers.phone,
       town: marketplaceSellers.town,
       county: marketplaceCounties.name,
     }).from(marketplaceSellerAccounts)
       .leftJoin(marketplaceSellers, eq(marketplaceSellers.accountId, marketplaceSellerAccounts.id))
       .leftJoin(marketplaceCounties, eq(marketplaceCounties.id, marketplaceSellers.countyId))
       .orderBy(desc(marketplaceSellerAccounts.createdAt)).limit(100)
+    const sellerIds = accounts.map((account) => account.sellerId).filter((value): value is string => Boolean(value))
+    const [listingCounts, soldCounts] = await Promise.all([
+      sellerIds.length ? database.select({ sellerId: marketplaceProducts.sellerId, total: count() }).from(marketplaceProducts).where(and(inArray(marketplaceProducts.sellerId, sellerIds), ne(marketplaceProducts.status, 'removed'))).groupBy(marketplaceProducts.sellerId) : Promise.resolve([]),
+      sellerIds.length ? database.select({ sellerId: marketplaceProducts.sellerId, total: count() }).from(marketplaceProducts).where(and(inArray(marketplaceProducts.sellerId, sellerIds), eq(marketplaceProducts.status, 'sold'))).groupBy(marketplaceProducts.sellerId) : Promise.resolve([]),
+    ])
+    const listingsBySeller = new Map(listingCounts.map((row) => [row.sellerId, Number(row.total)]))
+    const soldBySeller = new Map(soldCounts.map((row) => [row.sellerId, Number(row.total)]))
     response.setHeader('Cache-Control', 'no-store')
-    response.json({ data: accounts })
+    response.json({ data: accounts.map((account) => ({
+      ...account,
+      listingCount: account.sellerId ? listingsBySeller.get(account.sellerId) ?? 0 : 0,
+      completedSales: account.sellerId ? soldBySeller.get(account.sellerId) ?? 0 : 0,
+    })) })
   } catch (error) {
     next(error)
   }
@@ -466,7 +479,7 @@ marketplaceAdminDataRouter.get('/analytics', requireMarketplacePermission('dashb
     const conditions = []
     if (parsed.data.from) conditions.push(gte(marketplaceProductViews.viewedAt, new Date(parsed.data.from)))
     if (parsed.data.to) conditions.push(lte(marketplaceProductViews.viewedAt, new Date(parsed.data.to)))
-    const [dailyViews, topListings] = await Promise.all([
+    const [dailyViews, topListings, listingTrends, sellerTrends, salesTrends, categoryDistribution, approvalStatistics, sellerPerformance] = await Promise.all([
       database.select({ day: sql<string>`to_char(date_trunc('day', ${marketplaceProductViews.viewedAt} AT TIME ZONE 'Africa/Nairobi'), 'YYYY-MM-DD')`, views: count() })
         .from(marketplaceProductViews).where(conditions.length ? and(...conditions) : undefined)
         .groupBy(sql`date_trunc('day', ${marketplaceProductViews.viewedAt} AT TIME ZONE 'Africa/Nairobi')`)
@@ -475,8 +488,42 @@ marketplaceAdminDataRouter.get('/analytics', requireMarketplacePermission('dashb
         .from(marketplaceProductViews).innerJoin(marketplaceProducts, eq(marketplaceProducts.id, marketplaceProductViews.productId))
         .where(conditions.length ? and(...conditions) : undefined).groupBy(marketplaceProducts.id)
         .orderBy(desc(count())).limit(20),
+      database.select({ day: sql<string>`to_char(date_trunc('day', ${marketplaceProducts.createdAt} AT TIME ZONE 'Africa/Nairobi'), 'YYYY-MM-DD')`, listings: count() })
+        .from(marketplaceProducts).where(ne(marketplaceProducts.status, 'removed'))
+        .groupBy(sql`date_trunc('day', ${marketplaceProducts.createdAt} AT TIME ZONE 'Africa/Nairobi')`)
+        .orderBy(sql`date_trunc('day', ${marketplaceProducts.createdAt} AT TIME ZONE 'Africa/Nairobi')`),
+      database.select({ day: sql<string>`to_char(date_trunc('day', ${marketplaceSellerAccounts.createdAt} AT TIME ZONE 'Africa/Nairobi'), 'YYYY-MM-DD')`, sellers: count() })
+        .from(marketplaceSellerAccounts)
+        .groupBy(sql`date_trunc('day', ${marketplaceSellerAccounts.createdAt} AT TIME ZONE 'Africa/Nairobi')`)
+        .orderBy(sql`date_trunc('day', ${marketplaceSellerAccounts.createdAt} AT TIME ZONE 'Africa/Nairobi')`),
+      database.select({ day: sql<string>`to_char(date_trunc('day', ${marketplaceProducts.updatedAt} AT TIME ZONE 'Africa/Nairobi'), 'YYYY-MM-DD')`, sales: count() })
+        .from(marketplaceProducts).where(eq(marketplaceProducts.status, 'sold'))
+        .groupBy(sql`date_trunc('day', ${marketplaceProducts.updatedAt} AT TIME ZONE 'Africa/Nairobi')`)
+        .orderBy(sql`date_trunc('day', ${marketplaceProducts.updatedAt} AT TIME ZONE 'Africa/Nairobi')`),
+      database.select({ category: marketplaceCategories.name, total: count() })
+        .from(marketplaceProducts).innerJoin(marketplaceCategories, eq(marketplaceProducts.categoryId, marketplaceCategories.id))
+        .where(ne(marketplaceProducts.status, 'removed')).groupBy(marketplaceCategories.id, marketplaceCategories.name)
+        .orderBy(desc(count())).limit(12),
+      database.select({ status: marketplaceProducts.status, total: count() })
+        .from(marketplaceProducts).where(ne(marketplaceProducts.status, 'removed')).groupBy(marketplaceProducts.status)
+        .orderBy(desc(count())).limit(12),
+      database.select({ sellerId: marketplaceSellers.id, sellerName: marketplaceSellers.name, listings: count(marketplaceProducts.id), sold: sql<number>`count(*) filter (where ${marketplaceProducts.status} = 'sold')`, views: count(marketplaceProductViews.id) })
+        .from(marketplaceSellers)
+        .leftJoin(marketplaceProducts, eq(marketplaceProducts.sellerId, marketplaceSellers.id))
+        .leftJoin(marketplaceProductViews, eq(marketplaceProductViews.productId, marketplaceProducts.id))
+        .groupBy(marketplaceSellers.id, marketplaceSellers.name)
+        .orderBy(desc(count(marketplaceProductViews.id))).limit(10),
     ])
-    response.json({ data: { dailyViews: dailyViews.map((row) => ({ ...row, views: Number(row.views) })), topListings: topListings.map((row) => ({ ...row, views: Number(row.views) })) } })
+    response.json({ data: {
+      dailyViews: dailyViews.map((row) => ({ ...row, views: Number(row.views) })),
+      topListings: topListings.map((row) => ({ ...row, views: Number(row.views) })),
+      listingTrends: listingTrends.map((row) => ({ day: row.day, listings: Number(row.listings) })),
+      sellerTrends: sellerTrends.map((row) => ({ day: row.day, sellers: Number(row.sellers) })),
+      salesTrends: salesTrends.map((row) => ({ day: row.day, sales: Number(row.sales) })),
+      categoryDistribution: categoryDistribution.map((row) => ({ category: row.category, total: Number(row.total) })),
+      approvalStatistics: approvalStatistics.map((row) => ({ status: row.status, total: Number(row.total) })),
+      sellerPerformance: sellerPerformance.map((row) => ({ sellerId: row.sellerId, sellerName: row.sellerName, listings: Number(row.listings), sold: Number(row.sold), views: Number(row.views) })),
+    } })
   } catch (error) {
     next(error)
   }
@@ -492,12 +539,14 @@ marketplaceAdminDataRouter.get('/dashboard', requireMarketplacePermission('dashb
     return
   }
   try {
-    const [listingStates, revenueRows, paymentStates, reports, recentListings] = await Promise.all([
+    const [listingStates, revenueRows, paymentStates, reports, sellerStates, enquiryCount, recentListings] = await Promise.all([
       database.select({ status: marketplaceProducts.status, total: count() }).from(marketplaceProducts).where(ne(marketplaceProducts.status, 'removed')).groupBy(marketplaceProducts.status),
       database.select({ purpose: marketplacePayments.purpose, amount: sql<string>`coalesce(sum(${marketplacePayments.amountKes}), 0)` })
         .from(marketplacePayments).where(eq(marketplacePayments.status, 'succeeded')).groupBy(marketplacePayments.purpose),
       database.select({ status: marketplacePayments.status, total: count() }).from(marketplacePayments).groupBy(marketplacePayments.status),
       database.select({ total: count() }).from(marketplaceProductReports).where(eq(marketplaceProductReports.status, 'open')),
+      database.select({ status: marketplaceSellerAccounts.status, total: count() }).from(marketplaceSellerAccounts).groupBy(marketplaceSellerAccounts.status),
+      database.select({ total: count() }).from(marketplacePayments).where(and(eq(marketplacePayments.purpose, 'CONTACT_UNLOCK'), eq(marketplacePayments.status, 'succeeded'))),
       database.select({ reference: marketplaceProducts.reference, title: marketplaceProducts.title, status: marketplaceProducts.status, priceKes: marketplaceProducts.priceKes, createdAt: marketplaceProducts.createdAt, category: marketplaceCategories.name, county: marketplaceCounties.name })
         .from(marketplaceProducts).innerJoin(marketplaceCategories, eq(marketplaceProducts.categoryId, marketplaceCategories.id)).innerJoin(marketplaceSellers, eq(marketplaceProducts.sellerId, marketplaceSellers.id)).innerJoin(marketplaceCounties, eq(marketplaceSellers.countyId, marketplaceCounties.id))
         .where(ne(marketplaceProducts.status, 'removed'))
@@ -505,6 +554,7 @@ marketplaceAdminDataRouter.get('/dashboard', requireMarketplacePermission('dashb
     ])
     const listingCount = (status: string) => Number(listingStates.find((item) => item.status === status)?.total ?? 0)
     const paymentCount = (status: string) => Number(paymentStates.find((item) => item.status === status)?.total ?? 0)
+    const sellerCount = (status?: string) => Number(status ? sellerStates.find((item) => item.status === status)?.total ?? 0 : sellerStates.reduce((total, item) => total + Number(item.total), 0))
     const admin = adminSession(response)
     const canReadFinance = admin.permissions.includes('finance:read')
     const revenueByPurpose = new Map(revenueRows.map(({ purpose, amount }) => [purpose, Number(amount)]))
@@ -515,6 +565,8 @@ marketplaceAdminDataRouter.get('/dashboard', requireMarketplacePermission('dashb
         expired: listingCount('expired'), suspended: listingCount('suspended'),
       },
       payments: { successful: paymentCount('succeeded'), failed: paymentCount('failed'), pending: paymentCount('pending'), ambiguous: paymentCount('ambiguous') },
+      sellers: { total: sellerCount(), active: sellerCount('active'), suspended: sellerCount('suspended'), pending: sellerCount('pending') },
+      enquiries: { completed: Number(enquiryCount[0]?.total ?? 0) },
       reports: { open: Number(reports[0]?.total ?? 0) },
       ...(canReadFinance ? { revenueKes: {
         publication: revenueByPurpose.get('PRODUCT_PUBLICATION') ?? 0,
@@ -544,7 +596,7 @@ marketplaceAdminDataRouter.get('/listings', requireMarketplacePermission('listin
     else conditions.push(ne(marketplaceProducts.status, 'removed'))
     const where = conditions.length ? and(...conditions) : undefined
     const [rows, totals] = await Promise.all([
-      database.select({ reference: marketplaceProducts.reference, slug: marketplaceProducts.slug, title: marketplaceProducts.title, status: marketplaceProducts.status, priceKes: marketplaceProducts.priceKes, createdAt: marketplaceProducts.createdAt, category: marketplaceCategories.name, county: marketplaceCounties.name, town: marketplaceSellers.town })
+      database.select({ reference: marketplaceProducts.reference, slug: marketplaceProducts.slug, title: marketplaceProducts.title, description: marketplaceProducts.description, condition: marketplaceProducts.condition, status: marketplaceProducts.status, priceKes: marketplaceProducts.priceKes, createdAt: marketplaceProducts.createdAt, publishedAt: marketplaceProducts.publishedAt, category: marketplaceCategories.name, county: marketplaceCounties.name, town: marketplaceSellers.town, sellerName: marketplaceSellers.name, sellerEmail: marketplaceSellers.email })
         .from(marketplaceProducts).innerJoin(marketplaceCategories, eq(marketplaceProducts.categoryId, marketplaceCategories.id)).innerJoin(marketplaceSellers, eq(marketplaceProducts.sellerId, marketplaceSellers.id)).innerJoin(marketplaceCounties, eq(marketplaceSellers.countyId, marketplaceCounties.id))
         .where(where).orderBy(desc(marketplaceProducts.createdAt)).limit(query.data.limit).offset((query.data.page - 1) * query.data.limit),
       database.select({ total: count() }).from(marketplaceProducts).where(where),
