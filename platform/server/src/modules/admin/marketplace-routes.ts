@@ -655,8 +655,11 @@ marketplaceAdminDataRouter.get('/settings/footer-social-links', requireMarketpla
     response.setHeader('Cache-Control', 'no-store')
     response.json({ data: {
       facebookUrl: result.data.facebookUrl ?? '',
+      instagramUrl: result.data.instagramUrl ?? '',
+      tiktokUrl: result.data.tiktokUrl ?? '',
       xUrl: result.data.xUrl ?? '',
       youtubeUrl: result.data.youtubeUrl ?? '',
+      telegramUrl: result.data.telegramUrl ?? '',
       whatsappPhone: result.data.whatsappPhone ?? '',
       contactEmail: result.data.contactEmail ?? '',
       contactPhone: result.data.contactPhone ?? '',
@@ -678,8 +681,11 @@ marketplaceAdminDataRouter.patch('/settings/footer-social-links', requireMarketp
   }
   const values = {
     facebookUrl: parsed.data.facebookUrl,
+    instagramUrl: parsed.data.instagramUrl,
+    tiktokUrl: parsed.data.tiktokUrl,
     xUrl: parsed.data.xUrl,
     youtubeUrl: parsed.data.youtubeUrl,
+    telegramUrl: parsed.data.telegramUrl,
     whatsappPhone: parsed.data.whatsappPhone,
     contactEmail: parsed.data.contactEmail,
     contactPhone: parsed.data.contactPhone,
@@ -695,8 +701,11 @@ marketplaceAdminDataRouter.patch('/settings/footer-social-links', requireMarketp
         resourceType: 'marketplace_settings',
         metadata: {
           facebookConfigured: Boolean(values.facebookUrl),
+          instagramConfigured: Boolean(values.instagramUrl),
+          tiktokConfigured: Boolean(values.tiktokUrl),
           xConfigured: Boolean(values.xUrl),
           youtubeConfigured: Boolean(values.youtubeUrl),
+          telegramConfigured: Boolean(values.telegramUrl),
           whatsappConfigured: Boolean(values.whatsappPhone),
           contactEmailConfigured: Boolean(values.contactEmail),
           contactPhoneConfigured: Boolean(values.contactPhone),

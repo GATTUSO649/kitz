@@ -1,5 +1,5 @@
 import { ArrowRight, BadgeCheck, CalendarDays, CheckCircle2, ChevronDown, CircleHelp, Clock3, Compass, House, LayoutGrid, List as ListIcon, LoaderCircle, Mail, MapPin, PackageCheck, Phone, Search, ShieldCheck, ShoppingBag, Shirt, SlidersHorizontal, Sparkles, Store, Truck, X, Zap } from 'lucide-react'
-import { FaFacebookF, FaWhatsapp, FaXTwitter, FaYoutube } from 'react-icons/fa6'
+import { FaFacebookF, FaInstagram, FaTelegram, FaTiktok, FaWhatsapp, FaXTwitter, FaYoutube } from 'react-icons/fa6'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { marketplaceFetch, marketplaceUnavailableEvent } from './api'
@@ -86,7 +86,7 @@ type LaundryLocation = { id: number; name: string }
 
 type MarketplaceCategory = { id: string; name: string; slug: string; subcategories?: { id: string; name: string; slug: string }[] }
 type MarketplaceCounty = { code: string; name: string }
-type FooterSocialLinks = { facebookUrl: string | null; xUrl: string | null; youtubeUrl: string | null; whatsappUrl: string | null; whatsappPhone: string | null; contactEmail: string | null; contactPhone: string | null }
+type FooterSocialLinks = { facebookUrl: string | null; instagramUrl: string | null; tiktokUrl: string | null; xUrl: string | null; youtubeUrl: string | null; telegramUrl: string | null; whatsappUrl: string | null; whatsappPhone: string | null; contactEmail: string | null; contactPhone: string | null }
 type CatalogueFilters = { county: string; subcounty: string; town: string; condition: string; minPrice: string; maxPrice: string; publishedAfter: string; publishedBefore: string; negotiable: string; sort: string; featured: string; subcategory: string; shop: string }
 
 const defaultLaundrySettings: LaundryPageSettings = {
@@ -142,8 +142,11 @@ function resolveFooterSocial(content: SiteContentOverrides, fallback: FooterSoci
   const contactPhone = contentValue(content.platformContactPhone, fallback.contactPhone, normalizeWhatsAppNumber)
   return {
     facebookUrl: contentValue(content.platformFacebookUrl, fallback.facebookUrl, (value) => safeSocialProfile(value, ['facebook.com', 'fb.com'])),
+    instagramUrl: fallback.instagramUrl,
+    tiktokUrl: fallback.tiktokUrl,
     xUrl: contentValue(content.platformXUrl, fallback.xUrl, (value) => safeSocialProfile(value, ['x.com', 'twitter.com'])),
     youtubeUrl: contentValue(content.platformYoutubeUrl, fallback.youtubeUrl, (value) => safeSocialProfile(value, ['youtube.com', 'youtu.be'])),
+    telegramUrl: fallback.telegramUrl,
     whatsappPhone,
     whatsappUrl: content.platformWhatsappPhone === undefined ? fallback.whatsappUrl : whatsappPhone ? `https://wa.me/${whatsappPhone}` : null,
     contactEmail,
@@ -1031,7 +1034,7 @@ function MarketplaceProductPage() {
 
 function LandingPage() {
   const siteContent = usePlatformSiteContent()
-  const [footerSocial, setFooterSocial] = useState<FooterSocialLinks>({ facebookUrl: null, xUrl: null, youtubeUrl: null, whatsappUrl: null, whatsappPhone: null, contactEmail: null, contactPhone: null })
+  const [footerSocial, setFooterSocial] = useState<FooterSocialLinks>({ facebookUrl: null, instagramUrl: null, tiktokUrl: null, xUrl: null, youtubeUrl: null, telegramUrl: null, whatsappUrl: null, whatsappPhone: null, contactEmail: null, contactPhone: null })
   const publicFooterSocial = resolveFooterSocial(siteContent, footerSocial)
   useEffect(() => {
     const controller = new AbortController()
@@ -1137,10 +1140,13 @@ function LandingPage() {
       <div className="footer-right">
         <div className="footer-contact-links">{publicFooterSocial.contactEmail && <a href={`mailto:${publicFooterSocial.contactEmail}`}><Mail size={14} />{publicFooterSocial.contactEmail}</a>}{publicFooterSocial.contactPhone && <a href={`tel:${publicFooterSocial.contactPhone}`}><Phone size={14} />{publicFooterSocial.contactPhone}</a>}</div>
         <div className="footer-social" role="group" aria-label="MATRIX social networks">
-          {publicFooterSocial.facebookUrl ? <a className="social-facebook" href={publicFooterSocial.facebookUrl} target="_blank" rel="noreferrer" aria-label="MATRIX on Facebook"><FaFacebookF /></a> : <span className="social-facebook" role="img" aria-label="Facebook link not configured"><FaFacebookF /></span>}
-          {publicFooterSocial.xUrl ? <a className="social-x" href={publicFooterSocial.xUrl} target="_blank" rel="noreferrer" aria-label="MATRIX on X"><FaXTwitter /></a> : <span className="social-x" role="img" aria-label="X link not configured"><FaXTwitter /></span>}
-          {publicFooterSocial.youtubeUrl ? <a className="social-youtube" href={publicFooterSocial.youtubeUrl} target="_blank" rel="noreferrer" aria-label="MATRIX on YouTube"><FaYoutube /></a> : <span className="social-youtube" role="img" aria-label="YouTube link not configured"><FaYoutube /></span>}
-          {publicFooterSocial.whatsappUrl ? <a className="social-whatsapp" href={publicFooterSocial.whatsappUrl} target="_blank" rel="noreferrer" aria-label="Message MATRIX on WhatsApp"><FaWhatsapp /></a> : <span className="social-whatsapp" role="img" aria-label="Kenyan WhatsApp number not configured"><FaWhatsapp /></span>}
+          {publicFooterSocial.facebookUrl && <a className="social-facebook" href={publicFooterSocial.facebookUrl} target="_blank" rel="noopener noreferrer" aria-label="MATRIX on Facebook"><FaFacebookF /></a>}
+          {publicFooterSocial.instagramUrl && <a className="social-instagram" href={publicFooterSocial.instagramUrl} target="_blank" rel="noopener noreferrer" aria-label="MATRIX on Instagram"><FaInstagram /></a>}
+          {publicFooterSocial.tiktokUrl && <a className="social-tiktok" href={publicFooterSocial.tiktokUrl} target="_blank" rel="noopener noreferrer" aria-label="MATRIX on TikTok"><FaTiktok /></a>}
+          {publicFooterSocial.whatsappUrl && <a className="social-whatsapp" href={publicFooterSocial.whatsappUrl} target="_blank" rel="noopener noreferrer" aria-label="Message MATRIX on WhatsApp"><FaWhatsapp /></a>}
+          {publicFooterSocial.xUrl && <a className="social-x" href={publicFooterSocial.xUrl} target="_blank" rel="noopener noreferrer" aria-label="MATRIX on X"><FaXTwitter /></a>}
+          {publicFooterSocial.youtubeUrl && <a className="social-youtube" href={publicFooterSocial.youtubeUrl} target="_blank" rel="noopener noreferrer" aria-label="MATRIX on YouTube"><FaYoutube /></a>}
+          {publicFooterSocial.telegramUrl && <a className="social-telegram" href={publicFooterSocial.telegramUrl} target="_blank" rel="noopener noreferrer" aria-label="MATRIX on Telegram"><FaTelegram /></a>}
         </div>
         <span className="footer-divider" aria-hidden="true" />
         <div className="footer-meta"><img className="kenya-flag" src="/images/kenya-flag.svg" alt="Flag of Kenya" /><span>Kenya</span></div>
@@ -1158,7 +1164,7 @@ function MarketplaceHome() {
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1
   const [categories, setCategories] = useState<MarketplaceCategory[]>([])
   const [counties, setCounties] = useState<MarketplaceCounty[]>([])
-  const [footerSocial, setFooterSocial] = useState<FooterSocialLinks>({ facebookUrl: null, xUrl: null, youtubeUrl: null, whatsappUrl: null, whatsappPhone: null, contactEmail: null, contactPhone: null })
+  const [footerSocial, setFooterSocial] = useState<FooterSocialLinks>({ facebookUrl: null, instagramUrl: null, tiktokUrl: null, xUrl: null, youtubeUrl: null, telegramUrl: null, whatsappUrl: null, whatsappPhone: null, contactEmail: null, contactPhone: null })
   const publicFooterSocial = resolveFooterSocial(siteContent, footerSocial)
   const [categoryError, setCategoryError] = useState('')
   const [categoryRetry, setCategoryRetry] = useState(0)
