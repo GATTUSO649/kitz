@@ -40,6 +40,10 @@ test('buyer payment confirmation includes receipt and MATRIX branding', () => {
 
   assert.match(message.subject, /Payment confirmed/)
   assert.match(message.text, /QAB123XYZ/)
+  assert.match(message.text, /Total paid: KES 5,250/)
+  assert.doesNotMatch(message.text, /Westlands|Nairobi CBD|Subtotal|Delivery:/)
   assert.match(message.html, /M-Pesa receipt/)
+  assert.match(message.html, /FOOTBALL KITS · PAYMENT CONFIRMATION/)
+  assert.doesNotMatch(message.html, /Westlands|Nairobi CBD|Subtotal|Delivery/)
   assert.match(message.html, /alt="MATRIX"/)
 })

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useState, type FormEvent } from 'react'
 import { ArrowLeft, ArrowRight, Check, ChevronDown, CircleAlert, Heart, Image as ImageIcon, Search, ShoppingCart, Store, Tag, Zap } from 'lucide-react'
 import { FaFacebookF, FaInstagram, FaWhatsapp, FaXTwitter } from 'react-icons/fa6'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -769,6 +769,10 @@ export function KitsProductDetailPage() {
   const [whatsappNumber, setWhatsappNumber] = useState('')
   const [added, setAdded] = useState(false)
   const [detailTab, setDetailTab] = useState<'description' | 'specifications' | 'reviews'>('description')
+
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0)
+  }, [slug])
 
   useEffect(() => {
     const controller = new AbortController()

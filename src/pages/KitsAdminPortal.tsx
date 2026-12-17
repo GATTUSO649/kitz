@@ -770,6 +770,7 @@ function ClubsModule() {
 
 function DeliveryModule() {
   const [zones, setZones] = useState<DeliveryZoneRecord[]>([])
+  const [locationName, setLocationName] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   async function load() {
@@ -782,11 +783,12 @@ function DeliveryModule() {
   useEffect(() => { void load() }, [])
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const formElement = event.currentTarget
-    const form = new FormData(formElement)
+    const formData = new FormData(event.currentTarget)
+    const name = locationName.trim()
+    if (!name) return
     try {
-      await kitsAdminRequest<{ id: number }>('/api/v1/admin/delivery/zones', { method: 'POST', body: JSON.stringify({ name: String(form.get('name')).trim(), fee: '0.00', active: form.get('active') === 'on' }) })
-      if (formElement.isConnected) formElement.reset()
+      await kitsAdminRequest<{ id: number }>('/api/v1/admin/delivery/zones', { method: 'POST', body: JSON.stringify({ name, fee: '0.00', active: formData.get('active') === 'on' }) })
+      setLocationName('')
       await load()
     } catch (issue) { setError(issue instanceof Error ? issue.message : 'Delivery zone could not be created.') }
   }
@@ -797,7 +799,7 @@ function DeliveryModule() {
     } catch (issue) { setError(issue instanceof Error ? issue.message : 'Delivery zone status could not be changed.') }
   }
   return <section className="kits-admin-section"><div className="kits-admin-section-heading"><div><span>DELIVERY CONFIGURATION</span><h1>Delivery locations</h1><p>Manage the listed locations used by `/kits` checkout.</p></div></div>{error && <KitsAdminError message={error} />}
-    <form className="kits-admin-inline-form" onSubmit={(event) => void create(event)}><label>Location name<input name="name" required /></label><label className="kits-admin-checkbox"><input name="active" type="checkbox" defaultChecked />Active</label><button className="kits-admin-primary" type="submit">Create location</button></form>
+    <form className="kits-admin-inline-form" onSubmit={(event) => void create(event)}><label>Location name<input name="name" value={locationName} onChange={(event) => setLocationName(event.target.value)} required /></label><label className="kits-admin-checkbox"><input name="active" type="checkbox" defaultChecked />Active</label><button className="kits-admin-primary" type="submit">Create location</button></form>
     {loading ? <div className="kits-admin-loading">Loading locations…</div> : <KitsAdminTable rows={zones as unknown as Record<string, unknown>[]} columns={[{ key: 'name', label: 'Location' }, { key: 'active', label: 'Active' }]} />}
     {!loading && zones.map((zone) => <button className="kits-admin-action-chip" type="button" key={zone.id} onClick={() => void toggle(zone)}>{zone.active ? 'Deactivate' : 'Activate'} {zone.name}</button>)}
   </section>

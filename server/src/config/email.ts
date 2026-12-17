@@ -25,7 +25,7 @@ export type SendTransactionalEmailOptions = {
   orderId?: number
 }
 
-export type OrderEmailKind = 'order_created' | 'order_paid' | 'order_update' | 'admin_order_placed'
+export type OrderEmailKind = 'order_paid' | 'order_update' | 'admin_order_placed'
 export type OrderEmailDetails = {
   orderNumber: string
   customerName: string
@@ -55,7 +55,7 @@ export function transactionalEmailConfigured() {
 }
 
 export function buildAbsoluteUrl(path: string) {
-  const base = env.APP_BASE_URL ?? env.APP_URL ?? 'http://localhost:5173'
+  const base = env.APP_BASE_URL ?? env.APP_URL ?? env.CLIENT_ORIGIN ?? 'http://localhost:5173'
   return new URL(path, `${base.replace(/\/$/, '')}/`).toString()
 }
 
@@ -68,8 +68,13 @@ function escapeHtml(value: string) {
     .replace(/'/g, '&#39;')
 }
 
+function renderMatrixEmailDocument(subject: string, eyebrow: string, bodyHtml: string) {
+  const logoUrl = escapeHtml(buildAbsoluteUrl('/matrix-full-logo.png'))
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(subject)}</title></head><body style="margin:0;padding:24px 12px;background:#edf2f6;font-family:Arial,Helvetica,sans-serif;color:#18324b"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:640px;margin:0 auto;border-collapse:collapse;background:#fff;border:1px solid #dce4ec"><tr><td style="padding:20px 26px;background:#071f3d;border-bottom:4px solid #d7ad45"><img src="${logoUrl}" width="190" alt="MATRIX" style="display:block;width:190px;max-width:100%;height:auto;border:0"><p style="margin:9px 0 0;color:#d9e5f1;font-size:10px;letter-spacing:1px">${escapeHtml(eyebrow)}</p></td></tr><tr><td style="padding:26px">${bodyHtml}<p style="margin:24px 0 0;padding-top:14px;border-top:1px solid #e6ebf0;color:#718096;font-size:11px;line-height:1.5">Automated message from MATRIX. Never share your password, M-Pesa PIN, or one-time codes.</p></td></tr></table></body></html>`
+}
+
 export function renderHtmlEmail(subject: string, bodyHtml: string) {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(subject)}</title></head><body style="margin:0;padding:0;background:#f5f7fb;font-family:Arial,Helvetica,sans-serif;color:#111827"><div style="max-width:640px;margin:0 auto;padding:32px 20px"><div style="background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;padding:24px"><h1 style="margin:0 0 16px;font-size:28px;color:#111827">${escapeHtml(subject)}</h1>${bodyHtml}</div></div></body></html>`
+  return renderMatrixEmailDocument(subject, 'SHOP · DISCOVER · TRADE', `<h1 style="margin:0 0 16px;font-size:23px;line-height:1.3;color:#102b48">${escapeHtml(subject)}</h1>${bodyHtml}`)
 }
 
 async function persistEmailLog(input: SendTransactionalEmailOptions, status: EmailLogStatus, providerMessageId?: string, errorCategory?: string, errorMessage?: string) {
@@ -194,7 +199,7 @@ export function customerEmailTemplate({
   const safeActionLabel = escapeHtml(actionLabel)
   return renderHtmlEmail(title, `
     <p style="font-size:16px;line-height:1.6;margin:0 0 16px;color:#374151">${safeIntro}</p>
-    <div style="text-align:center;margin:28px 0"><a href="${escapeHtml(actionUrl)}" style="display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:8px;font-weight:700">${safeActionLabel}</a></div>
+    <div style="text-align:center;margin:28px 0"><a href="${escapeHtml(actionUrl)}" style="display:inline-block;background:#0b6a3b;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:6px;font-weight:700">${safeActionLabel}</a></div>
     <p style="font-size:14px;line-height:1.6;color:#4b5563;margin:0">${safeFooter}</p>
   `)
 }
@@ -205,47 +210,50 @@ export function renderOrderEmail(kind: OrderEmailKind, order: OrderEmailDetails)
     ? `MATRIX order placed · ${order.orderNumber}`
     : kind === 'order_paid'
       ? `Payment confirmed · ${order.orderNumber}`
-      : kind === 'order_update'
-        ? `MATRIX order update · ${order.orderNumber}`
-        : `We received your MATRIX order · ${order.orderNumber}`
+      : `MATRIX order update · ${order.orderNumber}`
   const title = kind === 'admin_order_placed' ? 'New kit order received'
     : kind === 'order_paid' ? 'Payment confirmed'
-      : kind === 'order_update' ? 'Your order has been updated' : 'Your order is in'
+      : 'Your order has been updated'
   const intro = kind === 'admin_order_placed'
     ? 'A customer has placed a football kit order. Review the customer, items, payment, and delivery details below.'
     : kind === 'order_paid'
-      ? 'Your M-Pesa payment has been verified successfully. We will email you again as your order moves through fulfillment.'
-      : kind === 'order_update'
-        ? `Your order is now ${status}. We will keep you informed as it moves through fulfillment.`
-        : 'We have received your football kit order. Keep this email as your order confirmation.'
+      ? 'Your M-Pesa payment has been verified successfully.'
+      : `Your order is now ${status}. We will keep you informed as it moves through fulfillment.`
   const amount = (value: string) => `KES ${Number(value).toLocaleString('en-KE', { maximumFractionDigits: 2 })}`
   const escape = (value: string) => escapeHtml(value || 'Not provided')
-  const logoUrl = escapeHtml(new URL('/matrix-full-logo.png', env.APP_BASE_URL ?? env.APP_URL ?? env.CLIENT_ORIGIN).toString())
   const itemRows = order.items.map((item) => {
     const lineTotal = Number(item.unitPrice) * item.quantity
     return `<tr><td style="padding:11px 12px;border-bottom:1px solid #e6ebf0;color:#18324b;font-size:13px"><strong>${escape(item.name)}</strong><br><span style="color:#68798b">Size ${escape(item.size)} · Qty ${item.quantity}</span></td><td align="right" style="padding:11px 12px;border-bottom:1px solid #e6ebf0;color:#18324b;font-size:13px;white-space:nowrap">${escape(amount(String(lineTotal)))}</td></tr>`
   }).join('')
   const row = (label: string, value: string) => `<tr><th align="left" style="width:38%;padding:9px 12px;border-bottom:1px solid #e6ebf0;color:#68798b;font-size:12px;font-weight:600">${escape(label)}</th><td style="padding:9px 12px;border-bottom:1px solid #e6ebf0;color:#18324b;font-size:12px;overflow-wrap:anywhere">${escape(value)}</td></tr>`
+  if (kind === 'order_paid') {
+    const text = [
+      `Hello ${order.customerName || 'there'},`,
+      `Payment confirmed for order ${order.orderNumber}.`,
+      ...order.items.map((item) => `${item.name} · size ${item.size} × ${item.quantity}`),
+      `Total paid: ${amount(order.total)}`,
+      ...(order.paymentReceipt ? [`M-Pesa receipt: ${order.paymentReceipt}`] : []),
+      'MATRIX · Football kits, delivered with care.',
+    ].join('\n\n')
+    const body = `<p style="margin:0 0 8px;color:#62748a;font-size:13px">Hello ${escape(order.customerName || 'there')}</p><h1 style="margin:0 0 10px;color:#102b48;font-size:23px;line-height:1.3">Payment confirmed</h1><p style="margin:0 0 18px;color:#52677c;font-size:14px;line-height:1.6">Your payment is confirmed. We’ll email you when your order status changes.</p><p style="margin:0 0 12px;color:#18324b;font-size:13px"><strong>Order ${escape(order.orderNumber)}</strong></p><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse">${itemRows}<tr><th align="left" style="padding:12px;color:#18324b;font-size:13px">Total paid</th><td align="right" style="padding:12px;color:#0b6a3b;font-size:16px;font-weight:800">${escape(amount(order.total))}</td></tr>${order.paymentReceipt ? row('M-Pesa receipt', order.paymentReceipt) : ''}</table>`
+    return { subject, text, html: renderMatrixEmailDocument(subject, 'FOOTBALL KITS · PAYMENT CONFIRMATION', body) }
+  }
   const customerRows = kind === 'admin_order_placed'
     ? `${row('Customer', order.customerName)}${row('Email', order.customerEmail)}${row('Phone', order.customerPhone)}${row('Delivery area', order.deliveryZone)}${row('Delivery address', order.deliveryAddress)}${row('Payment status', order.paymentStatus)}`
-    : `${row('Order status', status)}${row('Payment method', order.paymentMethod)}${kind === 'order_paid' ? row('Payment status', order.paymentStatus) : ''}${order.paymentReceipt ? row('M-Pesa receipt', order.paymentReceipt) : ''}`
-  const totalRows = `${row('Subtotal', amount(order.subtotal))}${Number(order.discount) > 0 ? row('Discount', `−${amount(order.discount)}`) : ''}${row('Delivery', amount(order.deliveryFee))}<tr><th align="left" style="padding:12px;color:#18324b;font-size:13px">Total</th><td align="right" style="padding:12px;color:#0b6a3b;font-size:16px;font-weight:800">${escape(amount(order.total))}</td></tr>`
+    : `${row('Order status', status)}${row('Payment method', order.paymentMethod)}${order.paymentReceipt ? row('M-Pesa receipt', order.paymentReceipt) : ''}`
+  const totalRows = `${row('Subtotal', amount(order.subtotal))}${Number(order.discount) > 0 ? row('Discount', `-${amount(order.discount)}`) : ''}${row('Delivery', amount(order.deliveryFee))}<tr><th align="left" style="padding:12px;color:#18324b;font-size:13px">Total</th><td align="right" style="padding:12px;color:#0b6a3b;font-size:16px;font-weight:800">${escape(amount(order.total))}</td></tr>`
   const text = [
     `Hello ${order.customerName || 'there'},`,
     intro,
     `Order: ${order.orderNumber}`,
     `Status: ${status}`,
-    `Payment method: ${order.paymentMethod}`,
-    ...(order.paymentReceipt ? [`M-Pesa receipt: ${order.paymentReceipt}`] : []),
     ...order.items.map((item) => `${item.name} · size ${item.size} × ${item.quantity} · ${amount(String(Number(item.unitPrice) * item.quantity))}`),
-    `Subtotal: ${amount(order.subtotal)}`,
-    ...(Number(order.discount) > 0 ? [`Discount: ${amount(order.discount)}`] : []),
-    `Delivery: ${amount(order.deliveryFee)}`,
     `Total: ${amount(order.total)}`,
-    ...(kind === 'admin_order_placed' ? [`Customer email: ${order.customerEmail}`, `Customer phone: ${order.customerPhone}`, `Delivery area: ${order.deliveryZone}`, `Delivery address: ${order.deliveryAddress}`] : []),
+    ...(kind === 'admin_order_placed' ? [`Customer email: ${order.customerEmail}`, `Customer phone: ${order.customerPhone}`, `Delivery area: ${order.deliveryZone}`, `Delivery address: ${order.deliveryAddress}`, `Payment status: ${order.paymentStatus}`] : []),
     '',
     'MATRIX · Football kits, delivered with care.',
   ].join('\n\n')
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(subject)}</title></head><body style="margin:0;padding:24px 12px;background:#edf2f6;color:#18324b;font-family:Arial,Helvetica,sans-serif"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:640px;margin:0 auto;border-collapse:collapse;background:#fff;border:1px solid #dce4ec"><tr><td style="padding:20px 26px;background:#071f3d;border-bottom:4px solid #d7ad45"><img src="${logoUrl}" width="190" alt="MATRIX" style="display:block;width:190px;max-width:100%;height:auto;border:0"><p style="margin:9px 0 0;color:#d9e5f1;font-size:10px;letter-spacing:1px">FOOTBALL KITS · CUSTOMER ORDER</p></td></tr><tr><td style="padding:26px"><p style="margin:0 0 8px;color:#62748a;font-size:13px">${kind === 'admin_order_placed' ? 'Sales team notification' : `Hello ${escape(order.customerName || 'there')}`}</p><h1 style="margin:0 0 10px;color:#102b48;font-size:23px;line-height:1.3">${escapeHtml(title)}</h1><p style="margin:0 0 22px;color:#52677c;font-size:14px;line-height:1.65">${escapeHtml(intro)}</p><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 18px;border-collapse:collapse;background:#f7f9fb"><tr><th align="left" style="padding:11px 12px;color:#68798b;font-size:12px;font-weight:600">Order number</th><td align="right" style="padding:11px 12px;color:#102b48;font-size:13px;font-weight:800">${escape(order.orderNumber)}</td></tr>${customerRows}</table><h2 style="margin:22px 0 8px;color:#102b48;font-size:15px">Items ordered</h2><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse">${itemRows}${totalRows}</table><p style="margin:22px 0 0;color:#62748a;font-size:12px;line-height:1.6">${kind === 'admin_order_placed' ? 'Please follow up with the customer and update the order status in the Kits admin portal.' : 'For help with this order, reply to this email or visit the MATRIX kits store.'}</p><p style="margin:20px 0 0;padding-top:14px;border-top:1px solid #e6ebf0;color:#7a8998;font-size:10px;line-height:1.5">Automated order notification from MATRIX. Never share your M-Pesa PIN or one-time verification codes.</p></td></tr></table></body></html>`
-  return { subject, text, html }
+  const body = `<p style="margin:0 0 8px;color:#62748a;font-size:13px">${kind === 'admin_order_placed' ? 'Sales team notification' : `Hello ${escape(order.customerName || 'there')}`}</p><h1 style="margin:0 0 10px;color:#102b48;font-size:23px;line-height:1.3">${escapeHtml(title)}</h1><p style="margin:0 0 22px;color:#52677c;font-size:14px;line-height:1.65">${escapeHtml(intro)}</p><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 18px;border-collapse:collapse;background:#f7f9fb"><tr><th align="left" style="padding:11px 12px;color:#68798b;font-size:12px;font-weight:600">Order number</th><td align="right" style="padding:11px 12px;color:#102b48;font-size:13px;font-weight:800">${escape(order.orderNumber)}</td></tr>${customerRows}</table><h2 style="margin:22px 0 8px;color:#102b48;font-size:15px">Items ordered</h2><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse">${itemRows}${totalRows}</table><p style="margin:22px 0 0;color:#62748a;font-size:12px;line-height:1.6">${kind === 'admin_order_placed' ? 'Please follow up with the customer and update the order status in the Kits admin portal.' : 'For help with this order, reply to this email or visit the MATRIX kits store.'}</p>`
+  const eyebrow = kind === 'admin_order_placed' ? 'FOOTBALL KITS · SALES NOTIFICATION' : 'FOOTBALL KITS · ORDER UPDATE'
+  return { subject, text, html: renderMatrixEmailDocument(subject, eyebrow, body) }
 }

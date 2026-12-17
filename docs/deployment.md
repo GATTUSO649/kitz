@@ -75,6 +75,8 @@ MARKETPLACE_BREVO_FROM_EMAIL=<same verified sender address>
 
 These are required configuration names, not verified production values. Use the existing Daraja credentials and settlement account in both server secret managers, with Kitz's existing order callback and MarketHub's separate Marketplace callback. Do not copy them into `VITE_` variables or replace Kitz's callback. Review the additive migrations `supabase/migrations/20261106000000_marketplace_administrator_roles.sql`, `20261106000001_marketplace_admin_approval_state.sql`, `20261106000002_payment_application_id.sql`, and MarketHub's `platform/server/src/database/marketplace-migrations/0005_central_admin_payments_seller_recovery.sql`; apply only after the controlled database backup/staging review and owner approval.
 
+MarketHub email delivery may use the same `EMAIL_PROVIDER`, `SMTP_*`, `EMAIL_FROM`, and `EMAIL_REPLY_TO` values as Kitz when those values are present on the MarketHub service (for example through a shared Render Environment Group). `MARKETPLACE_*` mail settings take precedence. Both services must have access to the shared settings; one Render service does not inherit another service's environment automatically.
+
 The service-token API is a private backend channel, not browser SSO. Keep the token identical across the two servers, rotate it together, and verify health/readiness and staged administrator flows before production rollout.
 
 ## Stable Daraja callback

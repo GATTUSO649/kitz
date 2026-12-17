@@ -92,6 +92,10 @@ export function escapeMarketplaceHtml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
 }
 
+function renderMatrixEmailShell(subject: string, eyebrow: string, bodyHtml: string, footerText = 'Automated message from MATRIX. Never share passwords, payment PINs, or one-time codes.') {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeMarketplaceHtml(subject)}</title></head><body style="margin:0;padding:24px 12px;background:#edf2f6;color:#18324b;font-family:Arial,Helvetica,sans-serif"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:640px;margin:0 auto;border-collapse:collapse;background:#fff;border:1px solid #dce4ec"><tr><td style="padding:20px 26px;background:#071f3d;border-bottom:4px solid #d7ad45"><strong style="color:#fff;font-size:22px;letter-spacing:1px">MATRIX</strong><p style="margin:6px 0 0;color:#d9e5f1;font-size:10px;letter-spacing:1px">SHOP · DISCOVER · TRADE</p><p style="margin:8px 0 0;color:#fff;font-size:10px">${escapeMarketplaceHtml(eyebrow)}</p></td></tr><tr><td style="padding:26px">${bodyHtml}<p style="margin:24px 0 0;padding-top:14px;border-top:1px solid #e6ebf0;color:#718096;font-size:11px;line-height:1.5">${escapeMarketplaceHtml(footerText)}</p></td></tr></table></body></html>`
+}
+
 function renderContactUnlockConfirmation(input: MarketplaceEmailInput): { subject: string; text: string; html: string } {
   const payerName = safeValue(input.data.payerName, 120) || 'Customer'
   const listingTitle = safeValue(input.data.title, 160) || 'Marketplace listing'
@@ -131,7 +135,8 @@ function renderContactUnlockConfirmation(input: MarketplaceEmailInput): { subjec
     '',
     'MarketHub Kenya | This message confirms a verified M-PESA transaction. Never share your M-PESA PIN or one-time codes.',
   ].join('\n\n')
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeMarketplaceHtml(eventCopy.contact_unlock_payment_success.subject)}</title></head><body style="margin:0;padding:24px 12px;background:#f1f4f2;color:#1d2b24;font-family:Arial,Helvetica,sans-serif"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:620px;margin:0 auto;border-collapse:collapse;background:#fff;border:1px solid #dce5df"><tr><td style="padding:22px 28px;background:#123d2b;color:#fff"><div style="font-size:17px;font-weight:700;letter-spacing:.4px">MarketHub Kenya</div><div style="margin-top:5px;color:#d9e8df;font-size:11px;text-transform:uppercase">Verified payment confirmation</div></td></tr><tr><td style="padding:28px"><p style="margin:0 0 8px;color:#53645a;font-size:14px">Hello ${escapeMarketplaceHtml(payerName)},</p><h1 style="margin:0 0 12px;color:#173b29;font-size:22px;line-height:1.3">Contact access confirmed</h1><p style="margin:0 0 22px;color:#53645a;font-size:14px;line-height:1.65">${escapeMarketplaceHtml(eventCopy.contact_unlock_payment_success.intro)}</p><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #e0e7e2;background:#f8faf8"><tr><th align="left" style="padding:10px 12px;color:#68756f;font-size:13px;font-weight:600">Listing</th><td style="padding:10px 12px;color:#1d2b24;font-size:13px">${escapeMarketplaceHtml(listingTitle)}</td></tr>${reference ? `<tr><th align="left" style="padding:8px 12px;color:#68756f;font-size:13px;font-weight:600">Payment reference</th><td style="padding:8px 12px;color:#1d2b24;font-size:13px">${escapeMarketplaceHtml(reference)}</td></tr>` : ''}${amount ? `<tr><th align="left" style="padding:8px 12px;color:#68756f;font-size:13px;font-weight:600">Amount paid</th><td style="padding:8px 12px;color:#1d2b24;font-size:13px">KSh ${escapeMarketplaceHtml(amount)}</td></tr>` : ''}</table><h2 style="margin:25px 0 8px;color:#173b29;font-size:16px">Seller contact details</h2><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #e0e7e2">${sellerHtml || '<tr><td style="padding:12px;color:#53645a;font-size:13px">Contact the seller from the listing page.</td></tr>'}</table><p style="margin:24px 0 0;padding-top:16px;border-top:1px solid #e4e9e5;color:#68756f;font-size:11px;line-height:1.6">This message confirms a verified M-PESA transaction. MarketHub will never ask for your M-PESA PIN or one-time codes. For assistance, reply to this email.</p></td></tr></table></body></html>`
+  const body = `<p style="margin:0 0 8px;color:#62748a;font-size:13px">Hello ${escapeMarketplaceHtml(payerName)},</p><h1 style="margin:0 0 12px;color:#102b48;font-size:22px;line-height:1.3">Contact access confirmed</h1><p style="margin:0 0 22px;color:#52677c;font-size:14px;line-height:1.65">${escapeMarketplaceHtml(eventCopy.contact_unlock_payment_success.intro)}</p><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #dce4ec;background:#f7f9fb"><tr><th align="left" style="padding:10px 12px;color:#68798b;font-size:13px;font-weight:600">Listing</th><td style="padding:10px 12px;color:#18324b;font-size:13px">${escapeMarketplaceHtml(listingTitle)}</td></tr>${reference ? `<tr><th align="left" style="padding:8px 12px;color:#68798b;font-size:13px;font-weight:600">Payment reference</th><td style="padding:8px 12px;color:#18324b;font-size:13px">${escapeMarketplaceHtml(reference)}</td></tr>` : ''}${amount ? `<tr><th align="left" style="padding:8px 12px;color:#68798b;font-size:13px;font-weight:600">Amount paid</th><td style="padding:8px 12px;color:#18324b;font-size:13px">KSh ${escapeMarketplaceHtml(amount)}</td></tr>` : ''}</table><h2 style="margin:25px 0 8px;color:#102b48;font-size:16px">Seller contact details</h2><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #dce4ec">${sellerHtml || '<tr><td style="padding:12px;color:#62748a;font-size:13px">Contact the seller from the listing page.</td></tr>'}</table>`
+  const html = renderMatrixEmailShell(eventCopy.contact_unlock_payment_success.subject, 'VERIFIED PAYMENT', body, 'This message confirms a verified M-PESA transaction. MATRIX will never ask for your PIN or one-time codes.')
   return { subject: eventCopy.contact_unlock_payment_success.subject, text, html }
 }
 
@@ -142,7 +147,7 @@ export function renderMarketplaceEmail(input: MarketplaceEmailInput): { subject:
     const period = safeValue(input.data.period, 7)
     const amountKes = typeof input.data.amountKes === 'number' ? input.data.amountKes : Number(input.data.amountKes ?? 0)
     const text = `${copy.intro}\n\nInvoice: ${reference}\nBilling period: ${period}\nAmount: KSh ${amountKes.toLocaleString('en-KE')}\n\nMarketHub Kenya`
-    const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escapeMarketplaceHtml(copy.subject)}</title></head><body style="margin:0;background:#f2f5f0;color:#25332d;font-family:Arial,Helvetica,sans-serif"><main style="max-width:600px;margin:32px auto;padding:32px;background:#fff;border:1px solid #dce5dc"><p style="color:#1c6b45;font-weight:700">MarketHub Kenya</p><p>${escapeMarketplaceHtml(copy.intro)}</p><p><strong>Invoice:</strong> ${escapeMarketplaceHtml(reference)}</p><p><strong>Billing period:</strong> ${escapeMarketplaceHtml(period)}</p><p><strong>Amount:</strong> KSh ${escapeMarketplaceHtml(amountKes.toLocaleString('en-KE'))}</p></main></body></html>`
+    const html = renderMatrixEmailShell(copy.subject, 'SHOP RENTAL · INVOICE', `<h1 style="margin:0 0 14px;color:#102b48;font-size:22px">${escapeMarketplaceHtml(copy.subject)}</h1><p style="margin:0 0 16px;color:#52677c;font-size:14px;line-height:1.6">${escapeMarketplaceHtml(copy.intro)}</p><p><strong>Invoice:</strong> ${escapeMarketplaceHtml(reference)}</p><p><strong>Billing period:</strong> ${escapeMarketplaceHtml(period)}</p><p><strong>Amount:</strong> KSh ${escapeMarketplaceHtml(amountKes.toLocaleString('en-KE'))}</p>`)
     return { subject: copy.subject, text, html }
   }
   if (input.kind === 'contact_unlock_payment_success') return renderContactUnlockConfirmation(input)
@@ -175,7 +180,7 @@ export function renderMarketplaceEmail(input: MarketplaceEmailInput): { subject:
     return {
       subject: copy.subject,
       text: `${details.join('\n\n')}\n\nMarketHub Kenya`,
-      html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeMarketplaceHtml(copy.subject)}</title></head><body style="margin:0;background:#f2f5f0;color:#25332d;font-family:Arial,Helvetica,sans-serif"><main style="max-width:600px;margin:32px auto;padding:32px;background:#fff;border:1px solid #dce5dc"><p style="margin:0 0 24px;color:#1c6b45;font-weight:700">MarketHub Kenya</p>${htmlDetails}${actionLink}<p style="margin:28px 0 0;color:#65736a;font-size:13px">This is an automated marketplace notification. Do not reply with payment credentials or one-time codes.</p></main></body></html>`,
+      html: renderMatrixEmailShell(copy.subject, 'MARKETPLACE · SHOP APPLICATION', `${htmlDetails}${actionLink}`),
     }
   }
   if (input.kind === 'admin_custom_message') {
@@ -187,7 +192,7 @@ export function renderMarketplaceEmail(input: MarketplaceEmailInput): { subject:
     return {
       subject,
       text: `${body}\n\nMarketHub Kenya`,
-      html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeMarketplaceHtml(subject)}</title></head><body style="margin:0;background:#f2f5f0;color:#25332d;font-family:Arial,Helvetica,sans-serif"><main style="max-width:600px;margin:32px auto;padding:32px;background:#fff;border:1px solid #dce5dc"><p style="margin:0 0 24px;color:#1c6b45;font-weight:700">MarketHub Kenya</p>${htmlBody}<p style="margin:28px 0 0;color:#65736a;font-size:13px">This message was sent by an authorized MarketHub administrator.</p></main></body></html>`,
+      html: renderMatrixEmailShell(subject, 'MARKETPLACE · ADMIN MESSAGE', htmlBody, 'This message was sent by an authorized MATRIX administrator.'),
     }
   }
   const name = safeValue(input.data.name, 120)
@@ -216,7 +221,7 @@ export function renderMarketplaceEmail(input: MarketplaceEmailInput): { subject:
   return {
     subject: copy.subject,
     text: `${details.join('\n\n')}\n\nMarketHub Kenya`,
-    html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeMarketplaceHtml(copy.subject)}</title></head><body style="margin:0;background:#f2f5f0;color:#25332d;font-family:Arial,Helvetica,sans-serif"><main style="max-width:600px;margin:32px auto;padding:32px;background:#fff;border:1px solid #dce5dc"><p style="margin:0 0 24px;color:#1c6b45;font-weight:700">MarketHub Kenya</p>${htmlDetails}${actionLink}<p style="margin:28px 0 0;color:#65736a;font-size:13px">This is an automated marketplace notification. Do not reply with payment credentials or one-time codes.</p></main></body></html>`,
+    html: renderMatrixEmailShell(copy.subject, 'MARKETPLACE · ACCOUNT NOTICE', `${htmlDetails}${actionLink}`),
   }
 }
 
@@ -251,7 +256,38 @@ function validRecipient(value: string): boolean {
   return value.length <= 254 && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(value)
 }
 
-export function getMarketplaceEmailProviderStatus(env: NodeJS.ProcessEnv = process.env): { provider: string; configured: boolean; code: string | null } {
+function emailAddressFromHeader(value: string | undefined): string | undefined {
+  if (!value) return undefined
+  return value.match(/<\s*([^<>]+)\s*>/)?.[1]?.trim() ?? value.trim()
+}
+
+function emailNameFromHeader(value: string | undefined): string | undefined {
+  if (!value) return undefined
+  const match = value.match(/^\s*"?([^<>\"]+?)"?\s*<[^<>]+>\s*$/)
+  return match?.[1]?.trim()
+}
+
+function sharedMarketplaceEmailEnvironment(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const provider = source.MARKETPLACE_EMAIL_PROVIDER && source.MARKETPLACE_EMAIL_PROVIDER !== 'disabled'
+    ? source.MARKETPLACE_EMAIL_PROVIDER
+    : source.EMAIL_PROVIDER ?? source.MARKETPLACE_EMAIL_PROVIDER ?? 'disabled'
+  return {
+    ...source,
+    MARKETPLACE_EMAIL_PROVIDER: provider,
+    MARKETPLACE_BREVO_SMTP_HOST: source.MARKETPLACE_BREVO_SMTP_HOST ?? source.SMTP_HOST,
+    MARKETPLACE_BREVO_SMTP_PORT: source.MARKETPLACE_BREVO_SMTP_PORT ?? source.SMTP_PORT,
+    MARKETPLACE_BREVO_SMTP_USER: source.MARKETPLACE_BREVO_SMTP_USER ?? source.SMTP_USER,
+    MARKETPLACE_BREVO_SMTP_PASSWORD: source.MARKETPLACE_BREVO_SMTP_PASSWORD ?? source.SMTP_PASS,
+    MARKETPLACE_BREVO_SMTP_SECURE: source.MARKETPLACE_BREVO_SMTP_SECURE ?? source.SMTP_SECURE,
+    MARKETPLACE_BREVO_SMTP_REQUIRE_TLS: source.MARKETPLACE_BREVO_SMTP_REQUIRE_TLS ?? source.SMTP_REQUIRE_TLS,
+    MARKETPLACE_BREVO_FROM_EMAIL: source.MARKETPLACE_BREVO_FROM_EMAIL ?? emailAddressFromHeader(source.EMAIL_FROM),
+    MARKETPLACE_BREVO_FROM_NAME: source.MARKETPLACE_BREVO_FROM_NAME ?? emailNameFromHeader(source.EMAIL_FROM) ?? 'MATRIX',
+    MARKETPLACE_EMAIL_REPLY_TO: source.MARKETPLACE_EMAIL_REPLY_TO ?? source.EMAIL_REPLY_TO,
+  }
+}
+
+export function getMarketplaceEmailProviderStatus(environment: NodeJS.ProcessEnv = process.env): { provider: string; configured: boolean; code: string | null } {
+  const env = sharedMarketplaceEmailEnvironment(environment)
   const provider = env.MARKETPLACE_EMAIL_PROVIDER ?? 'disabled'
   if (env.NODE_ENV === 'production' && provider !== 'smtp') return { provider, configured: false, code: 'BREVO_SMTP_REQUIRED' }
   if (provider === 'smtp') return { provider, configured: brevoConfig(env) !== null, code: brevoConfig(env) ? null : 'BREVO_SMTP_NOT_CONFIGURED' }
@@ -297,7 +333,7 @@ async function sendWithResend(message: MailMessage, env: NodeJS.ProcessEnv, depe
 }
 
 export async function sendMarketplaceEmail(input: MarketplaceEmailInput, dependencies: Dependencies = {}): Promise<MarketplaceEmailDelivery> {
-  const env = dependencies.env ?? process.env
+  const env = sharedMarketplaceEmailEnvironment(dependencies.env ?? process.env)
   if (!validRecipient(input.to)) return { status: 'failed', code: 'INVALID_RECIPIENT' }
   const rendered = renderMarketplaceEmail(input)
   const provider = env.MARKETPLACE_EMAIL_PROVIDER ?? 'disabled'

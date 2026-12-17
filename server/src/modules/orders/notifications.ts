@@ -72,21 +72,19 @@ async function dispatchOrderEmail(orderId: number, kind: OrderEmailKind) {
     if (!loaded) return
     const message = renderOrderEmail(kind, loaded.details)
     const deliveries = []
-    if (loaded.details.customerEmail) {
+    if (kind === 'admin_order_placed') {
+      if (env.ADMIN_NOTIFICATION_EMAIL) deliveries.push(sendTransactionalEmail({
+        to: env.ADMIN_NOTIFICATION_EMAIL,
+        ...message,
+        notificationType: 'admin_order_placed',
+        orderId,
+      }))
+    } else if (loaded.details.customerEmail) {
       deliveries.push(sendTransactionalEmail({
         to: loaded.details.customerEmail,
         ...message,
-        notificationType: kind === 'admin_order_placed' ? 'order_created' : kind,
+        notificationType: kind,
         userId: loaded.userId ?? undefined,
-        orderId,
-      }))
-    }
-    if (kind === 'order_created' && env.ADMIN_NOTIFICATION_EMAIL) {
-      const adminMessage = renderOrderEmail('admin_order_placed', loaded.details)
-      deliveries.push(sendTransactionalEmail({
-        to: env.ADMIN_NOTIFICATION_EMAIL,
-        ...adminMessage,
-        notificationType: 'admin_order_placed',
         orderId,
       }))
     }
@@ -97,7 +95,7 @@ async function dispatchOrderEmail(orderId: number, kind: OrderEmailKind) {
 }
 
 export function notifyOrderPlaced(orderId: number) {
-  return dispatchOrderEmail(orderId, 'order_created')
+  return dispatchOrderEmail(orderId, 'admin_order_placed')
 }
 
 export function notifyOrderPaid(orderId: number) {

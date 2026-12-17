@@ -174,8 +174,24 @@ marketplaceSellerAuthRouter.post('/seller/signup', signupLimiter, async (request
     return
   }
   try {
-    const [existingAccount] = await database.select({ id: marketplaceSellerAccounts.id }).from(marketplaceSellerAccounts).where(eq(marketplaceSellerAccounts.email, parsed.data.email)).limit(1)
+    const [existingAccount] = await database.select({ id: marketplaceSellerAccounts.id, status: marketplaceSellerAccounts.status }).from(marketplaceSellerAccounts).where(eq(marketplaceSellerAccounts.email, parsed.data.email)).limit(1)
     if (existingAccount) {
+      if (existingAccount.status === 'pending') {
+        const [seller] = await database.select({ name: marketplaceSellers.name }).from(marketplaceSellers)
+          .where(eq(marketplaceSellers.accountId, existingAccount.id)).limit(1)
+        if (seller) {
+          const rawToken = randomBytes(32).toString('base64url')
+          await database.transaction(async (transaction) => {
+            await transaction.insert(marketplaceSellerVerificationTokens).values({ sellerAccountId: existingAccount.id, tokenHash: tokenHash(rawToken), expiresAt: new Date(Date.now() + verificationLifetimeMs) })
+            await enqueueMarketplaceEmail(transaction, {
+              eventKey: `seller-account:${existingAccount.id}:verify:${Date.now()}`,
+              to: parsed.data.email,
+              kind: 'seller_account_verification',
+              data: { name: seller.name, actionUrl: verificationUrl(rawToken) },
+            })
+          })
+        }
+      }
       response.status(202).json({ data: { pendingVerification: true } })
       return
     }
