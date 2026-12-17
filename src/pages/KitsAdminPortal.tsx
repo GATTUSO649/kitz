@@ -782,10 +782,10 @@ function DeliveryModule() {
   useEffect(() => { void load() }, [])
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const form = new FormData(event.currentTarget)
+    const formElement = event.currentTarget
+    const form = new FormData(formElement)
     try {
       await kitsAdminRequest<{ id: number }>('/api/v1/admin/delivery/zones', { method: 'POST', body: JSON.stringify({ name: String(form.get('name')).trim(), fee: '0.00', active: form.get('active') === 'on' }) })
-      const formElement = event.currentTarget
       formElement.reset()
       await load()
     } catch (issue) { setError(issue instanceof Error ? issue.message : 'Delivery zone could not be created.') }
