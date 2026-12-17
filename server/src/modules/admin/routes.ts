@@ -24,6 +24,7 @@ import { loadAdministratorPermissions, isAdministratorRole } from './permissions
 import { administratorPermissionsForRoute, hasAnyPermission, hasDedicatedAdministratorGuard, projectDashboardForRole } from './permission-routes.js'
 import { adminWorkflowsRouter } from './workflows.js'
 import { adminLaundryRouter } from '../laundry/routes.js'
+import { notifyOrderStatusChanged } from '../orders/notifications.js'
 import { requireFreshSuperAdminWebAuthn } from './biometrics.js'
 
 export const adminRouter = Router()
@@ -1184,6 +1185,7 @@ adminRouter.patch('/orders/:id/status', async (request, response) => {
   })
   if (result === 'missing') return response.status(404).json({ error: { code: 'ORDER_NOT_FOUND', message: 'Order not found.' } })
   if (result === 'conflict') return response.status(409).json({ error: { code: 'ORDER_STATUS_CONFLICT', message: 'The order cannot make that status transition.' } })
+  void notifyOrderStatusChanged(id.data)
   const actor = authenticatedAdmin(request)
   if (actor) await recordAdminAudit(actor.id, `order.${input.data.status}`, 'order', String(id.data))
   response.json({ data: { id: id.data, status: input.data.status } })

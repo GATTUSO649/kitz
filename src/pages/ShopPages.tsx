@@ -125,6 +125,25 @@ function ProductsGrid({ products, onSave, onAdd, portalMode = false, whatsappNum
   return <div className={`product-grid${listView ? ' is-list-view' : ''}`}>{products.map((product) => <KitProductCard key={product.id} product={product} onSave={onSave} onAdd={(selectedProduct, variant) => onAdd?.(selectedProduct, variant)} portalMode={portalMode} whatsappNumber={whatsappNumber} />)}</div>
 }
 
+function RecommendedKitsGrid({ products, portalMode }: { products: ShopProduct[]; portalMode: boolean }) {
+  return <div className="product-recommend-grid">{products.map((product) => {
+    const productPath = `${portalMode ? '/account/marketplace' : ''}/products/${product.slug}`
+    const availablePrices = product.variants.filter((variant) => variant.stock > 0).map((variant) => Number(variant.price ?? product.salePrice ?? product.price))
+    const startingPrice = availablePrices.length ? Math.min(...availablePrices) : Number(product.salePrice ?? product.price)
+    return <article className="product-recommend-card" key={product.id}>
+      <Link className="product-recommend-image" to={productPath} aria-label={`View ${product.name}`}>
+        {product.imageUrl ? <StoreImage src={product.imageUrl} alt={product.name} width={240} height={280} /> : <span>Image unavailable</span>}
+      </Link>
+      <div className="product-recommend-copy">
+        <span>{[product.team?.name, product.league?.name].filter(Boolean).join(' · ') || 'Football kit'}</span>
+        <h3><Link to={productPath}>{product.name}</Link></h3>
+        <strong>From {money.format(startingPrice)}</strong>
+      </div>
+      <Link className="product-recommend-view" to={productPath}>View kit <ArrowRight size={15} /></Link>
+    </article>
+  })}</div>
+}
+
 function ProductGridSkeleton({ label = 'Loading jerseys' }: { label?: string }) {
   return <div className="product-grid" role="status" aria-label={label}>{Array.from({ length: 6 }, (_, index) => <div className="product-skeleton" key={index}><div /><span /><span /></div>)}</div>
 }
@@ -870,6 +889,6 @@ export function ProductPage({ onAdd, onBuyNow, onSave, accountUser, portalMode =
       <form className="product-review-form" onSubmit={(event) => void submitReview(event)}><h3>Rate this jersey</h3><fieldset><legend>Your rating</legend><div className="product-rating-picker">{[1, 2, 3, 4, 5].map((rating) => <button type="button" key={rating} aria-label={`${rating} ${rating === 1 ? 'star' : 'stars'}`} aria-pressed={reviewRating === rating} onClick={() => setReviewRating(rating)}><Star size={22} fill={rating <= reviewRating ? 'currentColor' : 'none'} /></button>)}</div></fieldset><label>Your review<textarea value={reviewBody} onChange={(event) => setReviewBody(event.target.value)} minLength={10} maxLength={2000} required rows={4} placeholder="What do you think of the fit, fabric, and finish?" /></label>{reviewError && <p className="product-review-error" role="alert">{reviewError}{reviewNeedsLogin && <> <Link to={`/login?returnTo=${encodeURIComponent(pathname)}`}>Sign in to continue</Link>.</>}</p>}{reviewMessage && <p className="product-review-success" role="status">{reviewMessage}</p>}<button className="button button-green" type="submit" disabled={reviewBusy}>{reviewBusy ? 'Submitting…' : 'Submit review'} <ArrowRight size={15} /></button><small>Sign in to submit. Your next review for this jersey will update your existing rating.</small></form>
     </section>
     <section className="product-description-section" id="product-description" aria-labelledby="product-description-title"><h2 id="product-description-title">About this kit</h2><div className="product-description-card"><div className="product-description-scroll" role="region" aria-label={`${product.name} description`} tabIndex={0}><p>{product.description}</p></div></div></section>
-    <section className="product-recommend-section" id="product-recommend" aria-labelledby="product-recommend-title"><div className="product-recommend-heading"><div><span className="eyebrow">Keep exploring</span><h2 id="product-recommend-title">Recommended kits</h2></div><Link className="text-link" to={portalMode ? '/account/marketplace' : '/marketplace'}>Browse all kits <ArrowRight size={14} /></Link></div>{recommendationsQuery.isPending ? <div className="catalogue-state"><strong>Finding more kits…</strong></div> : recommendationsQuery.isError ? <div className="catalogue-state error-state"><strong>Recommendations unavailable</strong><span>{recommendationsQuery.error.message}</span></div> : recommendationsQuery.data?.length ? <ProductsGrid products={recommendationsQuery.data} onSave={onSave} onAdd={portalMode ? undefined : (recommended) => { const variant = recommended.variants.find((item) => item.stock > 0); if (variant) onAdd(recommended, [{ variant, quantity: 1 }]) }} portalMode={portalMode} whatsappNumber={whatsappNumber} /> : <div className="catalogue-state"><strong>No other kits to recommend yet.</strong><span>Check back as more kits are added.</span></div>}</section>
+    <section className="product-recommend-section" id="product-recommend" aria-labelledby="product-recommend-title"><div className="product-recommend-heading"><div><span className="eyebrow">Keep exploring</span><h2 id="product-recommend-title">Recommended kits</h2></div><Link className="text-link" to={portalMode ? '/account/marketplace' : '/marketplace'}>Browse all kits <ArrowRight size={14} /></Link></div>{recommendationsQuery.isPending ? <div className="catalogue-state"><strong>Finding more kits…</strong></div> : recommendationsQuery.isError ? <div className="catalogue-state error-state"><strong>Recommendations unavailable</strong><span>{recommendationsQuery.error.message}</span></div> : recommendationsQuery.data?.length ? <RecommendedKitsGrid products={recommendationsQuery.data} portalMode={portalMode} /> : <div className="catalogue-state"><strong>No other kits to recommend yet.</strong><span>Check back as more kits are added.</span></div>}</section>
   </section>
 }

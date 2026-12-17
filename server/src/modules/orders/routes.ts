@@ -9,6 +9,7 @@ import { applicationSettings, auditLogs, deliveryZones, inventoryMovements, mark
 import { authenticate, authenticatedUser } from '../../middleware/authenticate.js'
 import { isAdminOnline, publishChatMessage } from '../../realtime/chat-events.js'
 import { callbackFailureStatus, canVerifySuccessfulStkPayment, DarajaRequestError, darajaCallbackRoute, initiateStkPush, isDarajaConfigured, isFinalDarajaPaymentStatus, isValidCallbackToken, normalizeKenyanPhone, parseDarajaTimestamp, parseStkCallback, queryStkPush, resolveDarajaShortcodes } from './daraja.js'
+import { notifyOrderPaid, notifyOrderPlaced } from './notifications.js'
 
 export const ordersRouter = Router()
 
@@ -257,9 +258,11 @@ ordersRouter.post('/orders/guest', rejectCrossOrigin, guestCheckoutLimiter, asyn
           sizeSnapshot: item.size, customizationSnapshot: null, quantity: item.quantity, unitPrice: (item.priceCents / 100).toFixed(2),
         })
       }
-      return { orderNumber, status: 'pending_payment' as const, paymentMethod: 'mpesa' as const, subtotal: fromCents(subtotalCents), discount: fromCents(discountCents), total: fromCents(totalCents) }
+      return { id: orderId, orderNumber, status: 'pending_payment' as const, paymentMethod: 'mpesa' as const, subtotal: fromCents(subtotalCents), discount: fromCents(discountCents), total: fromCents(totalCents) }
     })
-    response.status(201).json({ data: order })
+    void notifyOrderPlaced(order.id)
+    const { id: _orderId, ...orderResponse } = order
+    response.status(201).json({ data: orderResponse })
   } catch (error) {
     if (error instanceof OrderRequestError) return response.status(error.status).json({ error: { code: error.code, message: error.message } })
     throw error
@@ -449,10 +452,12 @@ ordersRouter.post('/orders', rejectCrossOrigin, authenticate, async (request, re
         longitude: location.longitude,
         deliveredAt: isAdminOnline() ? new Date() : null,
       })
-      return { orderNumber, conversationId, status: 'pending_payment' as const, paymentMethod: input.data.paymentMethod, subtotal: fromCents(subtotalCents), deliveryFee: fromCents(deliveryFeeCents), discount: fromCents(discountCents), total: fromCents(totalCents) }
+      return { id: orderId, orderNumber, conversationId, status: 'pending_payment' as const, paymentMethod: input.data.paymentMethod, subtotal: fromCents(subtotalCents), deliveryFee: fromCents(deliveryFeeCents), discount: fromCents(discountCents), total: fromCents(totalCents) }
     })
+    void notifyOrderPlaced(order.id)
     publishChatMessage({ conversationId: order.conversationId, customerId: auth.userId, senderType: 'customer' })
-    response.status(201).json({ data: order })
+    const { id: _orderId, ...orderResponse } = order
+    response.status(201).json({ data: orderResponse })
   } catch (error) {
     if (error instanceof OrderRequestError) {
       response.status(error.status).json({ error: { code: error.code, message: error.message } })
@@ -758,7 +763,7 @@ ordersRouter.post(darajaCallbackRoute, async (request, response) => {
   }
 
   try {
-    await db.transaction(async (transaction) => {
+    const paymentVerified = await db.transaction(async (transaction) => {
       const paymentUpdate = await transaction.update(payments).set({
         status: 'succeeded',
         providerResultCode: resultCode,
@@ -767,7 +772,7 @@ ordersRouter.post(darajaCallbackRoute, async (request, response) => {
         transactionAt,
         verificationMessage: 'Payment was verified against the Daraja STK query and matched this order.',
       }).where(and(eq(payments.id, payment.id), eq(payments.status, 'pending'))).returning({ id: payments.id })
-      if (paymentUpdate.length !== 1) return
+      if (paymentUpdate.length !== 1) return false
       const orderUpdate = await transaction.update(orders).set({ status: 'paid' })
         .where(and(eq(orders.id, order.id), eq(orders.status, 'pending_payment')))
         .returning({ id: orders.id })
@@ -806,7 +811,9 @@ ordersRouter.post(darajaCallbackRoute, async (request, response) => {
         audienceType: 'system',
       }).returning({ id: notificationCampaigns.id })
       if (order.userId !== null) await transaction.insert(notificationRecipients).values({ campaignId: notificationId, userId: order.userId })
+      return true
     })
+    if (paymentVerified) void notifyOrderPaid(order.id)
   } catch (error) {
     if (!(error instanceof OrderRequestError) || error.code !== 'INSUFFICIENT_STOCK') throw error
     await db.update(payments).set({
