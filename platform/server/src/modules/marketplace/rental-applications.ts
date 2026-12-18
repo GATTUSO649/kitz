@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { database } from '../../database/connection.js'
 import { marketplaceAdminUsers, marketplaceAuditLogs, marketplaceCategories, marketplaceCounties, marketplaceProductImages, marketplaceProductViews, marketplaceProducts, marketplaceRentalAssignments, marketplaceRentalInvoices, marketplaceRentalMaintenance, marketplaceRentalNotifications, marketplaceRentalPayments, marketplaceRentalPlans, marketplaceRentalTenancies, marketplaceRentalUnits, marketplaceSellerAccounts, marketplaceSellerSessions, marketplaceSellers, marketplaceShopActivationTokens, marketplaceShopCategories, marketplaceShopRentalApplicationHistory, marketplaceShopRentalApplications, marketplaceShops, marketplaceShopSubscriptions } from '../../database/schema.js'
 import { normalizeKenyanPhone } from './security.js'
+import { isRentalProductPendingApproval, rentalProductDisplayStatus } from './rental-seller.js'
 import { enqueueMarketplaceEmail } from '../email/outbox.js'
 import { requireMarketplacePermission, type MarketplaceAdminSession } from '../admin/marketplace-auth.js'
 
@@ -434,7 +435,8 @@ rentalAdminRouter.get('/shop-rental/products', requireRentalAdmin(), async (requ
   if (!input.success) return response.status(400).json({ error: { code: 'INVALID_RENTAL_PRODUCT_QUERY', message: 'Product filters are invalid.' } })
   try {
     const conditions = [ne(marketplaceProducts.status, 'removed')]
-    if (input.data.status) conditions[0] = eq(marketplaceProducts.status, input.data.status)
+    if (input.data.status === 'pending_approval') conditions[0] = inArray(marketplaceProducts.status, ['pending_payment', 'pending_approval'])
+    else if (input.data.status) conditions[0] = eq(marketplaceProducts.status, input.data.status)
     if (input.data.q) conditions.push(or(ilike(marketplaceProducts.title, `%${input.data.q}%`), ilike(marketplaceShops.name, `%${input.data.q}%`), ilike(marketplaceSellers.name, `%${input.data.q}%`))!)
     const where = and(...conditions)
     const [rows, totals] = await Promise.all([
@@ -447,7 +449,7 @@ rentalAdminRouter.get('/shop-rental/products', requireRentalAdmin(), async (requ
     const images = productIds.length ? await database.select({ productId: marketplaceProductImages.productId, imageUrl: marketplaceProductImages.imageUrl, isPrimary: marketplaceProductImages.isPrimary }).from(marketplaceProductImages).where(inArray(marketplaceProductImages.productId, productIds)).orderBy(desc(marketplaceProductImages.isPrimary), marketplaceProductImages.sortOrder) : []
     const imageByProduct = new Map<string, string>()
     for (const image of images) if (!imageByProduct.has(image.productId)) imageByProduct.set(image.productId, image.imageUrl)
-    response.json({ data: rows.map((row) => ({ ...row, imageUrl: imageByProduct.get(row.id) ?? null })), pagination: { page: input.data.page, limit: input.data.limit, total: Number(totals[0]?.total ?? 0), hasMore: input.data.page * input.data.limit < Number(totals[0]?.total ?? 0) } })
+    response.json({ data: rows.map((row) => ({ ...row, status: rentalProductDisplayStatus(row.status), imageUrl: imageByProduct.get(row.id) ?? null })), pagination: { page: input.data.page, limit: input.data.limit, total: Number(totals[0]?.total ?? 0), hasMore: input.data.page * input.data.limit < Number(totals[0]?.total ?? 0) } })
   } catch (error) { next(error) }
 })
 

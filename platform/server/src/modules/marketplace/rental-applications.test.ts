@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { applicationReference, rentalMaintenanceStatusAllowed, shopApplicationDuplicateKey, shopSlugFromName } from './rental-applications.js'
-import { rentalPaymentPhone, rentalPaymentReference, rentalShopLoginEligible } from './rental-seller.js'
+import { isRentalProductPendingApproval, rentalPaymentPhone, rentalPaymentReference, rentalProductDisplayStatus, rentalProductPendingReviewStorageStatus, rentalShopLoginEligible } from './rental-seller.js'
 
 test('shop rental references are opaque and non-empty', () => {
   const first = applicationReference()
@@ -34,6 +34,13 @@ test('rental payment references and Kenyan phone normalization are stable', () =
   assert.equal(rentalPaymentPhone('0712345678'), '254712345678')
   assert.equal(rentalPaymentPhone('+254712345678'), '254712345678')
   assert.throws(() => rentalPaymentPhone('1234'), /valid Kenyan mobile number/)
+})
+
+test('rental product approval uses the existing database state and displays as pending approval', () => {
+  assert.equal(rentalProductPendingReviewStorageStatus, 'pending_payment')
+  assert.equal(isRentalProductPendingApproval('pending_payment'), true)
+  assert.equal(isRentalProductPendingApproval('pending_approval'), true)
+  assert.equal(rentalProductDisplayStatus('pending_payment'), 'pending_approval')
 })
 
 test('native application duplicate keys are stable and normalized', () => {

@@ -20,6 +20,16 @@ export function rentalPaymentPhone(phone: string): string {
   return normalizeKenyanPhone(phone)
 }
 
+export const rentalProductPendingReviewStorageStatus = 'pending_payment' as const
+
+export function isRentalProductPendingApproval(status: string): boolean {
+  return status === rentalProductPendingReviewStorageStatus || status === 'pending_approval'
+}
+
+export function rentalProductDisplayStatus(status: string): string {
+  return isRentalProductPendingApproval(status) ? 'pending_approval' : status
+}
+
 type RentalContext = {
   assignmentId: string
   assignmentReference: string
@@ -342,8 +352,7 @@ rentalSellerRouter.get('/dashboard', requireRentalSeller, async (_request, respo
       products: {
         total: productStates.reduce((total, row) => total + Number(row.total), 0),
         active: Number(productStates.find((row) => row.status === 'published')?.total ?? 0),
-        pendingApproval: Number(productStates.find((row) => row.status === 'pending_approval')?.total ?? 0),
-        pendingPayment: Number(productStates.find((row) => row.status === 'pending_payment')?.total ?? 0),
+        pendingApproval: productStates.filter((row) => isRentalProductPendingApproval(row.status)).reduce((total, row) => total + Number(row.total), 0),
         drafts: Number(productStates.find((row) => row.status === 'draft')?.total ?? 0),
         unavailable: productStates.filter((row) => ['suspended', 'expired', 'sold'].includes(row.status)).reduce((total, row) => total + Number(row.total), 0),
         views: Number(productViews[0]?.total ?? 0),
@@ -562,7 +571,7 @@ rentalSellerRouter.post('/products', requireRentalSeller, async (request, respon
         ...parsed.data,
         sellerId: seller.sellerId,
         shopId: shop.id,
-        status: 'pending_approval',
+        status: rentalProductPendingReviewStorageStatus,
         publishedAt: null,
         expiresAt,
       }).returning({ reference: marketplaceProducts.reference, slug: marketplaceProducts.slug })
@@ -687,7 +696,7 @@ rentalSellerRouter.get('/products', requireRentalSeller, async (_request, respon
     const primaryImage = new Map<string, string>()
     for (const image of images) if (!primaryImage.has(image.productId)) primaryImage.set(image.productId, marketplaceImageDeliveryUrl(image.imageUrl, 320))
     response.setHeader('Cache-Control', 'no-store')
-    response.json({ data: products.map((product) => ({ ...product, imageUrl: primaryImage.get(product.id) ?? null })) })
+    response.json({ data: products.map((product) => ({ ...product, status: rentalProductDisplayStatus(product.status), imageUrl: primaryImage.get(product.id) ?? null })) })
   } catch (error) { next(error) }
 })
 

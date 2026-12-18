@@ -590,16 +590,25 @@ test('database configuration accepts the shared postgres database only with matc
   }), /MARKETPLACE_DATABASE_SCHEMA/)
 })
 
-test('MarketHub prefers the dedicated customer URL and rejects conflicting legacy targets', () => {
-  const dedicated = getMarketplaceDatabaseConfig({
-    DATABASE_URL: 'postgresql://marketplace_app:stale-secret@db.example.supabase.co:5432/postgres',
-    MARKETPLACE_DATABASE_URL: 'postgresql://marketplace_app:approved-secret@db.example.supabase.co:5432/postgres',
+test('MarketHub prefers DATABASE_URL and uses MARKETPLACE_DATABASE_URL only as a compatible fallback', () => {
+  const shared = getMarketplaceDatabaseConfig({
+    DATABASE_URL: 'postgresql://marketplace_app:approved-secret@db.example.supabase.co:5432/postgres',
+    MARKETPLACE_DATABASE_URL: 'postgresql://marketplace_app:stale-secret@db.example.supabase.co:5432/postgres',
     MARKETPLACE_DATABASE_NAME: 'postgres',
     MARKETPLACE_DATABASE_HOST: 'db.example.supabase.co',
     MARKETPLACE_DATABASE_SCHEMA: 'marketplace',
     NODE_ENV: 'development',
   })
-  assert.equal(dedicated?.connectionString.startsWith('postgresql://marketplace_app:approved-secret@'), true)
+  assert.equal(shared?.connectionString.startsWith('postgresql://marketplace_app:approved-secret@'), true)
+  const fallback = getMarketplaceDatabaseConfig({
+    MARKETPLACE_DATABASE_URL: 'postgresql://marketplace_app:approved-secret@db.example.supabase.co:5432/postgres',
+    MARKETPLACE_DATABASE_NAME: 'postgres',
+    MARKETPLACE_DATABASE_HOST: 'db.example.supabase.co',
+    MARKETPLACE_DATABASE_USER: 'marketplace_app',
+    MARKETPLACE_DATABASE_SCHEMA: 'marketplace',
+    NODE_ENV: 'development',
+  })
+  assert.equal(fallback?.connectionString.startsWith('postgresql://marketplace_app:approved-secret@'), true)
   assert.throws(() => getMarketplaceDatabaseConfig({
     DATABASE_URL: 'postgresql://marketplace_app:secret@db.other.supabase.co:5432/postgres',
     MARKETPLACE_DATABASE_URL: 'postgresql://marketplace_app:secret@db.example.supabase.co:5432/postgres',
@@ -633,7 +642,7 @@ test('production database configuration requires verified TLS and its CA', () =>
     NODE_ENV: 'production',
   })
   assert.deepEqual(config?.ssl, { ca: certificate, rejectUnauthorized: true })
-  assert.throws(() => getMarketplaceDatabaseConfig({ NODE_ENV: 'production' }), /MARKETPLACE_DATABASE_URL/)
+  assert.throws(() => getMarketplaceDatabaseConfig({ NODE_ENV: 'production' }), /DATABASE_URL/)
   assert.throws(() => getMarketplaceDatabaseConfig({
     DATABASE_URL: 'postgresql://postgres:secret@db.example.supabase.co:5432/postgres',
     MARKETPLACE_DATABASE_NAME: 'postgres',
