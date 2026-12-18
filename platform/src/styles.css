@@ -1842,11 +1842,12 @@ details.faq-card {
 .market-footer { flex-wrap: wrap; }
 .market-footer .market-footer-links, .market-footer .market-footer-social { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .market-footer-links a { display: inline-flex; align-items: center; gap: 5px; }
-.market-footer-social a { width: 25px; height: 25px; display: grid; place-items: center; border-radius: 50%; color: #fff; background: #0d4da2; }
-.market-footer-social a:nth-child(2) { background: #111; }
-.market-footer-social a:nth-child(3) { background: #e62117; }
-.market-footer-social a:nth-child(4) { background: #0d4da2; }
-.market-footer-social svg { width: 13px; height: 13px; }
+.market-footer-social:not(.kits-footer-social) a { width: 25px; height: 25px; display: grid; place-items: center; border-radius: 50%; color: #fff; background: #0d4da2; }
+.market-footer-social:not(.kits-footer-social) a:nth-child(2) { background: #111; }
+.market-footer-social:not(.kits-footer-social) a:nth-child(3) { background: #e62117; }
+.market-footer-social:not(.kits-footer-social) a:nth-child(4) { background: #0d4da2; }
+.market-footer-social:not(.kits-footer-social) svg { width: 13px; height: 13px; }
+.kits-footer-social .is-unconfigured { cursor: default; opacity: 0.72; }
 .payment-waiting { min-height: 210px; padding: 28px 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; color: #53645a; }
 .payment-waiting > svg { color: #0d4da2; animation: payment-spin 1.1s linear infinite; }
 .payment-waiting strong { color: #173b29; font-size: 15px; }
