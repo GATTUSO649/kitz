@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { Activity, ArrowRight, BadgeCheck, BadgeDollarSign, Box, Check, ChevronDown, CircleAlert, Clock3, CreditCard, Eye, EyeOff, LayoutDashboard, LockKeyhole, LogOut, Mail, MapPin, MessageSquareText, Package, Plus, Search, Settings, ShieldCheck, ShoppingBag, Store, Tag, Tags, Trash2, UserRound } from 'lucide-react'
+import { Activity, ArrowRight, BadgeCheck, BadgeDollarSign, Box, Check, ChevronDown, CircleAlert, Clock3, CreditCard, Eye, EyeOff, LayoutDashboard, LockKeyhole, LogOut, Mail, MapPin, MessageSquareText, Package, Plus, Settings, ShieldCheck, ShoppingBag, Store, Tag, Tags, Trash2, UserRound } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { marketplaceFetch } from './api'
 import { SiteImage } from './SiteImages'
@@ -385,12 +385,6 @@ export function MarketplaceAdminPage() {
     }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
   }, [emailPage, emailSearch, isLogin, isActivate, isVerify, listingPage, listingSearch, listingStatusFilter, navigate, paymentFrom, paymentMaxAmount, paymentMinAmount, paymentPage, paymentPurposeFilter, paymentSearch, paymentStatusFilter, paymentTo, rentalProductSearch, rentalProductStatus, revenueFrom, revenueTo, section])
-
-  function searchListings(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setListingSearch(listingSearchInput.trim())
-    if (section !== 'listings') navigate('/admin/marketplace/dashboard?section=listings')
-  }
 
   async function renewRentalTenancy(item: RentalTenancy) {
     setBusy(true)
@@ -1075,7 +1069,7 @@ export function MarketplaceAdminPage() {
   return <div className="admin-app">
     <MarketplaceAdminSidebar section={section} permissions={admin?.permissions ?? []} onLogout={() => void logout()} />
     <main className="admin-main">
-      <header className="admin-topbar">{!isRentalAdmin && admin?.permissions.includes('listings:manage') && <form className="admin-listing-search" onSubmit={searchListings}><label><Search /><input value={listingSearchInput} onChange={(event) => setListingSearchInput(event.target.value)} placeholder="Search marketplace listings" aria-label="Search marketplace listings" /></label><button type="submit">Search</button></form>}<div><span className="admin-status"><Activity /> {isRentalAdmin ? 'Rental administration' : 'Marketplace'}</span><span className="admin-user"><b>{admin?.role.replaceAll('_', ' ') ?? 'Admin'}</b><small>{admin?.email}</small></span><ChevronDown size={15} /></div></header>
+      <header className="admin-topbar"><Link className="admin-header-location" to={portalBase}><SiteImage slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" /><span>{isRentalAdmin ? 'RENTAL ADMIN' : 'MARKETPLACE ADMIN'}</span></Link><div><span className="admin-status"><ShieldCheck /> {isRentalAdmin ? 'Rental administration' : 'Marketplace administration'}</span><span className="admin-user"><b>{admin?.role.replaceAll('_', ' ') ?? 'Admin'}</b><small>{admin?.email}</small></span><ChevronDown size={15} /></div></header>
       <section className="admin-workspace"><div className="admin-page-title"><div><span>MARKETPLACE OPERATIONS</span><h1>{title}</h1></div><p><MapPin size={14} /> Kenya</p></div>
         {error && <div className="admin-alert" role="alert"><CircleAlert size={16} />{error}</div>}
         {loading ? <div className="admin-loading">Loading marketplace data…</div> : section === 'dashboard' ? <>

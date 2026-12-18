@@ -147,7 +147,6 @@ submissionRouter.post('/submissions', listingSubmissionLimiter, optionalMarketpl
         sellerId,
         shopId: ownedShop?.id ?? null,
         condition: submission.condition,
-        specifications: submission.specifications,
         priceKes: submission.priceKes,
         negotiable: submission.negotiable,
         status: 'pending_payment',

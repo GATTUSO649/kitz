@@ -5074,6 +5074,7 @@ details.faq-card {
 .admin-sidebar::-webkit-scrollbar-track { background: #fff; }
 .admin-sidebar::-webkit-scrollbar-thumb { border: 2px solid #fff; background: #c9d3dc; }
 .admin-logo {
+  display: none;
   min-height: 42px;
   gap: 13px;
   padding: 0 8px 15px;
@@ -5136,6 +5137,26 @@ details.faq-card {
 }
 .admin-topbar > a,
 .admin-topbar .admin-status { color: #edf5ff; }
+.admin-header-location {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  color: #edf5ff;
+  text-decoration: none;
+}
+.admin-header-location img {
+  width: 142px;
+  max-height: 40px;
+  object-fit: contain;
+}
+.admin-header-location > span {
+  padding-left: 13px;
+  border-left: 1px solid #d7dfe7;
+  color: #8a6c2b;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .08em;
+}
 .admin-topbar input { color: #17314f; background: #fff; }
 .admin-topbar .admin-user { border-left-color: #ffffff45; }
 .admin-topbar .admin-user b { color: #fff; }

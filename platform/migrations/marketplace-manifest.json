@@ -124,6 +124,22 @@
       "approvalReference": null,
       "dependencies": [],
       "description": "Add verified Marketplace product reviews; rental product posting uses the existing database status."
+    },
+    {
+      "id": "20261218010000",
+      "owner": "marketplace",
+      "file": "supabase/migrations/20261218010000_marketplace_product_specifications.sql",
+      "sha256": "04F72C2A71C30C90A476259B3CD151A723C6821A5563C0E257D5CB65C15D0FBF",
+      "targetSchema": "marketplace",
+      "reviewStatus": "pending",
+      "approvalStatus": "pending",
+      "executionStatus": "pending",
+      "executionEvidence": null,
+      "approvalReference": null,
+      "dependencies": [
+        "20261218000000"
+      ],
+      "description": "Add extensible category-specific product specifications JSONB storage and filtering index."
     }
   ]
 }

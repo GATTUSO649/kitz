@@ -508,8 +508,16 @@ marketplaceSellerDataRouter.get('/seller/products', requireMarketplaceSeller, as
           .orderBy(desc(marketplacePayments.verifiedAt)).limit(100)
         : Promise.resolve([]),
       productIds.length
-        ? database.select({ id: marketplaceProductReviews.id, productId: marketplaceProductReviews.productId, rating: marketplaceProductReviews.rating, body: marketplaceProductReviews.body, customerName: marketplaceProductReviews.customerName, createdAt: marketplaceProductReviews.createdAt })
-          .from(marketplaceProductReviews).where(and(inArray(marketplaceProductReviews.productId, productIds), eq(marketplaceProductReviews.status, 'published'))).orderBy(desc(marketplaceProductReviews.createdAt)).limit(100)
+        ? (async () => {
+            try {
+              return await database.select({ id: marketplaceProductReviews.id, productId: marketplaceProductReviews.productId, rating: marketplaceProductReviews.rating, body: marketplaceProductReviews.body, customerName: marketplaceProductReviews.customerName, createdAt: marketplaceProductReviews.createdAt })
+                .from(marketplaceProductReviews).where(and(inArray(marketplaceProductReviews.productId, productIds), eq(marketplaceProductReviews.status, 'published'))).orderBy(desc(marketplaceProductReviews.createdAt)).limit(100)
+            } catch (error) {
+              const code = (error as { databaseError?: { code?: string } }).databaseError?.code
+              if (code === '42P01') return []
+              throw error
+            }
+          })()
         : Promise.resolve([]),
     ])
     const imagesByProduct = new Map<string, typeof images>()

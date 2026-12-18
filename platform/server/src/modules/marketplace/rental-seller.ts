@@ -571,7 +571,13 @@ rentalSellerRouter.post('/products', requireRentalSeller, async (request, respon
       const rows = await transaction.insert(marketplaceProducts).values({
         reference,
         slug: createListingSlug(parsed.data.title, reference),
-        ...parsed.data,
+        title: parsed.data.title,
+        description: parsed.data.description,
+        categoryId: parsed.data.categoryId,
+        subcategoryId: parsed.data.subcategoryId ?? null,
+        condition: parsed.data.condition,
+        priceKes: parsed.data.priceKes,
+        negotiable: parsed.data.negotiable,
         sellerId: seller.sellerId,
         shopId: shop.id,
         status: rentalProductSubmissionStatus,
@@ -684,7 +690,6 @@ rentalSellerRouter.get('/products', requireRentalSeller, async (_request, respon
       categoryId: marketplaceProducts.categoryId,
       category: marketplaceCategories.name,
       subcategoryId: marketplaceProducts.subcategoryId,
-      specifications: marketplaceProducts.specifications,
       createdAt: marketplaceProducts.createdAt,
       publishedAt: marketplaceProducts.publishedAt,
       updatedAt: marketplaceProducts.updatedAt,
@@ -737,7 +742,7 @@ rentalSellerRouter.patch('/products/:reference', requireRentalSeller, async (req
       if (!subcategory) return response.status(400).json({ error: { code: 'INVALID_LISTING_SUBCATEGORY', message: 'Choose a subcategory within the selected category.' } })
     }
     await database.transaction(async (transaction) => {
-      await transaction.update(marketplaceProducts).set({ ...parsed.data, subcategoryId: parsed.data.subcategoryId ?? null, updatedAt: new Date() }).where(eq(marketplaceProducts.id, product.id))
+      await transaction.update(marketplaceProducts).set({ title: parsed.data.title, description: parsed.data.description, categoryId: parsed.data.categoryId, subcategoryId: parsed.data.subcategoryId ?? null, condition: parsed.data.condition, priceKes: parsed.data.priceKes, negotiable: parsed.data.negotiable, updatedAt: new Date() }).where(eq(marketplaceProducts.id, product.id))
       await transaction.insert(marketplaceAuditLogs).values({ action: 'rental_seller.product_updated', resourceType: 'marketplace_product', resourceId: product.id, metadata: { sellerAccountId: seller.id, reference: reference.data } })
     })
     response.json({ data: { reference: reference.data, updated: true } })

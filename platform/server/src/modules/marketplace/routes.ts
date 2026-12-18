@@ -189,7 +189,6 @@ marketplaceRouter.get('/products/:slug', async (request, response, next) => {
       condition: marketplaceProducts.condition,
       priceKes: marketplaceProducts.priceKes,
       negotiable: marketplaceProducts.negotiable,
-      specifications: marketplaceProducts.specifications,
       publishedAt: marketplaceProducts.publishedAt,
       category: marketplaceCategories.name,
       subcategory: marketplaceSubcategories.name,
@@ -234,7 +233,7 @@ marketplaceRouter.get('/products/:slug', async (request, response, next) => {
       county: product.county,
       subcounty: product.subcounty,
       town: product.town,
-      specifications: product.specifications,
+      specifications: {},
       whatsapp: product.sellerWhatsapp,
       shop: product.shopId && product.shopName && product.shopSlug ? { id: product.shopId, name: product.shopName, slug: product.shopSlug } : null,
     }
@@ -409,7 +408,6 @@ marketplaceRouter.get('/shops/:slug/products', async (request, response, next) =
       condition: marketplaceProducts.condition,
       priceKes: marketplaceProducts.priceKes,
       negotiable: marketplaceProducts.negotiable,
-      specifications: marketplaceProducts.specifications,
       featured: marketplaceProducts.featured,
       publishedAt: marketplaceProducts.publishedAt,
       category: marketplaceCategories.name,
@@ -490,8 +488,14 @@ marketplaceRouter.get('/products/:slug/reviews', async (request, response, next)
   try {
     const [product] = await database.select({ id: marketplaceProducts.id }).from(marketplaceProducts).where(and(eq(marketplaceProducts.slug, slug.data), eq(marketplaceProducts.status, 'published'), gt(marketplaceProducts.expiresAt, new Date()))).limit(1)
     if (!product) return response.status(404).json({ error: { code: 'LISTING_NOT_FOUND', message: 'This listing is not available.' } })
-    const reviews = await database.select({ id: marketplaceProductReviews.id, customerName: marketplaceProductReviews.customerName, rating: marketplaceProductReviews.rating, body: marketplaceProductReviews.body, createdAt: marketplaceProductReviews.createdAt })
-      .from(marketplaceProductReviews).where(and(eq(marketplaceProductReviews.productId, product.id), eq(marketplaceProductReviews.status, 'published'))).orderBy(desc(marketplaceProductReviews.createdAt)).limit(100)
+    let reviews: { id: string; customerName: string; rating: number; body: string; createdAt: Date }[] = []
+    try {
+      reviews = await database.select({ id: marketplaceProductReviews.id, customerName: marketplaceProductReviews.customerName, rating: marketplaceProductReviews.rating, body: marketplaceProductReviews.body, createdAt: marketplaceProductReviews.createdAt })
+        .from(marketplaceProductReviews).where(and(eq(marketplaceProductReviews.productId, product.id), eq(marketplaceProductReviews.status, 'published'))).orderBy(desc(marketplaceProductReviews.createdAt)).limit(100)
+    } catch (error) {
+      const code = (error as { databaseError?: { code?: string } }).databaseError?.code
+      if (code !== '42P01') throw error
+    }
     const average = reviews.length ? reviews.reduce((total, review) => total + review.rating, 0) / reviews.length : 0
     response.setHeader('Cache-Control', 'no-store')
     response.json({ data: { averageRating: Number(average.toFixed(1)), reviewCount: reviews.length, reviews } })
@@ -514,5 +518,9 @@ marketplaceRouter.post('/products/:slug/reviews', productReviewLimiter, async (r
     const [created] = await database.insert(marketplaceProductReviews).values({ productId: product.id, paymentId: unlock.paymentId, customerName: input.data.name, rating: input.data.rating, body: input.data.body }).returning({ id: marketplaceProductReviews.id })
     if (!created) return response.status(500).json({ error: { code: 'REVIEW_CREATE_FAILED', message: 'The review could not be submitted.' } })
     response.status(201).json({ data: { id: created.id, status: 'published' } })
-  } catch (error) { next(error) }
+  } catch (error) {
+    const code = (error as { databaseError?: { code?: string } }).databaseError?.code
+    if (code === '42P01') return response.status(503).json({ error: { code: 'MARKETPLACE_REVIEWS_UNAVAILABLE', message: 'Reviews will be available after the review migration is applied.' } })
+    next(error)
+  }
 })
