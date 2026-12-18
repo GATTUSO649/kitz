@@ -1,6 +1,6 @@
-import { and, eq, lte } from 'drizzle-orm'
+import { and, eq, lte, sql } from 'drizzle-orm'
 import { database } from '../../database/connection.js'
-import { marketplaceProducts } from '../../database/schema.js'
+import { marketplaceRentalNotifications, marketplaceShopSubscriptions, marketplaceShops, marketplaceProducts } from '../../database/schema.js'
 import { setWorkerEnabled } from '../../workers/health.js'
 import { startScheduledWorker } from '../../workers/scheduler.js'
 
@@ -33,14 +33,34 @@ export async function expireDueMarketplaceListings(now = new Date(), databaseCli
   }
 }
 
+export async function expireDueSubscriptions(now = new Date(), databaseClient: ExpiryDatabase | null = database): Promise<number> {
+  if (!databaseClient) return 0
+  try {
+    const expired = await databaseClient.update(marketplaceShopSubscriptions)
+      .set({ status: 'expired', autoRenew: false, updatedAt: now })
+      .where(and(eq(marketplaceShopSubscriptions.status, 'active'), sql`coalesce(${marketplaceShopSubscriptions.gracePeriodEndsAt}, ${marketplaceShopSubscriptions.expiresAt}, ${now}) <= ${now}`))
+      .returning({ id: marketplaceShopSubscriptions.id, shopId: marketplaceShopSubscriptions.shopId })
+    for (const subscription of expired) {
+      const [shop] = await databaseClient.select({ sellerAccountId: marketplaceShops.sellerAccountId }).from(marketplaceShops).where(eq(marketplaceShops.id, subscription.shopId)).limit(1)
+      if (shop?.sellerAccountId) {
+        await databaseClient.insert(marketplaceRentalNotifications).values({ recipientRole: 'rental_seller', recipientAccountId: shop.sellerAccountId, type: 'subscription_expired', title: 'Subscription expired', body: 'Renew or upgrade your subscription to publish rental products again.' })
+      }
+    }
+    return expired.length
+  } catch (error) {
+    throw Object.assign(new Error('Subscription expiry database operation failed.', { cause: error }), { operation: 'expire_due_subscriptions', category: 'database' as const })
+  }
+}
+
 export function startMarketplaceExpiryWorker(): () => void {
   if (!database) {
     setWorkerEnabled('marketplace_listing_expiry', false)
     return () => undefined
   }
   return startScheduledWorker('marketplace_listing_expiry', { intervalMs: 60_000, maximumBackoffMs: 15 * 60_000 }, async () => {
-    const expiredCount = await expireDueMarketplaceListings()
-    if (expiredCount > 0) console.info('MarketHub listings expired', { worker: 'marketplace_listing_expiry', processedCount: expiredCount })
+    const [expiredListingCount, expiredSubscriptionCount] = await Promise.all([expireDueMarketplaceListings(), expireDueSubscriptions()])
+    const expiredCount = expiredListingCount + expiredSubscriptionCount
+    if (expiredCount > 0) console.info('MarketHub listings and subscriptions expired', { worker: 'marketplace_listing_expiry', listingCount: expiredListingCount, subscriptionCount: expiredSubscriptionCount, processedCount: expiredCount })
     return expiredCount
   })
 }

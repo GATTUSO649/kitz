@@ -5,7 +5,7 @@ import { marketplaceFetch } from './api'
 import { RentalProductCreateForm } from './RentalProductCreatePage'
 import { SiteImage } from './SiteImages'
 
-type Section = 'dashboard' | 'shop' | 'products' | 'add-product' | 'rental-requests' | 'active-rentals' | 'returns' | 'calendar' | 'customers' | 'earnings' | 'transactions' | 'reviews' | 'promotions' | 'messages' | 'notifications' | 'settings' | 'support' | 'finance' | 'agreement' | 'maintenance' | 'account'
+type Section = 'dashboard' | 'subscription' | 'shop' | 'products' | 'add-product' | 'rental-requests' | 'active-rentals' | 'returns' | 'calendar' | 'customers' | 'earnings' | 'transactions' | 'reviews' | 'promotions' | 'messages' | 'notifications' | 'settings' | 'support' | 'finance' | 'agreement' | 'maintenance' | 'account'
 type SellerProfile = { id: string; email: string; sellerId: string; name: string; phone: string; whatsapp: string | null; countyCode: string; county: string; subcounty: string; town: string; area: string | null }
 type Product = { id: string; reference: string; slug: string; title: string; description: string; condition: string; priceKes: number; negotiable: boolean; status: string; categoryId: string; category: string; subcategoryId: string | null; createdAt: string; publishedAt: string | null; imageUrl: string | null }
 type Category = { id: string; name: string }
@@ -28,6 +28,8 @@ type RentalShop = {
   tenancy: RentalDashboard['tenancy']
 }
 type Agreement = { tenancyReference: string; assignmentReference: string; shopNumber: string; shopName: string; startsAt: string; endsAt: string; monthlyRentKes: number; securityDepositKes: number; status: string; documentUrl: string | null }
+type SubscriptionPlan = { id: string; code: string; name: string; description: string | null; monthlyPriceKes: number; annualPriceKes: number; listingAllowance: number; imageAllowance: number; features: string[]; freePlan: boolean; recommended: boolean; gracePeriodDays: number; sortOrder: number; active: boolean }
+type SubscriptionStatus = { active: boolean; subscription: { id: string; status: string; billingCycle: string; billingAmountKes: number; startsAt: string | null; expiresAt: string | null; nextRenewalAt: string | null; autoRenew: boolean } | null; plan: SubscriptionPlan | null; publishedProducts: number; remainingCapacity: number; maxImages: number; payments: { paymentReference: string; amountKes: number; billingCycle: string; status: string; transactionCode: string | null; verifiedAt: string | null; createdAt: string }[] }
 type TenancyHistory = { assignmentReference: string; assignmentStatus: string; tenancyReference: string; tenancyStatus: string; startsAt: string; endsAt: string; monthlyRentKes: number; unitNumber: string; unitName: string }
 
 const root = '/api/v1/marketplace/rental-seller'
@@ -35,6 +37,7 @@ const formatKes = (value: number) => `KSh ${new Intl.NumberFormat('en-KE').forma
 const formatDate = (value: string | null | undefined) => value ? new Intl.DateTimeFormat('en-KE', { dateStyle: 'medium' }).format(new Date(value)) : 'Not recorded'
 const sections: { id: Section; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'subscription', label: 'My Subscription', icon: CreditCard },
   { id: 'shop', label: 'My Shop', icon: Store },
   { id: 'products', label: 'My Products', icon: Package },
   { id: 'add-product', label: 'Add New Product', icon: Plus },
@@ -101,6 +104,32 @@ export function RentalSellerPortalPage() {
   const [maintenancePhotos, setMaintenancePhotos] = useState('')
   const [passwords, setPasswords] = useState({ currentPassword: '', password: '', confirmPassword: '' })
   const [rentalPaymentPhone, setRentalPaymentPhone] = useState('')
+  const [subscriptionPlans, setSubscriptionPlans] = useState<SubscriptionPlan[]>([])
+  const [subscriptionStatus, setSubscriptionStatus] = useState<SubscriptionStatus | null>(null)
+  const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('monthly')
+  const [subscriptionPhone, setSubscriptionPhone] = useState('')
+  const [subscriptionBusy, setSubscriptionBusy] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    Promise.all([
+      rentalRequest<SubscriptionStatus>(`${root}/subscription/status`).catch(() => null),
+      rentalRequest<SubscriptionPlan[]>(`${root}/subscription/plans`).catch(() => []),
+    ]).then(([status, plans]) => {
+      if (!active) return
+      if (status) setSubscriptionStatus(status)
+      setSubscriptionPlans(plans)
+      if (status && !status.active) {
+        const requested = searchParams.get('section') as Section | null
+        const allowedWithoutSubscription = new Set<Section>(['dashboard', 'subscription', 'shop', 'account', 'finance', 'transactions', 'settings', 'agreement', 'maintenance', 'notifications', 'support'])
+        if (requested && !allowedWithoutSubscription.has(requested)) {
+          setSection('subscription')
+          setSearchParams({ section: 'subscription' })
+        }
+      }
+    })
+    return () => { active = false }
+  }, [navigate, searchParams, setSearchParams])
 
   useEffect(() => {
     const requested = searchParams.get('section')
@@ -124,6 +153,14 @@ export function RentalSellerPortalPage() {
             setProducts(productData)
             setNotifications(notificationData)
           }
+        }
+        if (section === 'subscription') {
+          const [status, plans] = await Promise.all([
+            rentalRequest<SubscriptionStatus>(`${root}/subscription/status`),
+            rentalRequest<SubscriptionPlan[]>(`${root}/subscription/plans`),
+          ])
+          setSubscriptionStatus(status)
+          setSubscriptionPlans(plans)
         }
         if (section === 'shop') setShop(await rentalRequest<RentalShop>(`${root}/shop`))
         if (section === 'products') {
@@ -227,6 +264,74 @@ export function RentalSellerPortalPage() {
     await mutate(`${root}/invoices/${invoice.id}/pay`, 'POST', { phone: rentalPaymentPhone }, 'M-Pesa payment request submitted.')
   }
 
+  async function selectSubscription(plan: SubscriptionPlan) {
+    setSubscriptionBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      const needsPayment = !plan.freePlan && (billingCycle === 'monthly' ? plan.monthlyPriceKes : plan.annualPriceKes) > 0
+      if (needsPayment && !subscriptionPhone.trim()) {
+        setError('Enter the M-Pesa phone number to pay for this subscription.')
+        return
+      }
+      const response = await marketplaceFetch(`${root}/subscription/select`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ planId: plan.id, billingCycle, ...(needsPayment ? { phone: subscriptionPhone } : {}) }),
+      })
+      const payload = await response.json().catch(() => ({})) as { data?: { subscriptionId: string; status: string; paymentReference?: string; amountKes: number; free?: boolean; expiresAt?: string }; error?: { message?: string } }
+      if (!response.ok || !payload.data) throw new Error(payload.error?.message ?? 'The subscription could not be selected.')
+      if (payload.data.status === 'active') {
+        setNotice('Subscription activated. Product publishing is now available.')
+        const [status, plans] = await Promise.all([
+          rentalRequest<SubscriptionStatus>(`${root}/subscription/status`),
+          rentalRequest<SubscriptionPlan[]>(`${root}/subscription/plans`),
+        ])
+        setSubscriptionStatus(status)
+        setSubscriptionPlans(plans)
+        setSection('dashboard')
+        setSearchParams({ section: 'dashboard' })
+        return
+      }
+      if (payload.data.paymentReference) {
+        setNotice('Approve the M-Pesa prompt on your phone. Verifying subscription payment…')
+        for (let attempt = 0; attempt < 36; attempt += 1) {
+          await new Promise((resolve) => window.setTimeout(resolve, 2500))
+          const paymentStatus = await rentalRequest<{ status: string; subscriptionActive: boolean; amountKes: number }>(`${root}/subscription/payments/${payload.data.paymentReference}/status`)
+          if (paymentStatus.status === 'succeeded' && paymentStatus.subscriptionActive) {
+            setNotice('Payment verified. Your subscription is active.')
+            const status = await rentalRequest<SubscriptionStatus>(`${root}/subscription/status`)
+            setSubscriptionStatus(status)
+            setSection('dashboard')
+            setSearchParams({ section: 'dashboard' })
+            return
+          }
+          if (['failed', 'cancelled', 'expired', 'reversed', 'refunded'].includes(paymentStatus.status)) {
+            setError('Subscription payment was not completed. Please try again.')
+            return
+          }
+        }
+        setNotice('Payment is still pending. Use My Subscription to check it again.')
+      }
+    } catch (issue) {
+      setError(issue instanceof Error ? issue.message : 'The subscription could not be selected.')
+    } finally {
+      setSubscriptionBusy(false)
+    }
+  }
+
+  async function cancelSubscriptionRenewal() {
+    setSubscriptionBusy(true)
+    setError('')
+    try {
+      await mutate(`${root}/subscription/cancel-renewal`, 'POST', {}, 'Automatic renewal cancelled.')
+      const status = await rentalRequest<SubscriptionStatus>(`${root}/subscription/status`)
+      setSubscriptionStatus(status)
+    } finally {
+      setSubscriptionBusy(false)
+    }
+  }
+
   async function changePassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     await mutate(`${root}/password`, 'PATCH', passwords, 'Password updated.', () => setPasswords({ currentPassword: '', password: '', confirmPassword: '' }))
@@ -298,6 +403,7 @@ export function RentalSellerPortalPage() {
         {section === 'products' && <div className="rental-product-filter-bar"><label>Category<select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)}><option value="">All categories</option>{categories.map((category) => <option value={category.id} key={category.id}>{category.name}</option>)}</select></label><label>Status<select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="">All statuses</option><option value="published">Published</option><option value="pending_approval">Pending approval</option><option value="draft">Draft</option><option value="suspended">Unavailable</option><option value="expired">Expired</option><option value="sold">Sold</option><option value="removed">Archived</option></select></label><label>Sort<select value={productSort} onChange={(event) => setProductSort(event.target.value)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="title">Name</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option></select></label><span>{visibleProducts.length} of {products.length} products</span></div>}
         {section === 'dashboard' && <RentalDashboardView dashboard={dashboard} products={products} notifications={notifications} shopOwnerName={seller?.name} onNavigate={navigateSection} />}
         {section === 'add-product' && <RentalProductCreateForm embedded onCancel={() => navigateSection('products')} onCreated={() => { setNotice('Product submitted for approval.'); navigateSection('products') }} />}
+        {section === 'subscription' && <><section className="rental-seller-panel"><header><div><span className="seller-eyebrow">SUBSCRIPTION STATUS</span><h2>{subscriptionStatus?.active ? subscriptionStatus.plan?.name ?? 'Active subscription' : 'Choose a plan'}</h2></div><span className={`rental-status status-${subscriptionStatus?.active ? 'active' : 'pending'}`}>{subscriptionStatus?.active ? 'Active' : 'Payment required'}</span></header>{subscriptionStatus?.subscription ? <dl className="rental-shop-facts"><div><dt>Billing cycle</dt><dd>{subscriptionStatus.subscription.billingCycle}</dd></div><div><dt>Amount paid</dt><dd>{formatKes(subscriptionStatus.subscription.billingAmountKes)}</dd></div><div><dt>Start date</dt><dd>{formatDate(subscriptionStatus.subscription.startsAt)}</dd></div><div><dt>Expiry date</dt><dd>{formatDate(subscriptionStatus.subscription.expiresAt)}</dd></div><div><dt>Next renewal</dt><dd>{formatDate(subscriptionStatus.subscription.nextRenewalAt)}</dd></div><div><dt>Published products</dt><dd>{subscriptionStatus.publishedProducts} / {subscriptionStatus.plan?.listingAllowance ?? 0}</dd></div></dl> : <p>Select a subscription to unlock product publishing and use your plan allowance.</p>}<div className="rental-subscription-billing"><span>Billing cycle</span><div><button type="button" className={billingCycle === 'monthly' ? 'active' : ''} onClick={() => setBillingCycle('monthly')}>Monthly</button><button type="button" className={billingCycle === 'annual' ? 'active' : ''} onClick={() => setBillingCycle('annual')}>Annual</button></div></div></section><div className="rental-subscription-grid">{subscriptionPlans.map((plan) => { const amount = billingCycle === 'annual' ? (plan.annualPriceKes || plan.monthlyPriceKes * 12) : plan.monthlyPriceKes; return <article className="rental-subscription-plan" key={plan.id}>{plan.recommended && <b className="rental-plan-badge">Recommended</b>}<header><div><span>{plan.code}</span><h2>{plan.name}</h2></div><strong>{amount === 0 ? 'Free' : formatKes(amount)}<small> / {billingCycle === 'annual' ? 'year' : 'month'}</small></strong></header>{plan.description && <p>{plan.description}</p>}<dl><div><dt>Active products</dt><dd>{plan.listingAllowance}</dd></div><div><dt>Images per product</dt><dd>{plan.imageAllowance}</dd></div><div><dt>Grace period</dt><dd>{plan.gracePeriodDays} days</dd></div></dl><ul>{plan.features.map((feature) => <li key={feature}><Check size={14} /> {feature}</li>)}</ul>{(!plan.freePlan && amount > 0) && <label>M-Pesa phone<input inputMode="tel" value={subscriptionPhone} onChange={(event) => setSubscriptionPhone(event.target.value)} placeholder="0712 345 678" /></label>}<button className="seller-primary-button" type="button" disabled={subscriptionBusy} onClick={() => void selectSubscription(plan)}>{subscriptionBusy ? 'Processing…' : subscriptionStatus?.plan?.id === plan.id ? 'Renew or keep plan' : 'Select plan'}</button></article> })}</div>{subscriptionStatus?.payments.length ? <section className="rental-seller-panel"><header><div><span className="seller-eyebrow">PAYMENT HISTORY</span><h2>Subscription payments</h2></div></header><div className="rental-table-wrap"><table><thead><tr><th>Reference</th><th>Cycle</th><th>Amount</th><th>Status</th><th>Verified</th></tr></thead><tbody>{subscriptionStatus.payments.map((payment) => <tr key={payment.paymentReference}><td>{payment.paymentReference}</td><td>{payment.billingCycle}</td><td>{formatKes(payment.amountKes)}</td><td><span className={`rental-status status-${payment.status}`}>{payment.status}</span></td><td>{formatDate(payment.verifiedAt)}</td></tr>)}</tbody></table></div>{subscriptionStatus.subscription?.autoRenew && <button className="seller-outline-button" type="button" disabled={subscriptionBusy} onClick={() => void cancelSubscriptionRenewal()}>Cancel renewal</button>}</section> : null}</>}
         {section === 'settings' && <section className="rental-seller-panel rental-owner-settings"><span className="seller-eyebrow">SHOP CONFIGURATION</span><h2>Shop settings</h2><p>Manage your public shop profile, business contact, and account security using the existing seller tools.</p><div><button className="seller-primary-button" type="button" onClick={() => navigateSection('shop')}>Edit shop profile <Store size={15} /></button><button className="seller-outline-button" type="button" onClick={() => navigateSection('account')}>Business contact &amp; security <ShieldCheck size={15} /></button></div><p className="rental-owner-settings-note">Operating hours, rental terms, return policies, and social links are not currently stored by the shop profile service.</p></section>}
         {section === 'shop' && shop && <section className="rental-seller-panel"><header><div><span className="seller-eyebrow">OFFICIAL ASSIGNMENT</span><h2>{shop.physicalShop.name}</h2></div><span className={`rental-status status-${shop.tenancy.status}`}>{shop.tenancy.status}</span></header><dl className="rental-shop-facts"><div><dt>Shop number</dt><dd>{shop.physicalShop.number}</dd></div><div><dt>Building / market</dt><dd>{shop.physicalShop.building} · {shop.physicalShop.market}</dd></div><div><dt>Location</dt><dd>{shop.physicalShop.location}, {shop.physicalShop.town}</dd></div><div><dt>Floor / size</dt><dd>{shop.physicalShop.floor ?? 'Not recorded'} · {shop.physicalShop.sizeSqm ? `${shop.physicalShop.sizeSqm} m²` : 'Size not recorded'}</dd></div><div><dt>Monthly rent</dt><dd>{formatKes(shop.tenancy.monthlyRentKes)}</dd></div><div><dt>Tenancy term</dt><dd>{formatDate(shop.tenancy.startsAt)} to {formatDate(shop.tenancy.endsAt)}</dd></div></dl><div className="rental-shop-photo-strip">{shop.physicalShop.photographs.map((photo) => <img key={photo} src={photo} alt="Assigned shop" loading="lazy" />)}</div><h3>Public shop profile</h3>{shop.profile ? <form className="rental-seller-form" onSubmit={(event) => void saveShopProfile(event)}><label>Display name<input name="name" defaultValue={shop.profile.name} required minLength={2} maxLength={160} /></label><label>Business category<input name="category" defaultValue={shop.profile.category ?? ''} maxLength={120} /></label><label className="wide">Description<textarea name="description" defaultValue={shop.profile.description ?? ''} maxLength={4000} rows={4} /></label><label>Logo image URL<input name="logoUrl" type="url" defaultValue={shop.profile.logoUrl ?? ''} /></label><label>Cover image URL<input name="coverUrl" type="url" defaultValue={shop.profile.coverUrl ?? ''} /></label><button className="seller-primary-button" type="submit" disabled={busy}>Save public profile</button><a className="seller-outline-button" href={`/marketplace/shops/${encodeURIComponent(shop.profile.slug)}`} target="_blank" rel="noreferrer">Preview public shop <ExternalLink size={14} /></a></form> : <p className="rental-empty">A public MATRIX shop profile has not been linked to this rental account.</p>}</section>}
         {section === 'products' && <section className="rental-seller-panel"><header><div><span className="seller-eyebrow">YOUR ASSIGNED SHOP ONLY</span><h2>Products</h2></div><Link className="seller-primary-button" to="/marketplace/sell?shop=1"><Plus size={15} /> Add product</Link></header><div className="rental-product-toolbar"><label><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search your products" /></label><span>{visibleProducts.length} products</span></div>{editingProduct && <form className="rental-seller-form" onSubmit={(event) => void saveProduct(event)}><label>Product name<input name="title" defaultValue={editingProduct.title} required minLength={5} maxLength={160} /></label><label>Category<select name="categoryId" defaultValue={editingProduct.categoryId} required>{categories.map((category) => <option value={category.id} key={category.id}>{category.name}</option>)}</select></label><label>Condition<select name="condition" defaultValue={editingProduct.condition}><option value="new">New</option><option value="like_new">Like new</option><option value="good">Good</option><option value="fair">Fair</option><option value="used">Used</option></select></label><label>Price (KES)<input name="priceKes" type="number" min="1" max="100000000" defaultValue={editingProduct.priceKes} required /></label><label className="wide">Description<textarea name="description" defaultValue={editingProduct.description} required minLength={30} maxLength={5000} rows={4} /></label><label className="rental-checkbox"><input name="negotiable" type="checkbox" defaultChecked={editingProduct.negotiable} /> Price negotiable</label><div className="rental-form-actions"><button className="seller-primary-button" type="submit" disabled={busy}>Save changes</button><button className="seller-outline-button" type="button" onClick={() => setEditingProduct(null)}>Cancel</button></div></form>}{visibleProducts.length ? <div className="rental-product-list">{visibleProducts.map((product) => <article key={product.id}><span className="rental-product-image">{product.imageUrl ? <img src={product.imageUrl} alt="" loading="lazy" /> : <Package size={20} />}</span><div className="rental-product-copy"><strong>{product.title}</strong><small>{product.category} · {product.reference}</small><small>{formatDate(product.createdAt)}</small></div><b>{formatKes(product.priceKes)}</b><span className={`rental-status status-${product.status}`}>{product.status.replaceAll('_', ' ')}</span><button type="button" aria-label={`Edit ${product.title}`} title="Edit product" onClick={() => setEditingProduct(product)}><Pencil size={15} /></button><button type="button" aria-label={`Remove ${product.title}`} title="Remove product" onClick={() => void removeProduct(product)}><Trash2 size={15} /></button></article>)}</div> : <p className="rental-empty">No products match this view. Add a product to your assigned shop.</p>}</section>}

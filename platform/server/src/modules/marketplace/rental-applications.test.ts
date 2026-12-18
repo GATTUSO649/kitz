@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { applicationReference, rentalMaintenanceStatusAllowed, shopApplicationDuplicateKey, shopSlugFromName } from './rental-applications.js'
-import { isRentalProductPendingApproval, rentalPaymentPhone, rentalPaymentReference, rentalProductDisplayStatus, rentalProductSubmissionStatus, rentalShopLoginEligible } from './rental-seller.js'
+import { isRentalProductPendingApproval, rentalPaymentPhone, rentalPaymentReference, rentalProductDisplayStatus, rentalProductSubmissionStatus, rentalShopLoginEligible, rentalSubscriptionAllowsPublish } from './rental-seller.js'
+
+test('subscription publishing entitlement requires active paid status and remaining capacity', () => {
+  const now = new Date('2026-12-18T12:00:00Z')
+  assert.equal(rentalSubscriptionAllowsPublish(null, null, 20, 0, now), false)
+  assert.equal(rentalSubscriptionAllowsPublish('active', new Date('2026-12-19T12:00:00Z'), 20, 5, now), true)
+  assert.equal(rentalSubscriptionAllowsPublish('active', new Date('2026-12-17T12:00:00Z'), 20, 5, now), false)
+  assert.equal(rentalSubscriptionAllowsPublish('active', new Date('2026-12-19T12:00:00Z'), 5, 5, now), false)
+})
 
 test('shop rental references are opaque and non-empty', () => {
   const first = applicationReference()

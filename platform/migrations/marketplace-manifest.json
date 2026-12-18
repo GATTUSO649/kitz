@@ -140,6 +140,20 @@
         "20261218000000"
       ],
       "description": "Add extensible category-specific product specifications JSONB storage and filtering index."
+    },
+    {
+      "id": "20261218020000",
+      "owner": "marketplace",
+      "file": "supabase/migrations/20261218020000_rental_subscription_billing.sql",
+      "sha256": "5ADDC95CB580386FE39AA75D7A8303882AF0336A3231DAA1784BD3852CF06016",
+      "targetSchema": "marketplace",
+      "reviewStatus": "pending",
+      "approvalStatus": "pending",
+      "executionStatus": "pending",
+      "executionEvidence": null,
+      "approvalReference": null,
+      "dependencies": [],
+      "description": "Add rental-seller plan annual/free/grace fields, subscription billing state, and dedicated subscription payment records."
     }
   ]
 }

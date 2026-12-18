@@ -4,7 +4,7 @@ import { and, count, desc, eq, gt, gte, ilike, inArray, isNull, lte, ne, or, sql
 import { Router, type Response } from 'express'
 import { z } from 'zod'
 import { database } from '../../database/connection.js'
-import { marketplaceAdminUsers, marketplaceAuditLogs, marketplaceCategories, marketplaceCounties, marketplaceProductImages, marketplaceProductViews, marketplaceProducts, marketplaceRentalAssignments, marketplaceRentalInvoices, marketplaceRentalMaintenance, marketplaceRentalNotifications, marketplaceRentalPayments, marketplaceRentalPlans, marketplaceRentalTenancies, marketplaceRentalUnits, marketplaceSellerAccounts, marketplaceSellerSessions, marketplaceSellers, marketplaceShopActivationTokens, marketplaceShopCategories, marketplaceShopRentalApplicationHistory, marketplaceShopRentalApplications, marketplaceShops, marketplaceShopSubscriptions } from '../../database/schema.js'
+import { marketplaceAdminUsers, marketplaceAuditLogs, marketplaceCategories, marketplaceCounties, marketplaceProductImages, marketplaceProductViews, marketplaceProducts, marketplaceRentalAssignments, marketplaceRentalInvoices, marketplaceRentalMaintenance, marketplaceRentalNotifications, marketplaceRentalPayments, marketplaceRentalPlans, marketplaceRentalTenancies, marketplaceRentalUnits, marketplaceSellerAccounts, marketplaceSellerSessions, marketplaceSellers, marketplaceShopActivationTokens, marketplaceShopCategories, marketplaceShopRentalApplicationHistory, marketplaceShopRentalApplications, marketplaceShops, marketplaceShopSubscriptionPayments, marketplaceShopSubscriptions } from '../../database/schema.js'
 import { normalizeKenyanPhone } from './security.js'
 import { rentalProductDisplayStatus } from './rental-seller.js'
 import { enqueueMarketplaceEmail } from '../email/outbox.js'
@@ -365,6 +365,12 @@ const rentalPlanSchema = z.object({
   code: z.string().trim().min(2).max(80).optional(),
   name: z.string().trim().min(2).max(120),
   monthlyPriceKes: z.number().int().min(0).max(100_000_000),
+  annualPriceKes: z.number().int().min(0).max(1_200_000_000).optional().default(0),
+  description: z.string().trim().max(1000).nullable().optional(),
+  freePlan: z.boolean().optional().default(false),
+  recommended: z.boolean().optional().default(false),
+  gracePeriodDays: z.number().int().min(0).max(365).optional().default(0),
+  sortOrder: z.number().int().min(0).max(1000).optional().default(0),
   listingAllowance: z.number().int().min(1).max(100_000),
   imageAllowance: z.number().int().min(1).max(100),
   features: z.array(z.string().trim().min(1).max(120)).max(30).default([]),
@@ -377,9 +383,44 @@ rentalAdminRouter.post('/shop-rental/plans', requireRentalAdmin(), async (reques
   if (!input.success) return response.status(400).json({ error: { code: 'INVALID_RENTAL_PLAN', message: 'Check the plan details and try again.' } })
   const code = input.data.code ?? input.data.name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
   try {
-    const [plan] = await database.insert(marketplaceRentalPlans).values({ code, name: input.data.name, monthlyPriceKes: input.data.monthlyPriceKes, listingAllowance: input.data.listingAllowance, imageAllowance: input.data.imageAllowance, features: input.data.features, active: input.data.active }).returning()
+    const [plan] = await database.insert(marketplaceRentalPlans).values({ code, name: input.data.name, monthlyPriceKes: input.data.monthlyPriceKes, annualPriceKes: input.data.annualPriceKes, description: input.data.description ?? null, listingAllowance: input.data.listingAllowance, imageAllowance: input.data.imageAllowance, features: input.data.features, freePlan: input.data.freePlan, recommended: input.data.recommended, gracePeriodDays: input.data.gracePeriodDays, sortOrder: input.data.sortOrder, active: input.data.active }).returning()
     if (!plan) return response.status(500).json({ error: { code: 'RENTAL_PLAN_CREATE_FAILED', message: 'The rental plan could not be created.' } })
     response.status(201).json({ data: plan })
+  } catch (error) { next(error) }
+})
+
+rentalAdminRouter.get('/shop-rental/subscriptions', requireRentalAdmin(), async (_request, response, next) => {
+  if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Subscriptions are temporarily unavailable.' } })
+  try {
+    const subscriptions = await database.select({ id: marketplaceShopSubscriptions.id, shopId: marketplaceShopSubscriptions.shopId, planId: marketplaceShopSubscriptions.planId, status: marketplaceShopSubscriptions.status, billingCycle: marketplaceShopSubscriptions.billingCycle, billingAmountKes: marketplaceShopSubscriptions.billingAmountKes, startsAt: marketplaceShopSubscriptions.startsAt, expiresAt: marketplaceShopSubscriptions.expiresAt, nextRenewalAt: marketplaceShopSubscriptions.nextRenewalAt, gracePeriodEndsAt: marketplaceShopSubscriptions.gracePeriodEndsAt, autoRenew: marketplaceShopSubscriptions.autoRenew, createdAt: marketplaceShopSubscriptions.createdAt, shopName: marketplaceShops.name, shopSlug: marketplaceShops.slug, planName: marketplaceRentalPlans.name, listingAllowance: marketplaceRentalPlans.listingAllowance }).from(marketplaceShopSubscriptions).innerJoin(marketplaceShops, eq(marketplaceShops.id, marketplaceShopSubscriptions.shopId)).innerJoin(marketplaceRentalPlans, eq(marketplaceRentalPlans.id, marketplaceShopSubscriptions.planId)).orderBy(desc(marketplaceShopSubscriptions.createdAt)).limit(500)
+    response.json({ data: subscriptions })
+  } catch (error) { next(error) }
+})
+
+rentalAdminRouter.get('/shop-rental/subscription-payments', requireRentalAdmin(), async (_request, response, next) => {
+  if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Subscription payments are temporarily unavailable.' } })
+  try {
+    const payments = await database.select({ id: marketplaceShopSubscriptionPayments.id, paymentReference: marketplaceShopSubscriptionPayments.paymentReference, amountKes: marketplaceShopSubscriptionPayments.amountKes, billingCycle: marketplaceShopSubscriptionPayments.billingCycle, status: marketplaceShopSubscriptionPayments.status, transactionCode: marketplaceShopSubscriptionPayments.transactionCode, verifiedAt: marketplaceShopSubscriptionPayments.verifiedAt, createdAt: marketplaceShopSubscriptionPayments.createdAt, shopName: marketplaceShops.name, planName: marketplaceRentalPlans.name }).from(marketplaceShopSubscriptionPayments).innerJoin(marketplaceShops, eq(marketplaceShops.id, marketplaceShopSubscriptionPayments.shopId)).innerJoin(marketplaceRentalPlans, eq(marketplaceRentalPlans.id, marketplaceShopSubscriptionPayments.planId)).orderBy(desc(marketplaceShopSubscriptionPayments.createdAt)).limit(500)
+    response.json({ data: payments })
+  } catch (error) { next(error) }
+})
+
+rentalAdminRouter.post('/shop-rental/subscriptions/:id/extend', requireRentalAdmin(), async (request, response, next) => {
+  const id = z.string().uuid().safeParse(request.params.id)
+  const input = z.object({ days: z.number().int().min(1).max(365), note: z.string().trim().min(3).max(1000) }).strict().safeParse(request.body)
+  if (!id.success || !input.success) return response.status(400).json({ error: { code: 'INVALID_SUBSCRIPTION_EXTENSION', message: 'Provide a valid extension period and note.' } })
+  if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Subscriptions are temporarily unavailable.' } })
+  try {
+    const actor = response.locals.marketplaceAdmin as MarketplaceAdminSession
+    const [subscription] = await database.select({ id: marketplaceShopSubscriptions.id, expiresAt: marketplaceShopSubscriptions.expiresAt }).from(marketplaceShopSubscriptions).where(eq(marketplaceShopSubscriptions.id, id.data)).limit(1)
+    if (!subscription) return response.status(404).json({ error: { code: 'SUBSCRIPTION_NOT_FOUND', message: 'The subscription could not be found.' } })
+    const base = subscription.expiresAt && subscription.expiresAt > new Date() ? subscription.expiresAt : new Date()
+    const expiresAt = new Date(base.getTime() + input.data.days * 86400000)
+    await database.transaction(async (transaction) => {
+      await transaction.update(marketplaceShopSubscriptions).set({ status: 'active', expiresAt, nextRenewalAt: expiresAt, updatedAt: new Date() }).where(eq(marketplaceShopSubscriptions.id, subscription.id))
+      await transaction.insert(marketplaceAuditLogs).values({ adminUserId: actor.id, action: 'subscription.extended', resourceType: 'marketplace_shop_subscription', resourceId: subscription.id, metadata: { days: input.data.days, note: input.data.note, expiresAt: expiresAt.toISOString() } })
+    })
+    response.json({ data: { extended: true, expiresAt: expiresAt.toISOString() } })
   } catch (error) { next(error) }
 })
 

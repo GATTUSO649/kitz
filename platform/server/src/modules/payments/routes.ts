@@ -2,7 +2,7 @@ import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm'
 import { Router } from 'express'
 import { z } from 'zod'
 import { database } from '../../database/connection.js'
-import { marketplaceAdminUsers, marketplaceContactUnlocks, marketplaceCounties, marketplacePaymentCallbacks, marketplacePayments, marketplaceProductAccess, marketplaceProducts, marketplaceRentalInvoices, marketplaceRentalPayments, marketplaceSellers, marketplaceSettings } from '../../database/schema.js'
+import { marketplaceAdminUsers, marketplaceContactUnlocks, marketplaceCounties, marketplacePaymentCallbacks, marketplacePayments, marketplaceProductAccess, marketplaceProducts, marketplaceRentalInvoices, marketplaceRentalPayments, marketplaceRentalPlans, marketplaceSellers, marketplaceSettings, marketplaceShopSubscriptionPayments, marketplaceShopSubscriptions } from '../../database/schema.js'
 import { optionalMarketplaceSeller, type MarketplaceSellerSession } from '../marketplace/seller-portal.js'
 import { createListingReference, createSecret, hashSecret, normalizeKenyanPhone, parseMarketplaceFeeRanges, resolveFeeForPrice } from '../marketplace/security.js'
 import { enqueueMarketplaceEmail } from '../email/outbox.js'
@@ -372,6 +372,77 @@ paymentRouter.post('/callback/:token', async (request, response) => {
     .leftJoin(marketplaceCounties, eq(marketplaceSellers.countyId, marketplaceCounties.id))
     .where(eq(marketplacePayments.checkoutRequestId, callback.CheckoutRequestID)).limit(1)
   if (!payment) {
+    const [subscriptionPayment] = await database.select({
+      id: marketplaceShopSubscriptionPayments.id,
+      paymentReference: marketplaceShopSubscriptionPayments.paymentReference,
+      subscriptionId: marketplaceShopSubscriptionPayments.subscriptionId,
+      shopId: marketplaceShopSubscriptionPayments.shopId,
+      planId: marketplaceShopSubscriptionPayments.planId,
+      billingCycle: marketplaceShopSubscriptionPayments.billingCycle,
+      amountKes: marketplaceShopSubscriptionPayments.amountKes,
+      phone: marketplaceShopSubscriptionPayments.phone,
+      merchantRequestId: marketplaceShopSubscriptionPayments.merchantRequestId,
+      checkoutRequestId: marketplaceShopSubscriptionPayments.checkoutRequestId,
+      status: marketplaceShopSubscriptionPayments.status,
+      createdAt: marketplaceShopSubscriptionPayments.createdAt,
+    }).from(marketplaceShopSubscriptionPayments).where(eq(marketplaceShopSubscriptionPayments.checkoutRequestId, callback.CheckoutRequestID)).limit(1)
+    if (subscriptionPayment) {
+      if (callback.MerchantRequestID !== subscriptionPayment.merchantRequestId) {
+        response.status(200).json({ ResultCode: 0, ResultDesc: 'Accepted' })
+        return
+      }
+      if (resultCode === '0') {
+        const values = new Map((callback.CallbackMetadata?.Item ?? []).map(({ Name, Value }) => [Name, Value]))
+        const amount = Number(values.get('Amount'))
+        const callbackPhone = normalizeKenyanPhone(String(values.get('PhoneNumber') ?? ''))
+        const receiptValue = values.get('MpesaReceiptNumber')
+        const receipt = typeof receiptValue === 'string' ? receiptValue : ''
+        const transactionAt = parseDarajaTimestamp(values.get('TransactionDate'))
+        try {
+          const verified = await queryStkPayment(callback.CheckoutRequestID)
+          const matches = verifyMarketplaceStkCallback({
+            callbackResultCode: resultCode,
+            callbackCheckoutRequestId: callback.CheckoutRequestID,
+            callbackMerchantRequestId: callback.MerchantRequestID,
+            queryCheckoutRequestId: verified.checkoutRequestId,
+            queryMerchantRequestId: verified.merchantRequestId,
+            queryResultCode: verified.resultCode,
+            callbackAmount: amount,
+            expectedAmount: subscriptionPayment.amountKes,
+            callbackPhone,
+            expectedPhone: subscriptionPayment.phone ?? '',
+            receipt,
+            transactionAt,
+            paymentCreatedAt: subscriptionPayment.createdAt,
+          })
+          if (matches) {
+            const now = new Date()
+            await database.transaction(async (transaction) => {
+              const updated = await transaction.update(marketplaceShopSubscriptionPayments).set({ status: 'succeeded', transactionCode: receipt || null, verifiedAt: now, callbackReceivedAt: now, providerDetails: { receipt, checkoutRequestId: callback.CheckoutRequestID, merchantRequestId: callback.MerchantRequestID }, updatedAt: now }).where(and(eq(marketplaceShopSubscriptionPayments.id, subscriptionPayment.id), eq(marketplaceShopSubscriptionPayments.status, 'pending'))).returning({ id: marketplaceShopSubscriptionPayments.id })
+              if (!updated.length) return
+              const [plan] = await transaction.select({ gracePeriodDays: marketplaceRentalPlans.gracePeriodDays }).from(marketplaceRentalPlans).where(eq(marketplaceRentalPlans.id, subscriptionPayment.planId)).limit(1)
+              const startsAt = now
+              const expiresAt = new Date(now)
+              if (subscriptionPayment.billingCycle === 'annual') expiresAt.setUTCFullYear(expiresAt.getUTCFullYear() + 1)
+              else expiresAt.setUTCMonth(expiresAt.getUTCMonth() + 1)
+              const gracePeriodDays = plan?.gracePeriodDays ?? 0
+              await transaction.update(marketplaceShopSubscriptions).set({ status: 'active', planId: subscriptionPayment.planId, billingCycle: subscriptionPayment.billingCycle, billingAmountKes: subscriptionPayment.amountKes, startsAt, expiresAt, gracePeriodEndsAt: gracePeriodDays > 0 ? new Date(expiresAt.getTime() + gracePeriodDays * 86400000) : null, nextRenewalAt: expiresAt, autoRenew: true, cancelRenewalAt: null, updatedAt: now }).where(eq(marketplaceShopSubscriptions.id, subscriptionPayment.subscriptionId))
+            })
+            response.status(200).json({ ResultCode: 0, ResultDesc: 'Accepted' })
+            return
+          }
+          response.status(503).json({ ResultCode: 1, ResultDesc: 'Payment verification did not match the subscription payment.' })
+          return
+        } catch {
+          response.status(503).json({ ResultCode: 1, ResultDesc: 'Payment verification is temporarily unavailable' })
+          return
+        }
+      }
+      const failedStatus = callbackFailureStatus(resultCode)
+      await database.update(marketplaceShopSubscriptionPayments).set({ status: failedStatus, callbackReceivedAt: new Date(), failureReason: safeCallbackDescription(callback.ResultDesc), updatedAt: new Date() }).where(and(eq(marketplaceShopSubscriptionPayments.id, subscriptionPayment.id), eq(marketplaceShopSubscriptionPayments.status, 'pending')))
+      response.status(200).json({ ResultCode: 0, ResultDesc: 'Accepted' })
+      return
+    }
     const [rentalPayment] = await database.select({
       id: marketplaceRentalPayments.id,
       reference: marketplaceRentalPayments.paymentReference,

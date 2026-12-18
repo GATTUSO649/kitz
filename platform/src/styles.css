@@ -5287,6 +5287,32 @@ details.faq-card {
   .seller-dashboard-sidebar { background: #081d3a; }
 }
 
+.rental-subscription-billing { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; color: #68798a; font-size: 10px; font-weight: 800; }
+.rental-subscription-billing > div { display: flex; gap: 4px; padding: 3px; border: 1px solid #dfe5eb; border-radius: 5px; background: #f3f6f7; }
+.rental-subscription-billing button { min-height: 30px; padding: 0 10px; border: 0; border-radius: 4px; color: #68798a; background: transparent; font-size: 10px; font-weight: 800; cursor: pointer; }
+.rental-subscription-billing button.active { color: #102b46; background: #f2b51e; }
+.rental-subscription-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 12px 0; }
+.rental-subscription-plan { position: relative; min-width: 0; display: grid; align-content: start; gap: 12px; padding: 18px; border: 1px solid #dfe5eb; border-radius: 5px; background: #fff; }
+.rental-plan-badge { position: absolute; top: 10px; right: 10px; padding: 4px 7px; border-radius: 4px; color: #102b46; background: #f2b51e; font-size: 8px; }
+.rental-subscription-plan > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.rental-subscription-plan > header span { color: #96742e; font-size: 8px; font-weight: 800; }
+.rental-subscription-plan > header h2 { margin: 4px 0 0; color: #17314f; font: 700 17px 'Space Grotesk', sans-serif; }
+.rental-subscription-plan > header strong { color: #17314f; text-align: right; font: 700 16px 'Space Grotesk', sans-serif; }
+.rental-subscription-plan > header strong small { display: block; margin-top: 3px; color: #68798a; font: 700 8px 'DM Sans', sans-serif; }
+.rental-subscription-plan > p { margin: 0; color: #68798a; font-size: 10px; line-height: 1.55; }
+.rental-subscription-plan dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; }
+.rental-subscription-plan dl div { min-width: 0; padding: 8px; border: 1px solid #e4e9ee; border-radius: 4px; }
+.rental-subscription-plan dt { color: #748395; font-size: 8px; }
+.rental-subscription-plan dd { margin: 3px 0 0; color: #17314f; font-size: 11px; font-weight: 800; }
+.rental-subscription-plan ul { min-height: 80px; margin: 0; padding: 0; display: grid; gap: 7px; list-style: none; }
+.rental-subscription-plan li { display: flex; align-items: flex-start; gap: 6px; color: #526579; font-size: 9px; }
+.rental-subscription-plan li svg { flex: 0 0 auto; color: #1e67a6; }
+.rental-subscription-plan label { display: grid; gap: 5px; color: #526579; font-size: 9px; font-weight: 800; }
+.rental-subscription-plan input { min-height: 38px; padding: 8px 10px; border: 1px solid #cfd9e2; border-radius: 4px; color: #18334c; }
+.rental-subscription-plan .seller-primary-button { width: 100%; }
+@media (max-width: 1050px) { .rental-subscription-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 620px) { .rental-subscription-grid { grid-template-columns: minmax(0, 1fr); } .rental-subscription-billing { align-items: flex-start; } }
+
 .sell-specifications { border: 1px solid #dde7df; border-radius: 8px; padding: 14px; margin-top: 14px; }
 .sell-specifications legend { padding: 0 6px; color: #18372a; font-size: 12px; font-weight: 800; }
 .sell-specifications .sell-three-col { grid-template-columns: repeat(3, minmax(0, 1fr)); }

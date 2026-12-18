@@ -4,7 +4,7 @@ import { and, count, desc, eq, gt, inArray, isNull, ne } from 'drizzle-orm'
 import { raw, Router, type NextFunction, type Request, type Response } from 'express'
 import { z } from 'zod'
 import { database } from '../../database/connection.js'
-import { marketplaceAuditLogs, marketplaceCategories, marketplaceCounties, marketplaceProductImages, marketplaceProductViews, marketplaceProducts, marketplaceRentalAssignments, marketplaceRentalInvoices, marketplaceRentalMaintenance, marketplaceRentalNotifications, marketplaceRentalPayments, marketplaceRentalPlans, marketplaceRentalTenancies, marketplaceRentalUnits, marketplaceSellerAccounts, marketplaceSellerSessions, marketplaceSellers, marketplaceShops, marketplaceShopSubscriptions, marketplaceSubcategories } from '../../database/schema.js'
+import { marketplaceAuditLogs, marketplaceCategories, marketplaceCounties, marketplaceProductImages, marketplaceProductViews, marketplaceProducts, marketplaceRentalAssignments, marketplaceRentalInvoices, marketplaceRentalMaintenance, marketplaceRentalNotifications, marketplaceRentalPayments, marketplaceRentalPlans, marketplaceRentalTenancies, marketplaceRentalUnits, marketplaceSellerAccounts, marketplaceSellerSessions, marketplaceSellers, marketplaceShopSubscriptionPayments, marketplaceShops, marketplaceShopSubscriptions, marketplaceSubcategories } from '../../database/schema.js'
 import { isShareableMarketplaceImageUrl, marketplaceImageDeliveryUrl } from './images.js'
 import { currentSeller, type MarketplaceSellerSession } from './seller-portal.js'
 import { createListingReference, createListingSlug, hashSecret, normalizeKenyanPhone } from './security.js'
@@ -54,6 +54,11 @@ type RentalContext = {
   endsAt: Date
   tenancyStatus: string
   agreementDocumentUrl: string | null
+}
+
+export function rentalSubscriptionAllowsPublish(subscriptionStatus: string | null, expiresAt: Date | null, listingAllowance: number, publishedProducts: number, now = new Date()) {
+  if (!subscriptionStatus || subscriptionStatus !== 'active' || !expiresAt || expiresAt <= now) return false
+  return Number.isFinite(listingAllowance) && listingAllowance > publishedProducts
 }
 
 export function rentalShopLoginEligible(accountStatus: string, emailVerifiedAt: Date | null, shopStatus: string, subscriptionStatus: string | null, subscriptionExpiresAt: Date | null, now = new Date()) {
@@ -129,8 +134,6 @@ async function getRentalContext(sellerAccountId: string): Promise<RentalContext 
   }).from(marketplaceShopSubscriptions)
     .innerJoin(marketplaceRentalPlans, eq(marketplaceShopSubscriptions.planId, marketplaceRentalPlans.id))
     .where(eq(marketplaceShopSubscriptions.shopId, shop.id)).orderBy(desc(marketplaceShopSubscriptions.createdAt)).limit(1)
-  if (!rentalShopLoginEligible('active', new Date(), shop.status, subscription?.status ?? null, subscription?.expiresAt ?? null)) return null
-
   const startsAt = subscription?.startsAt ?? shop.createdAt
   const expiresAt = subscription?.expiresAt ?? new Date(startsAt.getTime() + 30 * 24 * 60 * 60 * 1000)
   const zeroId = '00000000-0000-0000-0000-000000000000'
@@ -157,6 +160,71 @@ async function getRentalContext(sellerAccountId: string): Promise<RentalContext 
     endsAt: expiresAt,
     tenancyStatus: 'active',
     agreementDocumentUrl: null,
+  }
+}
+
+async function getSubscriptionEntitlement(sellerAccountId: string) {
+  if (!database) return null
+  const [shop] = await database.select({ id: marketplaceShops.id, name: marketplaceShops.name, status: marketplaceShops.status }).from(marketplaceShops).where(eq(marketplaceShops.sellerAccountId, sellerAccountId)).limit(1)
+  if (!shop) return null
+  let subscription: any = null
+  let plan: any = null
+  try {
+    subscription = (await database.select({
+      id: marketplaceShopSubscriptions.id,
+      status: marketplaceShopSubscriptions.status,
+      billingCycle: marketplaceShopSubscriptions.billingCycle,
+      billingAmountKes: marketplaceShopSubscriptions.billingAmountKes,
+      startsAt: marketplaceShopSubscriptions.startsAt,
+      expiresAt: marketplaceShopSubscriptions.expiresAt,
+      gracePeriodEndsAt: marketplaceShopSubscriptions.gracePeriodEndsAt,
+      nextRenewalAt: marketplaceShopSubscriptions.nextRenewalAt,
+      autoRenew: marketplaceShopSubscriptions.autoRenew,
+      planId: marketplaceShopSubscriptions.planId,
+    }).from(marketplaceShopSubscriptions).where(eq(marketplaceShopSubscriptions.shopId, shop.id)).orderBy(desc(marketplaceShopSubscriptions.createdAt)).limit(1))[0] ?? null
+  } catch {
+    subscription = (await database.select({
+      id: marketplaceShopSubscriptions.id,
+      status: marketplaceShopSubscriptions.status,
+      startsAt: marketplaceShopSubscriptions.startsAt,
+      expiresAt: marketplaceShopSubscriptions.expiresAt,
+      planId: marketplaceShopSubscriptions.planId,
+    }).from(marketplaceShopSubscriptions).where(eq(marketplaceShopSubscriptions.shopId, shop.id)).orderBy(desc(marketplaceShopSubscriptions.createdAt)).limit(1))[0] ?? null
+  }
+  if (subscription) {
+    try {
+      plan = (await database.select({
+        id: marketplaceRentalPlans.id,
+        code: marketplaceRentalPlans.code,
+        name: marketplaceRentalPlans.name,
+        description: marketplaceRentalPlans.description,
+        monthlyPriceKes: marketplaceRentalPlans.monthlyPriceKes,
+        annualPriceKes: marketplaceRentalPlans.annualPriceKes,
+        listingAllowance: marketplaceRentalPlans.listingAllowance,
+        imageAllowance: marketplaceRentalPlans.imageAllowance,
+        features: marketplaceRentalPlans.features,
+        freePlan: marketplaceRentalPlans.freePlan,
+        recommended: marketplaceRentalPlans.recommended,
+        gracePeriodDays: marketplaceRentalPlans.gracePeriodDays,
+        active: marketplaceRentalPlans.active,
+      }).from(marketplaceRentalPlans).where(eq(marketplaceRentalPlans.id, subscription.planId)).limit(1))[0] ?? null
+    } catch {
+      plan = (await database.select({ id: marketplaceRentalPlans.id, code: marketplaceRentalPlans.code, name: marketplaceRentalPlans.name, monthlyPriceKes: marketplaceRentalPlans.monthlyPriceKes, listingAllowance: marketplaceRentalPlans.listingAllowance, imageAllowance: marketplaceRentalPlans.imageAllowance, features: marketplaceRentalPlans.features, active: marketplaceRentalPlans.active }).from(marketplaceRentalPlans).where(eq(marketplaceRentalPlans.id, subscription.planId)).limit(1))[0] ?? null
+    }
+  }
+  const [publishedRow] = await database.select({ total: count() }).from(marketplaceProducts).where(and(eq(marketplaceProducts.shopId, shop.id), eq(marketplaceProducts.status, 'published')))
+  const publishedProducts = Number(publishedRow?.total ?? 0)
+  const now = new Date()
+  const active = Boolean(subscription && plan && subscription.status === 'active' && subscription.expiresAt && subscription.expiresAt > now)
+  const allowance = plan?.listingAllowance ?? 0
+  return {
+    shop,
+    subscription: subscription ?? null,
+    plan: plan ?? null,
+    active,
+    publishedProducts,
+    remainingCapacity: Math.max(0, allowance - publishedProducts),
+    maxImages: plan?.imageAllowance ?? 0,
   }
 }
 
@@ -237,7 +305,7 @@ rentalSellerRouter.post('/login', rentalLoginLimiter, async (request, response, 
     if (!account || !validPassword) return response.status(401).json({ error: { code: 'RENTAL_SELLER_INVALID_LOGIN', message: 'Email or password is incorrect.' } })
     if (account.status !== 'active' || !account.emailVerifiedAt) return response.status(403).json({ error: { code: 'RENTAL_SELLER_ACCOUNT_NOT_ACTIVE', message: 'Verify your rental seller account before signing in.' } })
     const context = await getRentalContext(account.id)
-    if (!context) return response.status(403).json({ error: { code: 'ACTIVE_RENTAL_SHOP_REQUIRED', message: 'Your rental shop is not active or your subscription has expired.' } })
+    if (!context) return response.status(403).json({ error: { code: 'RENTAL_PUBLIC_SHOP_REQUIRED', message: 'An active rental shop is required before signing in.' } })
     const token = randomBytes(32).toString('base64url')
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
     await database.transaction(async (transaction) => {
@@ -552,6 +620,125 @@ const createRentalProductSchema = z.object({
   specifications: z.record(z.string(), z.union([z.string().trim().max(500), z.number(), z.boolean(), z.array(z.string().trim().max(500)).max(50)])).optional().default({}),
 }).strict()
 
+rentalSellerRouter.get('/subscription/plans', requireRentalSeller, async (_request, response, next) => {
+  if (!database) return unavailable(response)
+  try {
+    let plans: any[]
+    try {
+      plans = await database.select({ id: marketplaceRentalPlans.id, code: marketplaceRentalPlans.code, name: marketplaceRentalPlans.name, description: marketplaceRentalPlans.description, monthlyPriceKes: marketplaceRentalPlans.monthlyPriceKes, annualPriceKes: marketplaceRentalPlans.annualPriceKes, listingAllowance: marketplaceRentalPlans.listingAllowance, imageAllowance: marketplaceRentalPlans.imageAllowance, features: marketplaceRentalPlans.features, freePlan: marketplaceRentalPlans.freePlan, recommended: marketplaceRentalPlans.recommended, gracePeriodDays: marketplaceRentalPlans.gracePeriodDays, sortOrder: marketplaceRentalPlans.sortOrder, active: marketplaceRentalPlans.active }).from(marketplaceRentalPlans).where(eq(marketplaceRentalPlans.active, true)).orderBy(marketplaceRentalPlans.sortOrder, marketplaceRentalPlans.monthlyPriceKes)
+    } catch {
+      plans = await database.select({ id: marketplaceRentalPlans.id, code: marketplaceRentalPlans.code, name: marketplaceRentalPlans.name, monthlyPriceKes: marketplaceRentalPlans.monthlyPriceKes, listingAllowance: marketplaceRentalPlans.listingAllowance, imageAllowance: marketplaceRentalPlans.imageAllowance, features: marketplaceRentalPlans.features, active: marketplaceRentalPlans.active }).from(marketplaceRentalPlans).where(eq(marketplaceRentalPlans.active, true)).orderBy(marketplaceRentalPlans.monthlyPriceKes)
+      plans = plans.map((plan) => ({ ...plan, description: null, annualPriceKes: plan.monthlyPriceKes * 12, freePlan: plan.monthlyPriceKes === 0, recommended: false, gracePeriodDays: 0, sortOrder: 0 }))
+    }
+    response.json({ data: plans })
+  } catch (error) { next(error) }
+})
+
+rentalSellerRouter.get('/subscription/status', requireRentalSeller, async (_request, response, next) => {
+  if (!database) return unavailable(response)
+  try {
+    const seller = currentSeller(response)
+    const entitlement = await getSubscriptionEntitlement(seller.id)
+    if (!entitlement) return response.status(404).json({ error: { code: 'RENTAL_SHOP_NOT_FOUND', message: 'Your rental shop could not be found.' } })
+    let payments: any[] = []
+    try {
+      payments = await database.select({ paymentReference: marketplaceShopSubscriptionPayments.paymentReference, amountKes: marketplaceShopSubscriptionPayments.amountKes, billingCycle: marketplaceShopSubscriptionPayments.billingCycle, status: marketplaceShopSubscriptionPayments.status, transactionCode: marketplaceShopSubscriptionPayments.transactionCode, verifiedAt: marketplaceShopSubscriptionPayments.verifiedAt, createdAt: marketplaceShopSubscriptionPayments.createdAt }).from(marketplaceShopSubscriptionPayments).where(eq(marketplaceShopSubscriptionPayments.sellerAccountId, seller.id)).orderBy(desc(marketplaceShopSubscriptionPayments.createdAt)).limit(100)
+    } catch { payments = [] }
+    response.setHeader('Cache-Control', 'no-store')
+    response.json({ data: { active: entitlement.active, shop: entitlement.shop, subscription: entitlement.subscription, plan: entitlement.plan, publishedProducts: entitlement.publishedProducts, remainingCapacity: entitlement.remainingCapacity, maxImages: entitlement.maxImages, payments } })
+  } catch (error) { next(error) }
+})
+
+const subscriptionSelectionSchema = z.object({ planId: z.string().uuid(), billingCycle: z.enum(['monthly', 'annual']).default('monthly'), phone: z.string().trim().max(24).optional() }).strict()
+
+rentalSellerRouter.post('/subscription/select', requireRentalSeller, async (request, response, next) => {
+  const parsed = subscriptionSelectionSchema.safeParse(request.body)
+  if (!parsed.success) return response.status(400).json({ error: { code: 'INVALID_SUBSCRIPTION_SELECTION', message: 'Choose a valid plan and billing cycle.' } })
+  if (!database) return unavailable(response)
+  try {
+    const seller = currentSeller(response)
+    const entitlement = await getSubscriptionEntitlement(seller.id)
+    if (!entitlement) return response.status(404).json({ error: { code: 'RENTAL_SHOP_NOT_FOUND', message: 'Your rental shop could not be found.' } })
+    let plan: any
+    try {
+      plan = (await database.select({ id: marketplaceRentalPlans.id, name: marketplaceRentalPlans.name, monthlyPriceKes: marketplaceRentalPlans.monthlyPriceKes, annualPriceKes: marketplaceRentalPlans.annualPriceKes, listingAllowance: marketplaceRentalPlans.listingAllowance, imageAllowance: marketplaceRentalPlans.imageAllowance, features: marketplaceRentalPlans.features, freePlan: marketplaceRentalPlans.freePlan, active: marketplaceRentalPlans.active, gracePeriodDays: marketplaceRentalPlans.gracePeriodDays }).from(marketplaceRentalPlans).where(and(eq(marketplaceRentalPlans.id, parsed.data.planId), eq(marketplaceRentalPlans.active, true))).limit(1))[0]
+    } catch {
+      plan = (await database.select({ id: marketplaceRentalPlans.id, name: marketplaceRentalPlans.name, monthlyPriceKes: marketplaceRentalPlans.monthlyPriceKes, listingAllowance: marketplaceRentalPlans.listingAllowance, imageAllowance: marketplaceRentalPlans.imageAllowance, features: marketplaceRentalPlans.features, active: marketplaceRentalPlans.active }).from(marketplaceRentalPlans).where(and(eq(marketplaceRentalPlans.id, parsed.data.planId), eq(marketplaceRentalPlans.active, true))).limit(1))[0]
+      if (plan) plan = { ...plan, annualPriceKes: plan.monthlyPriceKes * 12, freePlan: plan.monthlyPriceKes === 0, gracePeriodDays: 0 }
+    }
+    if (!plan) return response.status(400).json({ error: { code: 'INVALID_SUBSCRIPTION_PLAN', message: 'Choose an active subscription plan.' } })
+    const now = new Date()
+    const amountKes = parsed.data.billingCycle === 'annual' ? (plan.annualPriceKes || plan.monthlyPriceKes * 12) : plan.monthlyPriceKes
+    let subscriptionId = entitlement.subscription?.id as string | undefined
+    await database.transaction(async (transaction) => {
+      if (subscriptionId) {
+        await transaction.update(marketplaceShopSubscriptions).set({ planId: plan.id, status: 'pending', billingCycle: parsed.data.billingCycle, billingAmountKes: amountKes, startsAt: entitlement.subscription?.startsAt ?? null, expiresAt: entitlement.subscription?.expiresAt ?? null, gracePeriodEndsAt: null, nextRenewalAt: null, updatedAt: now }).where(eq(marketplaceShopSubscriptions.id, subscriptionId))
+      } else {
+        const [created] = await transaction.insert(marketplaceShopSubscriptions).values({ shopId: entitlement.shop.id, planId: plan.id, status: 'pending', billingCycle: parsed.data.billingCycle, billingAmountKes: amountKes }).returning({ id: marketplaceShopSubscriptions.id })
+        subscriptionId = created?.id
+      }
+    })
+    if (!subscriptionId) return response.status(500).json({ error: { code: 'SUBSCRIPTION_CREATE_FAILED', message: 'The subscription could not be created.' } })
+    if (plan.freePlan || amountKes === 0) {
+      const expiresAt = new Date(now)
+      if (parsed.data.billingCycle === 'annual') expiresAt.setUTCFullYear(expiresAt.getUTCFullYear() + 1)
+      else expiresAt.setUTCMonth(expiresAt.getUTCMonth() + 1)
+      await database.update(marketplaceShopSubscriptions).set({ status: 'active', startsAt: now, expiresAt, nextRenewalAt: expiresAt, billingAmountKes: 0, gracePeriodEndsAt: null, updatedAt: now }).where(eq(marketplaceShopSubscriptions.id, subscriptionId))
+      return response.json({ data: { subscriptionId, status: 'active', free: true, amountKes: 0, expiresAt: expiresAt.toISOString() } })
+    }
+    if (!parsed.data.phone) return response.status(400).json({ error: { code: 'PAYMENT_PHONE_REQUIRED', message: 'Enter the M-Pesa phone number to pay for this subscription.' } })
+    let phone: string
+    try { phone = rentalPaymentPhone(parsed.data.phone) } catch (error) { return response.status(400).json({ error: { code: 'INVALID_PHONE', message: (error as Error).message } }) }
+    let existingPayment: any = null
+    try {
+      existingPayment = (await database.select({ paymentReference: marketplaceShopSubscriptionPayments.paymentReference, status: marketplaceShopSubscriptionPayments.status }).from(marketplaceShopSubscriptionPayments).where(and(eq(marketplaceShopSubscriptionPayments.subscriptionId, subscriptionId), eq(marketplaceShopSubscriptionPayments.planId, plan.id), eq(marketplaceShopSubscriptionPayments.billingCycle, parsed.data.billingCycle), eq(marketplaceShopSubscriptionPayments.status, 'pending'))).orderBy(desc(marketplaceShopSubscriptionPayments.createdAt)).limit(1))[0]
+    } catch { existingPayment = null }
+    if (existingPayment) return response.json({ data: { subscriptionId, paymentReference: existingPayment.paymentReference, status: existingPayment.status, amountKes, existing: true } })
+    const paymentReference = `MS-${randomBytes(8).toString('hex').toUpperCase()}`
+    let paymentId: string
+    try {
+      const [payment] = await database.insert(marketplaceShopSubscriptionPayments).values({ paymentReference, subscriptionId, shopId: entitlement.shop.id, sellerAccountId: seller.id, planId: plan.id, billingCycle: parsed.data.billingCycle, amountKes, phone, status: 'pending' }).returning({ id: marketplaceShopSubscriptionPayments.id })
+      if (!payment) throw new Error('Subscription payment record was not created.')
+      paymentId = payment.id
+    } catch {
+      return response.status(503).json({ error: { code: 'SUBSCRIPTION_PAYMENT_UNAVAILABLE', message: 'Subscription payment records are unavailable until the subscription migration is applied.' } })
+    }
+    try {
+      const stk = await initiateStkPush({ phone, amountKes, paymentReference, description: 'MATRIX rental subscription' })
+      await database.update(marketplaceShopSubscriptionPayments).set({ checkoutRequestId: stk.CheckoutRequestID, merchantRequestId: stk.MerchantRequestID, updatedAt: new Date() }).where(eq(marketplaceShopSubscriptionPayments.id, paymentId))
+      response.status(201).json({ data: { subscriptionId, paymentReference, status: 'pending', amountKes, existing: false } })
+    } catch (error) {
+      await database.update(marketplaceShopSubscriptionPayments).set({ status: 'failed', failureReason: error instanceof DarajaRequestError || error instanceof DarajaUnavailableError ? error.message : 'M-Pesa initiation failed.', updatedAt: new Date() }).where(eq(marketplaceShopSubscriptionPayments.id, paymentId))
+      if (error instanceof DarajaUnavailableError) return response.status(503).json({ error: { code: 'PAYMENTS_UNAVAILABLE', message: error.message } })
+      return response.status(502).json({ error: { code: 'SUBSCRIPTION_PAYMENT_FAILED', message: 'M-Pesa could not initiate the subscription payment.' } })
+    }
+  } catch (error) { next(error) }
+})
+
+rentalSellerRouter.get('/subscription/payments/:reference/status', requireRentalSeller, async (request, response, next) => {
+  const reference = z.string().regex(/^MS-[A-F0-9]{16}$/).safeParse(request.params.reference)
+  if (!reference.success) return response.status(400).json({ error: { code: 'INVALID_SUBSCRIPTION_PAYMENT', message: 'The payment reference is invalid.' } })
+  if (!database) return unavailable(response)
+  try {
+    const seller = currentSeller(response)
+    const [payment] = await database.select({ paymentReference: marketplaceShopSubscriptionPayments.paymentReference, status: marketplaceShopSubscriptionPayments.status, amountKes: marketplaceShopSubscriptionPayments.amountKes, transactionCode: marketplaceShopSubscriptionPayments.transactionCode, verifiedAt: marketplaceShopSubscriptionPayments.verifiedAt }).from(marketplaceShopSubscriptionPayments).where(and(eq(marketplaceShopSubscriptionPayments.paymentReference, reference.data), eq(marketplaceShopSubscriptionPayments.sellerAccountId, seller.id))).limit(1)
+    if (!payment) return response.status(404).json({ error: { code: 'SUBSCRIPTION_PAYMENT_NOT_FOUND', message: 'The subscription payment could not be found.' } })
+    const entitlement = await getSubscriptionEntitlement(seller.id)
+    response.json({ data: { ...payment, subscriptionActive: entitlement?.active ?? false, listingAllowance: entitlement?.plan?.listingAllowance ?? 0 } })
+  } catch (error) { next(error) }
+})
+
+rentalSellerRouter.post('/subscription/cancel-renewal', requireRentalSeller, async (_request, response, next) => {
+  if (!database) return unavailable(response)
+  try {
+    const seller = currentSeller(response)
+    const entitlement = await getSubscriptionEntitlement(seller.id)
+    if (!entitlement?.subscription) return response.status(404).json({ error: { code: 'SUBSCRIPTION_NOT_FOUND', message: 'No subscription record exists.' } })
+    await database.update(marketplaceShopSubscriptions).set({ autoRenew: false, cancelRenewalAt: new Date(), updatedAt: new Date() }).where(eq(marketplaceShopSubscriptions.id, entitlement.subscription.id))
+    response.json({ data: { cancelled: true } })
+  } catch (error) { next(error) }
+})
+
 rentalSellerRouter.post('/products', requireRentalSeller, async (request, response, next) => {
   const parsed = createRentalProductSchema.safeParse(request.body)
   if (!parsed.success) return response.status(400).json({ error: { code: 'INVALID_RENTAL_PRODUCT', message: 'Check the product details and try again.' } })
@@ -561,6 +748,10 @@ rentalSellerRouter.post('/products', requireRentalSeller, async (request, respon
     const [shop] = await database.select({ id: marketplaceShops.id }).from(marketplaceShops)
       .where(and(eq(marketplaceShops.sellerAccountId, seller.id), eq(marketplaceShops.status, 'active'))).limit(1)
     if (!shop) return response.status(409).json({ error: { code: 'RENTAL_PUBLIC_SHOP_REQUIRED', message: 'An active rental shop profile is required to add products.' } })
+    const entitlement = await getSubscriptionEntitlement(seller.id)
+    if (!entitlement?.active) return response.status(402).json({ error: { code: 'SUBSCRIPTION_REQUIRED', message: 'Select an active subscription plan before publishing products.' } })
+    if (!rentalSubscriptionAllowsPublish(entitlement.subscription?.status ?? null, entitlement.subscription?.expiresAt ?? null, entitlement.plan?.listingAllowance ?? 0, entitlement.publishedProducts)) return response.status(402).json({ error: { code: 'SUBSCRIPTION_PRODUCT_LIMIT', message: 'You have reached the maximum number of active products allowed by your current plan. Upgrade your subscription to publish more products.' } })
+    if (entitlement.remainingCapacity <= 0) return response.status(402).json({ error: { code: 'SUBSCRIPTION_PRODUCT_LIMIT', message: 'You have reached the maximum number of active products allowed by your current plan. Upgrade your subscription to publish more products.' } })
     const [category] = await database.select({ id: marketplaceCategories.id }).from(marketplaceCategories)
       .where(and(eq(marketplaceCategories.id, parsed.data.categoryId), eq(marketplaceCategories.active, true))).limit(1)
     if (!category) return response.status(400).json({ error: { code: 'INVALID_LISTING_CATEGORY', message: 'Choose an active category.' } })
@@ -605,7 +796,9 @@ rentalSellerRouter.post('/products/:reference/images', rentalProductImageBody, r
       .where(and(eq(marketplaceProducts.reference, reference.data), eq(marketplaceSellers.accountId, seller.id), eq(marketplaceShops.sellerAccountId, seller.id))).limit(1)
     if (!product) return response.status(404).json({ error: { code: 'RENTAL_PRODUCT_NOT_FOUND', message: 'The product is not part of your assigned shop.' } })
     const existing = await database.select({ id: marketplaceProductImages.id }).from(marketplaceProductImages).where(eq(marketplaceProductImages.productId, product.id))
-    if (existing.length >= 8) return response.status(413).json({ error: { code: 'RENTAL_IMAGE_LIMIT_REACHED', message: 'This product can have at most eight images.' } })
+    const entitlement = await getSubscriptionEntitlement(seller.id)
+    const imageLimit = entitlement?.maxImages || 8
+    if (existing.length >= imageLimit) return response.status(413).json({ error: { code: 'RENTAL_IMAGE_LIMIT_REACHED', message: `This product can have at most ${imageLimit} images.` } })
     const uploaded = await uploadMarketplaceImage({ buffer: request.body, reference: reference.data, order: existing.length })
     const makePrimary = request.get('x-primary-image') === 'true' || existing.length === 0
     await database.transaction(async (transaction) => {
