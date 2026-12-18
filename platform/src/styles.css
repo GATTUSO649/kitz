@@ -1643,8 +1643,10 @@ details.faq-card {
 .kits-footer-social svg { width: 22px; height: 22px; }
 .kits-footer-social .kits-social-facebook { background: #1877f2; }
 .kits-footer-social .kits-social-instagram { background: #c13584; }
+.kits-footer-social .kits-social-tiktok { background: #111; }
 .kits-footer-social .kits-social-x { background: #111; }
 .kits-footer-social .kits-social-youtube { background: #e62117; }
+.kits-footer-social .kits-social-telegram { background: #229ed9; }
 .kits-footer-social .kits-social-whatsapp { background: #16a765; }
 .kits-cart-summary-panel { position: sticky; top: 78px; align-self: start; display: grid; gap: 12px; padding: 16px; border: 1px solid #dfe6f0; border-radius: 8px; background: #fff; }
 .kits-cart-empty { display: grid; min-height: 240px; place-items: center; align-content: center; gap: 8px; border: 1px solid #dfe6f0; border-radius: 8px; background: #fff; text-align: center; }
