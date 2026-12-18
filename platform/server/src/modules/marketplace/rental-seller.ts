@@ -20,10 +20,11 @@ export function rentalPaymentPhone(phone: string): string {
   return normalizeKenyanPhone(phone)
 }
 
-export const rentalProductPendingReviewStorageStatus = 'pending_payment' as const
+export const rentalProductSubmissionStatus = 'published' as const
+const legacyRentalProductPendingReviewStatus = 'pending_payment'
 
 export function isRentalProductPendingApproval(status: string): boolean {
-  return status === rentalProductPendingReviewStorageStatus || status === 'pending_approval'
+  return status === legacyRentalProductPendingReviewStatus || status === 'pending_approval'
 }
 
 export function rentalProductDisplayStatus(status: string): string {
@@ -571,8 +572,8 @@ rentalSellerRouter.post('/products', requireRentalSeller, async (request, respon
         ...parsed.data,
         sellerId: seller.sellerId,
         shopId: shop.id,
-        status: rentalProductPendingReviewStorageStatus,
-        publishedAt: null,
+        status: rentalProductSubmissionStatus,
+        publishedAt: now,
         expiresAt,
       }).returning({ reference: marketplaceProducts.reference, slug: marketplaceProducts.slug })
       if (rows[0]) await transaction.insert(marketplaceAuditLogs).values({ action: 'rental_seller.product_created', resourceType: 'marketplace_product', resourceId: rows[0].reference, metadata: { sellerAccountId: seller.id, shopId: shop.id } })

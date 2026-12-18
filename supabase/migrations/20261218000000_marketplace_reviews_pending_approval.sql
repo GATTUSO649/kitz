@@ -1,5 +1,6 @@
 -- Backward-compatible Marketplace completeness migration
--- Adds verified product reviews and explicit pending rental-product approval.
+-- Adds verified product reviews. Rental product submissions use an existing
+-- status so product posting does not depend on a product-status migration.
 
 CREATE TABLE IF NOT EXISTS marketplace.marketplace_product_reviews (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -22,9 +23,4 @@ CREATE INDEX IF NOT EXISTS marketplace_product_reviews_payment_idx
 CREATE UNIQUE INDEX IF NOT EXISTS marketplace_product_reviews_payment_uq
   ON marketplace.marketplace_product_reviews (product_id, payment_id);
 
-ALTER TABLE marketplace.marketplace_products
-  DROP CONSTRAINT IF EXISTS marketplace_products_status_ck;
-
-ALTER TABLE marketplace.marketplace_products
-  ADD CONSTRAINT marketplace_products_status_ck
-  CHECK (status IN ('pending_payment', 'pending_approval', 'published', 'sold', 'expired', 'suspended', 'removed'));
+GRANT SELECT, INSERT, UPDATE ON TABLE marketplace.marketplace_product_reviews TO markethub_runtime;

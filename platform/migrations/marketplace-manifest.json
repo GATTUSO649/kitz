@@ -115,19 +115,15 @@
       "id": "20261218000000",
       "owner": "marketplace",
       "file": "supabase/migrations/20261218000000_marketplace_reviews_pending_approval.sql",
-      "sha256": "C7BEC99315BCB7BD0BDC85C4EE3E60F7A17420F52013D7C800F0FE2C6D9D10BC",
+      "sha256": "CBECCF909ED55C4EE8A1D3279EBA3B6656B2CD4BFFD81E72EA419711A209E685",
       "targetSchema": "marketplace",
       "reviewStatus": "pending",
       "approvalStatus": "pending",
       "executionStatus": "pending",
       "executionEvidence": null,
       "approvalReference": null,
-      "destructiveApproval": {
-        "status": "pending",
-        "reference": null
-      },
       "dependencies": [],
-      "description": "Add verified Marketplace product reviews and explicit pending-approval status for rental shop products."
+      "description": "Add verified Marketplace product reviews; rental product posting uses the existing database status."
     }
   ]
 }

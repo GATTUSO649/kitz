@@ -1,11 +1,11 @@
 # MarketHub Database Permissions Matrix
 
-**Status:** Proposed owner-reviewed configuration. None of these grants has been applied. The current schema code defines 39 Marketplace application tables; live role identity and ACLs still require the protected preflight.
+**Status:** Proposed owner-reviewed configuration. None of these grants has been applied. The current schema code defines 40 Marketplace application tables; live role identity and ACLs still require the protected preflight.
 
 ## Identity model
 
 | Identity | URL login setting | Actual PostgreSQL role | Intended capabilities |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Runtime | `MARKETPLACE_DATABASE_USER` | `MARKETPLACE_DATABASE_ROLE=markethub_runtime` | API DML on the exact table contract below; Marketplace schema `USAGE` only |
 | Migrator | `MARKETPLACE_MIGRATION_DATABASE_USER` | `MARKETPLACE_MIGRATION_DATABASE_ROLE=markethub_migrator` | Marketplace schema `USAGE`; read-only Supabase ledger; `SET ROLE` to the non-login schema owner only inside an approved migration transaction |
 | Preflight | `MARKETHUB_PREFLIGHT_DATABASE_LOGIN` | `MARKETHUB_PREFLIGHT_DATABASE_USER=markethub_preflight` | System-catalog inspection; Marketplace schema `USAGE`; read-only Supabase ledger; no application table or sequence privileges |
@@ -18,7 +18,7 @@ Pooler URL logins can include a project suffix. `*_USER` values must match the U
 The matrix below is derived from the application readiness contract in `server/src/app.ts` and checked against server-side SQL call sites. `DELETE` is granted only where a real hard-delete path exists. Product removal is a soft status update, not row deletion.
 
 | Marketplace table | Runtime privileges | Rationale |
-|---|---|---|
+| --- | --- | --- |
 | `marketplace_admin_invitations` | SELECT, INSERT, UPDATE | Invitation review and lifecycle |
 | `marketplace_admin_users` | SELECT, INSERT, UPDATE | Verified admin identity synchronization |
 | `marketplace_admin_sessions` | SELECT, INSERT, DELETE | Session creation, validation, revocation |
@@ -35,6 +35,7 @@ The matrix below is derived from the application readiness contract in `server/s
 | `marketplace_product_access` | SELECT, INSERT, DELETE | Short-lived submission/status token records |
 | `marketplace_product_images` | SELECT, INSERT, DELETE | Product image metadata and removal |
 | `marketplace_product_reports` | SELECT, INSERT, UPDATE | User reports and moderation state |
+| `marketplace_product_reviews` | SELECT, INSERT, UPDATE | Public reviews and administrator moderation |
 | `marketplace_product_views` | INSERT | Public view analytics only |
 | `marketplace_products` | SELECT, INSERT, UPDATE | Listing operations; removal is soft-delete |
 | `marketplace_seller_accounts` | SELECT, INSERT, UPDATE | Seller account and verification lifecycle |
@@ -63,11 +64,11 @@ The matrix below is derived from the application readiness contract in `server/s
 ## Schema, sequence, and ledger privileges
 
 | Identity | `marketplace` schema | Application tables | Sequences | Supabase migration ledger |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | Runtime | USAGE; no CREATE | Exact matrix above; no ownership | None required by current schema | No access |
 | Migrator login | USAGE; no direct CREATE | No DML; no ownership | No direct access | SELECT only |
 | Preflight | USAGE; no CREATE | No SELECT/DML | No privileges | SELECT only |
-| `markethub_schema_owner` | USAGE, CREATE | Owns 39 application tables; DDL through `SET ROLE` | Verify sequence state during preflight | No access |
+| `markethub_schema_owner` | USAGE, CREATE | Owns 40 application tables; DDL through `SET ROLE` | Verify sequence state during preflight | No access |
 
 The runtime contract includes the seven physical-rental tables and their required API operations. The live schema must be preflighted for the exact generated table/privilege contract and any application sequences before rollout.
 
