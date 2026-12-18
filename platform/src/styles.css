@@ -5061,23 +5061,71 @@ details.faq-card {
   background: #f0f3f6;
 }
 .admin-sidebar {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  max-height: 100vh;
+  gap: 12px;
+  padding: 22px 12px;
   border-right: 1px solid #dce3e9;
   color: #526579;
   background: #fff;
 }
 .admin-sidebar::-webkit-scrollbar-track { background: #fff; }
 .admin-sidebar::-webkit-scrollbar-thumb { border: 2px solid #fff; background: #c9d3dc; }
-.admin-logo { border-bottom: 1px solid #e6ebef; }
-.admin-logo small { color: #96742e; }
-.admin-nav-group > button { color: #96742e; }
-.admin-sidebar nav a { min-height: 40px; border-radius: 4px; color: #526579; }
+.admin-logo {
+  min-height: 42px;
+  gap: 13px;
+  padding: 0 8px 15px;
+  border-bottom: 1px solid #e6ebef;
+}
+.admin-logo > img { width: 142px; max-height: 40px; }
+.admin-logo > span { padding-left: 13px; border-left: 1px solid #d7dfe7; }
+.admin-logo small { margin-top: 0; color: #8a6c2b; font-size: 9px; font-weight: 800; line-height: 1.25; }
+.admin-sidebar nav { gap: 7px; padding-top: 0; }
+.admin-nav-group { gap: 2px; }
+.admin-nav-group > button {
+  min-height: 21px;
+  height: 21px;
+  padding: 0 11px;
+  color: #8a6c2b;
+  font-size: 8px;
+  font-weight: 800;
+}
+.admin-nav-group > button svg { display: none; }
+.admin-nav-group > div { gap: 3px; }
+.admin-sidebar nav a {
+  min-height: 40px;
+  gap: 10px;
+  padding: 0 11px;
+  border-radius: 4px;
+  color: #526579;
+  font: 600 12px 'DM Sans', sans-serif;
+}
 .admin-sidebar nav a:hover,
 .admin-sidebar nav a.active { color: #123b68; background: #edf3f8; }
 .admin-sidebar nav a.active { box-shadow: inset 3px 0 #c39b45; }
-.admin-sidebar-bottom { border-top-color: #e6ebef; }
-.admin-sidebar-bottom > span > svg { color: #b38a36; }
-.admin-sidebar-bottom small { color: #8797a6; }
-.admin-sidebar-bottom button { color: #7a3a31; background: #f7ece9; }
+.admin-sidebar-bottom {
+  gap: 8px;
+  margin-top: auto;
+  padding: 12px 10px 0;
+  border-top: 1px solid #e6ebef;
+}
+.admin-sidebar-bottom > span { gap: 8px; }
+.admin-sidebar-bottom > span > svg { width: 16px; color: #b38a36; }
+.admin-sidebar-bottom b { color: #526579; font-size: 9px; }
+.admin-sidebar-bottom small { color: #8797a6; font-size: 8px; }
+.admin-sidebar-bottom button {
+  min-height: 34px;
+  justify-content: center;
+  padding: 0 9px;
+  color: #526579;
+  background: transparent;
+  border: 1px solid #dce3e9;
+  border-radius: 4px;
+  font-size: 10px;
+}
+.admin-sidebar-bottom button svg { color: #b38a36; }
 .admin-main { background: #f0f3f6; }
 .admin-topbar {
   height: 64px;
