@@ -1468,7 +1468,7 @@ function LegacyShopRedirect() {
 
 function MarketplaceSellRoute() {
   const [searchParams] = useSearchParams()
-  return searchParams.get('shop') === '1' ? <Navigate to="/rental-shop/products/new" replace /> : <SellListingPage />
+  return searchParams.get('shop') === '1' ? <Navigate to="/rental-seller?section=add-product" replace /> : <SellListingPage />
 }
 
 export function RentShopPage() {

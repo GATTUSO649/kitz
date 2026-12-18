@@ -8,6 +8,11 @@ const rentalApi = '/api/v1/marketplace/rental-seller'
 
 export function RentalProductCreatePage() {
   const navigate = useNavigate()
+  return <RentalProductCreateForm onCancel={() => navigate('/rental-seller?section=products')} onCreated={() => navigate('/rental-seller?section=products&created=pending', { replace: true })} />
+}
+
+export function RentalProductCreateForm({ embedded = false, onCancel, onCreated }: { embedded?: boolean; onCancel?: () => void; onCreated?: () => void }) {
+  const navigate = useNavigate()
   const [categories, setCategories] = useState<Category[]>([])
   const [categoryError, setCategoryError] = useState('')
   const [error, setError] = useState('')
@@ -61,13 +66,27 @@ export function RentalProductCreatePage() {
         if (!imageResponse.ok) throw new Error('The product was created, but one or more images could not be uploaded.')
       }
       setUploadProgress(100)
-      navigate('/rental-seller?section=products&created=pending', { replace: true })
+      if (onCreated) onCreated()
+      else navigate('/rental-seller?section=products&created=pending', { replace: true })
     } catch (issue) {
       setError(issue instanceof Error ? issue.message : 'The product could not be added to your rental shop.')
     } finally {
       setBusy(false)
     }
   }
+
+  const formContent = <form className="seller-account-form" onSubmit={submit}>
+    <label>Product name<input required minLength={5} maxLength={160} value={values.title} onChange={(event) => setValues((current) => ({ ...current, title: event.target.value }))} /></label>
+    <label>Category<details className="market-category-menu"><summary><span>{categories.find((category) => category.id === values.categoryId)?.name ?? (categories.length ? 'Select a category' : 'Categories unavailable')}</span><ArrowRight size={14} /></summary><div className="market-category-options" role="group" aria-label="Rental product categories">{categories.map((category) => <button type="button" value={category.id} key={category.id} aria-pressed={values.categoryId === category.id} onClick={(event) => { setValues((current) => ({ ...current, categoryId: category.id })); event.currentTarget.closest('details')?.removeAttribute('open') }}>{category.name}</button>)}</div></details></label>
+    <label>Condition<select value={values.condition} onChange={(event) => setValues((current) => ({ ...current, condition: event.target.value }))}><option value="new">New</option><option value="like_new">Like new</option><option value="good">Good</option><option value="fair">Fair</option><option value="used">Used</option></select></label>
+    <label>Price (KES)<input type="number" min="1" max="100000000" step="1" required value={values.priceKes} onChange={(event) => setValues((current) => ({ ...current, priceKes: event.target.value }))} /></label>
+    <label>Description<textarea required minLength={30} maxLength={5000} rows={5} value={values.description} onChange={(event) => setValues((current) => ({ ...current, description: event.target.value }))} /></label>
+    <label className="rental-create-checkbox"><input type="checkbox" checked={values.negotiable} onChange={(event) => setValues((current) => ({ ...current, negotiable: event.target.checked }))} /> Price negotiable</label>
+    <fieldset className="rental-image-upload"><legend>Product images</legend><label className="rental-image-picker"><ImagePlus size={20} /><span>{images.length ? `${images.length} image${images.length === 1 ? '' : 's'} selected` : 'Choose up to 8 images'}</span><input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(event) => chooseImages(event.target.files)} /></label>{images.length > 0 && <div className="rental-image-previews">{images.map((item, index) => <article key={item.preview}><img src={item.preview} alt={`Product preview ${index + 1}`} /><button type="button" aria-label="Remove image" onClick={() => setImages((current) => current.filter((_, itemIndex) => itemIndex !== index))}><X size={14} /></button></article>)}</div>}<small>Clear JPG, PNG or WebP images up to 8 MB each.</small>{busy && uploadProgress > 0 && <progress max="100" value={uploadProgress}>{uploadProgress}%</progress>}</fieldset>
+    <button className="seller-primary-button" type="submit" disabled={busy || !categories.length}>{busy ? (uploadProgress > 0 ? `Uploading ${uploadProgress}%…` : 'Submitting for approval…') : <>Submit for approval <ArrowRight size={16} /></>}</button>
+  </form>
+
+  if (embedded) return <section className="rental-seller-panel rental-product-create-embedded"><header><div><span className="seller-eyebrow">YOUR RENTAL SHOP</span><h2>Add a new product</h2></div><button className="seller-outline-button" type="button" onClick={onCancel}>Cancel</button></header><p>Products are submitted for approval before appearing on your public shop.</p>{error && <div className="seller-error" role="alert"><CircleAlert size={16} />{error}</div>}{categoryError && <div className="seller-error" role="alert"><CircleAlert size={16} />{categoryError}</div>}{formContent}</section>
 
   return <main className="seller-auth-page rental-product-create-page">
     <Link className="rental-product-create-brand" to="/rental-seller"><Store size={23} /><span>MATRIX RENTAL SHOP</span></Link>
@@ -76,16 +95,7 @@ export function RentalProductCreatePage() {
       <span className="seller-eyebrow">ASSIGNED RENTAL SHOP</span><h1>Add a shop product</h1><p>Products added here belong only to your assigned rental shop.</p>
       {error && <div className="seller-error" role="alert"><CircleAlert size={16} />{error}</div>}
       {categoryError && <div className="seller-error" role="alert"><CircleAlert size={16} />{categoryError}</div>}
-      <form className="seller-account-form" onSubmit={submit}>
-        <label>Product name<input required minLength={5} maxLength={160} value={values.title} onChange={(event) => setValues((current) => ({ ...current, title: event.target.value }))} /></label>
-        <label>Category<details className="market-category-menu"><summary><span>{categories.find((category) => category.id === values.categoryId)?.name ?? (categories.length ? 'Select a category' : 'Categories unavailable')}</span><ArrowRight size={14} /></summary><div className="market-category-options" role="group" aria-label="Rental product categories">{categories.map((category) => <button type="button" value={category.id} key={category.id} aria-pressed={values.categoryId === category.id} onClick={(event) => { setValues((current) => ({ ...current, categoryId: category.id })); event.currentTarget.closest('details')?.removeAttribute('open') }}>{category.name}</button>)}</div></details></label>
-        <label>Condition<select value={values.condition} onChange={(event) => setValues((current) => ({ ...current, condition: event.target.value }))}><option value="new">New</option><option value="like_new">Like new</option><option value="good">Good</option><option value="fair">Fair</option><option value="used">Used</option></select></label>
-        <label>Price (KES)<input type="number" min="1" max="100000000" step="1" required value={values.priceKes} onChange={(event) => setValues((current) => ({ ...current, priceKes: event.target.value }))} /></label>
-        <label>Description<textarea required minLength={30} maxLength={5000} rows={5} value={values.description} onChange={(event) => setValues((current) => ({ ...current, description: event.target.value }))} /></label>
-        <label className="rental-create-checkbox"><input type="checkbox" checked={values.negotiable} onChange={(event) => setValues((current) => ({ ...current, negotiable: event.target.checked }))} /> Price negotiable</label>
-        <fieldset className="rental-image-upload"><legend>Product images</legend><label className="rental-image-picker"><ImagePlus size={20} /><span>{images.length ? `${images.length} image${images.length === 1 ? '' : 's'} selected` : 'Choose up to 8 images'}</span><input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(event) => chooseImages(event.target.files)} /></label>{images.length > 0 && <div className="rental-image-previews">{images.map((item, index) => <article key={item.preview}><img src={item.preview} alt={`Product preview ${index + 1}`} /><button type="button" aria-label="Remove image" onClick={() => setImages((current) => current.filter((_, itemIndex) => itemIndex !== index))}><X size={14} /></button></article>)}</div>}<small>Clear JPG, PNG or WebP images up to 8 MB each.</small>{busy && uploadProgress > 0 && <progress max="100" value={uploadProgress}>{uploadProgress}%</progress>}</fieldset>
-        <button className="seller-primary-button" type="submit" disabled={busy || !categories.length}>{busy ? (uploadProgress > 0 ? `Uploading ${uploadProgress}%…` : 'Submitting for approval…') : <>Submit for approval <ArrowRight size={16} /></>}</button>
-      </form>
+      {formContent}
     </section>
   </main>
 }
