@@ -342,6 +342,8 @@ rentalSellerRouter.get('/dashboard', requireRentalSeller, async (_request, respo
       products: {
         total: productStates.reduce((total, row) => total + Number(row.total), 0),
         active: Number(productStates.find((row) => row.status === 'published')?.total ?? 0),
+        pendingApproval: Number(productStates.find((row) => row.status === 'pending_approval')?.total ?? 0),
+        pendingPayment: Number(productStates.find((row) => row.status === 'pending_payment')?.total ?? 0),
         drafts: Number(productStates.find((row) => row.status === 'draft')?.total ?? 0),
         unavailable: productStates.filter((row) => ['suspended', 'expired', 'sold'].includes(row.status)).reduce((total, row) => total + Number(row.total), 0),
         views: Number(productViews[0]?.total ?? 0),

@@ -28,7 +28,7 @@ The supplied authenticated customer marketplace route is `/account/marketplace`.
 
 - Frontend entry and route declarations: `platform/src/main.tsx`, `platform/src/App.tsx`; API client and session handling: `platform/src/api.ts`.
 - Public pages/routes include `/`, `/marketplace`, `/marketplace/products/:slug`, `/marketplace/sell`, `/shops`, `/shops/:slug`, `/shops/:slug/products/:productSlug`, `/rental-shop`, `/rental-shop/apply`, `/laundry/*`, `/kits/*` redirect.
-- Seller routes include `/marketplace/seller/signup`, `/marketplace/seller/login`, `/marketplace/seller/forgot-password`, `/marketplace/seller/reset-password`, `/marketplace/seller/verify`, `/marketplace/seller`, `/rental-shop/signin`, `/rental-shop/seller`, `/rental-shop/products/new`, `/shops/activate`.
+- Seller routes include `/marketplace/seller/signup`, `/marketplace/seller/login`, `/marketplace/seller/forgot-password`, `/marketplace/seller/reset-password`, `/marketplace/seller/verify`, `/marketplace/seller`, `/rental-shop/signin`, `/rental-seller` (legacy `/rental-shop/seller` redirects here), `/rental-shop/products/new`, `/shops/activate`.
 - Administration routes include `/admin/marketplace/login`, `/admin/marketplace/*`, and `/admin/laundry`.
 - The MarketHub Marketplace is not the KitCulture football-kit catalogue. It stores second-hand and rental listings in the `marketplace` PostgreSQL schema.
 

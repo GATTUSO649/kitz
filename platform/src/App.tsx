@@ -1586,9 +1586,10 @@ export function App() {
     <Route path="/rental-shop/apply" element={<RentalApplicationPage />} />
     <Route path="/rental-shop/products/new" element={<RentalProductCreatePage />} />
     <Route path="/rental-shop" element={<RentalShopHomePage />} />
-    <Route path="/rental-shop/seller" element={<RentalSellerPortalPage />} />
+    <Route path="/rental-seller" element={<RentalSellerPortalPage />} />
+    <Route path="/rental-shop/seller" element={<Navigate to="/rental-seller" replace />} />
     <Route path="/marketplace/shop-owner/login" element={<Navigate to="/rental-shop/signin" replace />} />
-    <Route path="/marketplace/shop-owner" element={<Navigate to="/rental-shop/seller" replace />} />
+    <Route path="/marketplace/shop-owner" element={<Navigate to="/rental-seller" replace />} />
     <Route path="/marketplace/shops/activate" element={<Navigate to="/shops/activate" replace />} />
     <Route path="/marketplace/shops/rent" element={<Navigate to="/rental-shop/signin" replace />} />
     <Route path="/marketplace/shops/:slug" element={<LegacyShopRedirect />} />

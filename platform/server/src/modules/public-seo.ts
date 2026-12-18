@@ -39,6 +39,7 @@ const robotsText = [
   'Disallow: /rental-shop/signin',
   'Disallow: /rental-shop/apply',
   'Disallow: /rental-shop/seller/',
+  'Disallow: /rental-seller',
   'Disallow: /rental-shop/products/new',
   'Disallow: /shops/activate',
   'Disallow: /api/v1/admin/',

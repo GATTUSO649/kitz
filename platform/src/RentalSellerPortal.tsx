@@ -1,10 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Activity, ArrowRight, Bell, Check, ExternalLink, FileText, LayoutDashboard, LogOut, Package, Pencil, Plus, ReceiptText, Search, ShieldCheck, Store, Trash2, UserRound, WalletCards, Wrench } from 'lucide-react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Activity, ArrowRight, Bell, CalendarDays, Check, CircleHelp, ClipboardList, CreditCard, ExternalLink, FileText, LayoutDashboard, LogOut, Megaphone, MessageSquare, Package, Pencil, Plus, ReceiptText, RotateCcw, Search, ShieldCheck, Star, Store, Trash2, UserRound, Users, WalletCards, Wrench } from 'lucide-react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { marketplaceFetch } from './api'
 import { SiteImage } from './SiteImages'
 
-type Section = 'dashboard' | 'shop' | 'products' | 'finance' | 'agreement' | 'maintenance' | 'notifications' | 'account'
+type Section = 'dashboard' | 'shop' | 'products' | 'add-product' | 'rental-requests' | 'active-rentals' | 'returns' | 'calendar' | 'customers' | 'earnings' | 'transactions' | 'reviews' | 'promotions' | 'messages' | 'notifications' | 'settings' | 'support' | 'finance' | 'agreement' | 'maintenance' | 'account'
 type SellerProfile = { id: string; email: string; sellerId: string; name: string; phone: string; whatsapp: string | null; countyCode: string; county: string; subcounty: string; town: string; area: string | null }
 type Product = { id: string; reference: string; slug: string; title: string; description: string; condition: string; priceKes: number; negotiable: boolean; status: string; categoryId: string; category: string; subcategoryId: string | null; createdAt: string; publishedAt: string | null; imageUrl: string | null }
 type Category = { id: string; name: string }
@@ -15,7 +15,7 @@ type RentalNotification = { id: string; type: string; title: string; body: strin
 type RentalDashboard = {
   shop: { id: string; number: string; name: string; status: string; publicShop: { id: string; name: string; slug: string; status: string } | null }
   tenancy: { reference: string; status: string; startsAt: string; endsAt: string; monthlyRentKes: number; securityDepositKes: number }
-  products: { total: number; active: number; drafts: number; unavailable: number; views: number }
+  products: { total: number; active: number; pendingApproval: number; pendingPayment: number; drafts: number; unavailable: number; views: number }
   rent: { outstandingBalanceKes: number; nextDueAt: string | null; nextBillingPeriod: string | null }
   invoices: Pick<Invoice, 'invoiceReference' | 'billingPeriod' | 'dueAt' | 'amountKes' | 'balanceKes' | 'status'>[]
   recentPayments: { paymentReference: string; amountKes: number; status: string; createdAt: string }[]
@@ -36,10 +36,23 @@ const sections: { id: Section; label: string; icon: typeof LayoutDashboard }[] =
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'shop', label: 'My Shop', icon: Store },
   { id: 'products', label: 'My Products', icon: Package },
-  { id: 'finance', label: 'Rental Payments', icon: WalletCards },
-  { id: 'agreement', label: 'Rental Agreement', icon: FileText },
-  { id: 'maintenance', label: 'Maintenance', icon: Wrench },
+  { id: 'add-product', label: 'Add New Product', icon: Plus },
+  { id: 'rental-requests', label: 'Product Rental Requests', icon: ClipboardList },
+  { id: 'active-rentals', label: 'Active Product Rentals', icon: Package },
+  { id: 'returns', label: 'Rental Returns', icon: RotateCcw },
+  { id: 'calendar', label: 'Availability Calendar', icon: CalendarDays },
+  { id: 'customers', label: 'Customers', icon: Users },
+  { id: 'earnings', label: 'Earnings', icon: WalletCards },
+  { id: 'transactions', label: 'Transactions', icon: CreditCard },
+  { id: 'reviews', label: 'Reviews & Ratings', icon: Star },
+  { id: 'promotions', label: 'Promotions', icon: Megaphone },
+  { id: 'messages', label: 'Messages', icon: MessageSquare },
   { id: 'notifications', label: 'Notifications', icon: Bell },
+  { id: 'settings', label: 'Shop Settings', icon: Wrench },
+  { id: 'support', label: 'Help & Support', icon: CircleHelp },
+  { id: 'finance', label: 'Shop Rent & Payments', icon: WalletCards },
+  { id: 'agreement', label: 'Tenancy Agreement', icon: FileText },
+  { id: 'maintenance', label: 'Shop Maintenance', icon: Wrench },
   { id: 'account', label: 'Account & Security', icon: UserRound },
 ]
 
@@ -56,7 +69,11 @@ async function rentalRequest<T>(path: string, init?: RequestInit): Promise<T> {
 
 export function RentalSellerPortalPage() {
   const navigate = useNavigate()
-  const [section, setSection] = useState<Section>('dashboard')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [section, setSection] = useState<Section>(() => {
+    const requested = searchParams.get('section')
+    return sections.some((item) => item.id === requested) ? requested as Section : 'dashboard'
+  })
   const [dashboard, setDashboard] = useState<RentalDashboard | null>(null)
   const [shop, setShop] = useState<RentalShop | null>(null)
   const [products, setProducts] = useState<Product[]>([])
@@ -72,6 +89,9 @@ export function RentalSellerPortalPage() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [search, setSearch] = useState('')
+  const [categoryFilter, setCategoryFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState('')
+  const [productSort, setProductSort] = useState('newest')
   const [editingProduct, setEditingProduct] = useState<Product | null>(null)
   const [refresh, setRefresh] = useState(0)
   const [maintenanceDescription, setMaintenanceDescription] = useState('')
@@ -81,11 +101,32 @@ export function RentalSellerPortalPage() {
   const [rentalPaymentPhone, setRentalPaymentPhone] = useState('')
 
   useEffect(() => {
+    const requested = searchParams.get('section')
+    if (requested === 'add-product') {
+      navigate('/rental-shop/products/new', { replace: true })
+      return
+    }
+    const nextSection = sections.some((item) => item.id === requested) ? requested as Section : 'dashboard'
+    setSection((current) => current === nextSection ? current : nextSection)
+  }, [navigate, searchParams])
+
+  useEffect(() => {
     let active = true
     setError('')
     const load = async () => {
       try {
-        if (section === 'dashboard') setDashboard(await rentalRequest<RentalDashboard>(`${root}/dashboard`))
+        if (section === 'dashboard') {
+          const [dashboardData, productData, notificationData] = await Promise.all([
+            rentalRequest<RentalDashboard>(`${root}/dashboard`),
+            rentalRequest<Product[]>(`${root}/products`),
+            rentalRequest<RentalNotification[]>(`${root}/notifications`),
+          ])
+          if (active) {
+            setDashboard(dashboardData)
+            setProducts(productData)
+            setNotifications(notificationData)
+          }
+        }
         if (section === 'shop') setShop(await rentalRequest<RentalShop>(`${root}/shop`))
         if (section === 'products') {
           const [listingData, categoryData] = await Promise.all([
@@ -225,8 +266,27 @@ export function RentalSellerPortalPage() {
   }
 
   const pageTitle = sections.find((item) => item.id === section)?.label ?? 'Dashboard'
-  const visibleProducts = products.filter((product) => `${product.title} ${product.reference} ${product.category}`.toLowerCase().includes(search.toLowerCase()))
+  const visibleProducts = products.filter((product) => {
+    const matchesSearch = `${product.title} ${product.reference} ${product.category}`.toLowerCase().includes(search.trim().toLowerCase())
+    const matchesCategory = !categoryFilter || product.categoryId === categoryFilter
+    const matchesStatus = !statusFilter || product.status === statusFilter
+    return matchesSearch && matchesCategory && matchesStatus
+  }).sort((left, right) => productSort === 'oldest'
+    ? new Date(left.createdAt).getTime() - new Date(right.createdAt).getTime()
+    : productSort === 'title' ? left.title.localeCompare(right.title)
+      : productSort === 'price-low' ? left.priceKes - right.priceKes
+        : productSort === 'price-high' ? right.priceKes - left.priceKes
+          : new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime())
   const unreadCount = notifications.filter((item) => !item.readAt).length
+  function navigateSection(next: Section) {
+    if (next === 'add-product') {
+      navigate('/rental-shop/products/new')
+      return
+    }
+    setSection(next)
+    setSearchParams({ section: next })
+    setEditingProduct(null)
+  }
 
   return <main className="rental-seller-portal">
     <header className="rental-seller-header">
@@ -234,12 +294,14 @@ export function RentalSellerPortalPage() {
       <div className="rental-seller-header-actions"><Link to="/shops">Rental shops</Link><button type="button" title="Sign out" aria-label="Sign out" disabled={busy} onClick={() => void signOut()}><LogOut size={17} /></button></div>
     </header>
     <div className="rental-seller-layout">
-      <aside className="rental-seller-sidebar"><span className="rental-seller-section-label">MY BUSINESS</span><nav aria-label="Rental seller portal">{sections.map(({ id, label, icon: Icon }) => <button type="button" key={id} className={section === id ? 'active' : ''} onClick={() => { setSection(id); setEditingProduct(null) }}><Icon size={17} /><span>{label}</span>{id === 'notifications' && unreadCount > 0 && <b>{unreadCount}</b>}</button>)}</nav><div className="rental-seller-sidebar-footer"><ShieldCheck size={16} /><span>Assigned shop access</span></div></aside>
+      <aside className="rental-seller-sidebar"><span className="rental-seller-section-label">RENTAL BUSINESS</span><nav aria-label="Rental seller portal">{sections.map(({ id, label, icon: Icon }) => <button type="button" key={id} className={section === id ? 'active' : ''} onClick={() => navigateSection(id)}><Icon size={17} /><span>{label}</span>{id === 'notifications' && unreadCount > 0 && <b>{unreadCount}</b>}</button>)}</nav><div className="rental-seller-sidebar-footer"><ShieldCheck size={16} /><span>Owner account</span></div></aside>
       <section className="rental-seller-main">
         <div className="rental-seller-title"><div><span>MATRIX RENTAL SHOP</span><h1>{pageTitle}</h1></div>{dashboard?.shop && <span className="rental-seller-shop-badge">Shop {dashboard.shop.number}</span>}</div>
         {error && <p className="seller-error" role="alert">{error}</p>}
         {notice && <p className="rental-seller-notice" role="status">{notice}</p>}
-        {section === 'dashboard' && <RentalDashboardView dashboard={dashboard} onNavigate={setSection} />}
+        {section === 'products' && <div className="rental-product-filter-bar"><label>Category<select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)}><option value="">All categories</option>{categories.map((category) => <option value={category.id} key={category.id}>{category.name}</option>)}</select></label><label>Status<select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="">All statuses</option><option value="published">Published</option><option value="pending_approval">Pending approval</option><option value="pending_payment">Pending payment</option><option value="draft">Draft</option><option value="suspended">Unavailable</option><option value="expired">Expired</option><option value="sold">Sold</option><option value="removed">Archived</option></select></label><label>Sort<select value={productSort} onChange={(event) => setProductSort(event.target.value)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="title">Name</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option></select></label><span>{visibleProducts.length} of {products.length} products</span></div>}
+        {section === 'dashboard' && <RentalDashboardView dashboard={dashboard} products={products} notifications={notifications} shopOwnerName={seller?.name} onNavigate={navigateSection} />}
+        {section === 'settings' && <section className="rental-seller-panel rental-owner-settings"><span className="seller-eyebrow">SHOP CONFIGURATION</span><h2>Shop settings</h2><p>Manage your public shop profile, business contact, and account security using the existing seller tools.</p><div><button className="seller-primary-button" type="button" onClick={() => navigateSection('shop')}>Edit shop profile <Store size={15} /></button><button className="seller-outline-button" type="button" onClick={() => navigateSection('account')}>Business contact &amp; security <ShieldCheck size={15} /></button></div><p className="rental-owner-settings-note">Operating hours, rental terms, return policies, and social links are not currently stored by the shop profile service.</p></section>}
         {section === 'shop' && shop && <section className="rental-seller-panel"><header><div><span className="seller-eyebrow">OFFICIAL ASSIGNMENT</span><h2>{shop.physicalShop.name}</h2></div><span className={`rental-status status-${shop.tenancy.status}`}>{shop.tenancy.status}</span></header><dl className="rental-shop-facts"><div><dt>Shop number</dt><dd>{shop.physicalShop.number}</dd></div><div><dt>Building / market</dt><dd>{shop.physicalShop.building} · {shop.physicalShop.market}</dd></div><div><dt>Location</dt><dd>{shop.physicalShop.location}, {shop.physicalShop.town}</dd></div><div><dt>Floor / size</dt><dd>{shop.physicalShop.floor ?? 'Not recorded'} · {shop.physicalShop.sizeSqm ? `${shop.physicalShop.sizeSqm} m²` : 'Size not recorded'}</dd></div><div><dt>Monthly rent</dt><dd>{formatKes(shop.tenancy.monthlyRentKes)}</dd></div><div><dt>Tenancy term</dt><dd>{formatDate(shop.tenancy.startsAt)} to {formatDate(shop.tenancy.endsAt)}</dd></div></dl><div className="rental-shop-photo-strip">{shop.physicalShop.photographs.map((photo) => <img key={photo} src={photo} alt="Assigned shop" loading="lazy" />)}</div><h3>Public shop profile</h3>{shop.profile ? <form className="rental-seller-form" onSubmit={(event) => void saveShopProfile(event)}><label>Display name<input name="name" defaultValue={shop.profile.name} required minLength={2} maxLength={160} /></label><label>Business category<input name="category" defaultValue={shop.profile.category ?? ''} maxLength={120} /></label><label className="wide">Description<textarea name="description" defaultValue={shop.profile.description ?? ''} maxLength={4000} rows={4} /></label><label>Logo image URL<input name="logoUrl" type="url" defaultValue={shop.profile.logoUrl ?? ''} /></label><label>Cover image URL<input name="coverUrl" type="url" defaultValue={shop.profile.coverUrl ?? ''} /></label><button className="seller-primary-button" type="submit" disabled={busy}>Save public profile</button><a className="seller-outline-button" href={`/marketplace/shops/${encodeURIComponent(shop.profile.slug)}`} target="_blank" rel="noreferrer">Preview public shop <ExternalLink size={14} /></a></form> : <p className="rental-empty">A public MATRIX shop profile has not been linked to this rental account.</p>}</section>}
         {section === 'products' && <section className="rental-seller-panel"><header><div><span className="seller-eyebrow">YOUR ASSIGNED SHOP ONLY</span><h2>Products</h2></div><Link className="seller-primary-button" to="/marketplace/sell?shop=1"><Plus size={15} /> Add product</Link></header><div className="rental-product-toolbar"><label><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search your products" /></label><span>{visibleProducts.length} products</span></div>{editingProduct && <form className="rental-seller-form" onSubmit={(event) => void saveProduct(event)}><label>Product name<input name="title" defaultValue={editingProduct.title} required minLength={5} maxLength={160} /></label><label>Category<select name="categoryId" defaultValue={editingProduct.categoryId} required>{categories.map((category) => <option value={category.id} key={category.id}>{category.name}</option>)}</select></label><label>Condition<select name="condition" defaultValue={editingProduct.condition}><option value="new">New</option><option value="like_new">Like new</option><option value="good">Good</option><option value="fair">Fair</option><option value="used">Used</option></select></label><label>Price (KES)<input name="priceKes" type="number" min="1" max="100000000" defaultValue={editingProduct.priceKes} required /></label><label className="wide">Description<textarea name="description" defaultValue={editingProduct.description} required minLength={30} maxLength={5000} rows={4} /></label><label className="rental-checkbox"><input name="negotiable" type="checkbox" defaultChecked={editingProduct.negotiable} /> Price negotiable</label><div className="rental-form-actions"><button className="seller-primary-button" type="submit" disabled={busy}>Save changes</button><button className="seller-outline-button" type="button" onClick={() => setEditingProduct(null)}>Cancel</button></div></form>}{visibleProducts.length ? <div className="rental-product-list">{visibleProducts.map((product) => <article key={product.id}><span className="rental-product-image">{product.imageUrl ? <img src={product.imageUrl} alt="" loading="lazy" /> : <Package size={20} />}</span><div className="rental-product-copy"><strong>{product.title}</strong><small>{product.category} · {product.reference}</small><small>{formatDate(product.createdAt)}</small></div><b>{formatKes(product.priceKes)}</b><span className={`rental-status status-${product.status}`}>{product.status.replaceAll('_', ' ')}</span><button type="button" aria-label={`Edit ${product.title}`} title="Edit product" onClick={() => setEditingProduct(product)}><Pencil size={15} /></button><button type="button" aria-label={`Remove ${product.title}`} title="Remove product" onClick={() => void removeProduct(product)}><Trash2 size={15} /></button></article>)}</div> : <p className="rental-empty">No products match this view. Add a product to your assigned shop.</p>}</section>}
         {section === 'finance' && <div className="rental-data-grid"><section className="rental-seller-panel"><header><div><span className="seller-eyebrow">M-PESA PHONE</span><h2>Rent payment</h2></div><WalletCards size={19} /></header><form className="rental-seller-form" onSubmit={(event) => event.preventDefault()}><label className="wide">M-Pesa phone number<input type="tel" value={rentalPaymentPhone} onChange={(event) => setRentalPaymentPhone(event.target.value)} placeholder="0712 345 678" required /></label></form></section><section className="rental-seller-panel"><header><div><span className="seller-eyebrow">MONTHLY RENT</span><h2>Invoices</h2></div><ReceiptText size={19} /></header><div className="rental-table-wrap"><table><thead><tr><th>Invoice</th><th>Period</th><th>Due</th><th>Amount</th><th>Balance</th><th>Status</th></tr></thead><tbody>{invoices.map((item) => <tr key={item.id}><td>{item.invoiceReference}</td><td>{item.billingPeriod}</td><td>{formatDate(item.dueAt)}</td><td>{formatKes(item.amountKes)}</td><td>{formatKes(item.balanceKes)}</td><td><span className={`rental-status status-${item.status}`}>{item.status.replaceAll('_', ' ')}</span>{['pending', 'partially_paid', 'overdue'].includes(item.status) && <button className="seller-outline-button" type="button" disabled={busy} onClick={() => void payRentalInvoice(item)}>Pay by M-Pesa</button>}</td></tr>)}{!invoices.length && <tr><td colSpan={6}>No rental invoices are recorded.</td></tr>}</tbody></table></div></section><section className="rental-seller-panel"><header><div><span className="seller-eyebrow">VERIFIED TRANSACTIONS</span><h2>Payment history</h2></div><WalletCards size={19} /></header><div className="rental-table-wrap"><table><thead><tr><th>Reference</th><th>Invoice</th><th>Amount</th><th>Status</th><th>Receipt</th></tr></thead><tbody>{payments.map((item) => <tr key={item.paymentReference}><td>{item.paymentReference}<small>{item.transactionCode ?? ''}</small></td><td>{item.invoiceReference}</td><td>{formatKes(item.amountKes)}</td><td>{item.status}</td><td>{item.receiptUrl ? <a href={item.receiptUrl} target="_blank" rel="noreferrer">Download</a> : 'Not available'}</td></tr>)}{!payments.length && <tr><td colSpan={5}>No rental payments are recorded.</td></tr>}</tbody></table></div><p className="rental-note">Payments can only be recorded after provider verification. Rental invoice payment initiation is not configured in this portal yet.</p></section></div>}
@@ -247,27 +309,69 @@ export function RentalSellerPortalPage() {
         {section === 'maintenance' && <div className="rental-data-grid"><section className="rental-seller-panel"><header><div><span className="seller-eyebrow">SHOP CARE</span><h2>Submit a request</h2></div><Wrench size={19} /></header><form className="rental-seller-form" onSubmit={(event) => void createMaintenance(event)}><label className="wide">Describe the issue<textarea value={maintenanceDescription} onChange={(event) => setMaintenanceDescription(event.target.value)} required minLength={10} maxLength={4000} rows={5} /></label><label>Priority<select value={maintenancePriority} onChange={(event) => setMaintenancePriority(event.target.value)}><option value="low">Low</option><option value="normal">Normal</option><option value="high">High</option><option value="urgent">Urgent</option></select></label><label className="wide">Image URLs, one per line<input value={maintenancePhotos} onChange={(event) => setMaintenancePhotos(event.target.value)} placeholder="Use an approved MATRIX image URL" /></label><button className="seller-primary-button" disabled={busy}>Submit maintenance request</button></form></section><section className="rental-seller-panel"><header><div><span className="seller-eyebrow">REQUEST HISTORY</span><h2>Your requests</h2></div><Activity size={19} /></header><div className="rental-request-list">{maintenance.map((item) => <article key={item.id}><div><strong>{item.requestReference} · {item.priority}</strong><small>{item.description}</small><small>{formatDate(item.createdAt)}{item.assignedPersonnel ? ` · ${item.assignedPersonnel}` : ''}</small>{item.resolutionNotes && <p>{item.resolutionNotes}</p>}</div><span className={`rental-status status-${item.status}`}>{item.status.replaceAll('_', ' ')}</span></article>)}{!maintenance.length && <p className="rental-empty">No maintenance requests yet.</p>}</div></section></div>}
         {section === 'notifications' && <section className="rental-seller-panel"><header><div><span className="seller-eyebrow">ACCOUNT UPDATES</span><h2>Notifications</h2></div><Bell size={19} /></header><div className="rental-notification-list">{notifications.map((item) => <article key={item.id} className={item.readAt ? '' : 'unread'}><div><strong>{item.title}</strong><p>{item.body}</p><small>{formatDate(item.createdAt)} · {item.type.replaceAll('_', ' ')}</small></div>{!item.readAt && <button className="seller-outline-button" type="button" onClick={() => void mutate(`${root}/notifications/${item.id}/read`, 'PATCH', {}, 'Notification marked as read.')}>Mark read <Check size={14} /></button>}</article>)}{!notifications.length && <p className="rental-empty">No notifications.</p>}</div></section>}
         {section === 'account' && seller && <div className="rental-data-grid"><section className="rental-seller-panel"><header><div><span className="seller-eyebrow">BUSINESS CONTACT</span><h2>Profile</h2></div><UserRound size={19} /></header><form className="rental-seller-form" onSubmit={(event) => void saveSellerProfile(event)}><label>Full name<input name="name" defaultValue={seller.name} required minLength={2} maxLength={120} /></label><label>Email<input value={seller.email} disabled /></label><label>Phone<input name="phone" defaultValue={seller.phone} required /></label><label>WhatsApp<input name="whatsapp" defaultValue={seller.whatsapp ?? ''} /></label><label>County<input value={seller.county} disabled /></label><label>Town<input name="town" defaultValue={seller.town} required /></label><label>Sub-county<input name="subcounty" defaultValue={seller.subcounty} required /></label><label>Area<input name="area" defaultValue={seller.area ?? ''} /></label><button className="seller-primary-button" type="submit" disabled={busy}>Save profile</button></form></section><section className="rental-seller-panel"><header><div><span className="seller-eyebrow">ACCOUNT SECURITY</span><h2>Change password</h2></div><ShieldCheck size={19} /></header><form className="rental-seller-form" onSubmit={(event) => void changePassword(event)}><label className="wide">Current password<input type="password" autoComplete="current-password" value={passwords.currentPassword} onChange={(event) => setPasswords((current) => ({ ...current, currentPassword: event.target.value }))} required /></label><label>New password<input type="password" autoComplete="new-password" minLength={12} value={passwords.password} onChange={(event) => setPasswords((current) => ({ ...current, password: event.target.value }))} required /></label><label>Confirm password<input type="password" autoComplete="new-password" minLength={12} value={passwords.confirmPassword} onChange={(event) => setPasswords((current) => ({ ...current, confirmPassword: event.target.value }))} required /></label><button className="seller-primary-button" type="submit" disabled={busy}>Update password</button></form></section></div>}
+        <RentalPortalModule section={section} onNavigate={navigateSection} />
         {busy && <p className="rental-loading" role="status">Saving…</p>}
       </section>
     </div>
   </main>
 }
 
-function RentalDashboardView({ dashboard, onNavigate }: { dashboard: RentalDashboard | null; onNavigate: (section: Section) => void }) {
+function RentalDashboardView({ dashboard, products, notifications, shopOwnerName, onNavigate }: { dashboard: RentalDashboard | null; products: Product[]; notifications: RentalNotification[]; shopOwnerName?: string; onNavigate: (section: Section) => void }) {
   if (!dashboard) return <p className="rental-loading" role="status">Loading assigned shop data…</p>
-  const metrics = [
-    ['My shop', `${dashboard.shop.number} · ${dashboard.shop.name}`, Store],
-    ['Monthly rent', formatKes(dashboard.tenancy.monthlyRentKes), WalletCards],
-    ['Next due date', formatDate(dashboard.rent.nextDueAt), ReceiptText],
-    ['Outstanding balance', formatKes(dashboard.rent.outstandingBalanceKes), Activity],
-    ['Total products', String(dashboard.products.total), Package],
-    ['Active listings', String(dashboard.products.active), Check],
-    ['Draft products', String(dashboard.products.drafts), Pencil],
-    ['Product views', String(dashboard.products.views), Search],
-  ] as const
+  const inventory = [
+    { label: 'Published', value: dashboard.products.active, tone: 'published' },
+    { label: 'Pending approval', value: dashboard.products.pendingApproval, tone: 'pending' },
+    { label: 'Pending payment', value: dashboard.products.pendingPayment, tone: 'payment' },
+    { label: 'Drafts', value: dashboard.products.drafts, tone: 'draft' },
+    { label: 'Unavailable', value: dashboard.products.unavailable, tone: 'unavailable' },
+  ]
+  const maxInventory = Math.max(1, ...inventory.map((item) => item.value))
+  const recentProducts = products.slice(0, 4)
+  const recentNotifications = notifications.slice(0, 3)
   return <>
-    <div className="rental-seller-metrics">{metrics.map(([label, value, Icon]) => <article key={label}><span><Icon size={18} /></span><small>{label}</small><strong>{value}</strong></article>)}</div>
-    <div className="rental-dashboard-grid"><section className="rental-seller-panel"><header><div><span className="seller-eyebrow">UPCOMING RENT</span><h2>{dashboard.rent.nextBillingPeriod ?? 'No unpaid invoice'}</h2></div><ReceiptText size={19} /></header>{dashboard.rent.nextDueAt ? <p>Payment due {formatDate(dashboard.rent.nextDueAt)} · balance {formatKes(dashboard.rent.outstandingBalanceKes)}</p> : <p>There are no unpaid rent invoices on your tenancy.</p>}<button className="rental-text-action" type="button" onClick={() => onNavigate('finance')}>View invoices <ArrowRight size={14} /></button></section><section className="rental-seller-panel"><header><div><span className="seller-eyebrow">TENANCY</span><h2>{dashboard.tenancy.reference}</h2></div><FileText size={19} /></header><p>Shop {dashboard.shop.number} · {dashboard.tenancy.status}</p><p>{formatDate(dashboard.tenancy.startsAt)} to {formatDate(dashboard.tenancy.endsAt)}</p>{dashboard.shop.publicShop ? <a href={`/marketplace/shops/${encodeURIComponent(dashboard.shop.publicShop.slug)}`}>Open public shop <ExternalLink size={14} /></a> : <span className="rental-note">Public shop not linked</span>}</section></div>
-    <div className="rental-dashboard-grid"><section className="rental-seller-panel"><header><div><span className="seller-eyebrow">RECENT RENT ACTIVITY</span><h2>Invoices</h2></div></header><div className="rental-request-list">{dashboard.invoices.slice(0, 5).map((invoice) => <article key={invoice.invoiceReference}><div><strong>{invoice.invoiceReference} · {invoice.billingPeriod}</strong><small>Due {formatDate(invoice.dueAt)}</small></div><span className={`rental-status status-${invoice.status}`}>{invoice.status}</span></article>)}{!dashboard.invoices.length && <p className="rental-empty">No invoices have been generated.</p>}</div></section><section className="rental-seller-panel"><header><div><span className="seller-eyebrow">RECENT PAYMENTS</span><h2>Transactions</h2></div></header><div className="rental-request-list">{dashboard.recentPayments.map((payment) => <article key={payment.paymentReference}><div><strong>{payment.paymentReference}</strong><small>{formatDate(payment.createdAt)}</small></div><span>{formatKes(payment.amountKes)} · {payment.status}</span></article>)}{!dashboard.recentPayments.length && <p className="rental-empty">No payments recorded.</p>}</div></section></div>
+    <section className="rental-owner-hero">
+      <div><span>MATRIX RENTAL SHOPS · OWNER PORTAL</span><h2>Welcome back, {shopOwnerName || dashboard.shop.name}</h2><p>Manage your shop profile and product catalog from one place.</p><div className="rental-owner-hero-actions"><button className="rental-owner-primary" type="button" onClick={() => onNavigate('add-product')}><Plus size={16} /> Add product</button>{dashboard.shop.publicShop && <a className="rental-owner-secondary" href={`/shops/${encodeURIComponent(dashboard.shop.publicShop.slug)}`} target="_blank" rel="noreferrer">Preview public shop <ExternalLink size={15} /></a>}</div></div>
+      <div className="rental-owner-hero-meta"><span>SHOP {dashboard.shop.number}</span><strong>{dashboard.shop.name}</strong><small>{dashboard.shop.status.replaceAll('_', ' ')}</small></div>
+    </section>
+    <div className="rental-owner-stat-grid">
+      <button type="button" onClick={() => onNavigate('products')}><span>Total products</span><strong>{dashboard.products.total.toLocaleString('en-KE')}</strong><small>In your catalog</small></button>
+      <button type="button" onClick={() => onNavigate('products')}><span>Published</span><strong>{dashboard.products.active.toLocaleString('en-KE')}</strong><small>Live on your shop</small></button>
+      <button type="button" onClick={() => onNavigate('products')}><span>Pending approval</span><strong>{dashboard.products.pendingApproval.toLocaleString('en-KE')}</strong><small>Awaiting review</small></button>
+      <button type="button" onClick={() => onNavigate('products')}><span>Unavailable</span><strong>{dashboard.products.unavailable.toLocaleString('en-KE')}</strong><small>Paused, sold or expired</small></button>
+      <article><span>Product views</span><strong>{dashboard.products.views.toLocaleString('en-KE')}</strong><small>Recorded shop activity</small></article>
+    </div>
+    <div className="rental-owner-dashboard-grid">
+      <section className="rental-seller-panel rental-owner-chart-panel"><header><div><span className="seller-eyebrow">CATALOG HEALTH</span><h2>Product inventory</h2></div><Package size={19} /></header><div className="rental-owner-bars">{inventory.map((item) => <div className="rental-owner-bar-row" key={item.label}><div><span>{item.label}</span><strong>{item.value.toLocaleString('en-KE')}</strong></div><span className="rental-owner-bar-track"><i className={`tone-${item.tone}`} style={{ width: `${item.value / maxInventory * 100}%` }} /></span></div>)}</div><button className="rental-text-action" type="button" onClick={() => onNavigate('products')}>Manage products <ArrowRight size={14} /></button></section>
+      <section className="rental-seller-panel rental-owner-rent-panel"><header><div><span className="seller-eyebrow">SHOP ACCOUNT</span><h2>{dashboard.rent.nextBillingPeriod ?? 'Rental account'}</h2></div><ReceiptText size={19} /></header><strong className="rental-owner-rent-value">{formatKes(dashboard.rent.outstandingBalanceKes)}</strong><p>{dashboard.rent.nextDueAt ? `Shop rent due ${formatDate(dashboard.rent.nextDueAt)}` : 'No unpaid shop rent invoice is recorded.'}</p><button className="rental-text-action" type="button" onClick={() => onNavigate('finance')}>View shop invoices and payments <ArrowRight size={14} /></button><small className="rental-owner-finance-note">This is your shop tenancy account, separate from customer rental earnings.</small></section>
+    </div>
+    <div className="rental-owner-dashboard-grid">
+      <section className="rental-seller-panel"><header><div><span className="seller-eyebrow">YOUR CATALOG</span><h2>Recently added products</h2></div><button className="rental-text-action" type="button" onClick={() => onNavigate('products')}>View all <ArrowRight size={14} /></button></header>{recentProducts.length ? <div className="rental-owner-recent-products">{recentProducts.map((product) => <article key={product.reference}>{product.imageUrl ? <img src={product.imageUrl} alt="" loading="lazy" /> : <span className="rental-owner-product-placeholder"><Package size={18} /></span>}<div><strong>{product.title}</strong><small>{product.category} · Added {formatDate(product.createdAt)}</small></div><span className={`rental-status status-${product.status}`}>{product.status.replaceAll('_', ' ')}</span></article>)}</div> : <p className="rental-empty">No products have been added to this shop yet.</p>}</section>
+      <section className="rental-seller-panel"><header><div><span className="seller-eyebrow">SHOP UPDATES</span><h2>Recent notifications</h2></div><Bell size={19} /></header>{recentNotifications.length ? <div className="rental-request-list">{recentNotifications.map((item) => <article key={item.id}><div><strong>{item.title}</strong><small>{item.body}</small><small>{formatDate(item.createdAt)}</small></div>{!item.readAt && <span className="rental-owner-unread">New</span>}</article>)}</div> : <p className="rental-empty">No notifications have been recorded.</p>}</section>
+    </div>
+    <div className="rental-owner-dashboard-grid rental-owner-workflow-grid">
+      <section className="rental-owner-module-card"><span>PRODUCT RENTAL REQUESTS</span><h2>Booking requests</h2><p>Customer requests, reservation conflicts and rental statuses are not connected to the current seller service yet.</p><button type="button" onClick={() => onNavigate('rental-requests')}>Open requests <ArrowRight size={14} /></button></section>
+      <section className="rental-owner-module-card"><span>RETURNS &amp; AVAILABILITY</span><h2>Upcoming returns</h2><p>Return dates and availability require the rental booking records, which are not available in the current service.</p><button type="button" onClick={() => onNavigate('calendar')}>Manage availability <ArrowRight size={14} /></button></section>
+      <section className="rental-owner-module-card"><span>PRODUCT PERFORMANCE</span><h2>Most rented products</h2><p>Rental frequency is not tracked yet. This view will use completed rental records once the booking service is connected.</p><button type="button" onClick={() => onNavigate('products')}>View product catalog <ArrowRight size={14} /></button></section>
+      <section className="rental-owner-module-card"><span>SELLER PERFORMANCE</span><h2>Customer activity &amp; earnings</h2><p>Customer activity, gross rental revenue, commission, and seller payouts are not available from the current data service.</p><button type="button" onClick={() => onNavigate('earnings')}>View earnings status <ArrowRight size={14} /></button></section>
+    </div>
   </>
+}
+
+function RentalPortalModule({ section, onNavigate }: { section: Section; onNavigate: (section: Section) => void }) {
+  const descriptions: Partial<Record<Section, { eyebrow: string; title: string; message: string }>> = {
+    'rental-requests': { eyebrow: 'BOOKING WORKFLOW', title: 'Product rental requests', message: 'The current rental seller API has no customer request or reservation records yet. Requests, payment status, and conflict-safe acceptance need the rental booking service before this screen can show live activity.' },
+    'active-rentals': { eyebrow: 'CURRENT BOOKINGS', title: 'Active product rentals', message: 'Active customer rentals are not stored by the current seller service. This page will need confirmed booking and collection records before it can list live rentals.' },
+    returns: { eyebrow: 'RETURN WORKFLOW', title: 'Rental returns', message: 'Return inspections, damage reports, late fees, and availability updates are not supported by the current rental data service.' },
+    calendar: { eyebrow: 'AVAILABILITY', title: 'Availability calendar', message: 'There are no reservation or blocked-date records to display. Availability changes should be enabled together with conflict-safe booking rules.' },
+    customers: { eyebrow: 'CUSTOMER DIRECTORY', title: 'Customers', message: 'Customer profiles and rental histories are not currently exposed to rental sellers.' },
+    earnings: { eyebrow: 'SELLER FINANCE', title: 'Earnings', message: 'Customer rental revenue, commission, seller balances, and withdrawals are not available in the current payment service. Shop rent invoices are shown separately under Shop Rent & Payments.' },
+    transactions: { eyebrow: 'PAYMENT HISTORY', title: 'Transactions', message: 'Customer rental transactions are not yet available. The existing payment history covers shop rent only and is kept under Shop Rent & Payments.' },
+    reviews: { eyebrow: 'CUSTOMER FEEDBACK', title: 'Reviews & ratings', message: 'Product rental reviews and seller responses are not currently available in the rental seller service.' },
+    promotions: { eyebrow: 'SHOP MARKETING', title: 'Promotions', message: 'Seller-managed rental discounts and promotion performance are not currently supported.' },
+    messages: { eyebrow: 'CUSTOMER COMMUNICATION', title: 'Messages', message: 'Customer enquiries and seller conversations are not currently available in this portal.' },
+    support: { eyebrow: 'HELP CENTRE', title: 'Help & support', message: 'Support tickets are not connected to this portal yet. Shop maintenance requests remain available from the Shop Management section.' },
+  }
+  const module = descriptions[section]
+  if (!module) return null
+  return <section className="rental-seller-panel rental-owner-unavailable"><span className="seller-eyebrow">{module.eyebrow}</span><h2>{module.title}</h2><p>{module.message}</p><div><button className="seller-primary-button" type="button" onClick={() => onNavigate('dashboard')}>Back to dashboard <ArrowRight size={15} /></button>{section === 'customers' && <button className="seller-outline-button" type="button" onClick={() => onNavigate('messages')}>View messages</button>}</div></section>
 }

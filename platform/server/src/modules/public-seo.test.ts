@@ -158,6 +158,8 @@ test('MarketHub initial HTML metadata has route canonicals and safe noindex defa
   assert.equal(rentalHome.title, 'Rental Shop Products in Kenya | MATRIX')
   const rentalSellerPortal = marketHubRouteMetadata('/rental-shop/seller')
   assert.equal(rentalSellerPortal.robots, 'noindex,nofollow')
+  const rentalOwnerPortal = marketHubRouteMetadata('/rental-seller')
+  assert.equal(rentalOwnerPortal.robots, 'noindex,nofollow')
   const privateRoute = marketHubRouteMetadata('/marketplace/seller/login')
   assert.equal(privateRoute.robots, 'noindex,nofollow')
   assert.equal(marketHubRobotsDirective(true), 'index,follow')
