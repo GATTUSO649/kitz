@@ -2336,7 +2336,7 @@ details.faq-card {
 .rental-seller-menu-toggle[aria-expanded="true"] .menu-open-icon { display: none; }
 .rental-seller-menu-toggle[aria-expanded="true"] .menu-close-icon { display: block; }
 .rental-seller-layout { min-height: calc(100vh - 68px); grid-template-columns: 252px minmax(0, 1fr); }
-.rental-seller-sidebar { position: sticky; top: 0; align-self: start; max-height: calc(100vh - 68px); overflow-y: auto; padding: 20px 12px; border-right-color: #ffffff24; color: #e2edf7; background: linear-gradient(155deg, #081d3a 0%, #0c3d63 62%, #0b625e 100%); }
+.rental-seller-sidebar { position: sticky; top: 68px; align-self: start; height: calc(100vh - 68px); height: calc(100dvh - 68px); max-height: calc(100dvh - 68px); box-sizing: border-box; overflow-y: auto; padding: 20px 12px; border-right-color: #ffffff24; color: #e2edf7; background: linear-gradient(155deg, #081d3a 0%, #0c3d63 62%, #0b625e 100%); }
 .rental-seller-section-label { color: #9c7925; }
 .rental-seller-sidebar nav button { min-height: 38px; color: #e2edf7; }
 .rental-seller-sidebar nav button:hover { color: #fff; background: #ffffff18; }
