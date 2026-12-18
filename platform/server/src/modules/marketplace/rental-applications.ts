@@ -873,7 +873,7 @@ rentalAdminRouter.post('/shop-rental/units/:unitId/assign', requireRentalAdmin()
           const rawToken = randomBytes(32).toString('base64url')
           await transaction.insert(marketplaceShopActivationTokens).values({ sellerAccountId: account.id, applicationId, tokenHash: tokenHash(rawToken), expiresAt: new Date(now.getTime() + 72 * 60 * 60_000) })
           const baseUrl = process.env.PLATFORM_ORIGIN || 'http://127.0.0.1:5178'
-          await enqueueMarketplaceEmail(transaction, { eventKey: `rental-assignment:${assignment.id}:activation`, to: account.email, kind: 'shop_account_activation', data: { name: account.email, businessName: unit.name, shopName: unit.name, applicationReference: assignmentReference, actionUrl: `${baseUrl}/marketplace/shops/activate?token=${encodeURIComponent(rawToken)}` } })
+          await enqueueMarketplaceEmail(transaction, { eventKey: `rental-assignment:${assignment.id}:activation`, to: account.email, kind: 'shop_account_activation', data: { name: account.email, businessName: unit.name, shopName: unit.name, applicationReference: assignmentReference, actionUrl: `${baseUrl}/shops/activate?token=${encodeURIComponent(rawToken)}` } })
           activationEmailQueued = true
         }
       }
@@ -1144,8 +1144,7 @@ rentalAdminRouter.post('/shop-rental/applications/:id/approve', requireRentalAdm
       await transaction.insert(marketplaceShopRentalApplicationHistory).values({ applicationId: application.id, adminUserId: actor.id, fromStatus: application.status, toStatus: 'approved', note: `Approved with plan ${plan.code} and shop ${shopName}.` })
       await transaction.insert(marketplaceAuditLogs).values({ adminUserId: actor.id, action: 'shop_rental.application_approved', resourceType: 'shop_rental_application', resourceId: application.id, metadata: { shopId: shop.id, planCode: plan.code, accountId } })
       const baseUrl = process.env.PLATFORM_ORIGIN || 'http://127.0.0.1:5178'
-      await enqueueMarketplaceEmail(transaction, { eventKey: `shop-rental:${application.id}:approved`, to: application.email, kind: 'shop_rental_application_approved', data: { name: application.fullName, businessName: application.businessName, shopName, applicationReference: application.applicationReference } })
-      await enqueueMarketplaceEmail(transaction, { eventKey: `shop-rental:${application.id}:activation`, to: application.email, kind: 'shop_account_activation', data: { name: application.fullName, businessName: application.businessName, shopName, applicationReference: application.applicationReference, actionUrl: `${baseUrl}/marketplace/shops/activate?token=${encodeURIComponent(rawToken)}` } })
+      await enqueueMarketplaceEmail(transaction, { eventKey: `shop-rental:${application.id}:approved`, to: application.email, kind: 'shop_rental_application_approved', data: { name: application.fullName, businessName: application.businessName, shopName, applicationReference: application.applicationReference, actionUrl: `${baseUrl}/shops/activate?token=${encodeURIComponent(rawToken)}` } })
       return { kind: 'approved' as const, accountId, shopId: shop.id }
     })
     if (result.kind === 'not-found') return response.status(404).json({ error: { code: 'SHOP_APPLICATION_NOT_FOUND', message: 'The shop application could not be found.' } })
@@ -1164,8 +1163,6 @@ rentalApplicationRouter.post('/shop-rental/activate', async (request, response, 
     const activated = await database.transaction(async (transaction) => {
       const [activation] = await transaction.select().from(marketplaceShopActivationTokens).where(eq(marketplaceShopActivationTokens.tokenHash, tokenHash(parsed.data.token))).for('update').limit(1)
       if (!activation || activation.consumedAt || activation.expiresAt.getTime() <= Date.now()) return false
-      const [consumed] = await transaction.update(marketplaceShopActivationTokens).set({ consumedAt: new Date() }).where(and(eq(marketplaceShopActivationTokens.id, activation.id), isNull(marketplaceShopActivationTokens.consumedAt))).returning({ id: marketplaceShopActivationTokens.id })
-      if (!consumed) return false
       const passwordHash = await bcrypt.hash(parsed.data.password, 12)
       const verifiedAt = new Date()
       await transaction.update(marketplaceSellerAccounts).set({ passwordHash, status: 'active', emailVerifiedAt: verifiedAt, updatedAt: verifiedAt }).where(eq(marketplaceSellerAccounts.id, activation.sellerAccountId))
@@ -1185,6 +1182,8 @@ rentalApplicationRouter.post('/shop-rental/activate', async (request, response, 
         await transaction.update(marketplaceRentalTenancies).set({ status: 'active', updatedAt: verifiedAt }).where(eq(marketplaceRentalTenancies.id, tenancy.id))
         await transaction.update(marketplaceRentalUnits).set({ status: 'occupied', updatedAt: verifiedAt }).where(and(eq(marketplaceRentalUnits.id, tenancy.unitId), eq(marketplaceRentalUnits.status, 'reserved')))
       }
+      const [consumed] = await transaction.update(marketplaceShopActivationTokens).set({ consumedAt: verifiedAt }).where(and(eq(marketplaceShopActivationTokens.id, activation.id), isNull(marketplaceShopActivationTokens.consumedAt))).returning({ id: marketplaceShopActivationTokens.id })
+      if (!consumed) return false
       return true
     })
     if (!activated) return response.status(400).json({ error: { code: 'SHOP_ACTIVATION_INVALID', message: 'The activation link is invalid, expired, or already used.' } })

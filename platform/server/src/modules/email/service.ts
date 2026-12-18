@@ -75,10 +75,10 @@ const eventCopy: Record<MarketplaceEmailKind, { subject: string; intro: string }
   marketplace_admin_verification: { subject: 'Verify your MarketHub administrator account', intro: 'Your password is set. Confirm your email address to activate Second-hand admin access.' },
   admin_custom_message: { subject: 'A message from MarketHub', intro: '' },
   shop_rental_application_received: { subject: 'We received your MarketHub shop rental application', intro: 'Your application has been received and is awaiting review.' },
-  shop_rental_application_approved: { subject: 'Your Market Hub rental shop application has been approved', intro: 'Your shop rental application has been approved. Open the separate secure activation email to verify your address and set your rental shop password.' },
+  shop_rental_application_approved: { subject: 'Your Market Hub rental shop application has been approved', intro: 'Your shop rental application has been approved. Create your rental seller account using the secure button below. The link expires 72 hours after approval and after one successful account creation.' },
   shop_rental_application_declined: { subject: 'An update on your MarketHub shop rental application', intro: 'Your application was not approved at this time.' },
   shop_rental_application_information_required: { subject: 'More information needed for your MarketHub shop application', intro: 'The review team needs additional information before continuing.' },
-  shop_account_activation: { subject: 'Verify and set up your rental seller account', intro: 'Open this secure verification link to confirm the rental seller email and set a new password. The rental shop will become available after activation.' },
+  shop_account_activation: { subject: 'Create your rental seller account', intro: 'Create your rental seller account using this secure link. The link expires 72 hours after approval and after one successful account creation; email verification continues automatically before you sign in.' },
   rental_invoice_created: { subject: 'New MarketHub rental invoice', intro: 'A new monthly rental invoice has been generated for your assigned shop.' },
 }
 
@@ -174,7 +174,7 @@ export function renderMarketplaceEmail(input: MarketplaceEmailInput): { subject:
       ...(message ? [`Information requested: ${message}`] : []),
       ...(safeActionUrl ? [`Continue: ${safeActionUrl}`] : []),
     ]
-    const actionLabel = input.kind === 'shop_account_activation' ? 'Activate shop account' : 'View application status'
+    const actionLabel = input.kind === 'shop_account_activation' || (input.kind === 'shop_rental_application_approved' && safeActionUrl) ? 'Create account' : 'View application status'
     const actionLink = safeActionUrl ? `<p style="margin:24px 0"><a href="${escapeMarketplaceHtml(safeActionUrl)}" style="display:inline-block;padding:12px 18px;background:#078e3b;color:#fff;text-decoration:none;font-weight:700">${actionLabel}</a></p>` : ''
     const htmlDetails = details.map((line) => `<p style="margin:0 0 14px;line-height:1.6;color:#25332d">${escapeMarketplaceHtml(line)}</p>`).join('')
     return {

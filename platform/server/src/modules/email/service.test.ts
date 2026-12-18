@@ -162,6 +162,38 @@ test('seller and admin verification emails include only safe HTTP action links',
   assert.doesNotMatch(unsafe.text, /Continue: javascript:/)
 })
 
+test('rental shop approval email presents a create-account action that expires after use', () => {
+  const approved = renderMarketplaceEmail({
+    to: 'owner@example.test',
+    kind: 'shop_rental_application_approved',
+    data: {
+      name: 'Shop Owner',
+      shopName: 'Westbay',
+      applicationReference: 'RSA-123',
+      actionUrl: 'https://matrixx.co.ke/shops/activate?token=secure-token',
+    },
+  })
+  assert.match(approved.subject, /application has been approved/)
+  assert.match(approved.html, />Create account<\/a>/)
+  assert.match(approved.html, /expires 72 hours after approval/)
+  assert.match(approved.html, /href="https:\/\/matrixx\.co\.ke\/shops\/activate\?token=secure-token"/)
+
+  const rendered = renderMarketplaceEmail({
+    to: 'owner@example.test',
+    kind: 'shop_account_activation',
+    data: {
+      name: 'Shop Owner',
+      shopName: 'Westbay',
+      applicationReference: 'RSA-123',
+      actionUrl: 'https://matrixx.co.ke/shops/activate?token=secure-token',
+    },
+  })
+  assert.match(rendered.subject, /Create your rental seller account/)
+  assert.match(rendered.html, />Create account<\/a>/)
+  assert.match(rendered.html, /expires 72 hours after approval/)
+  assert.match(rendered.html, /href="https:\/\/matrixx\.co\.ke\/shops\/activate\?token=secure-token"/)
+})
+
 test('payment, signup, rental, and admin emails use the shared MATRIX layout', () => {
   const examples = [
     renderMarketplaceEmail({ to: 'buyer@example.test', kind: 'payment_receipt', data: {} }),
