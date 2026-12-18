@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Activity, ArrowRight, Bell, CalendarDays, Check, CircleHelp, ClipboardList, CreditCard, ExternalLink, FileText, LayoutDashboard, LogOut, Megaphone, MessageSquare, Package, Pencil, Plus, ReceiptText, RotateCcw, Search, ShieldCheck, Star, Store, Trash2, UserRound, Users, WalletCards, Wrench } from 'lucide-react'
+import { Activity, ArrowRight, Bell, CalendarDays, Check, CircleHelp, ClipboardList, CreditCard, ExternalLink, FileText, LayoutDashboard, LogOut, Megaphone, Menu, MessageSquare, Package, Pencil, Plus, ReceiptText, RotateCcw, Search, ShieldCheck, Star, Store, Trash2, UserRound, Users, WalletCards, Wrench, X } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { marketplaceFetch } from './api'
 import { SiteImage } from './SiteImages'
@@ -74,6 +74,7 @@ export function RentalSellerPortalPage() {
     const requested = searchParams.get('section')
     return sections.some((item) => item.id === requested) ? requested as Section : 'dashboard'
   })
+  const [menuOpen, setMenuOpen] = useState(false)
   const [dashboard, setDashboard] = useState<RentalDashboard | null>(null)
   const [shop, setShop] = useState<RentalShop | null>(null)
   const [products, setProducts] = useState<Product[]>([])
@@ -279,6 +280,7 @@ export function RentalSellerPortalPage() {
           : new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime())
   const unreadCount = notifications.filter((item) => !item.readAt).length
   function navigateSection(next: Section) {
+    setMenuOpen(false)
     if (next === 'add-product') {
       navigate('/rental-shop/products/new')
       return
@@ -291,10 +293,11 @@ export function RentalSellerPortalPage() {
   return <main className="rental-seller-portal">
     <header className="rental-seller-header">
       <Link to="/shops" className="rental-seller-brand" aria-label="MATRIX Rental Shops"><SiteImage slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" /><span>RENTAL SELLER</span></Link>
-      <div className="rental-seller-header-actions"><Link to="/shops">Rental shops</Link><button type="button" title="Sign out" aria-label="Sign out" disabled={busy} onClick={() => void signOut()}><LogOut size={17} /></button></div>
+      <div className="rental-seller-header-actions"><Link to="/shops">Rental shops</Link><button className="rental-seller-menu-toggle" type="button" aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'} aria-expanded={menuOpen} aria-controls="rental-seller-navigation" onClick={() => setMenuOpen((open) => !open)}><Menu className="menu-open-icon" size={20} /><X className="menu-close-icon" size={20} /></button><button type="button" title="Sign out" aria-label="Sign out" disabled={busy} onClick={() => void signOut()}><LogOut size={17} /></button></div>
     </header>
     <div className="rental-seller-layout">
-      <aside className="rental-seller-sidebar"><span className="rental-seller-section-label">RENTAL BUSINESS</span><nav aria-label="Rental seller portal">{sections.map(({ id, label, icon: Icon }) => <button type="button" key={id} className={section === id ? 'active' : ''} onClick={() => navigateSection(id)}><Icon size={17} /><span>{label}</span>{id === 'notifications' && unreadCount > 0 && <b>{unreadCount}</b>}</button>)}</nav><div className="rental-seller-sidebar-footer"><ShieldCheck size={16} /><span>Owner account</span></div></aside>
+      {menuOpen && <button className="rental-seller-menu-backdrop" type="button" aria-label="Close navigation menu" onClick={() => setMenuOpen(false)} />}
+      <aside className={`rental-seller-sidebar${menuOpen ? ' is-open' : ''}`} id="rental-seller-navigation"><span className="rental-seller-section-label">RENTAL BUSINESS</span><nav aria-label="Rental seller portal">{sections.map(({ id, label, icon: Icon }) => <button type="button" key={id} className={section === id ? 'active' : ''} onClick={() => navigateSection(id)}><Icon size={17} /><span>{label}</span>{id === 'notifications' && unreadCount > 0 && <b>{unreadCount}</b>}</button>)}</nav><div className="rental-seller-sidebar-footer"><ShieldCheck size={16} /><span>Owner account</span></div></aside>
       <section className="rental-seller-main">
         <div className="rental-seller-title"><div><span>MATRIX RENTAL SHOP</span><h1>{pageTitle}</h1></div>{dashboard?.shop && <span className="rental-seller-shop-badge">Shop {dashboard.shop.number}</span>}</div>
         {error && <p className="seller-error" role="alert">{error}</p>}
