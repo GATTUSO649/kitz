@@ -45,6 +45,8 @@ type Listing = {
   shopSlug?: string | null
   shop?: { id: string; name: string; slug: string } | null
   contactUnlockFeeKes?: number
+  whatsapp?: string | null
+  specifications?: Record<string, string | number | boolean | string[]>
 }
 
 type LaundryPageSettings = {
@@ -199,7 +201,7 @@ function ProductResults({ search, category, filterQuery, page, view, onPageChang
         {listing.featured && <b>Featured</b>}
       </Link>
       <div className="listing-info"><small><MapPin size={11} /> {listing.town}, {listing.county}</small><Link to={`/marketplace/products/${encodeURIComponent(listing.slug)}`}><strong>{listing.title}</strong></Link><div><b>KSh {new Intl.NumberFormat('en-KE').format(listing.priceKes)}</b><span>{listing.negotiable ? 'Negotiable' : listing.condition.replaceAll('_', ' ')}</span></div></div>
-      <Link className="listing-whatsapp-cta" to={`/marketplace/products/${encodeURIComponent(listing.slug)}?intent=whatsapp`} aria-label={`Pay contact fee to reach the seller of ${listing.title} on WhatsApp`}><FaWhatsapp size={15} /> WhatsApp seller</Link>
+      {normalizeWhatsAppNumber(listing.whatsapp ?? '') ? <a className="listing-whatsapp-cta" href={`https://wa.me/${normalizeWhatsAppNumber(listing.whatsapp ?? '')}?text=${encodeURIComponent(`Hello, I found your product on Matrix. I am interested in ${listing.title}. Is it still available?`)}`} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp the seller of ${listing.title}`}><FaWhatsapp size={15} /> WhatsApp seller</a> : <Link className="listing-whatsapp-cta" to={`/marketplace/products/${encodeURIComponent(listing.slug)}?intent=whatsapp`} aria-label={`Unlock seller contact for ${listing.title}`}><FaWhatsapp size={15} /> WhatsApp seller</Link>}
     </article>)}</div>
     {pagination && pagination.total > pagination.limit && <nav className="catalogue-pagination" aria-label="Product pages"><button type="button" disabled={pagination.page <= 1} onClick={() => onPageChange(pagination.page - 1)}>Previous</button><span>Page {pagination.page} · {pagination.total} listings</span><button type="button" disabled={!pagination.hasMore} onClick={() => onPageChange(pagination.page + 1)}>Next</button></nav>}
   </>
@@ -868,7 +870,7 @@ function MarketplaceProductPage() {
   const [reviewBody, setReviewBody] = useState('')
   const [reviewName, setReviewName] = useState(name)
   const [reviewMessage, setReviewMessage] = useState('')
-  const sellerWhatsAppNumber = contact ? normalizeWhatsAppNumber(contact.whatsapp || contact.phone) : null
+  const sellerWhatsAppNumber = contact ? normalizeWhatsAppNumber(contact.whatsapp || contact.phone) : normalizeWhatsAppNumber(listing?.whatsapp ?? '')
   useEffect(() => {
     const controller = new AbortController()
     setLoading(true)
@@ -1029,6 +1031,8 @@ function MarketplaceProductPage() {
             <div><dt>Listing reference</dt><dd>{listing.reference}</dd></div>
             <div><dt>Published</dt><dd>{listing.publishedAt ? new Date(listing.publishedAt).toLocaleDateString('en-KE') : '—'}</dd></div>
           </dl>
+          {listing.specifications && Object.keys(listing.specifications).length > 0 && <dl className="product-specifications">{Object.entries(listing.specifications).filter(([, value]) => value !== '' && value !== null && (Array.isArray(value) ? value.length > 0 : true)).map(([key, value]) => <div key={key}><dt>{key.replace(/([A-Z])/g, ' $1').replace(/^./, (letter) => letter.toUpperCase())}</dt><dd>{Array.isArray(value) ? value.join(', ') : typeof value === 'boolean' ? value ? 'Yes' : 'No' : String(value)}</dd></div>)}</dl>}
+          {sellerWhatsAppNumber && contact === null && <a className="whatsapp-contact-button" href={`https://wa.me/${sellerWhatsAppNumber}?text=${encodeURIComponent(`Hello, I found your product on Matrix. I am interested in ${listing.title}. Is it still available?`)}`} target="_blank" rel="noopener noreferrer"><FaWhatsapp size={17} /> WhatsApp Seller</a>}
           {contact !== null ? <aside className="contact-protection is-unlocked">
             <div>
               <strong>{contact.name}</strong>

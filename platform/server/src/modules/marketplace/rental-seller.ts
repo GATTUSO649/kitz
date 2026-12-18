@@ -545,9 +545,11 @@ const createRentalProductSchema = z.object({
   title: z.string().trim().min(5).max(160),
   description: z.string().trim().min(30).max(5000),
   categoryId: z.string().uuid(),
+  subcategoryId: z.string().uuid().nullable().optional(),
   condition: z.enum(['new', 'like_new', 'good', 'fair', 'used']),
   priceKes: z.number().int().positive().max(100_000_000),
   negotiable: z.boolean(),
+  specifications: z.record(z.union([z.string().trim().max(500), z.number(), z.boolean(), z.array(z.string().trim().max(500)).max(50)])).optional().default({}),
 }).strict()
 
 rentalSellerRouter.post('/products', requireRentalSeller, async (request, response, next) => {
@@ -682,6 +684,7 @@ rentalSellerRouter.get('/products', requireRentalSeller, async (_request, respon
       categoryId: marketplaceProducts.categoryId,
       category: marketplaceCategories.name,
       subcategoryId: marketplaceProducts.subcategoryId,
+      specifications: marketplaceProducts.specifications,
       createdAt: marketplaceProducts.createdAt,
       publishedAt: marketplaceProducts.publishedAt,
       updatedAt: marketplaceProducts.updatedAt,
@@ -709,6 +712,7 @@ const editProductSchema = z.object({
   condition: z.enum(['new', 'like_new', 'good', 'fair', 'used']),
   priceKes: z.number().int().positive().max(100_000_000),
   negotiable: z.boolean(),
+  specifications: z.record(z.union([z.string().trim().max(500), z.number(), z.boolean(), z.array(z.string().trim().max(500)).max(50)])).optional().default({}),
 }).strict()
 
 rentalSellerRouter.patch('/products/:reference', requireRentalSeller, async (request, response, next) => {

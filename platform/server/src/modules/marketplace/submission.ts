@@ -23,6 +23,7 @@ const submissionSchema = z.object({
   condition: z.enum(['new', 'like_new', 'good', 'fair', 'used']),
   priceKes: z.number().int().positive().max(100_000_000),
   negotiable: z.boolean(),
+  specifications: z.record(z.union([z.string().trim().max(500), z.number(), z.boolean(), z.array(z.string().trim().max(500)).max(50)])).optional().default({}),
   shopListing: z.boolean().optional(),
   seller: z.object({
     name: z.string().trim().min(2).max(120),
@@ -146,6 +147,7 @@ submissionRouter.post('/submissions', listingSubmissionLimiter, optionalMarketpl
         sellerId,
         shopId: ownedShop?.id ?? null,
         condition: submission.condition,
+        specifications: submission.specifications,
         priceKes: submission.priceKes,
         negotiable: submission.negotiable,
         status: 'pending_payment',

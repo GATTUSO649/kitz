@@ -363,6 +363,7 @@ export const marketplaceProducts = marketplaceSchema.table('marketplace_products
   sellerId: uuid('seller_id').notNull().references(() => marketplaceSellers.id, { onDelete: 'restrict' }),
   shopId: uuid('shop_id').references(() => marketplaceShops.id, { onDelete: 'set null' }),
   condition: varchar('condition', { length: 20 }).notNull(),
+  specifications: jsonb('specifications').$type<Record<string, string | number | boolean | string[]>>().notNull().default({}),
   priceKes: bigint('price_kes', { mode: 'number' }).notNull(),
   negotiable: boolean('negotiable').notNull().default(false),
   status: varchar('status', { length: 24 }).notNull().default('pending_payment'),

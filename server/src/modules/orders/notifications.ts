@@ -70,6 +70,8 @@ async function dispatchOrderEmail(orderId: number, kind: OrderEmailKind) {
   try {
     const loaded = await loadOrderEmailDetails(orderId)
     if (!loaded) return
+    if (kind === 'admin_order_placed' && loaded.details.paymentMethod === 'M-Pesa' && loaded.details.paymentStatus !== 'succeeded') return
+    if (kind === 'order_update' && !['succeeded', 'paid', 'processing', 'pending'].includes(loaded.details.paymentStatus)) return
     const message = renderOrderEmail(kind, loaded.details)
     const deliveries = []
     if (kind === 'admin_order_placed') {
