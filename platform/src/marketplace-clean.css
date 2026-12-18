@@ -106,6 +106,7 @@
 .matrix-marketplace-shops .rental-shop-grid,
 .matrix-marketplace-shops.rental-home-page .listing-grid {
   margin-top: 8px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
 }
 .matrix-marketplace-shops .rental-shop-card,
@@ -116,12 +117,12 @@
   box-shadow: 0 3px 10px rgba(16,36,61,.06);
 }
 .matrix-marketplace-shops .rental-shop-card-cover {
-  aspect-ratio: 16 / 9;
+  aspect-ratio: 16 / 8;
   border-radius: 7px 7px 0 0;
   object-fit: cover;
 }
 .matrix-marketplace-shops .rental-shop-card-content {
-  min-height: 106px;
+  min-height: 88px;
   padding: 10px;
   gap: 5px;
 }
@@ -227,7 +228,7 @@
     margin-top: 6px;
   }
   .matrix-marketplace-shops .rental-shop-card-cover { aspect-ratio: 1.45 / 1; }
-  .matrix-marketplace-shops .rental-shop-card-content { min-height: 96px; padding: 8px; }
+  .matrix-marketplace-shops .rental-shop-card-content { min-height: 82px; padding: 7px; }
   .matrix-marketplace-shops .rental-shop-card-content strong { font-size: 11px; }
   .matrix-marketplace-shops .rental-shop-card-content small,
   .matrix-marketplace-shops .rental-shop-card-content > span,
