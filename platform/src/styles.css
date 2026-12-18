@@ -1876,9 +1876,11 @@ details.faq-card {
   .category-select-section select { width: 100%; }
   .shop-directory-filters .shop-category-menu { width: 100%; flex: 0 0 100%; }
   .shop-directory-filters .shop-category-options { position: static; width: 100%; max-height: none; margin-top: 5px; box-shadow: none; }
-  .market-footer { align-items: flex-start; }
-  .market-footer .market-footer-links { width: 100%; gap: 12px; }
-  .market-footer .market-footer-social { margin-left: auto; }
+  .market-footer { flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .market-footer-brand { width: 100%; display: flex; justify-content: center; }
+  .market-footer .market-footer-links { width: 100%; justify-content: center; gap: 12px; }
+  .market-footer .market-footer-social { width: 100%; justify-content: center; margin-left: 0; }
+  .market-footer > small { width: 100%; text-align: center; }
   .legal-page > article { margin: 14px auto; padding: 20px 16px; }
   .legal-page h1 { font-size: 25px; }
 }
