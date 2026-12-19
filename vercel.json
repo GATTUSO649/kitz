@@ -31,7 +31,7 @@
     "marketplace_api": {
       "root": "platform",
       "framework": "express",
-      "entrypoint": "vercel-marketplace-api.ts",
+      "entrypoint": "server/src/vercel-entrypoint.ts",
       "installCommand": "npm ci",
       "bindings": [
         {
