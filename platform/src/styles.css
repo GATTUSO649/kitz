@@ -2384,6 +2384,20 @@ details.faq-card {
 .rental-shop-profile-empty { padding: 16px; border: 1px dashed #bacbd7; border-radius: 6px; background: #f7fafc; }
 .rental-shop-profile-empty strong { color: #17314f; font-size: 12px; }
 .rental-shop-profile-empty p { margin: 6px 0 0; color: #60758a; font-size: 11px; line-height: 1.5; }
+.rental-profile-image-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.rental-profile-image-grid.wide { grid-column: 1 / -1; }
+.rental-profile-image-card { min-width: 0; display: grid; grid-template-columns: minmax(110px, .7fr) minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px; border: 1px solid #dfe7ed; border-radius: 6px; background: #f9fbfc; }
+.rental-profile-image-preview { min-width: 0; aspect-ratio: 1; display: grid; place-items: center; overflow: hidden; border: 1px dashed #bbcbd7; border-radius: 5px; color: #73879a; background: #edf3f7; font-size: 10px; }
+.rental-profile-image-preview.cover { aspect-ratio: 16 / 8; }
+.rental-profile-image-preview img { width: 100%; height: 100%; object-fit: cover; }
+.rental-profile-image-controls { min-width: 0; display: grid; justify-items: start; gap: 8px; }
+.rental-profile-image-controls > strong { color: #193651; font-size: 11px; }
+.rental-profile-image-picker { position: relative; min-height: 34px; display: inline-flex !important; align-items: center; justify-content: center; padding: 0 10px; border: 1px solid #b8c9d8; border-radius: 4px; color: #174e82 !important; background: #fff; font-size: 10px !important; font-weight: 800 !important; cursor: pointer; }
+.rental-profile-image-picker:hover { border-color: #174e82; background: #f0f6fb; }
+.rental-profile-image-picker input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.rental-profile-image-picker:focus-within { outline: 2px solid #1e67a6; outline-offset: 2px; }
+.rental-profile-image-controls small { color: #718295; font-size: 9px; line-height: 1.4; }
+.rental-profile-image-clear { padding: 0; border: 0; color: #6a7e91; background: none; font: 700 9px 'DM Sans', sans-serif; text-decoration: underline; cursor: pointer; }
 .rental-owner-stat-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
 .rental-owner-stat-grid > button, .rental-owner-stat-grid > article { min-width: 0; min-height: 102px; display: grid; align-content: center; gap: 5px; padding: 14px; border: 1px solid #dfe5eb; border-radius: 6px; color: inherit; background: #fff; text-align: left; }
 .rental-owner-stat-grid > button { cursor: pointer; }
@@ -2458,6 +2472,8 @@ details.faq-card {
   .rental-shop-assignment-banner { grid-template-columns: minmax(0, 1fr); }
   .rental-shop-number-card { min-height: 124px; }
   .rental-shop-assignment-panel .rental-shop-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rental-profile-image-grid { grid-template-columns: minmax(0, 1fr); }
+  .rental-profile-image-card { grid-template-columns: minmax(86px, .45fr) minmax(0, 1fr); }
   .rental-owner-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
   .rental-owner-stat-grid > button, .rental-owner-stat-grid > article { min-height: 88px; padding: 10px; }
   .rental-owner-stat-grid strong { font-size: 19px; }

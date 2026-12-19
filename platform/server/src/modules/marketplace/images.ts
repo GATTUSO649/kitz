@@ -123,7 +123,7 @@ function cloudinarySignature(parameters: Record<string, string>, secret: string)
   return createHash('sha1').update(`${canonical}${secret}`).digest('hex')
 }
 
-export async function uploadMarketplaceImage(input: { buffer: Buffer; reference: string; order: number }): Promise<{ storageKey: string; imageUrl: string; contentType: VerifiedImage['contentType']; byteSize: number; width: number; height: number }> {
+export async function uploadMarketplaceImage(input: { buffer: Buffer; reference: string; order: number; folder?: 'marketplace/listings' | 'marketplace/shop-profiles' }): Promise<{ storageKey: string; imageUrl: string; contentType: VerifiedImage['contentType']; byteSize: number; width: number; height: number }> {
   const readiness = getMarketplaceImageStorageReadiness()
   if (readiness.status !== 'ready') throw new Error('Marketplace persistent image storage is not configured.')
   const cloudName = process.env.MARKETPLACE_CLOUDINARY_CLOUD_NAME!.trim()
@@ -134,7 +134,7 @@ export async function uploadMarketplaceImage(input: { buffer: Buffer; reference:
   const publicId = `${input.reference.toLowerCase()}-${input.order + 1}-${randomUUID()}`
   const parameters = {
     eager: 'c_limit,w_2048,h_2048,f_webp,q_auto',
-    folder: 'marketplace/listings',
+    folder: input.folder ?? 'marketplace/listings',
     overwrite: 'false',
     public_id: publicId,
     timestamp,

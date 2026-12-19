@@ -691,7 +691,7 @@ const physicalAssignmentSchema = z.object({
 }).strict().refine((value) => Boolean(value.sellerAccountId || value.applicationId))
 
 const physicalUnitSchema = z.object({
-  unitNumber: z.string().trim().min(1).max(40),
+  unitNumber: z.string().trim().max(13).regex(/^(?:SHOP-)?\d{1,8}$/i, 'Use the SHOP-0001 number format.').transform((value) => `SHOP-${value.replace(/^SHOP-/i, '').padStart(4, '0')}`),
   name: z.string().trim().min(2).max(160),
   building: z.string().trim().min(2).max(160),
   market: z.string().trim().min(2).max(160),

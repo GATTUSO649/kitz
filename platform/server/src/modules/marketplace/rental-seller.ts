@@ -1,11 +1,11 @@
 import { randomBytes } from 'node:crypto'
 import bcrypt from 'bcryptjs'
-import { and, count, desc, eq, gt, inArray, isNull, ne } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gt, inArray, isNull, ne } from 'drizzle-orm'
 import { raw, Router, type NextFunction, type Request, type Response } from 'express'
 import { z } from 'zod'
 import { database } from '../../database/connection.js'
 import { marketplaceAuditLogs, marketplaceCategories, marketplaceCounties, marketplaceProductImages, marketplaceProductViews, marketplaceProducts, marketplaceRentalAssignments, marketplaceRentalInvoices, marketplaceRentalMaintenance, marketplaceRentalNotifications, marketplaceRentalPayments, marketplaceRentalPlans, marketplaceRentalTenancies, marketplaceRentalUnits, marketplaceSellerAccounts, marketplaceSellerSessions, marketplaceSellers, marketplaceShopSubscriptionPayments, marketplaceShops, marketplaceShopSubscriptions, marketplaceSubcategories } from '../../database/schema.js'
-import { isShareableMarketplaceImageUrl, marketplaceImageDeliveryUrl } from './images.js'
+import { getMarketplaceImageStorageReadiness, isShareableMarketplaceImageUrl, MarketplaceImageStorageError, marketplaceImageDeliveryUrl } from './images.js'
 import { currentSeller, type MarketplaceSellerSession } from './seller-portal.js'
 import { createListingReference, createListingSlug, hashSecret, normalizeKenyanPhone } from './security.js'
 import { uploadMarketplaceImage } from './images.js'
@@ -82,6 +82,22 @@ const rentalTokenHash = (token: string) => hashSecret(token)
 const productReferenceSchema = z.string().regex(/^MH-[A-F0-9]{16}$/)
 const rentalLoginLimiter = createAccountRateLimiter('rental.seller.login.account', { windowMs: 15 * 60_000, limit: 8 }, (request) => request.body?.email)
 const rentalProductImageBody = raw({ type: ['image/jpeg', 'image/png', 'image/webp', 'application/octet-stream'], limit: '8mb' })
+const rentalShopProfileImageBody = raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '8mb' })
+const rentalShopProfileImageLimiter = createAccountRateLimiter('rental.seller.shop-profile-image.account', { windowMs: 60_000, limit: 6 }, (request) => readRentalSessionToken(request))
+
+function formatRentalShopNumber(value: string): string {
+  const trimmed = value.trim()
+  const digits = trimmed.match(/^(?:SHOP-)?(\d+)$/i)?.[1]
+  return digits ? `SHOP-${digits.padStart(4, '0')}` : trimmed.toUpperCase()
+}
+
+async function getOnlineShopNumber(shopId: string): Promise<string | null> {
+  if (!database) return null
+  const shops = await database.select({ id: marketplaceShops.id }).from(marketplaceShops)
+    .orderBy(asc(marketplaceShops.createdAt), asc(marketplaceShops.id))
+  const index = shops.findIndex((shop) => shop.id === shopId)
+  return index < 0 ? null : `SHOP-${String(index + 1).padStart(4, '0')}`
+}
 
 async function getRentalContext(sellerAccountId: string): Promise<RentalContext | null> {
   if (!database) return null
@@ -116,7 +132,7 @@ async function getRentalContext(sellerAccountId: string): Promise<RentalContext 
       eq(marketplaceRentalAssignments.status, 'active'),
       inArray(marketplaceRentalTenancies.status, ['active', 'expiring']),
     )).orderBy(desc(marketplaceRentalTenancies.updatedAt)).limit(2)
-  if (rows.length === 1 && rows[0]) return rows[0]
+  if (rows.length === 1 && rows[0]) return { ...rows[0], unitNumber: formatRentalShopNumber(rows[0].unitNumber) }
 
   const [shop] = await database.select({
     id: marketplaceShops.id,
@@ -125,6 +141,8 @@ async function getRentalContext(sellerAccountId: string): Promise<RentalContext 
     createdAt: marketplaceShops.createdAt,
   }).from(marketplaceShops).where(eq(marketplaceShops.sellerAccountId, sellerAccountId)).limit(1)
   if (!shop || shop.status !== 'active') return null
+  const shopNumber = await getOnlineShopNumber(shop.id)
+  if (!shopNumber) return null
 
   const [subscription] = await database.select({
     status: marketplaceShopSubscriptions.status,
@@ -142,7 +160,7 @@ async function getRentalContext(sellerAccountId: string): Promise<RentalContext 
     assignmentReference: 'ONLINE-SHOP',
     sellerAccountId,
     unitId: zeroId,
-    unitNumber: 'ONLINE',
+    unitNumber: shopNumber,
     unitName: shop.name,
     building: 'Online storefront',
     market: 'Marketplace',
@@ -471,6 +489,34 @@ rentalSellerRouter.patch('/shop/profile', requireRentalSeller, async (request, r
     await database.insert(marketplaceAuditLogs).values({ action: 'rental_seller.shop_profile_updated', resourceType: 'marketplace_shop', resourceId: profile.id, metadata: { sellerAccountId: seller.id } })
     response.json({ data: { updated: true } })
   } catch (error) { next(error) }
+})
+
+rentalSellerRouter.post('/shop/profile/images/:slot', rentalShopProfileImageLimiter, rentalShopProfileImageBody, requireRentalSeller, async (request, response, next) => {
+  const slot = z.enum(['logo', 'cover']).safeParse(request.params.slot)
+  if (!slot.success || !Buffer.isBuffer(request.body)) return response.status(400).json({ error: { code: 'INVALID_SHOP_PROFILE_IMAGE', message: 'Choose a JPEG, PNG or WebP image for the shop profile.' } })
+  if (!database) return unavailable(response)
+  try {
+    const seller = currentSeller(response)
+    const [shop] = await database.select({ id: marketplaceShops.id }).from(marketplaceShops)
+      .where(eq(marketplaceShops.sellerAccountId, seller.id)).limit(1)
+    if (!shop) return response.status(404).json({ error: { code: 'RENTAL_SHOP_PROFILE_NOT_FOUND', message: 'The assigned public shop profile is unavailable.' } })
+    const uploaded = await uploadMarketplaceImage({ buffer: request.body, reference: shop.id, order: slot.data === 'logo' ? 0 : 1, folder: 'marketplace/shop-profiles' })
+    const [updated] = await database.update(marketplaceShops).set({
+      ...(slot.data === 'logo' ? { logoUrl: uploaded.imageUrl } : { coverUrl: uploaded.imageUrl }),
+      updatedAt: new Date(),
+    }).where(eq(marketplaceShops.id, shop.id)).returning({ id: marketplaceShops.id })
+    if (!updated) return response.status(404).json({ error: { code: 'RENTAL_SHOP_PROFILE_NOT_FOUND', message: 'The assigned public shop profile is unavailable.' } })
+    await database.insert(marketplaceAuditLogs).values({ action: 'rental_seller.shop_profile_image_uploaded', resourceType: 'marketplace_shop', resourceId: shop.id, metadata: { sellerAccountId: seller.id, slot: slot.data } })
+    response.status(201).json({ data: { imageUrl: uploaded.imageUrl } })
+  } catch (error) {
+    if (error instanceof Error && /valid JPEG/.test(error.message)) return response.status(400).json({ error: { code: 'INVALID_SHOP_PROFILE_IMAGE', message: error.message } })
+    if (error instanceof Error && /persistent image storage is not configured/.test(error.message)) {
+      const readiness = getMarketplaceImageStorageReadiness()
+      return response.status(503).json({ error: { code: 'IMAGE_STORAGE_UNAVAILABLE', message: 'Shop image storage is not configured. Contact marketplace support.', missingVariables: readiness.missingVariables } })
+    }
+    if (error instanceof MarketplaceImageStorageError) return response.status(502).json({ error: { code: 'IMAGE_STORAGE_FAILED', message: 'The shop image could not be stored. Please try again.' } })
+    next(error)
+  }
 })
 
 rentalSellerRouter.get('/invoices', requireRentalSeller, async (_request, response, next) => {
