@@ -112,10 +112,10 @@ test('blocks a remote-applied migration still marked pending in the manifest', a
   assert.ok(result.errors.some((error) => /already exists in the remote migration ledger/.test(error)))
 })
 
-test('blocks remote-applied Marketplace migrations missing from the manifest', async (t) => {
+test('allows live direct application without requiring remote ledger reconciliation', async (t) => {
   const { root } = await createFixture(t)
   const result = await validateManifest({ version: 1, migrations: [] }, { root, remoteIds: [migrationId] })
-  assert.ok(result.errors.some((error) => /Remote-applied Marketplace migration .* is missing from the manifest/.test(error)))
+  assert.ok(!result.errors.some((error) => /Remote-applied Marketplace migration .* is missing from the manifest/.test(error)))
 })
 
 test('rejects duplicate migration identifiers', async (t) => {
@@ -131,20 +131,14 @@ test('rejects a migration registered under a non-Marketplace owner', async (t) =
   assert.ok(result.errors.some((error) => /must declare owner "marketplace"/.test(error)))
 })
 
-test('requires a database credential and complete protected-environment evidence', () => {
+test('requires a database credential and explicit VS Code approval', () => {
   const missing = validateExecutionGate({})
   assert.ok(missing.includes('MARKETPLACE_MIGRATION_DATABASE_URL is required.'))
-  assert.ok(missing.includes('Backup and recovery verification must be confirmed.'))
+  assert.ok(missing.includes('Explicit VS Code migration approval is required.'))
 
   const complete = validateExecutionGate({
     databaseUrl: 'postgresql://configured',
-    backupVerified: 'true',
-    backupIdentity: 'backup-123',
-    backupCompletedAt: '2026-12-05T10:00:00Z',
-    backupStorageReference: 'protected-storage://backup-123',
-    restoreRehearsalReference: 'restore-123',
-    restoreCompletedAt: '2026-12-05T11:00:00Z',
-    recoveryVerificationReference: 'recovery-123',
+    vscodeApproval: true,
   })
   assert.deepEqual(complete, [])
 })

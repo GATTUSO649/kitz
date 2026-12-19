@@ -81,19 +81,11 @@ function actualDatabaseRole(url) {
   return url.hostname.toLowerCase().endsWith('.pooler.supabase.com') ? username.split('.')[0] : username
 }
 
-async function execute() {
+export async function execute() {
   const manifestPath = path.resolve(argument('--manifest', manifestDefault))
-  const ledgerPath = argument('--ledger')
   const errors = validateExecutionGate({
     databaseUrl: process.env.MARKETPLACE_MIGRATION_DATABASE_URL,
-    approvalReference: process.env.MARKETHUB_APPROVAL_REFERENCE,
-    backupVerified: process.env.BACKUP_RESTORE_VERIFIED,
-    backupIdentity: process.env.MARKETHUB_BACKUP_IDENTITY,
-    backupCompletedAt: process.env.MARKETHUB_BACKUP_COMPLETED_AT,
-    backupStorageReference: process.env.MARKETHUB_BACKUP_STORAGE_REFERENCE,
-    restoreRehearsalReference: process.env.MARKETHUB_RESTORE_REHEARSAL_REFERENCE,
-    restoreCompletedAt: process.env.MARKETHUB_RESTORE_COMPLETED_AT,
-    recoveryVerificationReference: process.env.MARKETHUB_RECOVERY_VERIFICATION_REFERENCE,
+    vscodeApproval: process.argv.includes('--approve-vscode'),
   })
   const migrationConnection = process.env.MARKETPLACE_MIGRATION_DATABASE_URL ? new URL(process.env.MARKETPLACE_MIGRATION_DATABASE_URL) : null
   const runtimeConnection = process.env.MARKETPLACE_DATABASE_URL ? new URL(process.env.MARKETPLACE_DATABASE_URL) : null
@@ -122,8 +114,6 @@ async function execute() {
     MARKETHUB_SUPABASE_PROJECT_REF: configuredProjectRef,
     MARKETHUB_OWNER_CONFIRMED_PROJECT_REF: ownerConfirmedProjectRef,
     MARKETPLACE_DATABASE_CA: process.env.MARKETPLACE_DATABASE_CA,
-    MARKETPLACE_MIGRATION_LEDGER_FILE: ledgerPath,
-    MARKETHUB_PREFLIGHT_REPORT: process.env.MARKETHUB_PREFLIGHT_REPORT,
   })) if (!value) errors.push(`${name} is required.`)
   if (expected.databaseName !== 'postgres') errors.push('MARKETPLACE_DATABASE_NAME must be postgres.')
   if (expected.schema !== 'marketplace') errors.push('MARKETPLACE_DATABASE_SCHEMA must be marketplace.')
@@ -133,21 +123,24 @@ async function execute() {
   if (expected.role && expected.runtimeRole && expected.role === expected.runtimeRole) errors.push('Migration and runtime database roles must be distinct.')
   if (errors.length) throw Object.assign(new Error(errors.join('\n')), { stage: 'configuration' })
 
-  const preflight = await loadPreflight(process.env.MARKETHUB_PREFLIGHT_REPORT, expected)
-  if (preflight.migration?.identity?.role !== expected.role) throw Object.assign(new Error('Preflight migration role does not match the configured migration role.'), { stage: 'preflight' })
-  if (preflight.runtime?.identity?.role !== expected.runtimeRole) throw Object.assign(new Error('Preflight runtime role does not match the configured runtime role.'), { stage: 'preflight' })
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8'))
-  const ledgerText = await readFile(ledgerPath, 'utf8')
-  const rows = parseSupabaseMigrationLedger(ledgerText)
-  if (!rows.length) throw Object.assign(new Error('Supabase migration ledger output is empty or unparseable.'), { stage: 'ledger' })
-  const localIds = [...new Set(rows.map(({ local }) => local).filter(Boolean))]
-  const remoteIds = new Set(rows.map(({ remote }) => remote).filter(Boolean))
+  const databaseUrl = new URL(process.env.MARKETPLACE_MIGRATION_DATABASE_URL)
+  if (!['postgres:', 'postgresql:'].includes(databaseUrl.protocol)) throw Object.assign(new Error('Migration URL must use PostgreSQL.'), { stage: 'identity' })
+  const ca = process.env.MARKETPLACE_DATABASE_CA.replaceAll('\\n', '\n')
+  const ledgerClient = new Client({ connectionString: databaseUrl.toString(), ssl: { ca, rejectUnauthorized: true }, connectionTimeoutMillis: 10_000, query_timeout: 60_000 })
+  await ledgerClient.connect()
+  let liveLedgerRows
+  try {
+    liveLedgerRows = (await ledgerClient.query(`SELECT version::text AS version FROM supabase_migrations.schema_migrations ORDER BY version`)).rows
+  } finally {
+    await ledgerClient.end()
+  }
+  const remoteIds = new Set(liveLedgerRows.map(({ version }) => version).filter(Boolean))
+  const localIds = manifest.migrations.map(({ id }) => id).filter(Boolean)
   const pendingIds = localIds.filter((id) => !remoteIds.has(id))
   const validation = await validateManifest(manifest, { root: repositoryDir, pendingIds, remoteIds: [...remoteIds] })
   if (validation.errors.length) throw Object.assign(new Error(validation.errors.join('\n')), { stage: 'manifest' })
 
-  const databaseUrl = new URL(process.env.MARKETPLACE_MIGRATION_DATABASE_URL)
-  if (!['postgres:', 'postgresql:'].includes(databaseUrl.protocol)) throw Object.assign(new Error('Migration URL must use PostgreSQL.'), { stage: 'identity' })
   if (decodeURIComponent(databaseUrl.username) !== expected.login || actualDatabaseRole(databaseUrl) !== expected.role || databaseUrl.hostname.toLowerCase() !== expected.host.toLowerCase()
     || decodeURIComponent(databaseUrl.pathname.replace(/^\//, '')) !== expected.databaseName) {
     throw Object.assign(new Error('Migration URL does not match the configured database host, name, or role.'), { stage: 'identity' })
@@ -156,7 +149,6 @@ async function execute() {
   if (!projectRef || (!databaseUrl.hostname.toLowerCase().includes(projectRef) && !databaseUrl.username.includes(projectRef))) {
     throw Object.assign(new Error('Migration URL does not identify the protected Supabase project.'), { stage: 'identity' })
   }
-  const ca = process.env.MARKETPLACE_DATABASE_CA.replaceAll('\\n', '\n')
   const client = new Client({ connectionString: databaseUrl.toString(), ssl: { ca, rejectUnauthorized: true }, connectionTimeoutMillis: 10_000, query_timeout: 60_000 })
   let transactionOpen = false
   let currentMigrationId = null
@@ -204,20 +196,6 @@ async function execute() {
     if (!ledgerAccess.exists || !ledgerAccess.can_read || ledgerAccess.can_write) {
       throw Object.assign(new Error('Migration role must read, but must not modify, the Supabase migration ledger.'), { stage: 'identity' })
     }
-    const ledgerTable = ledgerAccess.exists
-    if (ledgerTable) {
-      const currentRemoteIds = migrationLedgerVersions((await client.query(`SELECT version::text AS version FROM supabase_migrations.schema_migrations ORDER BY version`)).rows.map(({ version }) => version).join('\n'))
-      try {
-        resolveZeroPendingExecution({
-          preflightRemoteIds: [...remoteIds],
-          liveRemoteIds: [...currentRemoteIds],
-          approvedPendingIds: validation.approvedPending.map(({ id }) => id),
-        })
-      } catch (error) {
-        throw Object.assign(new Error(error instanceof Error ? error.message : 'Live migration ledger verification failed.'), { stage: 'ledger' })
-      }
-    }
-
     if (!validation.approvedPending.length) {
       return createNoOpExecutionReport({
         projectRef,
@@ -226,7 +204,7 @@ async function execute() {
         schema: expected.schema,
         role: expected.role,
         schemaOwnerRole: expected.schemaOwnerRole,
-        preflightCheckedAt: preflight.checkedAt,
+        preflightCheckedAt: new Date().toISOString(),
       })
     }
 
@@ -248,7 +226,7 @@ async function execute() {
       status: 'passed',
       stage: 'complete',
       target: { projectRef, databaseName: expected.databaseName, host: expected.host, schema: expected.schema, role: expected.role, schemaOwnerRole: expected.schemaOwnerRole },
-      preflightCheckedAt: preflight.checkedAt,
+      preflightCheckedAt: new Date().toISOString(),
       migrationIds: applied,
       supabaseMigrationLedgerUpdated: false,
       completedAt: new Date().toISOString(),

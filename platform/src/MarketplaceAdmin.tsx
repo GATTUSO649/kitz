@@ -44,14 +44,15 @@ type RentalTenancy = { id: string; tenancyReference: string; status: string; sta
 type RentalInvoice = { id: string; invoiceReference: string; billingPeriod: string; dueAt: string; amountKes: number; paidKes: number; balanceKes: number; status: string; tenancyReference: string; sellerEmail: string }
 type RentalPayment = { id: string; paymentReference: string; amountKes: number; paymentMethod: string; transactionCode: string | null; status: string; verifiedAt: string | null; receiptUrl: string | null; createdAt: string; invoiceReference: string; sellerEmail: string }
 type RentalMaintenance = { id: string; requestReference: string; description: string; priority: string; status: string; assignedPersonnel: string | null; repairCostKes: number; resolutionNotes: string | null; createdAt: string; unitNumber: string; unitName: string; sellerEmail: string }
-type RentalSubscription = { id: string; shopId: string; planId: string; status: string; billingCycle: string; billingAmountKes: number; startsAt: string | null; expiresAt: string | null; nextRenewalAt: string | null; gracePeriodEndsAt: string | null; autoRenew: boolean; createdAt: string; shopName: string; shopSlug: string; planName: string; listingAllowance: number }
-type RentalSubscriptionPayment = { id: string; paymentReference: string; amountKes: number; billingCycle: string; status: string; transactionCode: string | null; verifiedAt: string | null; createdAt: string; shopName: string; planName: string }
+type RentalSubscription = { id: string; shopId: string; planId: string; status: string; billingCycle: string; billingAmountKes: number; startsAt: string | null; expiresAt: string | null; nextRenewalAt: string | null; gracePeriodEndsAt: string | null; autoRenew: boolean; createdAt: string; shopName: string; shopSlug: string; planName: string; listingAllowance: number; sellerEmail: string; phone: string | null }
+type RentalSubscriptionPayment = { id: string; paymentReference: string; amountKes: number; billingCycle: string; status: string; transactionCode: string | null; verifiedAt: string | null; callbackReceivedAt: string | null; failureReason: string | null; phone: string | null; merchantRequestId: string | null; checkoutRequestId: string | null; createdAt: string; shopName: string; planName: string; sellerEmail: string }
+type SubscriptionOverview = { totals: { sellers: number; free: number; monthly: number; annual: number; pendingPayments: number; expired: number; suspended: number; totalRevenueKes: number; monthRevenueKes: number; upcomingRenewals: number }; charts: { growth: { label: string; value: number }[]; revenue: { label: string; value: number }[]; planDistribution: { name: string; active: boolean; total: number }[] }; recentActivities: { id: string; action: string; resourceId: string | null; createdAt: string }[] }
 type RentalPlan = { id: string; code: string; name: string; description: string | null; monthlyPriceKes: number; annualPriceKes: number; listingAllowance: number; imageAllowance: number; features: string[]; freePlan: boolean; recommended: boolean; gracePeriodDays: number; sortOrder: number; active: boolean; createdAt: string; updatedAt: string }
 type RentalOwner = { id: string; email: string; status: string; emailVerifiedAt: string | null; createdAt: string; sellerId: string | null; sellerName: string | null; phone: string | null; whatsapp: string | null; town: string | null; county: string | null; shops: { id: string; name: string; slug: string; status: string }[]; assignmentCount: number }
 type RentalProduct = { id: string; reference: string; slug: string; title: string; status: string; featured: boolean; priceKes: number; condition: string; createdAt: string; category: string; shopName: string; sellerName: string; imageUrl: string | null }
 type MarketplaceReview = { id: string; productId: string; title: string; reference: string; customerName: string; rating: number; body: string; status: string; createdAt: string }
 const adminApi = '/api/v1/admin/marketplace'
-const sectionTitles: Record<string, string> = { dashboard: 'Dashboard', listings: 'Listings', payments: 'All Transactions', buyers: 'Buyers', reports: 'Reports', sellers: 'Sellers', shops: 'Shop Accounts', 'rental-applications': 'Rental Applications', 'physical-shops': 'Physical Shops', tenancies: 'Tenancies', 'rental-invoices': 'Rental Invoices', 'rental-payments': 'Rental Payments', 'rental-maintenance': 'Maintenance', 'rental-plans': 'Rental Plans', 'rental-subscriptions': 'Rental Subscriptions', 'rental-subscription-payments': 'Subscription Payments', 'rental-owners': 'Shop Owners', 'rental-products': 'Rental Products', 'rental-orders': 'Shop Orders', 'rental-analytics': 'Rental Analytics', reviews: 'Product Reviews', categories: 'Categories', admins: 'Admin Users', settings: 'Settings', revenue: 'Revenue Overview', 'publication-fees': 'Publication Fees', 'contact-unlock-fees': 'Contact Unlock Fees', analytics: 'Marketplace Analytics', 'listing-performance': 'Listing Performance', 'payment-reports': 'Payment Reports', reconciliation: 'M-Pesa Reconciliation', activity: 'Activity Logs', notifications: 'Notifications', 'email-dashboard': 'Email Dashboard', 'email-compose': 'Compose Email', 'email-sent': 'Sent Emails', 'email-failed': 'Failed Emails', 'email-queue': 'Email Queue' }
+const sectionTitles: Record<string, string> = { dashboard: 'Dashboard', listings: 'Listings', payments: 'All Transactions', buyers: 'Buyers', reports: 'Reports', sellers: 'Sellers', shops: 'Shop Accounts', 'rental-applications': 'Rental Applications', 'physical-shops': 'Physical Shops', tenancies: 'Tenancies', 'rental-invoices': 'Rental Invoices', 'rental-payments': 'Rental Payments', 'rental-maintenance': 'Maintenance', 'rental-plans': 'Rental Plans', 'subscription-management': 'Subscription Management', 'rental-subscriptions': 'Rental Subscriptions', 'rental-subscription-payments': 'Subscription Payments', 'rental-owners': 'Shop Owners', 'rental-products': 'Rental Products', 'rental-orders': 'Shop Orders', 'rental-analytics': 'Rental Analytics', reviews: 'Product Reviews', categories: 'Categories', admins: 'Admin Users', settings: 'Settings', revenue: 'Revenue Overview', 'publication-fees': 'Publication Fees', 'contact-unlock-fees': 'Contact Unlock Fees', analytics: 'Marketplace Analytics', 'listing-performance': 'Listing Performance', 'payment-reports': 'Payment Reports', reconciliation: 'M-Pesa Reconciliation', activity: 'Activity Logs', notifications: 'Notifications', 'email-dashboard': 'Email Dashboard', 'email-compose': 'Compose Email', 'email-sent': 'Sent Emails', 'email-failed': 'Failed Emails', 'email-queue': 'Email Queue' }
 const kitzAdminOrigin = import.meta.env.VITE_KITZ_ORIGIN || 'https://kitz.onrender.com'
 const kes = (value: number) => `KSh ${new Intl.NumberFormat('en-KE').format(value)}`
 const formatEAT = (value: string | null | undefined) => value ? new Intl.DateTimeFormat('en-KE', { timeZone: 'Africa/Nairobi', day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZoneName: 'short' }).format(new Date(value)) : 'Not recorded'
@@ -122,7 +123,7 @@ function MarketplaceAdminSidebar({ section, permissions, role, onLogout }: { sec
       {group('OVERVIEW', [link('dashboard', 'Dashboard', LayoutDashboard)])}
       {isRentalAdmin && group('SHOP MANAGEMENT', [link('shops', 'All Shops', Store), link('physical-shops', 'Physical Shop Slots', Store), link('rental-applications', 'Pending Applications', Store)])}
       {isRentalAdmin && group('SHOP OWNERS', [link('rental-owners', 'All Shop Owners', UserRound), link('rental-applications', 'Owner Verification', ShieldCheck)])}
-      {isRentalAdmin && group('RENTAL MANAGEMENT', [link('rental-plans', 'Rental Plans', Settings), link('rental-subscriptions', 'Subscriptions', BadgeDollarSign), link('rental-subscription-payments', 'Subscription Payments', CreditCard), link('tenancies', 'Active Rentals', Activity), link('rental-payments', 'Rental Payments', BadgeDollarSign), link('rental-invoices', 'Invoices & Renewals', CreditCard), link('rental-maintenance', 'Maintenance', CircleAlert)])}
+      {isRentalAdmin && group('RENTAL MANAGEMENT', [link('subscription-management', 'Subscription Management', CreditCard), link('rental-plans', 'Rental Plans', Settings), link('rental-subscriptions', 'Subscriptions', BadgeDollarSign), link('rental-subscription-payments', 'Subscription Payments', CreditCard), link('tenancies', 'Active Rentals', Activity), link('rental-payments', 'Rental Payments', BadgeDollarSign), link('rental-invoices', 'Invoices & Renewals', CreditCard), link('rental-maintenance', 'Maintenance', CircleAlert)])}
       {isRentalAdmin && group('PRODUCT MANAGEMENT', [link('rental-products', 'All Rental Products', Box), link('rental-products', 'Pending Approvals', Clock3, '/admin/marketplace/rental/dashboard?section=rental-products&productStatus=pending_payment'), link('rental-products', 'Suspended / Rejected', CircleAlert, '/admin/marketplace/rental/dashboard?section=rental-products&productStatus=suspended')])}
       {isRentalAdmin && group('SALES MANAGEMENT', [link('rental-orders', 'All Orders', ShoppingBag), link('rental-payments', 'Completed Payments', BadgeDollarSign)])}
       {isRentalAdmin && group('ANALYTICS', [link('rental-analytics', 'Rental Analytics', Activity)])}
@@ -166,6 +167,40 @@ function MarketplaceAdminSidebar({ section, permissions, role, onLogout }: { sec
     </nav>
     <div className="admin-sidebar-bottom"><span><ShieldCheck /><span><b>{isRentalAdmin ? 'Rental operations only' : 'Marketplace only'}</b><small>Kitz access is separate</small></span></span><button type="button" onClick={onLogout}><LogOut />Sign out</button></div>
   </aside>
+}
+
+function SubscriptionManagementView({ overview, plans, subscriptions, payments, tab, setTab, busy, onAction, onDeletePlan, onTogglePlan, onUpdatePlan, onSaveSettings }: { overview: SubscriptionOverview | null; plans: RentalPlan[]; subscriptions: RentalSubscription[]; payments: RentalSubscriptionPayment[]; tab: 'overview' | 'plans' | 'sellers' | 'payments' | 'renewals' | 'settings'; setTab: (tab: 'overview' | 'plans' | 'sellers' | 'payments' | 'renewals' | 'settings') => void; busy: boolean; onAction: (subscription: RentalSubscription, action: 'activate' | 'suspend' | 'cancel' | 'extend' | 'change-plan' | 'complimentary' | 'renew' | 'reset' | 'remind', planId?: string, days?: number, billingCycle?: 'monthly' | 'annual') => Promise<void>; onDeletePlan: (plan: RentalPlan) => Promise<void>; onTogglePlan: (plan: RentalPlan) => Promise<void>; onUpdatePlan: (plan: RentalPlan, form: FormData) => Promise<void>; onSaveSettings: (form: FormData) => Promise<void> }) {
+  const [selectedPayment, setSelectedPayment] = useState<RentalSubscriptionPayment | null>(null)
+  const now = new Date()
+  const expiringSoon = subscriptions.filter((item) => item.status === 'active' && item.expiresAt && new Date(item.expiresAt) > now && new Date(item.expiresAt).getTime() - now.getTime() <= 30 * 86400000)
+  const expired = subscriptions.filter((item) => item.status === 'expired' || (item.expiresAt && new Date(item.expiresAt) <= now))
+  const totals = overview?.totals
+  const maxGrowth = Math.max(1, ...(overview?.charts.growth.map((item) => item.value) ?? [0]))
+  const tabs = [{ id: 'overview' as const, label: 'Overview' }, { id: 'plans' as const, label: 'Plans' }, { id: 'sellers' as const, label: 'Active Sellers' }, { id: 'payments' as const, label: 'Pending Payments' }, { id: 'renewals' as const, label: 'Renewals' }, { id: 'settings' as const, label: 'Settings' }]
+  return <div className="subscription-management">
+    <div className="subscription-tabs" role="tablist">{tabs.map((item) => <button type="button" role="tab" aria-selected={tab === item.id} className={tab === item.id ? 'active' : ''} key={item.id} onClick={() => setTab(item.id)}>{item.label}</button>)}</div>
+    {tab === 'overview' && <>
+      <div className="subscription-stat-grid">
+        {[['Registered sellers', totals?.sellers ?? 0], ['Free plans', totals?.free ?? 0], ['Monthly active', totals?.monthly ?? 0], ['Annual active', totals?.annual ?? 0], ['Pending payments', totals?.pendingPayments ?? 0], ['Expired', totals?.expired ?? 0], ['Suspended', totals?.suspended ?? 0], ['Revenue this month', kes(totals?.monthRevenueKes ?? 0)], ['Upcoming renewals', totals?.upcomingRenewals ?? 0], ['Total revenue', kes(totals?.totalRevenueKes ?? 0)]].map(([label, value]) => <article key={String(label)}><span>{label}</span><strong>{value}</strong></article>)}
+      </div>
+      <div className="subscription-chart-grid">
+        <section><header><span>SUBSCRIPTION GROWTH</span><h3>Seller subscriptions</h3></header><div className="subscription-bars">{(overview?.charts.growth ?? []).map((item) => <div key={item.label}><span>{item.label.slice(5)}</span><i style={{ height: `${Math.max(6, item.value / maxGrowth * 100)}%` }} /><strong>{item.value}</strong></div>)}</div></section>
+        <section><header><span>PLAN DISTRIBUTION</span><h3>Subscribers by plan</h3></header><div className="subscription-plan-distribution">{(overview?.charts.planDistribution ?? []).map((item) => <div key={item.name}><span>{item.name}</span><strong>{item.total}</strong><i style={{ width: `${Math.min(100, item.total * 12)}%` }} /></div>)}</div></section>
+      </div>
+      <div className="subscription-recent"><header><span>RECENT ACTIVITY</span><h3>Subscription audit trail</h3></header>{overview?.recentActivities.length ? overview.recentActivities.map((item) => <article key={item.id}><div><strong>{item.action.replaceAll('_', ' ').replaceAll('.', ' ')}</strong><small>{formatEAT(item.createdAt)}</small></div>{item.resourceId && <code>{item.resourceId}</code>}</article>) : <p>No subscription activity recorded.</p>}</div>
+    </>}
+    {tab === 'plans' && <div className="subscription-plans-layout">
+      <form className="subscription-plan-form" onSubmit={(event) => event.preventDefault()}>
+        <header><span>PLAN CONFIGURATION</span><h3>Create or configure plans</h3></header>
+        <p>Use the existing Rental Plans form below for source-controlled creation. These cards apply activation and deletion to live subscription plans.</p>
+      </form>
+      <div className="subscription-plan-grid">{plans.map((plan) => <article className={plan.recommended ? 'recommended' : ''} key={plan.id}><header><div><span>{plan.code}</span><h3>{plan.name}</h3></div>{plan.recommended && <b>Most Popular</b>}</header><p>{plan.description || 'Rental seller subscription plan.'}</p><strong className="subscription-plan-price">{plan.freePlan ? 'Free' : kes(plan.monthlyPriceKes)}<small>{plan.freePlan ? '' : '/ month'}</small></strong><ul><li>Up to {plan.listingAllowance} active products</li><li>Up to {plan.imageAllowance} images per product</li><li>{plan.gracePeriodDays} days grace period</li>{plan.features.map((feature) => <li key={feature}>{feature}</li>)}</ul><details className="subscription-plan-editor"><summary>Edit plan</summary><form onSubmit={(event) => { event.preventDefault(); void onUpdatePlan(plan, new FormData(event.currentTarget)) }}><label>Monthly price<input name="monthlyPriceKes" type="number" min="0" defaultValue={plan.monthlyPriceKes} /></label><label>Annual price<input name="annualPriceKes" type="number" min="0" defaultValue={plan.annualPriceKes} /></label><label>Product limit<input name="listingAllowance" type="number" min="1" defaultValue={plan.listingAllowance} /></label><label>Image limit<input name="imageAllowance" type="number" min="1" defaultValue={plan.imageAllowance} /></label><label>Grace days<input name="gracePeriodDays" type="number" min="0" defaultValue={plan.gracePeriodDays} /></label><button type="submit" className="admin-reconcile" disabled={busy}>Save changes</button></form></details><div className="subscription-plan-actions"><button type="button" disabled={busy} onClick={() => void onTogglePlan(plan)} className="admin-reconcile">{plan.active ? 'Disable plan' : 'Activate plan'}</button><button type="button" disabled={busy} onClick={() => void onDeletePlan(plan)} className="admin-reconcile">Delete / deactivate</button></div></article>)}</div>
+    </div>}
+    {tab === 'sellers' && <div className="subscription-admin-panel"><header><div><span>SELLER SUBSCRIPTIONS</span><h3>Subscribed shops</h3></div></header><div className="admin-table-wrap"><table><thead><tr><th>Seller / Shop</th><th>Plan</th><th>Status</th><th>Amount</th><th>Expiry</th><th>Allowance</th><th>Actions</th></tr></thead><tbody>{subscriptions.map((item) => <tr key={item.id}><td><b>{item.shopName}</b><small>{item.sellerEmail}<br />{item.phone || 'Phone unavailable'}</small></td><td>{item.planName}<small>{item.billingCycle}</small></td><td><span className={`status-pill status-${item.status}`}>{item.status}</span></td><td>{kes(item.billingAmountKes)}</td><td>{formatEAT(item.expiresAt)}</td><td>{item.listingAllowance} products</td><td><div className="subscription-row-actions"><select defaultValue="" onChange={(event) => { const action = event.target.value; if (action) void onAction(item, action as 'activate' | 'suspend' | 'cancel' | 'extend' | 'renew' | 'complimentary' | 'reset') ; event.target.value = '' }}><option value="" disabled>Choose action</option><option value="activate">Activate</option><option value="suspend">Suspend</option><option value="cancel">Cancel</option><option value="extend">Extend 30 days</option><option value="renew">Renew cycle</option><option value="complimentary">Complimentary</option><option value="reset">Reset</option></select><select defaultValue="" onChange={(event) => { if (event.target.value) void onAction(item, 'change-plan', event.target.value, undefined, item.billingCycle as 'monthly' | 'annual'); event.target.value = '' }}><option value="" disabled>Change plan</option>{plans.map((plan) => <option key={plan.id} value={plan.id}>{plan.name}</option>)}</select></div></td></tr>)}</tbody></table></div></div>}
+    {tab === 'payments' && <div className="subscription-admin-panel"><header><div><span>M-PESA TRANSACTIONS</span><h3>Subscription payments</h3></div></header><div className="admin-table-wrap"><table><thead><tr><th>Reference</th><th>Seller / Shop</th><th>Amount</th><th>Status</th><th>Receipt</th><th>Date</th><th>Action</th></tr></thead><tbody>{payments.map((item) => <tr key={item.id}><td><b>{item.paymentReference}</b><small>{item.billingCycle}</small></td><td>{item.shopName}<small>{item.sellerEmail}<br />{item.phone || 'Phone unavailable'}</small></td><td>{kes(item.amountKes)}</td><td><span className={`status-pill status-${item.status}`}>{item.status}</span></td><td>{item.transactionCode || 'Not received'}</td><td>{formatEAT(item.createdAt)}</td><td><button type="button" className="admin-reconcile" onClick={() => setSelectedPayment(item)}>Investigate</button></td></tr>)}</tbody></table></div>{selectedPayment && <div className="subscription-payment-detail"><header><div><span>PAYMENT INVESTIGATION</span><h3>{selectedPayment.paymentReference}</h3></div><button type="button" onClick={() => setSelectedPayment(null)}>Close</button></header><dl><div><dt>Status</dt><dd>{selectedPayment.status}</dd></div><div><dt>Amount</dt><dd>{kes(selectedPayment.amountKes)}</dd></div><div><dt>Transaction</dt><dd>{selectedPayment.transactionCode || 'Not received'}</dd></div><div><dt>Phone</dt><dd>{selectedPayment.phone || 'Not recorded'}</dd></div><div><dt>Merchant request</dt><dd>{selectedPayment.merchantRequestId || 'Not recorded'}</dd></div><div><dt>Checkout request</dt><dd>{selectedPayment.checkoutRequestId || 'Not recorded'}</dd></div><div><dt>Failure reason</dt><dd>{selectedPayment.failureReason || 'None'}</dd></div><div><dt>Callback</dt><dd>{formatEAT(selectedPayment.callbackReceivedAt)}</dd></div></dl></div>}</div>}
+    {tab === 'renewals' && <div className="subscription-admin-panel"><header><div><span>RENEWAL CONTROL</span><h3>Expiring and overdue subscriptions</h3></div></header><div className="admin-table-wrap"><table><thead><tr><th>Seller / Shop</th><th>Plan</th><th>Status</th><th>Expiry</th><th>Renewal</th><th>Actions</th></tr></thead><tbody>{[...expiringSoon, ...expired].filter((item, index, array) => array.findIndex((other) => other.id === item.id) === index).map((item) => <tr key={item.id}><td><b>{item.shopName}</b><small>{item.sellerEmail}</small></td><td>{item.planName}</td><td><span className={`status-pill status-${item.status}`}>{item.status}</span></td><td>{formatEAT(item.expiresAt)}</td><td>{formatEAT(item.nextRenewalAt)}</td><td><button type="button" className="admin-reconcile" disabled={busy} onClick={() => void onAction(item, 'extend', undefined, 30)}>Extend 30 days</button><button type="button" className="admin-reconcile" disabled={busy} onClick={() => void onAction(item, 'renew')}>Renew</button><button type="button" className="admin-reconcile" disabled={busy} onClick={() => void onAction(item, 'remind')}>Send reminder</button></td></tr>)}</tbody></table></div></div>}
+    {tab === 'settings' && <div className="subscription-admin-panel"><header><div><span>BILLING CONFIGURATION</span><h3>Subscription settings</h3></div></header><form className="subscription-settings-form" onSubmit={(event) => { event.preventDefault(); void onSaveSettings(new FormData(event.currentTarget)) }}><label>Default free plan<select name="defaultPlan"><option value="standard">Standard</option>{plans.map((plan) => plan.freePlan && <option key={plan.id} value={plan.code}>{plan.name}</option>)}</select></label><label>Grace period (days)<input name="gracePeriodDays" type="number" min="0" max="365" defaultValue="7" /></label><label>Renewal reminder (days)<input name="reminderDays" type="number" min="0" max="90" defaultValue="7" /></label><label>Automatic renewal<select name="automaticRenewal"><option value="true">Enabled</option><option value="false">Disabled</option></select></label><label>Expiration behaviour<select name="expirationBehaviour"><option value="suspend_paid_privileges">Suspend paid privileges</option><option value="retain_readonly">Retain read-only access</option><option value="cancel">Cancel subscription</option></select></label><label>Payment verification<select name="paymentVerification"><option value="server_verified">Server verified M-Pesa only</option><option value="manual_review">Manual review</option></select></label><label>Currency<input name="currency" value="KES" readOnly /></label><label>Billing mode<select name="billing"><option value="monthly_or_annual">Monthly and annual</option><option value="monthly">Monthly only</option><option value="annual">Annual only</option></select></label><label className="subscription-settings-toggle"><input name="notifications" type="checkbox" defaultChecked /> Seller renewal and payment notifications</label><button type="submit" className="admin-primary-action" disabled={busy}>Save subscription settings</button></form></div>}
+  </div>
 }
 
 export function MarketplaceAdminPage() {
@@ -221,6 +256,8 @@ export function MarketplaceAdminPage() {
   const [rentalPlans, setRentalPlans] = useState<RentalPlan[]>([])
   const [rentalSubscriptions, setRentalSubscriptions] = useState<RentalSubscription[]>([])
   const [rentalSubscriptionPayments, setRentalSubscriptionPayments] = useState<RentalSubscriptionPayment[]>([])
+  const [subscriptionOverview, setSubscriptionOverview] = useState<SubscriptionOverview | null>(null)
+  const [subscriptionTab, setSubscriptionTab] = useState<'overview' | 'plans' | 'sellers' | 'payments' | 'renewals' | 'settings'>('overview')
   const [rentalOwners, setRentalOwners] = useState<RentalOwner[]>([])
   const [rentalProducts, setRentalProducts] = useState<RentalProduct[]>([])
   const [rentalProductPagination, setRentalProductPagination] = useState<PaymentPagination | null>(null)
@@ -271,7 +308,7 @@ export function MarketplaceAdminPage() {
       if (!sessionResponse.ok || !session.data) throw new Error(session.error?.message ?? 'Sign in to continue.')
       setAdmin(session.data)
       const isRentalAdmin = session.data.role === 'rental_admin'
-      const rentalSections = ['dashboard', 'shops', 'rental-applications', 'physical-shops', 'tenancies', 'rental-invoices', 'rental-payments', 'rental-maintenance', 'rental-plans', 'rental-subscriptions', 'rental-subscription-payments', 'rental-owners', 'rental-products', 'rental-orders', 'rental-analytics']
+      const rentalSections = ['dashboard', 'shops', 'rental-applications', 'physical-shops', 'tenancies', 'rental-invoices', 'rental-payments', 'rental-maintenance', 'rental-plans', 'subscription-management', 'rental-subscriptions', 'rental-subscription-payments', 'rental-owners', 'rental-products', 'rental-orders', 'rental-analytics']
       const onRentalRoute = window.location.pathname.startsWith('/admin/marketplace/rental/')
       if ((isRentalAdmin && (!onRentalRoute || !rentalSections.includes(section))) || (!isRentalAdmin && (onRentalRoute || ['shops', 'rental-applications'].includes(section)))) {
         navigate(isRentalAdmin ? '/admin/marketplace/rental/dashboard?section=dashboard' : '/admin/marketplace/dashboard?section=dashboard', { replace: true })
@@ -316,6 +353,7 @@ export function MarketplaceAdminPage() {
               : section === 'rental-payments' ? `${adminApi}/shop-rental/payments`
               : section === 'rental-maintenance' ? `${adminApi}/shop-rental/maintenance`
               : section === 'rental-plans' ? `${adminApi}/shop-rental/plans`
+              : section === 'subscription-management' ? `${adminApi}/shop-rental/subscription-overview`
               : section === 'rental-subscriptions' ? `${adminApi}/shop-rental/subscriptions`
               : section === 'rental-subscription-payments' ? `${adminApi}/shop-rental/subscription-payments`
               : section === 'rental-owners' ? `${adminApi}/shop-rental/owners`
@@ -357,6 +395,19 @@ export function MarketplaceAdminPage() {
       else if (section === 'rental-maintenance') setRentalMaintenance(result.data as unknown as RentalMaintenance[])
       else if (section === 'rental-plans') setRentalPlans(result.data as unknown as RentalPlan[])
       else if (section === 'rental-subscriptions') setRentalSubscriptions(result.data as unknown as RentalSubscription[])
+      else if (section === 'subscription-management') {
+        setSubscriptionOverview(result.data as unknown as SubscriptionOverview)
+        const [subscriptionsResponse, paymentsResponse, plansResponse] = await Promise.all([
+          marketplaceFetch(`${adminApi}/shop-rental/subscriptions`, { signal: controller.signal }),
+          marketplaceFetch(`${adminApi}/shop-rental/subscription-payments`, { signal: controller.signal }),
+          marketplaceFetch(`${adminApi}/shop-rental/plans`, { signal: controller.signal }),
+        ])
+        const [subscriptionsResult, paymentsResult, plansResult] = await Promise.all([subscriptionsResponse.json(), paymentsResponse.json(), plansResponse.json()]) as [{ data?: RentalSubscription[] }, { data?: RentalSubscriptionPayment[] }, { data?: RentalPlan[] }]
+        if (!subscriptionsResponse.ok || !paymentsResponse.ok || !plansResponse.ok) throw new Error('Subscription management data could not be loaded.')
+        setRentalSubscriptions(subscriptionsResult.data ?? [])
+        setRentalSubscriptionPayments(paymentsResult.data ?? [])
+        setRentalPlans(plansResult.data ?? [])
+      }
       else if (section === 'rental-subscription-payments') setRentalSubscriptionPayments(result.data as unknown as RentalSubscriptionPayment[])
       else if (section === 'rental-owners') setRentalOwners(result.data as unknown as RentalOwner[])
       else if (section === 'rental-products') { setRentalProducts(result.data as unknown as RentalProduct[]); setRentalProductPagination(result.pagination ?? null) }
@@ -489,6 +540,89 @@ export function MarketplaceAdminPage() {
       setNotice(`Rental plan ${result.data.active ? 'activated' : 'disabled'}.`)
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Rental plan could not be updated.') }
     finally { setBusy(false) }
+  }
+
+  async function runSubscriptionAction(subscription: RentalSubscription, action: 'activate' | 'suspend' | 'cancel' | 'extend' | 'change-plan' | 'complimentary' | 'renew' | 'reset' | 'remind', planId?: string, days?: number, billingCycle?: 'monthly' | 'annual') {
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      const response = await marketplaceFetch(`${adminApi}/shop-rental/subscriptions/${subscription.id}/action`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, planId, days: days ?? (action === 'extend' ? 30 : undefined), billingCycle, note: `VSCODE approved ${action} action by Rental Admin` }) })
+      const result = await response.json() as { data?: { status: string; expiresAt: string | null }; error?: { message?: string } }
+      if (!response.ok || !result.data) throw new Error(result.error?.message ?? 'Subscription action could not be completed.')
+      setRentalSubscriptions((current) => current.map((item) => item.id === subscription.id ? { ...item, status: result.data!.status, expiresAt: result.data!.expiresAt } : item))
+      setNotice(`Subscription ${action.replaceAll('-', ' ')} completed.`)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Subscription action could not be completed.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function deleteRentalPlan(plan: RentalPlan) {
+    setBusy(true)
+    setError('')
+    try {
+      const response = await marketplaceFetch(`${adminApi}/shop-rental/plans/${plan.id}`, { method: 'DELETE' })
+      const result = await response.json() as { data?: { deleted: boolean; disabled: boolean }; error?: { message?: string } }
+      if (!response.ok || !result.data) throw new Error(result.error?.message ?? 'Rental plan could not be deleted.')
+      if (result.data.deleted) setRentalPlans((current) => current.filter((item) => item.id !== plan.id))
+      else setRentalPlans((current) => current.map((item) => item.id === plan.id ? { ...item, active: false } : item))
+      setNotice(result.data.deleted ? 'Rental plan deleted.' : 'Rental plan deactivated to preserve subscription history.')
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Rental plan could not be changed.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function saveSubscriptionSettings(form: FormData) {
+    setBusy(true)
+    setError('')
+    try {
+      const body = {
+        defaultPlan: String(form.get('defaultPlan') ?? 'standard'),
+        gracePeriodDays: Number(form.get('gracePeriodDays') ?? 7),
+        reminderDays: Number(form.get('reminderDays') ?? 7),
+        automaticRenewal: String(form.get('automaticRenewal') ?? 'true') === 'true',
+        expirationBehaviour: String(form.get('expirationBehaviour') ?? 'suspend_paid_privileges'),
+        paymentVerification: String(form.get('paymentVerification') ?? 'server_verified'),
+        notifications: form.get('notifications') === 'on',
+        currency: 'KES',
+        billing: String(form.get('billing') ?? 'monthly_or_annual'),
+      }
+      const response = await marketplaceFetch(`${adminApi}/shop-rental/subscription-settings`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      const result = await response.json() as { error?: { message?: string } }
+      if (!response.ok) throw new Error(result.error?.message ?? 'Subscription settings could not be saved.')
+      setNotice('Subscription settings saved.')
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Subscription settings could not be saved.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function updateRentalPlan(plan: RentalPlan, form: FormData) {
+    setBusy(true)
+    setError('')
+    try {
+      const body = {
+        monthlyPriceKes: Number(form.get('monthlyPriceKes') ?? plan.monthlyPriceKes),
+        annualPriceKes: Number(form.get('annualPriceKes') ?? plan.annualPriceKes),
+        listingAllowance: Number(form.get('listingAllowance') ?? plan.listingAllowance),
+        imageAllowance: Number(form.get('imageAllowance') ?? plan.imageAllowance),
+        gracePeriodDays: Number(form.get('gracePeriodDays') ?? plan.gracePeriodDays),
+      }
+      const response = await marketplaceFetch(`${adminApi}/shop-rental/plans/${plan.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      const result = await response.json() as { data?: RentalPlan; error?: { message?: string } }
+      if (!response.ok || !result.data) throw new Error(result.error?.message ?? 'Rental plan could not be updated.')
+      setRentalPlans((current) => current.map((item) => item.id === plan.id ? result.data! : item))
+      setNotice('Rental plan updated. Existing subscriptions retain their payment records.')
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Rental plan could not be updated.')
+    } finally {
+      setBusy(false)
+    }
   }
 
   async function updateRentalOwner(owner: RentalOwner) {
@@ -996,6 +1130,14 @@ export function MarketplaceAdminPage() {
       <div className="admin-page-title"><div><span>RENTAL CONFIGURATION</span><h1>Rental Plans</h1></div></div>{error && <div className="admin-alert" role="alert"><CircleAlert size={16} />{error}</div>}{notice && <p className="admin-success-message" role="status">{notice}</p>}
       <div className="admin-panel rental-plan-create"><header><div><h2>Create rental plan</h2><span>Define duration, price and shop limits</span></div></header><form onSubmit={createRentalPlan}><label>Plan name<input name="name" required minLength={2} maxLength={120} placeholder="Monthly" /></label><label>Monthly price (KES)<input name="price" type="number" min="0" max="100000000" required /></label><label>Annual price (KES)<input name="annualPrice" type="number" min="0" max="1200000000" defaultValue="0" required /></label><label>Maximum products<input name="listingAllowance" type="number" min="1" max="100000" defaultValue="20" required /></label><label>Maximum images<input name="imageAllowance" type="number" min="1" max="100" defaultValue="8" required /></label><label>Grace period (days)<input name="gracePeriodDays" type="number" min="0" max="365" defaultValue="0" required /></label><label>Display order<input name="sortOrder" type="number" min="0" max="1000" defaultValue="0" required /></label><label className="wide">Description<input name="description" maxLength={1000} placeholder="Plan benefits and shop visibility" /></label><label className="wide">Features, comma separated<input name="features" placeholder="Shop profile, Analytics, Featured eligibility" /></label><label className="rental-plan-active"><input name="freePlan" type="checkbox" /> Free plan</label><label className="rental-plan-active"><input name="recommended" type="checkbox" /> Recommended plan</label><label className="rental-plan-active"><input name="active" type="checkbox" defaultChecked /> Active plan</label><button className="admin-reconcile admin-primary-action" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Create plan'}</button></form></div>
       <div className="admin-panel"><header><div><h2>Available plans</h2><span>{rentalPlans.length} configured plans</span></div></header><div className="admin-table-wrap"><table className="admin-management-table"><thead><tr><th>Plan</th><th>Code</th><th>Price</th><th>Product limit</th><th>Image limit</th><th>Features</th><th>Status</th><th>Action</th></tr></thead><tbody>{rentalPlans.map((plan) => <tr key={plan.id}><td><b>{plan.name}</b></td><td>{plan.code}</td><td><strong>{kes(plan.monthlyPriceKes)}</strong></td><td>{plan.listingAllowance}</td><td>{plan.imageAllowance}</td><td>{plan.features.length ? plan.features.join(', ') : 'Standard'}</td><td><span className={`status-pill ${plan.active ? 'status-active' : 'status-suspended'}`}>{plan.active ? 'Active' : 'Disabled'}</span></td><td><button className="admin-reconcile" type="button" disabled={busy} onClick={() => void toggleRentalPlan(plan)}>{plan.active ? 'Disable' : 'Activate'}</button></td></tr>)}{!rentalPlans.length && <tr><td colSpan={8}>No rental plans are configured.</td></tr>}</tbody></table></div></div>
+    </section></main>
+  </div>
+
+  if (section === 'subscription-management') return <div className="admin-app">
+    <MarketplaceAdminSidebar section={section} permissions={admin?.permissions ?? []} role={admin?.role} onLogout={() => void logout()} />
+    <main className="admin-main"><header className="admin-topbar"><Link to={portalBase}>Rental dashboard</Link><span className="admin-user"><b>{admin?.role.replaceAll('_', ' ')}</b><small>{admin?.email}</small></span></header><section className="admin-workspace">
+      <div className="admin-page-title"><div><span>SUBSCRIPTION CONTROL</span><h1>Subscription Management</h1></div></div>{error && <div className="admin-alert" role="alert"><CircleAlert size={16} />{error}</div>}{notice && <p className="admin-success-message" role="status">{notice}</p>}
+      <SubscriptionManagementView overview={subscriptionOverview} plans={rentalPlans} subscriptions={rentalSubscriptions} payments={rentalSubscriptionPayments} tab={subscriptionTab} setTab={setSubscriptionTab} busy={busy} onAction={runSubscriptionAction} onDeletePlan={deleteRentalPlan} onTogglePlan={toggleRentalPlan} onUpdatePlan={updateRentalPlan} onSaveSettings={saveSubscriptionSettings} />
     </section></main>
   </div>
 

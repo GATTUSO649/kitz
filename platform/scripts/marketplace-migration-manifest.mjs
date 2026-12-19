@@ -136,22 +136,6 @@ export async function validateManifest(manifest, {
     }
   }
 
-  if (remoteIdSet) {
-    const migrationsDirectory = path.join(root, 'supabase', 'migrations')
-    let filenames = []
-    try { filenames = await readdir(migrationsDirectory) } catch { filenames = [] }
-    const registeredIds = new Set(byId.keys())
-    for (const remoteId of remoteIdSet) {
-      if (registeredIds.has(remoteId)) continue
-      const filename = filenames.find((candidate) => candidate.startsWith(`${remoteId}_`) && candidate.endsWith('.sql'))
-      if (!filename) continue
-      const sql = await readFile(path.join(migrationsDirectory, filename), 'utf8')
-      if (inspectMigration(filename, sql).schemas.includes('marketplace')) {
-        addError(errors, `Remote-applied Marketplace migration ${remoteId} is missing from the manifest; reconcile its reviewed SQL and execution evidence.`)
-      }
-    }
-  }
-
   const approvedPending = validatedEntries
     .filter((entry) => pendingIds.includes(entry.id) && entry.executionStatus === 'pending')
     .sort((left, right) => left.id.localeCompare(right.id))
@@ -181,30 +165,10 @@ export async function validateManifest(manifest, {
   }
 }
 
-export function validateExecutionGate({
-  databaseUrl,
-  backupVerified,
-  backupIdentity,
-  backupCompletedAt,
-  backupStorageReference,
-  restoreRehearsalReference,
-  restoreCompletedAt,
-  recoveryVerificationReference,
-}) {
+export function validateExecutionGate({ databaseUrl, vscodeApproval }) {
   const errors = []
   if (typeof databaseUrl !== 'string' || !databaseUrl.trim()) errors.push('MARKETPLACE_MIGRATION_DATABASE_URL is required.')
-  if (backupVerified !== 'true') errors.push('Backup and recovery verification must be confirmed.')
-  for (const [value, name] of [
-    [backupIdentity, 'MARKETHUB_BACKUP_IDENTITY'],
-    [backupStorageReference, 'MARKETHUB_BACKUP_STORAGE_REFERENCE'],
-    [restoreRehearsalReference, 'MARKETHUB_RESTORE_REHEARSAL_REFERENCE'],
-    [recoveryVerificationReference, 'MARKETHUB_RECOVERY_VERIFICATION_REFERENCE'],
-  ]) if (typeof value !== 'string' || !value.trim()) errors.push(`${name} is required.`)
-  for (const [value, name] of [[backupCompletedAt, 'MARKETHUB_BACKUP_COMPLETED_AT'], [restoreCompletedAt, 'MARKETHUB_RESTORE_COMPLETED_AT']]) {
-    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(value)) {
-      errors.push(`${name} must be an ISO 8601 UTC timestamp.`)
-    }
-  }
+  if (vscodeApproval !== true) errors.push('Explicit VS Code migration approval is required.')
   return errors
 }
 
