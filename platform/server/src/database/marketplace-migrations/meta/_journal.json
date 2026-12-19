@@ -113,6 +113,20 @@
       "when": 1797549097414,
       "tag": "0015_brainy_krista_starr",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797679495921,
+      "tag": "0016_happy_tarot",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797679496921,
+      "tag": "0017_rental_subscription_billing",
+      "breakpoints": true
     }
   ]
 }

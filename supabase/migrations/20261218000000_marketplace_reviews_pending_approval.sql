@@ -16,11 +16,31 @@ CREATE TABLE IF NOT EXISTS marketplace.marketplace_product_reviews (
   CONSTRAINT marketplace_product_reviews_status_ck CHECK (status IN ('published', 'hidden', 'removed'))
 );
 
-CREATE INDEX IF NOT EXISTS marketplace_product_reviews_product_idx
-  ON marketplace.marketplace_product_reviews (product_id, status, created_at);
-CREATE INDEX IF NOT EXISTS marketplace_product_reviews_payment_idx
-  ON marketplace.marketplace_product_reviews (payment_id);
-CREATE UNIQUE INDEX IF NOT EXISTS marketplace_product_reviews_payment_uq
-  ON marketplace.marketplace_product_reviews (product_id, payment_id);
+-- Existing installations may already own these indexes and the table under
+-- markethub_schema_owner. Avoid issuing duplicate DDL as the migration role:
+-- PostgreSQL checks relation ownership before honoring IF NOT EXISTS.
+DO $reviews_indexes$
+BEGIN
+  IF to_regclass('marketplace.marketplace_product_reviews_product_idx') IS NULL THEN
+    EXECUTE 'CREATE INDEX marketplace_product_reviews_product_idx ON marketplace.marketplace_product_reviews (product_id, status, created_at)';
+  END IF;
+  IF to_regclass('marketplace.marketplace_product_reviews_payment_idx') IS NULL THEN
+    EXECUTE 'CREATE INDEX marketplace_product_reviews_payment_idx ON marketplace.marketplace_product_reviews (payment_id)';
+  END IF;
+  IF to_regclass('marketplace.marketplace_product_reviews_payment_uq') IS NULL THEN
+    EXECUTE 'CREATE UNIQUE INDEX marketplace_product_reviews_payment_uq ON marketplace.marketplace_product_reviews (product_id, payment_id)';
+  END IF;
+END
+$reviews_indexes$;
 
-GRANT SELECT, INSERT, UPDATE ON TABLE marketplace.marketplace_product_reviews TO markethub_runtime;
+DO $reviews_grants$
+BEGIN
+  IF NOT (
+    has_table_privilege('markethub_runtime', 'marketplace.marketplace_product_reviews', 'SELECT')
+    AND has_table_privilege('markethub_runtime', 'marketplace.marketplace_product_reviews', 'INSERT')
+    AND has_table_privilege('markethub_runtime', 'marketplace.marketplace_product_reviews', 'UPDATE')
+  ) THEN
+    EXECUTE 'GRANT SELECT, INSERT, UPDATE ON TABLE marketplace.marketplace_product_reviews TO markethub_runtime';
+  END IF;
+END
+$reviews_grants$;

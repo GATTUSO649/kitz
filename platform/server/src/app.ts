@@ -166,6 +166,7 @@ app.get('/health/ready', async (request, response) => {
         ('marketplace_rental_notifications'), ('marketplace_rental_payments'), ('marketplace_rental_tenancies'), ('marketplace_rental_units'),
         ('marketplace_shop_rental_application'), ('marketplace_shop_rental_application_history'), ('marketplace_shops'),
         ('marketplace_shop_subscriptions'), ('marketplace_shop_activation_tokens'), ('marketplace_shop_categories'), ('marketplace_settings'),
+        ('marketplace_shop_subscription_payments'),
         ('marketplace_subcategories')
       ), required_privileges(name, privilege) AS (VALUES
         ('marketplace_admin_invitations', 'SELECT'), ('marketplace_admin_invitations', 'INSERT'), ('marketplace_admin_invitations', 'UPDATE'),
@@ -206,6 +207,7 @@ app.get('/health/ready', async (request, response) => {
         ('marketplace_shop_subscriptions', 'SELECT'), ('marketplace_shop_subscriptions', 'INSERT'), ('marketplace_shop_subscriptions', 'UPDATE'),
         ('marketplace_shop_activation_tokens', 'SELECT'), ('marketplace_shop_activation_tokens', 'INSERT'), ('marketplace_shop_activation_tokens', 'UPDATE'),
         ('marketplace_shop_categories', 'SELECT'), ('marketplace_shop_categories', 'INSERT'), ('marketplace_shop_categories', 'UPDATE'),
+        ('marketplace_shop_subscription_payments', 'SELECT'), ('marketplace_shop_subscription_payments', 'INSERT'), ('marketplace_shop_subscription_payments', 'UPDATE'),
         ('marketplace_settings', 'SELECT'), ('marketplace_settings', 'INSERT'), ('marketplace_settings', 'UPDATE')
       )
       SELECT EXISTS (

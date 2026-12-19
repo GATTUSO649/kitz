@@ -100,15 +100,15 @@ test('live reconciliation passes only with matching database and ledger evidence
   assert.match(renderLiveReconciliationMarkdown(report), /Evidence SHA-256:/)
 })
 
-test('live provenance distinguishes the 26 root-history gaps and seven rental tables without declaring them present', () => {
+test('live provenance distinguishes the 27 root-history gaps and seven rental tables without declaring them present', () => {
   const provenance = buildMarketplaceSchemaProvenance({
     migrationSummary: staticAudit.migrationSummary,
     rootSchemaCoverage: staticAudit.rootSchemaCoverage,
     marketplaceSchemaInventory: staticAudit.marketplaceSchemaInventory,
   })
   assert.equal(provenance.issues.length, 2)
-  assert.equal(provenance.rootHistoryGapCount, 26)
-  assert.equal(provenance.tables.filter((table) => table.rootSupabaseHistoryGap).length, 26)
+  assert.equal(provenance.rootHistoryGapCount, 27)
+  assert.equal(provenance.tables.filter((table) => table.rootSupabaseHistoryGap).length, 27)
   assert.equal(provenance.documentedRentalTables.length, 7)
   assert.ok(provenance.tables.filter((table) => table.documentedRentalHistoryGap).every((table) => table.creationMigrations.length === 1))
   assert.equal(provenance.tables.some((table) => table.source === 'unmapped'), false)

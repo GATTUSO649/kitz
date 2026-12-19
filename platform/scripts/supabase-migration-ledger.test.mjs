@@ -18,7 +18,7 @@ test('valid Supabase CA PEM creates a private temporary file and cleans it', asy
   const pem = await fs.readFile(path.resolve('../certs/markethub-supabase-ca.pem'), 'utf8')
   assert.doesNotThrow(() => validateSupabaseCaPem(pem))
   const temp = await createSupabaseCaTempFile(pem)
-  assert.equal(await fs.readFile(temp.caPath, 'utf8'), pem.trim())
+  assert.equal(await fs.readFile(temp.caPath, 'utf8'), pem.trim().replace(/\r\n/g, '\n'))
   const before = await fs.stat(temp.directory)
   assert.equal(process.platform === 'win32' || (before.mode & 0o777) === 0o700, true)
   await temp.cleanup()

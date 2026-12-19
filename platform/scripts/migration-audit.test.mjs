@@ -7,13 +7,13 @@ test('migration audit inventories all Marketplace tables with unique Drizzle cre
   const result = await buildReport()
   const coverage = result.rootSchemaCoverage
 
-  assert.equal(coverage.expectedTables, 40)
-  assert.equal(coverage.snapshotTables, 40)
-  assert.equal(coverage.drizzleCreatedTables, 40)
+  assert.equal(coverage.expectedTables, 41)
+  assert.equal(coverage.snapshotTables, 41)
+  assert.equal(coverage.drizzleCreatedTables, 41)
   assert.deepEqual(coverage.missingDrizzleCreates, [])
   assert.deepEqual(coverage.duplicateDrizzleCreates, [])
-  assert.equal(coverage.missingRootSupabaseCreates.length, 26)
-  assert.equal(result.marketplaceSchemaInventory.length, 40)
+  assert.equal(coverage.missingRootSupabaseCreates.length, 27)
+  assert.equal(result.marketplaceSchemaInventory.length, 41)
   assert.ok(result.marketplaceSchemaInventory.every((table) => table.columns.length > 0 && table.creationMigrations.length === 1))
   assert.ok(result.marketplaceSchemaInventory.every((table) => Object.hasOwn(table.rowLevelSecurity, 'enabled') && Array.isArray(table.rowLevelSecurity.policies)))
   assert.ok(result.warnings.some((warning) => warning.includes('disabled Drizzle migration history') && warning.includes('Drizzle is schema provenance only')))
