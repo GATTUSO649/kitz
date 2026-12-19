@@ -6,7 +6,21 @@
       "framework": "vite",
       "installCommand": "npm ci",
       "buildCommand": "npm run build:kitz",
-      "outputDirectory": "dist"
+      "outputDirectory": "dist",
+      "rewrites": [
+        {
+          "source": "/kitz/assets/:path*",
+          "destination": "/assets/:path*"
+        },
+        {
+          "source": "/kitz",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/kitz/:path*",
+          "destination": "/index.html"
+        }
+      ]
     },
     "platform": {
       "root": "platform",
@@ -97,16 +111,12 @@
       "destination": { "service": "kitz_api" }
     },
     {
-      "source": "/kitz/assets/:path*",
-      "destination": { "service": "app", "path": "/assets/:path*" }
-    },
-    {
       "source": "/kitz",
-      "destination": { "service": "app", "path": "/index.html" }
+      "destination": { "service": "app" }
     },
     {
       "source": "/kitz/:path*",
-      "destination": { "service": "app", "path": "/index.html" }
+      "destination": { "service": "app" }
     },
     {
       "source": "/(.*)",

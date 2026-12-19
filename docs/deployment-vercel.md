@@ -15,7 +15,7 @@ The repository has two npm installs: the root npm workspace contains the Kitz ap
 
 The two Kitz central-auth endpoints `/api/v1/admin/marketplace/authenticate` and `/api/v1/admin/marketplace/authorize` are routed to `kitz_api` before the broad Marketplace rewrites. The Marketplace API uses its service token on these routes. Production calls use `PLATFORM_ORIGIN`; previews use the deployment URL.
 
-The special Marketplace-to-Kitz authentication rewrites come before the broad Marketplace rewrites. The MarketHub API rewrites precede the broad Kitz `/api/*` rewrite. Vercel keeps each API's original path, which matches the route prefixes already mounted in Express. Kitz page URLs under `/kitz` select the service's built `/index.html`; `/kitz/assets/*` selects the matching emitted Vite asset so the browser can keep the `/kitz` URL and the app's `/kitz` base path.
+The special Marketplace-to-Kitz authentication rewrites come before the broad Marketplace rewrites. The MarketHub API rewrites precede the broad Kitz `/api/*` rewrite. Vercel keeps each API's original path, which matches the route prefixes already mounted in Express. The top-level `/kitz` rewrites route requests to the Kitz frontend; its service-scoped rewrites serve the built `/index.html` for app pages and map `/kitz/assets/*` to the emitted Vite assets.
 
 ## Private API bindings
 
