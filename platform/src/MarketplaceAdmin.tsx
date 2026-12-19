@@ -57,6 +57,10 @@ const kitzAdminOrigin = (import.meta.env.VITE_KITZ_ORIGIN || window.location.ori
 const kitzAdminBasePath = import.meta.env.VITE_KITZ_ORIGIN ? '' : '/kitz'
 const kitzAdminUrl = (path: string) => `${kitzAdminOrigin}${kitzAdminBasePath}${path}`
 const kes = (value: number) => `KSh ${new Intl.NumberFormat('en-KE').format(value)}`
+const formatShopNumber = (value: string) => {
+  const digits = value.trim().match(/^(?:SHOP-)?(\d+)$/i)?.[1]
+  return digits ? `SHOP-${digits.padStart(4, '0')}` : value.trim().toUpperCase()
+}
 const formatEAT = (value: string | null | undefined) => value ? new Intl.DateTimeFormat('en-KE', { timeZone: 'Africa/Nairobi', day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZoneName: 'short' }).format(new Date(value)) : 'Not recorded'
 
 function AdminLineChart({ points, label, color = '#2467df' }: { points: { label: string; value: number }[]; label: string; color?: string }) {
@@ -385,16 +389,16 @@ export function MarketplaceAdminPage() {
       else if (section === 'shops') setShopAccounts(result.data as ShopAccount[])
       else if (section === 'rental-applications') setRentalApplications(result.data as RentalApplication[])
       else if (section === 'physical-shops') {
-        setPhysicalUnits(result.data as PhysicalRentalUnit[])
+        setPhysicalUnits((result.data as PhysicalRentalUnit[]).map((unit) => ({ ...unit, unitNumber: formatShopNumber(unit.unitNumber) })))
         const applicationsResponse = await marketplaceFetch(`${adminApi}/shop-rental/applications?status=approved`, { signal: controller.signal })
         const applicationsResult = await applicationsResponse.json() as { data?: RentalApplication[]; error?: { message?: string } }
         if (!applicationsResponse.ok || !applicationsResult.data) throw new Error(applicationsResult.error?.message ?? 'Approved rental applicants could not be loaded.')
         setRentalApplications(applicationsResult.data)
       }
-      else if (section === 'tenancies') setRentalTenancies(result.data as unknown as RentalTenancy[])
+      else if (section === 'tenancies') setRentalTenancies((result.data as unknown as RentalTenancy[]).map((row) => ({ ...row, unitNumber: formatShopNumber(row.unitNumber) })))
       else if (section === 'rental-invoices') setRentalInvoices(result.data as unknown as RentalInvoice[])
       else if (section === 'rental-payments') setRentalPayments(result.data as unknown as RentalPayment[])
-      else if (section === 'rental-maintenance') setRentalMaintenance(result.data as unknown as RentalMaintenance[])
+      else if (section === 'rental-maintenance') setRentalMaintenance((result.data as unknown as RentalMaintenance[]).map((row) => ({ ...row, unitNumber: formatShopNumber(row.unitNumber) })))
       else if (section === 'rental-plans') setRentalPlans(result.data as unknown as RentalPlan[])
       else if (section === 'rental-subscriptions') setRentalSubscriptions(result.data as unknown as RentalSubscription[])
       else if (section === 'subscription-management') {
@@ -994,7 +998,7 @@ export function MarketplaceAdminPage() {
       setNotice('Physical shop registered and available for assignment.')
       const refresh = await marketplaceFetch(`${adminApi}/shop-rental/units`)
       const refreshed = await refresh.json() as { data?: PhysicalRentalUnit[] }
-      if (refresh.ok && refreshed.data) setPhysicalUnits(refreshed.data)
+      if (refresh.ok && refreshed.data) setPhysicalUnits(refreshed.data.map((unit) => ({ ...unit, unitNumber: formatShopNumber(unit.unitNumber) })))
     } catch (issue) {
       setError(issue instanceof Error ? issue.message : 'Physical shop could not be saved.')
     } finally {
