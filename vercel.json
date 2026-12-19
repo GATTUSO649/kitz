@@ -17,6 +17,10 @@
           "destination": "/index.html"
         },
         {
+          "source": "/kitz/",
+          "destination": "/index.html"
+        },
+        {
           "source": "/kitz/:path*",
           "destination": "/index.html"
         }
@@ -112,6 +116,10 @@
     },
     {
       "source": "/kitz",
+      "destination": { "service": "app" }
+    },
+    {
+      "source": "/kitz/",
       "destination": { "service": "app" }
     },
     {
