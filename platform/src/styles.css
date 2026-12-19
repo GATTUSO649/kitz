@@ -5287,31 +5287,48 @@ details.faq-card {
   .seller-dashboard-sidebar { background: #081d3a; }
 }
 
-.rental-subscription-billing { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; color: #68798a; font-size: 10px; font-weight: 800; }
-.rental-subscription-billing > div { display: flex; gap: 4px; padding: 3px; border: 1px solid #dfe5eb; border-radius: 5px; background: #f3f6f7; }
-.rental-subscription-billing button { min-height: 30px; padding: 0 10px; border: 0; border-radius: 4px; color: #68798a; background: transparent; font-size: 10px; font-weight: 800; cursor: pointer; }
-.rental-subscription-billing button.active { color: #102b46; background: #f2b51e; }
-.rental-subscription-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 12px 0; }
-.rental-subscription-plan { position: relative; min-width: 0; display: grid; align-content: start; gap: 12px; padding: 18px; border: 1px solid #dfe5eb; border-radius: 5px; background: #fff; }
-.rental-plan-badge { position: absolute; top: 10px; right: 10px; padding: 4px 7px; border-radius: 4px; color: #102b46; background: #f2b51e; font-size: 8px; }
-.rental-subscription-plan > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.rental-subscription-plan > header span { color: #96742e; font-size: 8px; font-weight: 800; }
-.rental-subscription-plan > header h2 { margin: 4px 0 0; color: #17314f; font: 700 17px 'Space Grotesk', sans-serif; }
-.rental-subscription-plan > header strong { color: #17314f; text-align: right; font: 700 16px 'Space Grotesk', sans-serif; }
-.rental-subscription-plan > header strong small { display: block; margin-top: 3px; color: #68798a; font: 700 8px 'DM Sans', sans-serif; }
-.rental-subscription-plan > p { margin: 0; color: #68798a; font-size: 10px; line-height: 1.55; }
-.rental-subscription-plan dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; }
-.rental-subscription-plan dl div { min-width: 0; padding: 8px; border: 1px solid #e4e9ee; border-radius: 4px; }
-.rental-subscription-plan dt { color: #748395; font-size: 8px; }
-.rental-subscription-plan dd { margin: 3px 0 0; color: #17314f; font-size: 11px; font-weight: 800; }
-.rental-subscription-plan ul { min-height: 80px; margin: 0; padding: 0; display: grid; gap: 7px; list-style: none; }
-.rental-subscription-plan li { display: flex; align-items: flex-start; gap: 6px; color: #526579; font-size: 9px; }
-.rental-subscription-plan li svg { flex: 0 0 auto; color: #1e67a6; }
-.rental-subscription-plan label { display: grid; gap: 5px; color: #526579; font-size: 9px; font-weight: 800; }
-.rental-subscription-plan input { min-height: 38px; padding: 8px 10px; border: 1px solid #cfd9e2; border-radius: 4px; color: #18334c; }
-.rental-subscription-plan .seller-primary-button { width: 100%; }
-@media (max-width: 1050px) { .rental-subscription-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 620px) { .rental-subscription-grid { grid-template-columns: minmax(0, 1fr); } .rental-subscription-billing { align-items: flex-start; } }
+.rental-subscription-hero { min-height: 132px; display:grid; grid-template-columns:auto 1fr 190px; align-items:center; gap:18px; padding:18px 24px; border-radius:9px; color:#fff; background:linear-gradient(135deg,#173f79 0%,#1d4f95 58%,#173f79 100%); box-shadow:0 8px 20px rgba(23,63,116,.10); }
+.rental-subscription-hero-icon { width:62px; height:62px; display:grid; place-items:center; border-radius:8px; color:#f0c33a; background:rgba(255,255,255,.06); }
+.rental-subscription-hero > div:nth-child(2) span { font-size:9px; font-weight:900; color:#b9cbe5; }
+.rental-subscription-hero h2 { margin:5px 0 4px; font:800 28px 'Space Grotesk',sans-serif; }
+.rental-subscription-hero p { margin:0; color:#dce7f7; font-size:12px; }
+.rental-subscription-hero aside { height:78px; display:grid; align-content:center; gap:4px; justify-items:end; padding:10px 14px; border:1px solid rgba(255,255,255,.12); border-radius:8px; background:rgba(255,255,255,.05); }
+.rental-subscription-hero aside strong { font-size:11px; }
+.rental-subscription-hero aside b { color:#f7c94a; font-size:16px; }
+.rental-subscription-hero aside small { color:#cbd8ea; font-size:9px; }
+.rental-subscription-hero aside small.active { color:#91e7a9; }
+.rental-subscription-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin:18px 0 12px; }
+.rental-subscription-plan { position:relative; min-width:0; min-height:390px; display:grid; align-content:start; gap:14px; padding:18px; border:1px solid #dfe6ee; border-radius:10px; background:#fff; overflow:hidden; }
+.rental-subscription-plan.featured { border:2px solid #f2bd33; box-shadow:0 10px 22px rgba(23,63,116,.10); }
+.rental-subscription-plan.featured header { margin:-18px -18px 0; padding:12px 18px 11px; min-height:72px; color:#fff; background:linear-gradient(135deg,#173f79,#1e579e); }
+.rental-plan-badge { position:absolute; z-index:2; top:-1px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:4px; height:25px; padding:0 10px; border-radius:0 0 8px 8px; background:#ffd23f; color:#17314f; font-size:9px; }
+.rental-subscription-plan > header { display:flex; align-items:flex-start; gap:11px; }
+.rental-plan-icon { flex:0 0 42px; width:42px; height:42px; display:grid; place-items:center; border-radius:50%; color:#173f79; background:#edf3f8; }
+.rental-subscription-plan.featured .rental-plan-icon { color:#173f79; background:#fff; }
+.rental-subscription-plan > header span { color:#718194; font-size:9px; font-weight:900; }
+.rental-subscription-plan.featured > header span { color:#dce8f7; }
+.rental-subscription-plan > header h2 { margin:3px 0 2px; color:#17314f; font:800 18px 'Space Grotesk',sans-serif; }
+.rental-subscription-plan.featured > header h2 { color:#fff; }
+.rental-subscription-plan > header p { margin:0; color:#718194; font-size:10px; }
+.rental-subscription-plan.featured > header p { color:#dce8f7; }
+.rental-plan-price { min-height:70px; display:flex; align-items:baseline; color:#17314f; font:800 34px 'Space Grotesk',sans-serif; }
+.rental-plan-price small { margin-left:4px; color:#718194; font-size:10px; }
+.rental-plan-saving { width:max-content; padding:5px 8px; border-radius:6px; background:#71ce8a; color:#fff; font-size:9px; }
+.rental-subscription-plan ul { min-height:118px; display:grid; align-content:start; gap:8px; margin:0; padding:0; list-style:none; }
+.rental-subscription-plan li { display:flex; align-items:flex-start; gap:7px; color:#526579; font-size:10px; }
+.rental-subscription-plan li svg { flex:0 0 auto; color:#1a68ab; }
+.rental-plan-phone { display:grid; grid-template-columns:auto 1fr; align-items:center; gap:7px; color:#526579; font-size:9px; font-weight:900; }
+.rental-plan-phone input { grid-column:1/-1; min-height:38px; border:1px solid #cfd9e3; border-radius:5px; padding:8px 10px; color:#17314f; }
+.rental-subscription-pay,.rental-subscription-outline,.rental-subscription-current { min-height:42px; width:100%; display:flex; align-items:center; justify-content:center; gap:7px; border-radius:5px; font-weight:900; cursor:pointer; }
+.rental-subscription-pay { border:1px solid #f2bd33; background:#f2c43a; color:#17314f; }
+.rental-subscription-outline { border:1px solid #1a568f; background:#fff; color:#173f79; }
+.rental-subscription-current { border:1px solid #b9c6d3; background:#edf2f6; color:#718194; }
+.rental-subscription-support { min-height:66px; display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:12px; margin-top:12px; padding:10px 14px; border:1px solid #dfe6ee; border-radius:8px; background:#edf3f8; }
+.rental-subscription-support > div { width:36px; height:36px; display:grid; place-items:center; border-radius:50%; background:#173f79; color:#fff; }
+.rental-subscription-support p { margin:0; color:#17314f; font-size:11px; font-weight:800; }
+.rental-subscription-support a { min-height:38px; display:flex; align-items:center; gap:7px; padding:0 12px; border-radius:6px; background:#173f79; color:#fff; text-decoration:none; font-size:10px; font-weight:900; }
+@media (max-width:1050px) { .rental-subscription-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:620px) { .rental-subscription-hero { grid-template-columns:auto 1fr; } .rental-subscription-hero aside { grid-column:1/-1; width:100%; justify-items:start; } .rental-subscription-grid { grid-template-columns:1fr; } .rental-subscription-support { grid-template-columns:auto 1fr; } .rental-subscription-support a { grid-column:1/-1; justify-content:center; } }
 
 .subscription-management { display: grid; gap: 16px; }
 .subscription-tabs { display: flex; gap: 6px; flex-wrap: wrap; padding: 6px; border: 1px solid #dce5ee; border-radius: 8px; background: #f6f8fb; }
