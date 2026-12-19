@@ -7,7 +7,7 @@ import { buildReport } from './migration-audit.mjs'
 import { evaluateRolePrivilegeInventory, expectedMarketplaceSequences, reconcileMarketplaceCatalog } from './database-reconciliation.mjs'
 
 const platformDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const snapshotPath = path.join(platformDirectory, 'server', 'src', 'database', 'marketplace-migrations', 'meta', '0012_snapshot.json')
+const snapshotPath = path.join(platformDirectory, 'server', 'src', 'database', 'marketplace-migrations', 'meta', '0017_snapshot.json')
 const snapshot = JSON.parse(await readFile(snapshotPath, 'utf8'))
 const expectedTables = Object.values(snapshot.tables)
 
@@ -76,10 +76,10 @@ function observedFromSnapshot(table) {
 
 const observedTables = expectedTables.map(observedFromSnapshot)
 
-test('current Drizzle snapshot has 39 Marketplace table contracts and reconciles exactly', () => {
+test('current Drizzle snapshot has 41 Marketplace table contracts and reconciles exactly', () => {
   const result = reconcileMarketplaceCatalog(expectedTables, observedTables)
-  assert.equal(result.expectedTableCount, 39)
-  assert.equal(result.observedTableCount, 39)
+  assert.equal(result.expectedTableCount, 41)
+  assert.equal(result.observedTableCount, 41)
   assert.equal(result.status, 'passed')
   assert.deepEqual(result.tables, { missing: [], unexpected: [] })
   assert.ok(result.tableResults.every((table) => table.status === 'passed'))
@@ -154,13 +154,13 @@ test('catalog reconciliation reports RLS, FORCE RLS, and policy expression drift
   assert.ok(drift.rowSecurity.expectedEnabled !== drift.rowSecurity.observedEnabled)
 })
 
-test('migration audit records the exact 25 root-history gaps and all Drizzle provenance', async () => {
+test('migration audit records the exact 2 root-history gaps and all Drizzle provenance', async () => {
   const audit = await buildReport()
-  assert.equal(audit.rootSchemaCoverage.expectedTables, 39)
-  assert.equal(audit.rootSchemaCoverage.rootSupabaseCreatedTables, 14)
-  assert.equal(audit.rootSchemaCoverage.missingRootSupabaseCreates.length, 25)
+  assert.equal(audit.rootSchemaCoverage.expectedTables, 41)
+  assert.equal(audit.rootSchemaCoverage.rootSupabaseCreatedTables, 39)
+  assert.equal(audit.rootSchemaCoverage.missingRootSupabaseCreates.length, 2)
   assert.equal(audit.rootSchemaCoverage.missingDrizzleCreates.length, 0)
-  assert.equal(audit.rootSchemaCoverage.drizzleCreatedTables, 39)
+  assert.equal(audit.rootSchemaCoverage.drizzleCreatedTables, 41)
   const sevenRentalTables = [
     'marketplace_rental_assignments', 'marketplace_rental_invoices', 'marketplace_rental_maintenance',
     'marketplace_rental_notifications', 'marketplace_rental_payments', 'marketplace_rental_tenancies', 'marketplace_rental_units',

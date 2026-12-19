@@ -12,7 +12,7 @@ test('migration audit inventories all Marketplace tables with unique Drizzle cre
   assert.equal(coverage.drizzleCreatedTables, 41)
   assert.deepEqual(coverage.missingDrizzleCreates, [])
   assert.deepEqual(coverage.duplicateDrizzleCreates, [])
-  assert.equal(coverage.missingRootSupabaseCreates.length, 27)
+  assert.equal(coverage.missingRootSupabaseCreates.length, 2)
   assert.equal(result.marketplaceSchemaInventory.length, 41)
   assert.ok(result.marketplaceSchemaInventory.every((table) => table.columns.length > 0 && table.creationMigrations.length === 1))
   assert.ok(result.marketplaceSchemaInventory.every((table) => Object.hasOwn(table.rowLevelSecurity, 'enabled') && Array.isArray(table.rowLevelSecurity.policies)))
@@ -43,6 +43,16 @@ test('migration audit identifies marketplace tables, indexes, constraints, forei
   assert.equal(result.foreignKeys, 1)
   assert.equal(result.policies, 1)
   assert.equal(result.enablesRls, 1)
+})
+
+test('migration audit recognizes data updates as scoped Marketplace changes', () => {
+  const result = inspectMigration('20261218030000_rental_annual_default_price.sql', `
+    UPDATE marketplace.marketplace_rental_plans
+    SET annual_price_kes = monthly_price_kes * 12;
+  `)
+
+  assert.deepEqual(result.schemas, ['marketplace'])
+  assert.deepEqual(result.targets, [{ schema: 'marketplace', name: 'marketplace_rental_plans' }])
 })
 
 test('migration audit scopes runtime rental grants to the Marketplace schema and seven rental tables', async () => {

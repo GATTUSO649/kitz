@@ -68,8 +68,8 @@ export function buildMarketplaceSchemaProvenance(auditReport) {
     }
   }).sort((left, right) => left.table.localeCompare(right.table))
   const issues = []
-  if (rootCoverage.expectedTables !== 39 || inventory.length !== 39) issues.push('Static Marketplace provenance does not enumerate exactly 39 Drizzle table contracts.')
-  if (rootCoverage.rootSupabaseCreatedTables !== 14 || missingRootCreates.size !== 25) issues.push('Static root Supabase history differs from the reviewed 14-created/25-gap inventory.')
+  if (rootCoverage.expectedTables !== 41 || inventory.length !== 41) issues.push('Static Marketplace provenance does not enumerate exactly 41 Drizzle table contracts.')
+  if (rootCoverage.rootSupabaseCreatedTables !== 39 || missingRootCreates.size !== 2) issues.push('Static root Supabase history differs from the reviewed 39-created/2-gap inventory.')
   if ((rootCoverage.missingDrizzleCreates ?? []).length) issues.push('One or more declared Marketplace tables have no current Drizzle creation provenance.')
   for (const table of tables) if (table.source === 'unmapped') issues.push(`Marketplace table ${table.table} has no declared migration source; classify it before release.`)
   for (const table of documentedRentalTables) {
@@ -154,7 +154,7 @@ export function buildLiveReconciliationReport({ ledgerRows, databaseReport, inte
     && migrationRole.ledger_exists === true && migrationRole.can_read_ledger === true
     && migrationRole.can_write_ledger === false
   const schemaOwnerSafe = schemaOwner?.role_exists === true && schemaOwner.role_safe === true
-    && schemaOwner.migration_can_set === true && Number(schemaOwner.table_count) === 39
+    && schemaOwner.migration_can_set === true && Number(schemaOwner.table_count) === 41
     && (schemaOwner.ownership_mismatches ?? []).length === 0
   const inventoryComplete = Array.isArray(schemaInventory?.tables) && schemaInventory.tables.length > 0
     && Array.isArray(schemaInventory?.columns) && schemaInventory.columns.length > 0
@@ -174,14 +174,14 @@ export function buildLiveReconciliationReport({ ledgerRows, databaseReport, inte
     check('preflight role privileges', preflightRoleSafe, Boolean(identity), 'Requires markethub_preflight without schema creation, table DML, elevated role flags, or BYPASSRLS.'),
     check('runtime role privileges', runtimeRoleSafe, Boolean(runtimeRole), 'Requires a non-elevated runtime role with no schema CREATE or Kitz public-schema DML.'),
     check('migrator role privileges', migrationRoleSafe, Boolean(migrationRole), 'Requires a non-elevated migrator with no application DML, read-only ledger access, and SET-only owner access.'),
-    check('schema-owner privileges', schemaOwnerSafe, Boolean(schemaOwner), 'Requires a safe non-login owner of all 39 Marketplace application tables and migrator SET access.'),
+    check('schema-owner privileges', schemaOwnerSafe, Boolean(schemaOwner), 'Requires a safe non-login owner of all 41 Marketplace application tables and migrator SET access.'),
     check('Marketplace schema inventory', inventoryComplete, Boolean(schemaInventory), 'Requires catalog results for tables, columns, sequences, and functions.'),
     check('RLS enabled, forced status, and policies', rlsVerified, Array.isArray(preflight?.rls), 'Requires live RLS, FORCE RLS, and policy catalog rows for Marketplace tables.'),
     check('unexpected PUBLIC grants', publicAclClear, Array.isArray(preflight?.marketplaceTableAccess) && Array.isArray(preflight?.marketplaceSchemaPublicPrivileges), 'Requires no PUBLIC privileges on Marketplace tables or schema.'),
     check('migration ledger consistency', ledgerConsistent, ledgerParsed && preflight?.supabaseMigrationLedger?.exists === true, `parsed rows=${ledgerRows?.length ?? 0}; local-only=${pendingVersions.join(',') || 'none'}; remote-only=${remoteOnlyVersions.join(',') || 'none'}`),
     check('evidence run, commit, target, and project alignment', sameEvidenceRun, Boolean(databaseReport && internalReport && migrationAuditReport && manifestValidationReport), sameEvidenceRun ? 'All required reports belong to this workflow run and owner-confirmed project.' : envelopeIssues.join('; ')),
     check('migration audit', Array.isArray(migrationAuditReport?.problems) && migrationAuditReport.problems.length === 0, Boolean(migrationAuditReport), 'Requires a completed migration audit with no problems.'),
-    check('Marketplace source provenance', schemaProvenance.issues.length === 0, Boolean(migrationAuditReport?.marketplaceSchemaInventory), schemaProvenance.issues.join(' ') || 'All 39 tables have explicit root Supabase or historical Drizzle provenance.'),
+    check('Marketplace source provenance', schemaProvenance.issues.length === 0, Boolean(migrationAuditReport?.marketplaceSchemaInventory), schemaProvenance.issues.join(' ') || 'All 41 tables have explicit root Supabase or historical Drizzle provenance.'),
     check('migration manifest validation', manifestValidationReport?.valid === true && Array.isArray(manifestValidationReport.errors) && manifestValidationReport.errors.length === 0, Boolean(manifestValidationReport), 'Requires a valid manifest and durable approval registry.'),
   ]
   const failedChecks = checks.filter((item) => item.status === 'failed')

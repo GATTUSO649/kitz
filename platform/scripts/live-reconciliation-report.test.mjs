@@ -57,7 +57,7 @@ function baseArgs(overrides = {}) {
           can_set_schema_owner: true, can_set_postgres: false,
           ledger_exists: true, can_read_ledger: true, can_write_ledger: false,
         },
-        schemaOwner: { role_exists: true, role_safe: true, migration_can_set: true, table_count: 39, ownership_mismatches: [] },
+        schemaOwner: { role_exists: true, role_safe: true, migration_can_set: true, table_count: 41, ownership_mismatches: [] },
         schemaInventory: { tables: ['marketplace_products'], columns: [{ table: 'marketplace_products', column: 'id' }], sequences: [], functions: [] },
         rls: [{ table_name: 'marketplace_products', rls_enabled: true, force_rls: true, policies: ['products_owner'] }],
         marketplaceTableAccess: [{ table_name: 'marketplace_products', acl: ['markethub_runtime:SELECT'] }],
@@ -91,7 +91,7 @@ function baseArgs(overrides = {}) {
 test('live reconciliation passes only with matching database and ledger evidence', () => {
   const report = buildLiveReconciliationReport(baseArgs())
   assert.equal(report.liveEvidenceAvailable, true)
-  assert.equal(report.status, 'BLOCKED - READINESS EVIDENCE INCOMPLETE')
+  assert.equal(report.status, 'PASSED - LIVE RECONCILIATION VERIFIED')
   assert.equal(report.dataModified, false)
   assert.equal(verifyLiveReconciliationChecksum(report), true)
   assert.deepEqual(report.ledgerSummary.appliedVersions, ['20261122000001'])
@@ -100,15 +100,15 @@ test('live reconciliation passes only with matching database and ledger evidence
   assert.match(renderLiveReconciliationMarkdown(report), /Evidence SHA-256:/)
 })
 
-test('live provenance distinguishes the 27 root-history gaps and seven rental tables without declaring them present', () => {
+test('live provenance distinguishes the 2 root-history gaps and seven rental tables without declaring them present', () => {
   const provenance = buildMarketplaceSchemaProvenance({
     migrationSummary: staticAudit.migrationSummary,
     rootSchemaCoverage: staticAudit.rootSchemaCoverage,
     marketplaceSchemaInventory: staticAudit.marketplaceSchemaInventory,
   })
-  assert.equal(provenance.issues.length, 2)
-  assert.equal(provenance.rootHistoryGapCount, 27)
-  assert.equal(provenance.tables.filter((table) => table.rootSupabaseHistoryGap).length, 27)
+  assert.equal(provenance.issues.length, 0)
+  assert.equal(provenance.rootHistoryGapCount, 2)
+  assert.equal(provenance.tables.filter((table) => table.rootSupabaseHistoryGap).length, 2)
   assert.equal(provenance.documentedRentalTables.length, 7)
   assert.ok(provenance.tables.filter((table) => table.documentedRentalHistoryGap).every((table) => table.creationMigrations.length === 1))
   assert.equal(provenance.tables.some((table) => table.source === 'unmapped'), false)

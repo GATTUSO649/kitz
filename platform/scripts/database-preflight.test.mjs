@@ -261,7 +261,7 @@ test('database preflight reports precise schema-owner and ACL diagnostics', () =
   assert.deepEqual(marketplaceOwnershipIssues({
     role_exists: true,
     role_safe: true,
-    table_count: 39,
+    table_count: 41,
     ownership_mismatches: ['marketplace_products:postgres', 'marketplace_sellers:markethub_runtime'],
   }, 'markethub_schema_owner'), [
     'Marketplace application tables have unexpected owners: marketplace_products:postgres, marketplace_sellers:markethub_runtime.',

@@ -33,6 +33,7 @@ function extractObjectTargets(sql) {
   const qualifiedIdentifier = `${identifier}(?:\\s*\\.\\s*${identifier})?`
   const patterns = [
     new RegExp(`\\b(?:CREATE\\s+(?:TEMP(?:ORARY)?\\s+)?TABLE|ALTER\\s+TABLE|DROP\\s+TABLE|TRUNCATE\\s+(?:TABLE\\s+)?)(?:\\s+IF\\s+(?:NOT\\s+)?EXISTS)?\\s+(${qualifiedIdentifier})`, 'gi'),
+    new RegExp(`\\bUPDATE\\s+(?:ONLY\\s+)?(${qualifiedIdentifier})\\s+SET\\b`, 'gi'),
     new RegExp(`\\bCREATE\\s+(?:UNIQUE\\s+)?INDEX(?:\\s+IF\\s+NOT\\s+EXISTS)?\\s+${identifier}\\s+ON\\s+(${qualifiedIdentifier})`, 'gi'),
     new RegExp(`\\bCREATE\\s+POLICY\\s+${identifier}\\s+ON\\s+(${qualifiedIdentifier})`, 'gi'),
     new RegExp(`\\bALTER\\s+POLICY\\s+${identifier}\\s+ON\\s+(${qualifiedIdentifier})`, 'gi'),

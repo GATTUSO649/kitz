@@ -350,7 +350,7 @@ export function marketplaceOwnershipIssues(state, schemaOwnerRole) {
   const mismatches = state.ownership_mismatches ?? []
   const tableCount = Number(state.table_count ?? 0)
   const issues = []
-  if (tableCount !== 39) issues.push(`Marketplace application table count is ${tableCount}; expected 39 for ${schemaOwnerRole}.`)
+  if (tableCount !== 41) issues.push(`Marketplace application table count is ${tableCount}; expected 41 for ${schemaOwnerRole}.`)
   if (mismatches.length) issues.push(`Marketplace application tables have unexpected owners: ${mismatches.join(', ')}.`)
   return issues
 }
@@ -835,8 +835,8 @@ async function inspectConnection(label, parsed, expected, ca, contracts, issues,
         runtimeRequiredPrivileges: contracts.privilegePairs,
       })
       issues.push(...roleIssues)
-      if (marketplaceCatalog.tables.length !== 39) {
-        issues.push(`Live Marketplace application table inventory contains ${marketplaceCatalog.tables.length}; expected exactly 39.`)
+      if (marketplaceCatalog.tables.length !== 41) {
+        issues.push(`Live Marketplace application table inventory contains ${marketplaceCatalog.tables.length}; expected exactly 41.`)
       }
       const expectedSequences = expectedMarketplaceSequences(contracts.catalogTables)
       const observedSequences = marketplaceCatalog.sequences
@@ -855,7 +855,7 @@ async function inspectConnection(label, parsed, expected, ca, contracts, issues,
       if (!marketplaceCatalog.apiExposure?.exposed_schemas || JSON.stringify(marketplaceCatalog.apiExposure.exposed_schemas) !== JSON.stringify(expected.apiSchemas ?? [])) {
         catalogIssues.push('PostgREST exposure does not match the repository API schema allowlist.')
       }
-      if (marketplaceCatalog.tables.length !== 39) catalogIssues.push('Observed table inventory count differs from the 39-table contract.')
+      if (marketplaceCatalog.tables.length !== 41) catalogIssues.push('Observed table inventory count differs from the 41-table contract.')
       finishCatalog(catalogIssues.length ? 'failed' : 'passed', catalogIssues.length ? catalogIssues.join(' ') : undefined)
     }
     if (expected.host && parsed.url.hostname.toLowerCase() !== expected.host.toLowerCase()) issues.push(`${label} URL host does not match MARKETPLACE_DATABASE_HOST.`)
@@ -1420,8 +1420,8 @@ async function inspectConnection(label, parsed, expected, ca, contracts, issues,
                CASE WHEN to_regrole($1) IS NULL THEN 0 ELSE (SELECT count(*)::integer FROM pg_class relation JOIN pg_namespace namespace ON namespace.oid = relation.relnamespace WHERE namespace.nspname = 'marketplace' AND relation.relowner = to_regrole($1) AND relation.relname <> '__drizzle_migrations' AND relation.relkind IN ('r','p')) END AS owned_application_tables
       `, [process.env.MARKETPLACE_SCHEMA_OWNER_ROLE, process.env.MARKETPLACE_MIGRATION_DATABASE_ROLE])
       const schemaOwnerState = schemaOwner.rows[0]
-      if (!schemaOwnerState?.exists || !schemaOwnerState?.can_set || !schemaOwnerState?.role_safe || Number(schemaOwnerState?.owned_application_tables) !== 39) {
-        issues.push('Migration role must have SET-only access to the safe non-login schema owner of all 39 Marketplace application tables.')
+      if (!schemaOwnerState?.exists || !schemaOwnerState?.can_set || !schemaOwnerState?.role_safe || Number(schemaOwnerState?.owned_application_tables) !== 41) {
+        issues.push('Migration role must have SET-only access to the safe non-login schema owner of all 41 Marketplace application tables.')
       }
 
       const roleAccess = await client.query(`
@@ -1498,8 +1498,8 @@ async function inspectConnection(label, parsed, expected, ca, contracts, issues,
              CASE WHEN to_regrole($1) IS NULL THEN 0 ELSE (SELECT count(*)::integer FROM pg_class relation JOIN pg_namespace namespace ON namespace.oid = relation.relnamespace WHERE namespace.nspname = 'marketplace' AND relation.relowner = to_regrole($1) AND relation.relname <> '__drizzle_migrations' AND relation.relkind IN ('r','p')) END AS owned_application_tables
     `, [process.env.MARKETPLACE_SCHEMA_OWNER_ROLE])
     const schemaOwnerState = schemaOwner.rows[0]
-    if (!schemaOwnerState?.exists || !schemaOwnerState?.can_set || !schemaOwnerState?.role_safe || Number(schemaOwnerState?.owned_application_tables) !== 39) {
-      issues.push('Migration role must SET ROLE to the safe non-login owner of all 39 Marketplace application tables before DDL.')
+    if (!schemaOwnerState?.exists || !schemaOwnerState?.can_set || !schemaOwnerState?.role_safe || Number(schemaOwnerState?.owned_application_tables) !== 41) {
+      issues.push('Migration role must SET ROLE to the safe non-login owner of all 41 Marketplace application tables before DDL.')
     }
     const ledgerPrivilege = await client.query(`
       SELECT to_regclass('supabase_migrations.schema_migrations') IS NOT NULL AS ledger_exists,
@@ -1665,9 +1665,9 @@ async function main() {
     'marketplace_rental_notifications', 'marketplace_rental_payments', 'marketplace_rental_tenancies', 'marketplace_rental_units',
   ]
   const provenanceByTable = new Map(sourceInventory.map((table) => [table.table, table]))
-  if (sourceInventory.length !== 39) issues.push(`Static schema provenance contains ${sourceInventory.length} table records; expected 39.`)
-  if (rootSchemaCoverage?.expectedTables !== 39 || rootSchemaCoverage?.rootSupabaseCreatedTables !== 14 || rootSchemaCoverage?.missingRootSupabaseCreates?.length !== 25) {
-    issues.push('Static root Supabase history provenance no longer matches the reviewed 14-create/25-gap inventory; owner review is required.')
+  if (sourceInventory.length !== 41) issues.push(`Static schema provenance contains ${sourceInventory.length} table records; expected 41.`)
+  if (rootSchemaCoverage?.expectedTables !== 41 || rootSchemaCoverage?.rootSupabaseCreatedTables !== 39 || rootSchemaCoverage?.missingRootSupabaseCreates?.length !== 2) {
+    issues.push('Static root Supabase history provenance no longer matches the reviewed 39-create/2-gap inventory; owner review is required.')
   }
   const unprovenRootHistoryGaps = (rootSchemaCoverage?.missingRootSupabaseCreates ?? []).filter((table) => !provenanceByTable.get(table)?.creationMigrations?.length)
   if (unprovenRootHistoryGaps.length) issues.push(`Root-history gaps lack Drizzle creation provenance: ${unprovenRootHistoryGaps.join(', ')}.`)
