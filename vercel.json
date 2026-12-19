@@ -30,7 +30,13 @@
       "root": "platform",
       "framework": "vite",
       "installCommand": "npm ci",
-      "outputDirectory": "dist"
+      "outputDirectory": "dist",
+      "rewrites": [
+        {
+          "source": "/(.*)",
+          "destination": "/index.html"
+        }
+      ]
     },
     "kitz_api": {
       "root": ".",
