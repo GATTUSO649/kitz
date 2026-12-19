@@ -4,31 +4,33 @@ import type { Response } from 'express'
 import { db } from '../config/database.js'
 import { categories, jerseyCategories, leagues, products, teams } from '../database/schema.js'
 
-const origin = 'https://kitz.onrender.com'
+const origin = 'https://matrixx.co.ke'
+const publicBasePath = '/kitz'
+const kitzPublicPath = (path: string) => `${publicBasePath}${path === '/' ? '/' : path}`
 const cacheDurationMs = 15 * 60_000
 const robotsText = [
   'User-agent: *',
-  'Allow: /',
-  'Disallow: /admin/',
-  'Disallow: /super-admin/',
-  'Disallow: /super-admin',
-  'Disallow: /finance-admin/',
-  'Disallow: /inventory-admin/',
-  'Disallow: /marketing-admin/',
-  'Disallow: /content-admin/',
-  'Disallow: /laundry-admin/',
-  'Disallow: /it-admin/',
-  'Disallow: /operations/',
-  'Disallow: /operations',
-  'Disallow: /account/',
-  'Disallow: /access/',
-  'Disallow: /login',
-  'Disallow: /signup',
-  'Disallow: /forgot-password',
-  'Disallow: /reset-password',
-  'Disallow: /verify-email',
-  'Disallow: /cart',
-  'Disallow: /checkout',
+  'Allow: /kitz/',
+  'Disallow: /kitz/admin/',
+  'Disallow: /kitz/super-admin/',
+  'Disallow: /kitz/super-admin',
+  'Disallow: /kitz/finance-admin/',
+  'Disallow: /kitz/inventory-admin/',
+  'Disallow: /kitz/marketing-admin/',
+  'Disallow: /kitz/content-admin/',
+  'Disallow: /kitz/laundry-admin/',
+  'Disallow: /kitz/it-admin/',
+  'Disallow: /kitz/operations/',
+  'Disallow: /kitz/operations',
+  'Disallow: /kitz/account/',
+  'Disallow: /kitz/access/',
+  'Disallow: /kitz/login',
+  'Disallow: /kitz/signup',
+  'Disallow: /kitz/forgot-password',
+  'Disallow: /kitz/reset-password',
+  'Disallow: /kitz/verify-email',
+  'Disallow: /kitz/cart',
+  'Disallow: /kitz/checkout',
   'Disallow: /api/v1/auth/',
   'Disallow: /api/v1/account/',
   'Disallow: /api/v1/admin/',
@@ -36,7 +38,7 @@ const robotsText = [
   'Disallow: /api/v1/super-admin/',
   'Disallow: /api/v1/orders/',
   '',
-  `Sitemap: ${origin}/sitemap.xml`,
+  `Sitemap: ${origin}${publicBasePath}/sitemap.xml`,
   '',
 ].join('\n')
 
@@ -51,8 +53,8 @@ export function renderKitzSitemap(entries: SitemapEntry[]) {
   const unique = new Map<string, SitemapEntry>()
   for (const entry of entries) {
     if (!entry.path.startsWith('/') || entry.path.startsWith('//')) continue
-    const url = new URL(entry.path, origin)
-    if (url.origin !== origin || /\/(?:admin|account|api|checkout|cart)(?:\/|$)/i.test(url.pathname)) continue
+    const url = new URL(kitzPublicPath(entry.path), origin)
+    if (url.origin !== origin || /\/kitz\/(?:admin|account|api|checkout|cart)(?:\/|$)/i.test(url.pathname)) continue
     const key = url.toString()
     const previous = unique.get(key)
     if (!previous?.lastModified || entry.lastModified) unique.set(key, entry)

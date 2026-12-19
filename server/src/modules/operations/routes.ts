@@ -71,10 +71,11 @@ function hashOperationsToken(token: string) {
 
 async function probeMarketHub() {
   const checkedAt = new Date().toISOString()
-  if (!env.MARKETHUB_PUBLIC_URL) return { status: 'unknown', checkedAt, reason: 'MARKETHUB_PUBLIC_URL is not configured.' }
+  const apiBaseUrl = env.MARKETHUB_API_URL ?? env.MARKETHUB_PUBLIC_URL
+  if (!apiBaseUrl) return { status: 'unknown', checkedAt, reason: 'MARKETHUB_API_URL is not configured.' }
   const startedAt = performance.now()
   try {
-    const healthUrl = new URL(env.MARKETHUB_PUBLIC_URL)
+    const healthUrl = new URL(apiBaseUrl)
     const [readyResponse, workersResponse] = await Promise.all([
       fetch(new URL('/health/ready', healthUrl), { signal: AbortSignal.timeout(3000) }),
       fetch(new URL('/health/workers', healthUrl), { signal: AbortSignal.timeout(3000) }),
@@ -1195,7 +1196,7 @@ operationsRouter.get('/payments', async (request, response) => {
   if (!actor || !adminDb) return response.status(503).json({ error: { code: 'PAYMENT_AUDIT_UNAVAILABLE', message: 'Payment inspections cannot be audited.' } })
 
   if (query.data.application === 'MARKETHUB') {
-    if (!env.MARKETHUB_SECURITY_FEED_URL || !env.MARKETHUB_SERVICE_TOKEN) {
+    if ((!env.MARKETHUB_API_URL && !env.MARKETHUB_SECURITY_FEED_URL) || !env.MARKETHUB_SERVICE_TOKEN) {
       await adminDb.insert(operationsAuditEvents).values({
         ...operationsAuditIdentity(actor), action: 'payment.monitoring.inspected', targetType: 'payment_monitoring', targetId: 'MARKETHUB',
         details: operationsAuditDetails(actor, { outcome: 'not_configured', status: query.data.status ?? 'all' }),
@@ -1203,7 +1204,9 @@ operationsRouter.get('/payments', async (request, response) => {
       return response.status(503).json({ error: { code: 'MARKETHUB_PAYMENT_FEED_NOT_CONFIGURED', message: 'MarketHub payment monitoring is not configured.' } })
     }
     try {
-      const feedUrl = new URL(env.MARKETHUB_SECURITY_FEED_URL)
+      const feedUrl = env.MARKETHUB_API_URL
+        ? new URL('/api/v1/admin/marketplace/security-payments', env.MARKETHUB_API_URL)
+        : new URL(env.MARKETHUB_SECURITY_FEED_URL!)
       feedUrl.searchParams.set('limit', String(query.data.limit))
       if (query.data.status) feedUrl.searchParams.set('status', query.data.status)
       if (query.data.search) feedUrl.searchParams.set('search', query.data.search)

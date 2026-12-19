@@ -25,6 +25,7 @@ import { createSecurityRateLimiter, isRateLimitStorageUnavailable } from './secu
 import { publicSeoRouter, renderMarketHubDocument, resolveMarketHubRouteMetadata } from './modules/public-seo.js'
 
 export const app = express()
+export default app
 app.disable('x-powered-by')
 app.set('trust proxy', 1)
 app.use((request, response, next) => {
@@ -34,12 +35,13 @@ app.use((request, response, next) => {
   }
   next()
 })
-const kitzApiOrigin = (() => {
-  try { return new URL(process.env.KITCULTURE_MARKETPLACE_AUTH_URL || 'https://kitz.onrender.com').origin } catch { return 'https://kitz.onrender.com' }
+const publicPlatformOrigin = (() => {
+  const deploymentOrigin = process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL.replace(/^https?:\/\//, '')}` : 'https://matrixx.co.ke'
+  try { return new URL(process.env.PLATFORM_ORIGIN || deploymentOrigin).origin } catch { return 'https://matrixx.co.ke' }
 })()
 app.use(helmet({ contentSecurityPolicy: { directives: {
-  connectSrc: ["'self'", kitzApiOrigin],
-  frameAncestors: ["'self'", kitzApiOrigin],
+  connectSrc: ["'self'", publicPlatformOrigin],
+  frameAncestors: ["'self'", publicPlatformOrigin],
   imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
 } }, frameguard: false, crossOriginResourcePolicy: { policy: 'cross-origin' } }))
 app.use((_request, response, next) => {
@@ -47,8 +49,8 @@ app.use((_request, response, next) => {
   next()
 })
 app.use(compression())
-const platformOrigin = process.env.PLATFORM_ORIGIN || 'http://127.0.0.1:5178'
-const allowedOrigins = new Set([platformOrigin, 'https://markethub-kfau.onrender.com', 'https://matrixx.co.ke', 'https://www.matrixx.co.ke'])
+const platformOrigin = process.env.PLATFORM_ORIGIN || (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL.replace(/^https?:\/\//, '')}` : 'http://127.0.0.1:5178')
+const allowedOrigins = new Set([platformOrigin, 'https://matrixx.co.ke', 'https://www.matrixx.co.ke'])
 for (const additionalOrigin of (process.env.PLATFORM_ALLOWED_ORIGINS ?? '').split(',').map((value) => value.trim()).filter(Boolean)) {
   allowedOrigins.add(additionalOrigin)
 }

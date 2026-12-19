@@ -11,6 +11,7 @@
     "dev:server": "tsx watch server/src/server.ts",
     "dev:all": "concurrently -k \"npm:dev\" \"npm:dev:server\"",
     "build": "tsc -b && vite build",
+    "build:kitz": "tsc -b && vite build --base=/kitz/",
     "build:server": "tsc -p server/tsconfig.json --noEmit false",
     "build:deploy": "npm run build && npm run build:server",
     "start:server": "node server/dist/server.js",

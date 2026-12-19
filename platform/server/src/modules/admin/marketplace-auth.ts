@@ -50,8 +50,13 @@ type KitzAuthenticationResult =
   | { kind: 'activation_required'; activationToken: string; roleNumber: string; email: string }
 
 function getKitzServiceConfig() {
-  const authValue = process.env.KITCULTURE_MARKETPLACE_AUTH_URL
-  const authorizeValue = process.env.KITCULTURE_MARKETPLACE_AUTHORIZE_URL
+  const kitzServiceBase = process.env.KITZ_API_URL
+  const authValue = kitzServiceBase
+    ? new URL('/api/v1/admin/marketplace/authenticate', kitzServiceBase).toString()
+    : process.env.KITCULTURE_MARKETPLACE_AUTH_URL
+  const authorizeValue = kitzServiceBase
+    ? new URL('/api/v1/admin/marketplace/authorize', kitzServiceBase).toString()
+    : process.env.KITCULTURE_MARKETPLACE_AUTHORIZE_URL
   const serviceToken = process.env.KITCULTURE_MARKETPLACE_SERVICE_TOKEN
   if (!authValue || !authorizeValue || !serviceToken) return null
   if (!/^[A-Za-z0-9_-]{32,256}$/.test(serviceToken)) throw new Error('Kitz marketplace service token configuration is invalid.')
@@ -63,7 +68,9 @@ function getKitzServiceConfig() {
     || authUrl.origin !== authorizeUrl.origin
     || authUrl.username || authUrl.password || authUrl.search || authUrl.hash
     || authorizeUrl.username || authorizeUrl.password || authorizeUrl.search || authorizeUrl.hash
-    || (secureRequired && (authUrl.protocol !== 'https:' || authorizeUrl.protocol !== 'https:'))) {
+    || !['http:', 'https:'].includes(authUrl.protocol)
+    || !['http:', 'https:'].includes(authorizeUrl.protocol)
+    || (secureRequired && !kitzServiceBase && (authUrl.protocol !== 'https:' || authorizeUrl.protocol !== 'https:'))) {
     throw new Error('Kitz marketplace service URLs are invalid.')
   }
   return { authUrl: authUrl.toString(), authorizeUrl: authorizeUrl.toString(), serviceToken, originToken: process.env.KITCULTURE_ORIGIN_AUTH_TOKEN }

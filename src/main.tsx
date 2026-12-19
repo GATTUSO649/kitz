@@ -23,14 +23,16 @@ function resolveAdminRoutePrefix(value: string | undefined) {
 
 const adminRoutePrefix = resolveAdminRoutePrefix(import.meta.env.VITE_ADMIN_ROUTE_PREFIX)
 const hasCustomAdminRoutePrefix = adminRoutePrefix !== '/admin'
+const appBasePath = new URL(import.meta.env.BASE_URL, window.location.origin).pathname.replace(/\/+$/, '')
+const customAdminRoutePath = `${appBasePath}${adminRoutePrefix}`
 const currentPath = window.location.pathname.replace(/\/+$/, '') || '/'
 const underCustomAdminPrefix = hasCustomAdminRoutePrefix
-  && (currentPath === adminRoutePrefix || currentPath.startsWith(`${adminRoutePrefix}/`))
+  && (currentPath === customAdminRoutePath || currentPath.startsWith(`${customAdminRoutePath}/`))
 
 if (underCustomAdminPrefix) {
-  const entryRoute = currentPath === adminRoutePrefix ? `${adminRoutePrefix}/admin/access`
-    : currentPath === `${adminRoutePrefix}/access` ? `${adminRoutePrefix}/admin/access`
-      : currentPath === `${adminRoutePrefix}/activate` ? `${adminRoutePrefix}/admin/activate`
+  const entryRoute = currentPath === customAdminRoutePath ? `${customAdminRoutePath}/admin/access`
+    : currentPath === `${customAdminRoutePath}/access` ? `${customAdminRoutePath}/admin/access`
+      : currentPath === `${customAdminRoutePath}/activate` ? `${customAdminRoutePath}/admin/activate`
         : null
   if (entryRoute) window.history.replaceState(window.history.state, '', `${entryRoute}${window.location.search}${window.location.hash}`)
 }
@@ -38,7 +40,7 @@ if (underCustomAdminPrefix) {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <NotificationProvider><SiteImageVariables /><BrowserRouter basename={underCustomAdminPrefix ? adminRoutePrefix : undefined}><App /></BrowserRouter></NotificationProvider>
+      <NotificationProvider><SiteImageVariables /><BrowserRouter basename={underCustomAdminPrefix ? customAdminRoutePath : appBasePath || undefined}><App /></BrowserRouter></NotificationProvider>
     </QueryClientProvider>
   </StrictMode>,
 )

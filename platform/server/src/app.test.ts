@@ -351,10 +351,10 @@ test('browser mutations reject cross-origin requests', async () => {
   assert.equal((await response.json()).error.code, 'ORIGIN_REJECTED')
 })
 
-test('production MarketHub origin is allowed for seller login mutations', async () => {
+test('public MATRIX X origin is allowed for seller login mutations', async () => {
   const response = await fetch(`${origin}/api/v1/marketplace/seller/login`, {
     method: 'POST',
-    headers: { Origin: 'https://markethub-kfau.onrender.com', 'Content-Type': 'application/json' },
+    headers: { Origin: 'https://matrixx.co.ke', 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: 'invalid@example.test', password: 'test-password' }),
   })
   assert.ok([401, 503].includes(response.status))

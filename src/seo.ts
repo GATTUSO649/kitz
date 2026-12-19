@@ -1,4 +1,4 @@
-const siteOrigin = 'https://kitz.onrender.com'
+const siteOrigin = 'https://matrixx.co.ke/kitz'
 
 function ensureMeta(attribute: 'name' | 'property', key: string, value: string) {
   let element = document.head.querySelector<HTMLMetaElement>(`meta[${attribute}="${key}"]`)

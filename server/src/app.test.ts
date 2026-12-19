@@ -170,11 +170,10 @@ test('serves Kitz robots and sitemap before the SPA fallback', async () => {
   const sitemapBody = await sitemap.text()
   assert.equal(robots.status, 200)
   assert.match(robots.headers.get('content-type') ?? '', /^text\/plain/)
-  assert.match(robotsBody, /Sitemap: https:\/\/kitz\.onrender\.com\/sitemap\.xml/)
+  assert.match(robotsBody, /Sitemap: https:\/\/matrixx\.co\.ke\/kitz\/sitemap\.xml/)
   assert.equal(sitemap.status, 200)
   assert.match(sitemap.headers.get('content-type') ?? '', /^application\/xml/)
-  assert.match(sitemapBody, /https:\/\/kitz\.onrender\.com\//)
-  assert.doesNotMatch(sitemapBody, /matrixx\.co\.ke/)
+  assert.match(sitemapBody, /https:\/\/matrixx\.co\.ke\/kitz\//)
 })
 
 test('keeps unknown API routes as JSON 404s', async () => {

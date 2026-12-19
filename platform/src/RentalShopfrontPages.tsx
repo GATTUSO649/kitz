@@ -7,7 +7,7 @@ import { SiteImage } from './SiteImages'
 import { refreshKitsCartPrices } from './KitsCartPriceRefresh'
 
 const currentYear = new Date().getFullYear()
-const kitzOrigin = (import.meta.env.VITE_KITZ_ORIGIN || 'https://kitz.onrender.com').replace(/\/+$/, '')
+const kitzOrigin = (import.meta.env.VITE_KITZ_ORIGIN || window.location.origin).replace(/\/+$/, '')
 
 type Shop = {
   id: string

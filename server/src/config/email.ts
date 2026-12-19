@@ -56,7 +56,7 @@ export function transactionalEmailConfigured() {
 
 export function buildAbsoluteUrl(path: string) {
   const base = env.APP_BASE_URL ?? env.APP_URL ?? env.CLIENT_ORIGIN ?? 'http://localhost:5173'
-  return new URL(path, `${base.replace(/\/$/, '')}/`).toString()
+  return new URL(path.replace(/^\/+/, ''), `${base.replace(/\/$/, '')}/`).toString()
 }
 
 function escapeHtml(value: string) {

@@ -53,7 +53,9 @@ type RentalProduct = { id: string; reference: string; slug: string; title: strin
 type MarketplaceReview = { id: string; productId: string; title: string; reference: string; customerName: string; rating: number; body: string; status: string; createdAt: string }
 const adminApi = '/api/v1/admin/marketplace'
 const sectionTitles: Record<string, string> = { dashboard: 'Dashboard', listings: 'Listings', payments: 'All Transactions', buyers: 'Buyers', reports: 'Reports', sellers: 'Sellers', shops: 'Shop Accounts', 'rental-applications': 'Rental Applications', 'physical-shops': 'Physical Shops', tenancies: 'Tenancies', 'rental-invoices': 'Rental Invoices', 'rental-payments': 'Rental Payments', 'rental-maintenance': 'Maintenance', 'rental-plans': 'Rental Plans', 'subscription-management': 'Subscription Management', 'rental-subscriptions': 'Rental Subscriptions', 'rental-subscription-payments': 'Subscription Payments', 'rental-owners': 'Shop Owners', 'rental-products': 'Rental Products', 'rental-orders': 'Shop Orders', 'rental-analytics': 'Rental Analytics', reviews: 'Product Reviews', categories: 'Categories', admins: 'Admin Users', settings: 'Settings', revenue: 'Revenue Overview', 'publication-fees': 'Publication Fees', 'contact-unlock-fees': 'Contact Unlock Fees', analytics: 'Marketplace Analytics', 'listing-performance': 'Listing Performance', 'payment-reports': 'Payment Reports', reconciliation: 'M-Pesa Reconciliation', activity: 'Activity Logs', notifications: 'Notifications', 'email-dashboard': 'Email Dashboard', 'email-compose': 'Compose Email', 'email-sent': 'Sent Emails', 'email-failed': 'Failed Emails', 'email-queue': 'Email Queue' }
-const kitzAdminOrigin = import.meta.env.VITE_KITZ_ORIGIN || 'https://kitz.onrender.com'
+const kitzAdminOrigin = (import.meta.env.VITE_KITZ_ORIGIN || window.location.origin).replace(/\/+$/, '')
+const kitzAdminBasePath = import.meta.env.VITE_KITZ_ORIGIN ? '' : '/kitz'
+const kitzAdminUrl = (path: string) => `${kitzAdminOrigin}${kitzAdminBasePath}${path}`
 const kes = (value: number) => `KSh ${new Intl.NumberFormat('en-KE').format(value)}`
 const formatEAT = (value: string | null | undefined) => value ? new Intl.DateTimeFormat('en-KE', { timeZone: 'Africa/Nairobi', day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZoneName: 'short' }).format(new Date(value)) : 'Not recorded'
 
@@ -718,7 +720,7 @@ export function MarketplaceAdminPage() {
       const result = await response.json() as { data?: { activationRequired?: boolean; activationToken?: string; roleNumber?: string; role?: string }; error?: { message?: string } }
       if (!response.ok) throw new Error(result.error?.message ?? 'Sign in failed.')
       if (result.data?.activationRequired && result.data.activationToken && result.data.roleNumber) {
-        const activationUrl = new URL('/admin/activate', kitzAdminOrigin)
+        const activationUrl = new URL(kitzAdminUrl('/admin/activate'))
         activationUrl.searchParams.set('token', result.data.activationToken)
         activationUrl.searchParams.set('roleNumber', result.data.roleNumber)
         window.location.assign(activationUrl.toString())
@@ -1081,7 +1083,7 @@ export function MarketplaceAdminPage() {
 
   if (isActivate || isVerify) return <div className="admin-login-page admin-invitation-page">
     <Link to="/" className="admin-login-brand"><Tag size={56} strokeWidth={2.2} /><span><strong>MARKET HUB</strong><small>Buy · Sell · Reuse · Save</small></span></Link>
-    <main><span className="admin-eyebrow">KITCULTURE ADMINISTRATOR ACCESS</span><h1>Continue through Kitz</h1><p>Marketplace administrator invitations and verification are managed by KitCulture Super Admin.</p><a className="admin-login-submit" href={`${kitzAdminOrigin}/admin/access`}>Open administrator access</a></main>
+    <main><span className="admin-eyebrow">KITCULTURE ADMINISTRATOR ACCESS</span><h1>Continue through Kitz</h1><p>Marketplace administrator invitations and verification are managed by KitCulture Super Admin.</p><a className="admin-login-submit" href={kitzAdminUrl('/admin/access')}>Open administrator access</a></main>
   </div>
 
   if (isLogin) return <div className="admin-login-page matrix-admin-login-page">
@@ -1122,7 +1124,7 @@ export function MarketplaceAdminPage() {
     </main>
   </div>
 
-  if (section === 'admins') return <div className="admin-app"><main className="admin-main"><section className="admin-workspace"><div className="admin-page-title"><div><span>PEOPLE &amp; ACCESS</span><h1>Second-hand administrators</h1></div></div><div className="admin-panel"><p>Administrator invitations, approvals, roles and permissions are managed in KitCulture Super Admin.</p><a className="admin-login-submit" href={`${kitzAdminOrigin}/super-admin/dashboard`}>Open Kitz Super Admin</a></div></section></main></div>
+  if (section === 'admins') return <div className="admin-app"><main className="admin-main"><section className="admin-workspace"><div className="admin-page-title"><div><span>PEOPLE &amp; ACCESS</span><h1>Second-hand administrators</h1></div></div><div className="admin-panel"><p>Administrator invitations, approvals, roles and permissions are managed by KitCulture Super Admin.</p><a className="admin-login-submit" href={kitzAdminUrl('/super-admin/dashboard')}>Open Kitz Super Admin</a></div></section></main></div>
 
   if (section === 'rental-plans') return <div className="admin-app">
     <MarketplaceAdminSidebar section={section} permissions={admin?.permissions ?? []} role={admin?.role} onLogout={() => void logout()} />

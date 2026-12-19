@@ -72,3 +72,7 @@ See `.env.example`. The active runtime requires a PostgreSQL `DATABASE_URL`; the
 ## Deployment status
 
 The client and API can be built independently. The server runtime now targets Supabase PostgreSQL, but the live MySQL source data has not been imported and production deployment is not ready. Keep production traffic on its verified source until backups, data reconciliation, payment/auth/order workflow tests, and rollback gates pass. Customer email verification and password reset still require a valid DNS-verified sender domain and working provider secrets.
+
+## Vercel preparation
+
+The repository's Vercel Services layout and shared-domain routes are documented in [docs/deployment-vercel.md](./docs/deployment-vercel.md). The existing `platform/` app is the main MATRIX X frontend; the standalone Kitz frontend is mounted at `/kitz`. The APIs use the existing `/api` paths and private Vercel service bindings. Background workers still need a Vercel-compatible scheduled or daemon deployment before Render can be retired.

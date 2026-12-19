@@ -33,7 +33,7 @@ export function SiteImagesProvider({ children }: PropsWithChildren) {
 
   useEffect(() => {
     const controller = new AbortController()
-    const kitzOrigin = import.meta.env.VITE_KITZ_ORIGIN || 'https://kitz.onrender.com'
+    const kitzOrigin = import.meta.env.VITE_KITZ_ORIGIN || window.location.origin
     fetch(new URL('/api/v1/store/site-images', kitzOrigin), { signal: controller.signal, credentials: 'omit' })
       .then(async (response) => {
         const result = await response.json() as { data?: Record<string, unknown> }

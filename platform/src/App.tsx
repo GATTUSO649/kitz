@@ -14,7 +14,7 @@ import { KitsAuthPage, KitsCartPage, KitsPage, KitsProductDetailPage, RentalPubl
 import { RentalProductCreatePage } from './RentalProductCreatePage'
 import { RentalApplicationPage } from './RentalApplicationPage'
 
-const kitzOrigin = import.meta.env.VITE_KITZ_ORIGIN || 'https://kitz.onrender.com'
+const kitzOrigin = import.meta.env.VITE_KITZ_ORIGIN || window.location.origin
 const laundrySettingsStorageKey = 'laundry-page-settings'
 const laundryBookingsStorageKey = 'laundry-bookings'
 const formatKes = (value: number) => `KSh ${new Intl.NumberFormat('en-KE').format(value)}`

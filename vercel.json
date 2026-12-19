@@ -1,0 +1,108 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "app": {
+      "root": ".",
+      "framework": "vite",
+      "buildCommand": "npm run build:kitz"
+    },
+    "platform": {
+      "root": "platform",
+      "framework": "vite"
+    },
+    "kitz_api": {
+      "root": "server",
+      "framework": "express",
+      "entrypoint": "src/app.ts",
+      "installCommand": "npm --prefix .. ci",
+      "bindings": [
+        {
+          "type": "service",
+          "service": "marketplace_api",
+          "format": "url",
+          "env": "MARKETHUB_API_URL"
+        }
+      ]
+    },
+    "marketplace_api": {
+      "root": "platform/server",
+      "framework": "express",
+      "entrypoint": "src/app.ts",
+      "installCommand": "npm --prefix .. ci",
+      "bindings": [
+        {
+          "type": "service",
+          "service": "kitz_api",
+          "format": "url",
+          "env": "KITZ_API_URL"
+        }
+      ]
+    }
+  },
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "www.matrixx.co.ke" }],
+      "destination": "https://matrixx.co.ke/:path*",
+      "permanent": true
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/robots.txt",
+      "destination": { "service": "marketplace_api" }
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": { "service": "marketplace_api" }
+    },
+    {
+      "source": "/kitz/robots.txt",
+      "destination": { "service": "kitz_api" }
+    },
+    {
+      "source": "/kitz/sitemap.xml",
+      "destination": { "service": "kitz_api" }
+    },
+    {
+      "source": "/api/v1/admin/marketplace",
+      "destination": { "service": "marketplace_api" }
+    },
+    {
+      "source": "/api/v1/admin/marketplace/(.*)",
+      "destination": { "service": "marketplace_api" }
+    },
+    {
+      "source": "/api/v1/marketplace",
+      "destination": { "service": "marketplace_api" }
+    },
+    {
+      "source": "/api/v1/marketplace/(.*)",
+      "destination": { "service": "marketplace_api" }
+    },
+    {
+      "source": "/api/(.*)",
+      "destination": { "service": "kitz_api" }
+    },
+    {
+      "source": "/health",
+      "destination": { "service": "kitz_api" }
+    },
+    {
+      "source": "/health/(.*)",
+      "destination": { "service": "kitz_api" }
+    },
+    {
+      "source": "/kitz",
+      "destination": { "service": "app", "path": "/" }
+    },
+    {
+      "source": "/kitz/:path*",
+      "destination": { "service": "app", "path": "/:path*" }
+    },
+    {
+      "source": "/(.*)",
+      "destination": { "service": "platform" }
+    }
+  ]
+}

@@ -30,13 +30,14 @@ import { loadPersistedIpPolicies } from './security/ip-policy.js'
 import { createAccountRateLimiter, createSecurityRateLimiter, isRateLimitStorageUnavailable } from './security/distributed-rate-limit.js'
 
 export const app = express()
+export default app
 
 const marketHubFrameOrigin = (() => {
   try { return env.MARKETHUB_PUBLIC_URL ? new URL(env.MARKETHUB_PUBLIC_URL).origin : null } catch { return null }
 })()
 
 app.disable('x-powered-by')
-app.set('trust proxy', 3)
+app.set('trust proxy', process.env.VERCEL === '1' ? 1 : 3)
 app.use(helmet({
   contentSecurityPolicy: {
     directives: {
@@ -176,6 +177,7 @@ app.use('/api/v1/operations', operationsRouter)
 app.use('/api/v1/admin/kits', adminRouter)
 app.use('/api/v1/admin', adminRouter)
 app.use(publicSeoRouter)
+app.use('/kitz', publicSeoRouter)
 app.use('/api/v1/laundry', publicLaundryRouter)
 app.use('/api/v1', catalogueRouter)
 app.use('/api/v1', ordersRouter)

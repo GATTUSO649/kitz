@@ -1,6 +1,10 @@
 import { z } from 'zod'
 import { areSameDatabaseTarget } from './database-target.js'
 
+const vercelDeploymentOrigin = process.env.VERCEL_URL
+  ? `https://${process.env.VERCEL_URL.replace(/^https?:\/\//, '')}`
+  : undefined
+
 export function resolveDatabaseUrl(primaryKey: 'DATABASE_URL' | 'ADMIN_DATABASE_URL', fallbackKeys: readonly string[] = []): string | undefined {
   const configuredValue = process.env[primaryKey]?.trim()
   if (configuredValue) return configuredValue
@@ -32,7 +36,7 @@ export function resolveDatabaseUrl(primaryKey: 'DATABASE_URL' | 'ADMIN_DATABASE_
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
-  CLIENT_ORIGIN: z.string().url().default('http://localhost:5173'),
+  CLIENT_ORIGIN: z.string().url().default(vercelDeploymentOrigin ?? 'http://localhost:5173'),
   CLIENT_ALLOWED_ORIGINS: z.string().trim().optional(),
   DATABASE_URL: z.string().min(1).optional(),
   ADMIN_DATABASE_URL: z.string().min(1).optional(),
@@ -51,6 +55,7 @@ const schema = z.object({
   ORIGIN_AUTH_TOKEN: z.string().min(32).max(256).optional(),
   MARKETHUB_SERVICE_TOKEN: z.string().regex(/^[A-Za-z0-9_-]{32,256}$/).optional(),
   MARKETHUB_PUBLIC_URL: z.string().url().optional(),
+  MARKETHUB_API_URL: z.string().url().optional(),
   MARKETHUB_SECURITY_FEED_URL: z.string().url().optional(),
   MYSQL_URL: z.string().min(1).optional(),
   MYSQL_PUBLIC_URL: z.string().min(1).optional(),
@@ -107,6 +112,13 @@ const schema = z.object({
       context.addIssue({ code: 'custom', path: ['MARKETHUB_SECURITY_FEED_URL'], message: 'The MarketHub security feed URL must be the exact same-origin service endpoint; production requires HTTPS.' })
     }
   }
+  if (configuration.MARKETHUB_API_URL) {
+    const apiUrl = new URL(configuration.MARKETHUB_API_URL)
+    if (apiUrl.username || apiUrl.password || apiUrl.search || apiUrl.hash
+      || !['http:', 'https:'].includes(apiUrl.protocol)) {
+      context.addIssue({ code: 'custom', path: ['MARKETHUB_API_URL'], message: 'MARKETHUB_API_URL must be a credential-free HTTP service base URL.' })
+    }
+  }
   if (configuration.NODE_ENV === 'production') {
     if (!configuration.ADMIN_DATABASE_URL) {
       context.addIssue({ code: 'custom', path: ['ADMIN_DATABASE_URL'], message: 'ADMIN_DATABASE_URL is required in production; administrator services do not fall back to DATABASE_URL.' })
@@ -145,6 +157,7 @@ const legacyCallbackBaseUrl = (() => {
 
 const parsed = schema.safeParse({
   ...process.env,
+  MARKETHUB_PUBLIC_URL: process.env.MARKETHUB_PUBLIC_URL ?? vercelDeploymentOrigin,
   DATABASE_URL: process.env.DATABASE_URL ?? resolveDatabaseUrl('DATABASE_URL', ['MYSQL_URL', 'MYSQL_URI', 'MYSQL_PUBLIC_URL']),
   ADMIN_DATABASE_URL: process.env.ADMIN_DATABASE_URL ?? resolveDatabaseUrl('ADMIN_DATABASE_URL'),
   DARAJA_ENV: process.env.DARAJA_ENV ?? process.env.MPESA_ENV,
@@ -155,7 +168,7 @@ const parsed = schema.safeParse({
   DARAJA_SHORTCODE: process.env.DARAJA_SHORTCODE ?? process.env.MPESA_SHORTCODE,
   DARAJA_CALLBACK_BASE_URL: process.env.DARAJA_CALLBACK_BASE_URL ?? legacyCallbackBaseUrl ?? process.env.APP_URL,
   DARAJA_CALLBACK_TOKEN: process.env.DARAJA_CALLBACK_TOKEN ?? process.env.MPESA_CALLBACK_TOKEN,
-  APP_BASE_URL: process.env.APP_BASE_URL ?? process.env.APP_URL,
+  APP_BASE_URL: process.env.APP_BASE_URL ?? (process.env.APP_URL ? new URL('/kitz', process.env.APP_URL).toString() : vercelDeploymentOrigin ? `${vercelDeploymentOrigin}/kitz` : undefined),
 })
 if (!parsed.success) {
   throw new Error(`Invalid environment configuration: ${parsed.error.issues.map((issue) => issue.path.join('.') + ' ' + issue.message).join('; ')}`)
@@ -245,6 +258,7 @@ export function isAllowedClientOrigin(origin: string | undefined): boolean {
       'https://markethub-kfau.onrender.com',
       'https://matrixx.co.ke',
       'https://www.matrixx.co.ke',
+      ...(vercelDeploymentOrigin ? [vercelDeploymentOrigin] : []),
     ])
     if (knownOrigins.has(requestOrigin.origin)) return true
     for (const additionalOrigin of (env.CLIENT_ALLOWED_ORIGINS ?? '').split(',').map((value) => value.trim()).filter(Boolean)) {
