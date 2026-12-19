@@ -51,12 +51,23 @@ type KitzAuthenticationResult =
 
 function getKitzServiceConfig() {
   const kitzServiceBase = process.env.KITZ_API_URL
+  const deploymentHostname = process.env.VERCEL_URL?.replace(/^https?:\/\//, '')
+  const deploymentOrigin = deploymentHostname ? `https://${deploymentHostname}` : undefined
+  const publicKitzOrigin = process.env.VERCEL
+    ? process.env.VERCEL_ENV === 'production'
+      ? process.env.PLATFORM_ORIGIN ?? deploymentOrigin
+      : deploymentOrigin ?? process.env.PLATFORM_ORIGIN
+    : undefined
   const authValue = kitzServiceBase
     ? new URL('/api/v1/admin/marketplace/authenticate', kitzServiceBase).toString()
-    : process.env.KITCULTURE_MARKETPLACE_AUTH_URL
+    : publicKitzOrigin
+      ? new URL('/api/v1/admin/marketplace/authenticate', publicKitzOrigin).toString()
+      : process.env.KITCULTURE_MARKETPLACE_AUTH_URL
   const authorizeValue = kitzServiceBase
     ? new URL('/api/v1/admin/marketplace/authorize', kitzServiceBase).toString()
-    : process.env.KITCULTURE_MARKETPLACE_AUTHORIZE_URL
+    : publicKitzOrigin
+      ? new URL('/api/v1/admin/marketplace/authorize', publicKitzOrigin).toString()
+      : process.env.KITCULTURE_MARKETPLACE_AUTHORIZE_URL
   const serviceToken = process.env.KITCULTURE_MARKETPLACE_SERVICE_TOKEN
   if (!authValue || !authorizeValue || !serviceToken) return null
   if (!/^[A-Za-z0-9_-]{32,256}$/.test(serviceToken)) throw new Error('Kitz marketplace service token configuration is invalid.')

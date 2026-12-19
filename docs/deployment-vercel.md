@@ -11,16 +11,18 @@ The repository has two npm installs: the root npm workspace contains the Kitz ap
 | `platform` | `platform/` | `/(.*)` | Main MATRIX X frontend, including kits, marketplace and rental routes |
 | `app` | repository root | `/kitz` and `/kitz/(.*)` | Standalone Kitz frontend, mounted with a `/kitz` asset base and router basename |
 | `kitz_api` | repository root (`vercel-kitz-api.ts` imports `server/src/app.ts`) | `/api/(.*)` and `/health/*` | Kitz storefront, authentication, orders and admin API |
-| `marketplace_api` | `platform/` (`server/src/vercel-entrypoint.ts` imports `server/src/app.ts`) | `/api/v1/marketplace/*` and `/api/v1/admin/marketplace/*` | MarketHub listings, seller, rental and admin API |
+| `marketplace_api` | `platform/` (`server/src/vercel-entrypoint.ts` imports `server/src/app.ts`) | `/api/v1/marketplace/*` and `/api/v1/admin/marketplace/*` except the two Kitz auth routes below | MarketHub listings, seller, rental and admin API |
 
-The MarketHub API rewrites precede the broad Kitz `/api/*` rewrite. Vercel keeps each API's original path, which matches the route prefixes already mounted in Express. The `/kitz/*` rewrite uses a service `path` transform so Vercel serves the Kitz Vite output from the service root while the browser keeps the `/kitz` URL.
+The two Kitz central-auth endpoints `/api/v1/admin/marketplace/authenticate` and `/api/v1/admin/marketplace/authorize` are routed to `kitz_api` before the broad Marketplace rewrites. The Marketplace API uses its service token on these routes. Production calls use `PLATFORM_ORIGIN`; previews use the deployment URL.
+
+The special Marketplace-to-Kitz authentication rewrites come before the broad Marketplace rewrites. The MarketHub API rewrites precede the broad Kitz `/api/*` rewrite. Vercel keeps each API's original path, which matches the route prefixes already mounted in Express. The `/kitz/*` rewrite uses a service `path` transform so Vercel serves the Kitz Vite output from the service root while the browser keeps the `/kitz` URL.
 
 ## Private API bindings
 
 The binding declarations are on the calling API service:
 
 - `kitz_api` calls `marketplace_api` through Vercel's injected `MARKETHUB_API_URL` for health and payment monitoring.
-- `marketplace_api` calls `kitz_api` through injected `KITZ_API_URL` for central administrator authentication and permission checks.
+- `marketplace_api` calls `kitz_api` through the public `/api/v1/admin/marketplace/authenticate` and `/api/v1/admin/marketplace/authorize` rewrites, protected by the shared service token. Vercel rejects cyclic service bindings, so this direction uses the already-routed Kitz service endpoints.
 
 Do not set either URL yourself. Keep the existing shared service token in both API environments (`MARKETHUB_SERVICE_TOKEN` and `KITCULTURE_MARKETPLACE_SERVICE_TOKEN` must match). The browser uses public same-origin rewrites for Kitz API calls; service bindings are server-side only.
 

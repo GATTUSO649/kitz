@@ -32,15 +32,7 @@
       "root": "platform",
       "framework": "express",
       "entrypoint": "server/src/vercel-entrypoint.ts",
-      "installCommand": "npm ci",
-      "bindings": [
-        {
-          "type": "service",
-          "service": "kitz_api",
-          "format": "url",
-          "env": "KITZ_API_URL"
-        }
-      ]
+      "installCommand": "npm ci"
     }
   },
   "redirects": [
@@ -66,6 +58,14 @@
     },
     {
       "source": "/kitz/sitemap.xml",
+      "destination": { "service": "kitz_api" }
+    },
+    {
+      "source": "/api/v1/admin/marketplace/authenticate",
+      "destination": { "service": "kitz_api" }
+    },
+    {
+      "source": "/api/v1/admin/marketplace/authorize",
       "destination": { "service": "kitz_api" }
     },
     {
