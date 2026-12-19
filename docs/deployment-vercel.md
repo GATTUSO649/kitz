@@ -2,7 +2,7 @@
 
 `vercel.json` configures four Services in one Vercel project. The existing `platform/` Vite app is the public MATRIX X site at `/`; the standalone root Kitz Vite app is available below `/kitz`. The two Express APIs keep their existing URL paths.
 
-The repository has two npm installs: the root npm workspace contains the Kitz app and its `server` workspace, with `package-lock.json` at the repository root; `platform/` is an independent npm app with its own `platform/package-lock.json`. The API service install commands run npm from their nearest lockfile directory. Do not set a project-wide install override such as `npm --prefix .. ci`; from the repository-root service that prefix points outside the checkout.
+The repository has two npm installs: the root npm workspace contains the Kitz app and its `server` workspace, with `package-lock.json` at the repository root; `platform/` is an independent npm app with its own `platform/package-lock.json`. Each API service uses the root of its matching npm install as its service root and points its entrypoint at `server/src/app.ts`, so `npm ci` always runs beside the matching lockfile. Do not set a project-wide install override such as `npm --prefix .. ci`; it runs from the wrong directory for at least one service.
 
 ## Services and public routes
 
@@ -10,8 +10,8 @@ The repository has two npm installs: the root npm workspace contains the Kitz ap
 | --- | --- | --- | --- |
 | `platform` | `platform/` | `/(.*)` | Main MATRIX X frontend, including kits, marketplace and rental routes |
 | `app` | repository root | `/kitz` and `/kitz/(.*)` | Standalone Kitz frontend, mounted with a `/kitz` asset base and router basename |
-| `kitz_api` | `server/` | `/api/(.*)` and `/health/*` | Kitz storefront, authentication, orders and admin API |
-| `marketplace_api` | `platform/server/` | `/api/v1/marketplace/*` and `/api/v1/admin/marketplace/*` | MarketHub listings, seller, rental and admin API |
+| `kitz_api` | repository root (`server/src/app.ts`) | `/api/(.*)` and `/health/*` | Kitz storefront, authentication, orders and admin API |
+| `marketplace_api` | `platform/` (`server/src/app.ts`) | `/api/v1/marketplace/*` and `/api/v1/admin/marketplace/*` | MarketHub listings, seller, rental and admin API |
 
 The MarketHub API rewrites precede the broad Kitz `/api/*` rewrite. Vercel keeps each API's original path, which matches the route prefixes already mounted in Express. The `/kitz/*` rewrite uses a service `path` transform so Vercel serves the Kitz Vite output from the service root while the browser keeps the `/kitz` URL.
 

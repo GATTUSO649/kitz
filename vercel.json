@@ -15,10 +15,10 @@
       "outputDirectory": "dist"
     },
     "kitz_api": {
-      "root": "server",
+      "root": ".",
       "framework": "express",
-      "entrypoint": "src/app.ts",
-      "installCommand": "npm --prefix .. ci",
+      "entrypoint": "server/src/app.ts",
+      "installCommand": "npm ci",
       "bindings": [
         {
           "type": "service",
@@ -29,10 +29,10 @@
       ]
     },
     "marketplace_api": {
-      "root": "platform/server",
+      "root": "platform",
       "framework": "express",
-      "entrypoint": "src/app.ts",
-      "installCommand": "npm --prefix .. ci",
+      "entrypoint": "server/src/app.ts",
+      "installCommand": "npm ci",
       "bindings": [
         {
           "type": "service",
