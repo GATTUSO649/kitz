@@ -626,6 +626,17 @@ rentalSellerRouter.get('/subscription/plans', requireRentalSeller, async (_reque
     let plans: any[]
     try {
       plans = await database.select({ id: marketplaceRentalPlans.id, code: marketplaceRentalPlans.code, name: marketplaceRentalPlans.name, description: marketplaceRentalPlans.description, monthlyPriceKes: marketplaceRentalPlans.monthlyPriceKes, annualPriceKes: marketplaceRentalPlans.annualPriceKes, listingAllowance: marketplaceRentalPlans.listingAllowance, imageAllowance: marketplaceRentalPlans.imageAllowance, features: marketplaceRentalPlans.features, freePlan: marketplaceRentalPlans.freePlan, recommended: marketplaceRentalPlans.recommended, gracePeriodDays: marketplaceRentalPlans.gracePeriodDays, sortOrder: marketplaceRentalPlans.sortOrder, active: marketplaceRentalPlans.active }).from(marketplaceRentalPlans).where(eq(marketplaceRentalPlans.active, true)).orderBy(marketplaceRentalPlans.sortOrder, marketplaceRentalPlans.monthlyPriceKes)
+      const codes = new Set(plans.map((plan) => String(plan.code).toLowerCase()))
+      const defaults = [
+        !codes.has('standard') ? { code: 'standard', name: 'Standard', description: 'Perfect for small sellers', monthlyPriceKes: 0, annualPriceKes: 0, listingAllowance: 20, imageAllowance: 8, features: ['Approved shop account','Product listings'], freePlan: true, recommended: false, gracePeriodDays: 0, sortOrder: 0, active: true } : null,
+        !codes.has('monthly') ? { code: 'monthly', name: 'Monthly', description: 'Good for growing business', monthlyPriceKes: 500, annualPriceKes: 5000, listingAllowance: 100, imageAllowance: 8, features: ['Advanced rental features','Priority support','Analytics & insights'], freePlan: false, recommended: true, gracePeriodDays: 7, sortOrder: 1, active: true } : null,
+        !codes.has('annual') ? { code: 'annual', name: 'Annual', description: 'Best value for long-term growth', monthlyPriceKes: 500, annualPriceKes: 5000, listingAllowance: 500, imageAllowance: 8, features: ['All premium features','Dedicated support','Advanced analytics'], freePlan: false, recommended: false, gracePeriodDays: 14, sortOrder: 2, active: true } : null,
+      ].filter(Boolean) as any[]
+      if (defaults.length) {
+        const created = await database.insert(marketplaceRentalPlans).values(defaults).returning()
+        plans = [...plans, ...created]
+        plans.sort((left, right) => (left.sortOrder ?? 0) - (right.sortOrder ?? 0))
+      }
     } catch {
       plans = await database.select({ id: marketplaceRentalPlans.id, code: marketplaceRentalPlans.code, name: marketplaceRentalPlans.name, monthlyPriceKes: marketplaceRentalPlans.monthlyPriceKes, listingAllowance: marketplaceRentalPlans.listingAllowance, imageAllowance: marketplaceRentalPlans.imageAllowance, features: marketplaceRentalPlans.features, active: marketplaceRentalPlans.active }).from(marketplaceRentalPlans).where(eq(marketplaceRentalPlans.active, true)).orderBy(marketplaceRentalPlans.monthlyPriceKes)
       plans = plans.map((plan) => ({ ...plan, description: null, annualPriceKes: plan.monthlyPriceKes * 12, freePlan: plan.monthlyPriceKes === 0, recommended: false, gracePeriodDays: 0, sortOrder: 0 }))

@@ -99,6 +99,7 @@
     "concurrently": "^9.2.1",
     "drizzle-kit": "^0.31.11",
     "oxlint": "^1.81.0",
+    "playwright": "^1.66.1",
     "supabase": "^3.0.0",
     "tsx": "^4.21.0",
     "typescript": "~6.0.2",
