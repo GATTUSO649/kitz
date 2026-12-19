@@ -97,12 +97,16 @@
       "destination": { "service": "kitz_api" }
     },
     {
+      "source": "/kitz/assets/:path*",
+      "destination": { "service": "app", "path": "/assets/:path*" }
+    },
+    {
       "source": "/kitz",
-      "destination": { "service": "app", "path": "/" }
+      "destination": { "service": "app", "path": "/index.html" }
     },
     {
       "source": "/kitz/:path*",
-      "destination": { "service": "app", "path": "/:path*" }
+      "destination": { "service": "app", "path": "/index.html" }
     },
     {
       "source": "/(.*)",

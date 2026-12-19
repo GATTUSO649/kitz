@@ -2495,7 +2495,7 @@ details.faq-card {
   min-height: 100vh;
   background:
     linear-gradient(135deg, rgba(7, 31, 61, .96), rgba(7, 31, 61, .72)),
-    url('/images/market-hub-rent-bg.jpg') center / cover no-repeat;
+    url('/images/mainimage.png') center / cover no-repeat;
 }
 .rent-shop-page .seller-auth-brand {
   top: 24px;
