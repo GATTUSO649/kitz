@@ -17,7 +17,7 @@
     "kitz_api": {
       "root": ".",
       "framework": "express",
-      "entrypoint": "server/src/app.ts",
+      "entrypoint": "vercel-kitz-api.ts",
       "installCommand": "npm ci",
       "bindings": [
         {
@@ -31,7 +31,7 @@
     "marketplace_api": {
       "root": "platform",
       "framework": "express",
-      "entrypoint": "server/src/app.ts",
+      "entrypoint": "vercel-marketplace-api.ts",
       "installCommand": "npm ci",
       "bindings": [
         {
