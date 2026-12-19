@@ -164,7 +164,7 @@
   border-radius: 7px;
   background:
     linear-gradient(105deg, rgba(7,31,61,.98) 0%, rgba(8,42,78,.94) 58%, rgba(23,105,170,.60) 100%),
-    url('/kitz-jersey-hero.png') right 42% / 48% auto no-repeat;
+    url('./assets/kitz-jersey-hero.png') right 42% / 48% auto no-repeat;
   box-shadow: 0 8px 22px rgba(16,36,61,.10);
 }
 .portal-shell.portal-route-dashboard .portal-page-header > div { position: relative; z-index: 1; }

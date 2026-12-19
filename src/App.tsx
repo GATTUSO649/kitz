@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowDown, ArrowRight, Filter, Grid2X2, List, Search, ShieldCheck, ShoppingBag, Smartphone, Star, Truck, UserRound, X } from 'lucide-react'
 import { z } from 'zod'
+import kitzJerseyHero from './assets/kitz-jersey-hero.png'
 import './App.css'
 import './checkout.css'
 import './brand.css'
@@ -132,7 +133,7 @@ function createPreviewDashboardProducts(): Product[] {
       description: `${name} 2025/26`,
       price: salePrice,
       salePrice: price,
-      imageUrl: '/kitz-jersey-hero.png',
+      imageUrl: kitzJerseyHero,
       featured: true,
       trending: Number(discount) >= 18,
       category: { name: 'Home' },
@@ -952,7 +953,7 @@ function App() {
             </form>
           </div>
           <div className="hero-image hero-slide-image" aria-label="Football jerseys">
-            {activeSlide?.imageUrl ? <img className="hero-slide-photo" src={activeSlide.imageUrl} alt={activeSlide.title} width={1200} height={900} loading="eager" decoding="async" fetchPriority="high" /> : activeHeroProduct?.imageUrl ? <StoreImage className="hero-slide-photo hero-kit-photo" src={activeHeroProduct.imageUrl} alt={activeHeroProduct.name} width={1200} height={900} priority /> : <img className="hero-slide-photo hero-stadium-photo" src="/kitz-jersey-hero.png" alt="Football jerseys" width={1200} height={900} loading="eager" decoding="async" fetchPriority="high" />}
+            {activeSlide?.imageUrl ? <img className="hero-slide-photo" src={activeSlide.imageUrl} alt={activeSlide.title} width={1200} height={900} loading="eager" decoding="async" fetchPriority="high" /> : activeHeroProduct?.imageUrl ? <StoreImage className="hero-slide-photo hero-kit-photo" src={activeHeroProduct.imageUrl} alt={activeHeroProduct.name} width={1200} height={900} priority /> : <img className="hero-slide-photo hero-stadium-photo" src={kitzJerseyHero} alt="Football jerseys" width={1200} height={900} loading="eager" decoding="async" fetchPriority="high" />}
             <div className="hero-image-shade" />
           </div>
         </section>

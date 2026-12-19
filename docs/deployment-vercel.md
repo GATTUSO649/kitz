@@ -2,6 +2,8 @@
 
 `vercel.json` configures four Services in one Vercel project. The existing `platform/` Vite app is the public MATRIX X site at `/`; the standalone root Kitz Vite app is available below `/kitz`. The two Express APIs keep their existing URL paths.
 
+The repository has two npm installs: the root npm workspace contains the Kitz app and its `server` workspace, with `package-lock.json` at the repository root; `platform/` is an independent npm app with its own `platform/package-lock.json`. The API service install commands run npm from their nearest lockfile directory. Do not set a project-wide install override such as `npm --prefix .. ci`; from the repository-root service that prefix points outside the checkout.
+
 ## Services and public routes
 
 | Service | Source root | Public path | Purpose |
@@ -26,9 +28,10 @@ Do not set either URL yourself. Keep the existing shared service token in both A
 
 1. Import the repository into Vercel and set the project root to the repository root.
 2. Set the project framework to **Services**. Services are currently in Beta; Vercel only builds this layout when the project framework and the `services` key are both configured for Services.
-3. Add the Production, Preview and Development environment variables described below. Keep all credentials on the API services/server side; do not use `VITE_` names for secrets.
-4. Add `matrixx.co.ke` and, if desired, `www.matrixx.co.ke` in Vercel's Domains settings. The config redirects `www` to the apex. Point DNS at Vercel after reviewing existing records. The code does not change DNS.
-5. Use `vercel dev` from the repository root for local multi-service development. Vercel injects bindings when it starts the services.
+3. Clear any project-wide Install Command override. Each service has its own install command in `vercel.json`, matched to its lockfile.
+4. Add the Production, Preview and Development environment variables described below. Keep all credentials on the API services/server side; do not use `VITE_` names for secrets.
+5. Add `matrixx.co.ke` and, if desired, `www.matrixx.co.ke` in Vercel's Domains settings. The config redirects `www` to the apex. Point DNS at Vercel after reviewing existing records. The code does not change DNS.
+6. Use `vercel dev` from the repository root for local multi-service development. Vercel injects bindings when it starts the services.
 
 ## Environment variables
 

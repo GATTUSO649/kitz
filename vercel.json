@@ -4,11 +4,15 @@
     "app": {
       "root": ".",
       "framework": "vite",
-      "buildCommand": "npm run build:kitz"
+      "installCommand": "npm ci",
+      "buildCommand": "npm run build:kitz",
+      "outputDirectory": "dist"
     },
     "platform": {
       "root": "platform",
-      "framework": "vite"
+      "framework": "vite",
+      "installCommand": "npm ci",
+      "outputDirectory": "dist"
     },
     "kitz_api": {
       "root": "server",

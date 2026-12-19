@@ -350,7 +350,7 @@
 .matrix-marketplace-kitz .hero.matrix-hero-kitz .hero-image {
   min-width: 0;
   min-height: 314px;
-  background: linear-gradient(90deg, #071f3d 0%, rgba(7,31,61,.55) 15%, transparent 42%), url('/kitz-jersey-hero.png') center 53% / cover no-repeat;
+  background: linear-gradient(90deg, #071f3d 0%, rgba(7,31,61,.55) 15%, transparent 42%), url('./assets/kitz-jersey-hero.png') center 53% / cover no-repeat;
 }
 .matrix-marketplace-kitz .hero.matrix-hero-kitz .hero-image::before { background: linear-gradient(90deg, rgba(7,31,61,.35), transparent 30%), linear-gradient(0deg, #071f3d45, transparent 40%); }
 .matrix-marketplace-kitz .hero.matrix-hero-kitz .hero-image-shade { background: linear-gradient(90deg, rgba(7,31,61,.3), transparent 35%), linear-gradient(0deg, #071f3d55, transparent 32%); }
@@ -414,7 +414,7 @@
   .matrix-marketplace-kitz .kitz-kit-card .kit-card-buy { min-height: 32px; font-size: 8px; }
 }
 .matrix-marketplace-kitz .hero.matrix-hero-kitz .hero-kit-photo { object-fit: contain; padding: 12px; }
-.matrix-marketplace-kitz .hero.matrix-hero-kitz .hero-image .store-image-fallback { background: linear-gradient(90deg, #071f3d22, #071f3d00 28%), url('/kitz-jersey-hero.png') center 53% / cover no-repeat; color: transparent; }
+.matrix-marketplace-kitz .hero.matrix-hero-kitz .hero-image .store-image-fallback { background: linear-gradient(90deg, #071f3d22, #071f3d00 28%), url('./assets/kitz-jersey-hero.png') center 53% / cover no-repeat; color: transparent; }
 .matrix-marketplace-kitz .hero.matrix-hero-kitz::after { right: -3%; bottom: -42px; width: 42%; height: 66px; }
 .matrix-marketplace-kitz .hero.matrix-hero-kitz .hero-slide-controls { right: 24px; bottom: 20px; }
 
