@@ -86,7 +86,11 @@ app.use(['/api/v1/store/site-images', '/api/v1/store/site-content'], (request, r
   }
   next()
 })
-app.use(pinoHttp({ logger, autoLogging: { ignore: (request) => request.url.startsWith('/health/') || request.url === '/health' } }))
+app.use(pinoHttp({
+  logger,
+  serializers: { req: (request) => ({ id: request.id, method: request.method }) },
+  autoLogging: { ignore: (request) => request.url.startsWith('/health/') || request.url === '/health' },
+}))
 app.use(requestMetrics)
 app.use(express.json({ limit: '100kb', strict: true }))
 app.use((error: unknown, request: express.Request, response: express.Response, next: express.NextFunction) => {
@@ -133,10 +137,19 @@ export async function checkDatabaseReadiness(databasePool: Pick<Pool, 'query'> |
 }
 
 app.get('/health/ready', async (request, response) => {
-  const result = await checkDatabaseReadiness(pool, 'Customer database is not configured')
+  const databasePool = pool
+  const result = await checkDatabaseReadiness(databasePool ? {
+    query: () => databasePool.query('SELECT current_database() AS database_name, current_user AS current_role'),
+  } : null, 'Customer database is not configured')
   logDatabaseCheckFailure(request, result, 'health.customer-database')
   const ready = result.status === 'fulfilled'
-  response.status(ready ? 200 : 503).json({ status: ready ? 'ready' : 'not_ready' })
+  const identity = ready && 'value' in result
+    ? (result.value as { rows?: Array<{ database_name?: string; current_role?: string }> }).rows?.[0]
+    : undefined
+  response.status(ready ? 200 : 503).json({
+    status: ready ? 'ready' : 'not_ready',
+    ...(identity ? { database: { name: identity.database_name, role: identity.current_role } } : {}),
+  })
 })
 
 app.get('/health/admin/ready', async (request, response) => {

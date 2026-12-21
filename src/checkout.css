@@ -49,6 +49,7 @@
 .payment-wait-kicker{color:#ffd54a;font-size:9px;font-weight:800;letter-spacing:.08em}
 .payment-wait-state>strong{font-size:15px}
 .payment-wait-state>p{max-width:330px;margin:0;color:#d5e0ef;font-size:12px;line-height:1.55}
+.payment-wait-countdown{min-width:84px;padding:8px 12px;border:1px solid #ffd54a;border-radius:6px;background:#10284a;color:#fff;font-size:20px;font-weight:900;font-variant-numeric:tabular-nums}
 @keyframes payment-wait-spin{to{transform:rotate(360deg)}}
 .checkout-form>.button-green:hover{background:#075d34}
 .checkout-form>.button-green:focus-visible{outline:3px solid #f4bd42;outline-offset:3px}

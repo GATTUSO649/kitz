@@ -2,6 +2,23 @@
   "version": 1,
   "approvals": [
     {
+      "requestKey": "20261220000000:permission_change",
+      "approvalRecordId": "VSCODE-APPROVED-20261220000000",
+      "migrationId": "20261220000000",
+      "checksum": "341CE9049E123BEA0B9BADCAF4F46EC58E5AA25AC3ECECF044F3AE8523FE9800",
+      "projectReference": "qpfrobbaqblamgrbhjup",
+      "targetSchema": "marketplace",
+      "reviewer": "georgepickens765@gmail.com",
+      "approvedAt": "2026-12-20T15:30:00Z",
+      "approvalType": "permission_change",
+      "scope": {
+        "operations": ["create_table", "grant_select", "grant_insert", "grant_update", "create_index"],
+        "affectedTables": ["marketplace_product_rental_requests"]
+      },
+      "decision": "approved",
+      "evidenceReference": "VSCODE-APPROVED"
+    },
+    {
       "requestKey": "20261122000001:retrospective",
       "approvalRecordId": null,
       "migrationId": "20261122000001",

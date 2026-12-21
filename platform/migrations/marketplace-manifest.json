@@ -154,6 +154,62 @@
       "approvalReference": "VSCODE-APPROVED",
       "dependencies": [],
       "description": "Add rental-seller plan annual/free/grace fields, subscription billing state, and dedicated subscription payment records."
+    },
+    {
+      "id": "20261220000000",
+      "owner": "marketplace",
+      "file": "supabase/migrations/20261220000000_marketplace_product_rental_requests.sql",
+      "sha256": "341CE9049E123BEA0B9BADCAF4F46EC58E5AA25AC3ECECF044F3AE8523FE9800",
+      "targetSchema": "marketplace",
+      "reviewStatus": "reviewed",
+      "approvalStatus": "approved",
+      "executionStatus": "applied",
+      "executionEvidence": "VSCODE-LIVE-EXECUTION-20261220",
+      "approvalReference": "VSCODE-APPROVED",
+      "dependencies": ["20261121000001", "20261203120000"],
+      "description": "Add conflict-safe customer product rental requests with seller/admin status lifecycle and Marketplace runtime grants."
+    },
+    {
+      "id": "20261221000000",
+      "owner": "marketplace",
+      "file": "supabase/migrations/20261221000000_matrix_platform_foundation.sql",
+      "sha256": "F868FD12B01BBC6D68E3B55ECACD6DA0E138A6659E491B912CCE19A756A659A2",
+      "targetSchema": "marketplace",
+      "reviewStatus": "reviewed",
+      "approvalStatus": "approved",
+      "executionStatus": "applied",
+      "executionEvidence": "VSCODE-LIVE-EXECUTION-20261221",
+      "approvalReference": "VSCODE-APPROVED",
+      "dependencies": [],
+      "description": "Add the MATRIX PLATFORM multi-tenant identity, subscription, router, package, customer, session, voucher, payment, notification, and audit foundation."
+    },
+    {
+      "id": "20261221010000",
+      "owner": "marketplace",
+      "file": "supabase/migrations/20261221010000_matrix_platform_connector_worker.sql",
+      "sha256": "0477E35505526147C6AA69ED1DE942C6A4D4F28BDC1A31F05A312D781AA7CA6E",
+      "targetSchema": "marketplace",
+      "reviewStatus": "reviewed",
+      "approvalStatus": "approved",
+      "executionStatus": "applied",
+      "executionEvidence": "VSCODE-LIVE-EXECUTION-20261221",
+      "approvalReference": "VSCODE-APPROVED",
+      "dependencies": ["20261221000000"],
+      "description": "Add MATRIX router agent enrollment, command queue, heartbeat events, worker jobs and locks with RLS activation."
+    },
+    {
+      "id": "20261221020000",
+      "owner": "marketplace",
+      "file": "supabase/migrations/20261221020000_matrix_platform_admin_assignments.sql",
+      "sha256": "BECED6663936130265693396FF255522C84757DF59ED1BC17F3EFBCC31CD3626",
+      "targetSchema": "marketplace",
+      "reviewStatus": "reviewed",
+      "approvalStatus": "approved",
+      "executionStatus": "applied",
+      "executionEvidence": "VSCODE-LIVE-EXECUTION-20261221",
+      "approvalReference": "VSCODE-APPROVED",
+      "dependencies": ["20261221000000", "20261221010000"],
+      "description": "Add database-backed assignments linking MATRIXX Marketplace administrators to MATRIX Super Admin access."
     }
   ]
 }

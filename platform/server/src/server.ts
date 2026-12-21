@@ -6,6 +6,7 @@ import { getMarketplaceEmailProviderStatus } from './modules/email/service.js'
 import { startMarketplaceExpiryWorker } from './modules/marketplace/expiry.js'
 import { startMarketplaceRentalBillingWorker } from './modules/marketplace/billing.js'
 import { closeRateLimitStore, connectRateLimitStore } from './security/distributed-rate-limit.js'
+import { startMatrixWorker } from './modules/matrix-worker.js'
 
 await connectRateLimitStore()
 const initialDatabaseDiagnostic = await marketplaceDatabaseStartupDiagnostic()
@@ -18,10 +19,11 @@ const host = process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1'
 const stopEmailWorker = startMarketplaceEmailWorker()
 const stopExpiryWorker = databaseReady ? startMarketplaceExpiryWorker() : () => undefined
 const stopRentalBillingWorker = databaseReady ? startMarketplaceRentalBillingWorker() : () => undefined
+const stopMatrixWorker = databaseReady ? startMatrixWorker() : () => undefined
 console.info('MarketHub background workers initialized', {
   databaseConfigured: Boolean(pool),
   emailProvider: getMarketplaceEmailProviderStatus(),
-  workersEnabled: { marketplaceEmail: Boolean(pool), listingExpiry: databaseReady, rentalBilling: databaseReady },
+  workersEnabled: { marketplaceEmail: Boolean(pool), listingExpiry: databaseReady, rentalBilling: databaseReady, matrixPlatform: databaseReady },
 })
 const server = app.listen(port, host, () => {
   console.log(`MarketHub platform API listening on ${port}`)
@@ -32,6 +34,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     stopEmailWorker()
     stopExpiryWorker()
     stopRentalBillingWorker()
+    stopMatrixWorker()
     server.close(() => {
       void Promise.all([pool?.end(), closeRateLimitStore()]).finally(() => process.exit(0))
     })

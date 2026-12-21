@@ -1,0 +1,202 @@
+import { Buffer } from 'node:buffer'
+
+const matrixApiBase = (process.env.MATRIX_API_BASE_URL ?? 'http://localhost:8787').replace(/\/$/, '')
+const agentId = process.env.MATRIX_AGENT_ID ?? ''
+const agentToken = process.env.MATRIX_AGENT_TOKEN ?? ''
+const routerApiUrl = (process.env.ROUTER_API_URL ?? '').replace(/\/$/, '')
+const routerUsername = process.env.ROUTER_USERNAME ?? ''
+const routerPassword = process.env.ROUTER_PASSWORD ?? ''
+
+for (const [name, value] of Object.entries({ MATRIX_AGENT_ID: agentId, MATRIX_AGENT_TOKEN: agentToken, ROUTER_API_URL: routerApiUrl, ROUTER_USERNAME: routerUsername, ROUTER_PASSWORD: routerPassword })) {
+  if (!value) throw new Error(`${name} is required.`)
+}
+
+if (process.env.ROUTER_ALLOW_SELF_SIGNED === 'true') process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'
+
+const matrixHeaders = {
+  'Content-Type': 'application/json',
+  'x-matrix-agent-id': agentId,
+  'x-matrix-agent-token': agentToken,
+}
+
+async function matrixRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${matrixApiBase}${path}`, { ...init, headers: { ...matrixHeaders, ...init?.headers } })
+  const payload = await response.json().catch(() => ({})) as { data?: T; error?: { message?: string } }
+  if (!response.ok) throw new Error(payload.error?.message ?? `MATRIX request failed (${response.status}).`)
+  return payload.data as T
+}
+
+async function routerRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${routerApiUrl}${path}`, {
+    ...init,
+    headers: {
+      Authorization: `Basic ${Buffer.from(`${routerUsername}:${routerPassword}`).toString('base64')}`,
+      Accept: 'application/json',
+      ...init?.headers,
+    },
+  })
+  if (!response.ok) {
+    const text = await response.text().catch(() => '')
+    throw new Error(`RouterOS REST ${response.status}: ${text.slice(0, 300)}`)
+  }
+  return response.json() as Promise<T>
+}
+
+const routerGet = <T>(path: string) => routerRequest<T>(path)
+const routerPost = <T>(path: string, body: Record<string, unknown>) => routerRequest<T>(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+const routerPatch = <T>(path: string, body: Record<string, unknown>) => routerRequest<T>(path, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+const routerDelete = <T>(path: string) => routerRequest<T>(path, { method: 'DELETE' })
+
+type RecordValue = Record<string, unknown>
+
+function records(value: unknown): RecordValue[] {
+  return Array.isArray(value) ? value.filter((item): item is RecordValue => Boolean(item && typeof item === 'object' && !Array.isArray(item))) : []
+}
+
+function numberValue(value: unknown): number {
+  const parsed = typeof value === 'number' ? value : Number(String(value ?? 0).replace(/[^0-9.-]/g, ''))
+  return Number.isFinite(parsed) ? parsed : 0
+}
+
+function uptimeSeconds(value: unknown): number {
+  const text = String(value ?? '')
+  const units: Record<string, number> = { w: 604800, d: 86400, h: 3600, m: 60, s: 1 }
+  let total = 0
+  for (const match of text.matchAll(/(\d+)([wdhms])/g)) total += Number(match[1]) * (units[match[2]] ?? 0)
+  return total
+}
+
+async function collectEvidence() {
+  const endpoints = {
+    resource: '/rest/system/resource',
+    interfaces: '/rest/interface',
+    addresses: '/rest/ip/address',
+    routes: '/rest/ip/route',
+    wireless: '/rest/interface/wireless',
+    hotspotServices: '/rest/ip/hotspot',
+    hotspotUsers: '/rest/ip/hotspot/user',
+    hotspotActive: '/rest/ip/hotspot/active',
+    dhcpServers: '/rest/ip/dhcp-server',
+    dhcpLeases: '/rest/ip/dhcp-server/lease',
+    neighbors: '/rest/ip/neighbor',
+  }
+  const collected = await Promise.all(Object.entries(endpoints).map(async ([key, path]) => {
+    try { return [key, await routerGet<unknown>(path)] as const }
+    catch (error) { return [key, { error: error instanceof Error ? error.message : 'RouterOS request failed.' }] as const }
+  }))
+  const values = Object.fromEntries(collected)
+  const resource = records(values.resource)[0] ?? {}
+  const interfaces = records(values.interfaces)
+  const addresses = records(values.addresses)
+  const routes = records(values.routes)
+  const wireless = records(values.wireless)
+  const hotspotServices = records(values.hotspotServices)
+  const hotspotActive = records(values.hotspotActive)
+  const dhcpServers = records(values.dhcpServers)
+  const dhcpLeases = records(values.dhcpLeases)
+  const neighbors = records(values.neighbors)
+  const gateways = routes.filter((route) => route.dst === '0.0.0.0/0').map((route) => ({ ...route, observationType: 'direct' }))
+  const availableNetworks = wireless.map((item) => ({ name: item.ssid ?? item.name, ssid: item.ssid, status: item.running ?? item.disabled, observationType: 'direct' }))
+  const connectedDevices = [...dhcpLeases, ...neighbors, ...hotspotActive].map((item) => ({ ...item, observationType: 'direct' }))
+  const evidence = {
+    router: { model: resource['board-name'], routerosVersion: resource.version, uptimeSeconds: uptimeSeconds(resource.uptime), cpuUsage: numberValue(resource['cpu-load']), memoryUsagePercent: numberValue(resource['total-memory']) ? (1 - numberValue(resource['free-memory']) / numberValue(resource['total-memory'])) * 100 : undefined },
+    availableNetworks,
+    gateways,
+    networkInterfaces: interfaces,
+    subnets: addresses,
+    accessPoints: wireless,
+    dhcpServers,
+    dhcpLeases,
+    connectedDevices,
+    hotspotServices,
+    hotspotSessions: hotspotActive,
+    internetConnectivity: [{ status: gateways.length ? 'reachable_gateway_observed' : 'no_default_gateway', observationType: 'direct' }],
+  }
+  const findings = []
+  if (!hotspotServices.length) findings.push({ detector: 'hotspot', code: 'HOTSPOT_NOT_DETECTED', severity: 'warning', title: 'HotSpot service not detected', description: 'No RouterOS HotSpot service was visible to the authorized connector.', recommendedAction: 'Create or select a supported HotSpot service before enabling the captive portal.', manualIntervention: true })
+  if (!gateways.length) findings.push({ detector: 'internet', code: 'DEFAULT_GATEWAY_NOT_DETECTED', severity: 'error', title: 'Default gateway not detected', description: 'No default route was visible to the authorized connector.', recommendedAction: 'Verify WAN and routing configuration.', manualIntervention: true })
+  return { evidence, findings, recommendations: findings.map((finding) => finding.recommendedAction), overallStatus: findings.some((finding) => finding.severity === 'error') ? 'attention_required' : 'operational', compatibilityStatus: resource.version ? 'compatible' : 'unverified', internetStatus: gateways.length ? 'gateway_observed' : 'not_observed', hotspotStatus: hotspotServices.length ? 'detected' : 'not_detected', networkStatus: interfaces.length ? 'observed' : 'unverified' }
+}
+
+async function heartbeat() {
+  const result = await collectEvidence()
+  const router = result.evidence.router
+  await matrixRequest('/api/v1/matrix/connector/heartbeat', {
+    method: 'POST',
+    body: JSON.stringify({ agentId, model: router.model, routerosVersion: router.routerosVersion, cpuUsage: router.cpuUsage, memoryUsagePercent: router.memoryUsagePercent, uptimeSeconds: router.uptimeSeconds, activeUsers: result.evidence.hotspotSessions.length }),
+  })
+  return result
+}
+
+async function acknowledge(commandId: string, status: 'succeeded' | 'failed', result?: RecordValue, error?: string) {
+  await matrixRequest(`/api/v1/matrix/connector/commands/${commandId}/ack`, { method: 'POST', body: JSON.stringify({ status, result, error }) })
+}
+
+async function executeCommand(command: { id: string; type: string; payload: RecordValue }) {
+  try {
+    if (command.type.startsWith('detection.')) {
+      const detection = await collectEvidence()
+      await acknowledge(command.id, 'succeeded', { ...detection, scanId: command.payload.scanId })
+      return
+    }
+    if (command.type === 'hotspot.provision.user') {
+      const username = String(command.payload.username ?? '')
+      const durationSeconds = numberValue(command.payload.durationSeconds)
+      if (!username) throw new Error('Provision command is missing username.')
+      const existing = records(await routerGet<unknown>(`/rest/ip/hotspot/user?name=${encodeURIComponent(username)}`))
+      const body = { name: username, password: username, profile: 'default', 'limit-uptime': `${Math.max(60, durationSeconds)}s` }
+      if (existing[0]?.['.id']) await routerPatch(`/rest/ip/hotspot/user/${encodeURIComponent(String(existing[0]['.id']))}`, body)
+      else await routerPost('/rest/ip/hotspot/user', body)
+      await acknowledge(command.id, 'succeeded', { username, provisioned: true })
+      return
+    }
+    if (command.type === 'hotspot.revoke.user') {
+      const username = String(command.payload.username ?? '')
+      if (!username) throw new Error('Revoke command is missing username.')
+      const existing = records(await routerGet<unknown>(`/rest/ip/hotspot/user?name=${encodeURIComponent(username)}`))
+      if (existing[0]?.['.id']) await routerDelete(`/rest/ip/hotspot/user/${encodeURIComponent(String(existing[0]['.id']))}`)
+      await acknowledge(command.id, 'succeeded', { username, revoked: true })
+      return
+    }
+    throw new Error(`Unsupported command type: ${command.type}`)
+  } catch (error) {
+    await acknowledge(command.id, 'failed', undefined, error instanceof Error ? error.message : 'Connector command failed.')
+  }
+}
+
+async function reportSessions() {
+  const active = records(await routerGet<unknown>('/rest/ip/hotspot/active'))
+  const sessions = active.map((item) => {
+    const startedAt = new Date(Date.now() - uptimeSeconds(item.uptime) * 1000)
+    return {
+      username: String(item.user ?? item.name ?? ''),
+      ipAddress: typeof item.address === 'string' ? item.address : undefined,
+      macAddress: typeof item['mac-address'] === 'string' ? item['mac-address'] : undefined,
+      startedAt: startedAt.toISOString(),
+      status: 'active' as const,
+      bytesIn: numberValue(item['bytes-in']),
+      bytesOut: numberValue(item['bytes-out']),
+    }
+  }).filter((item) => item.username)
+  if (sessions.length) await matrixRequest('/api/v1/matrix/connector/sessions/report', { method: 'POST', body: JSON.stringify({ sessions }) })
+}
+
+async function runCycle() {
+  const detection = await heartbeat()
+  await matrixRequest('/api/v1/matrix/connector/snapshots', { method: 'POST', body: JSON.stringify({ snapshotType: 'router', payload: detection.evidence }) })
+  const commandResponse = await matrixRequest<{ command: { id: string; type: string; payload: RecordValue } | null }>('/api/v1/matrix/connector/commands')
+  if (commandResponse.command) await executeCommand(commandResponse.command)
+  await reportSessions()
+}
+
+let running = false
+async function tick() {
+  if (running) return
+  running = true
+  try { await runCycle() }
+  catch (error) { console.error(`[matrix-connector] ${error instanceof Error ? error.message : 'Cycle failed.'}`) }
+  finally { running = false }
+}
+
+void tick()
+setInterval(() => void tick(), Number(process.env.MATRIX_CONNECTOR_INTERVAL_MS ?? 15_000))

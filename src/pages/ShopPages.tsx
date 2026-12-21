@@ -873,7 +873,10 @@ export function ProductPage({ onAdd, onBuyNow, onSave, accountUser, portalMode =
         </>}
         {buyFlowError && <p className="buy-flow-error" role="alert">{buyFlowError}</p>}
         <div className="buy-flow-actions"><button className="button button-outline" type="button" disabled={buyFlowBusy} onClick={() => { setBuyFlowError(''); setBuyFlowStep(buyFlowStep - 1) }}>Back</button>{buyFlowStep < 3 ? <button className="button button-green" type="submit" disabled={(buyFlowStep === 1 && deliveryZonesQuery.isPending) || (buyFlowStep === 2 && buyFlowPaymentMethod === 'mpesa' && (!payerPhone || !paymentOptionsQuery.data?.stkPushAvailable))}>Continue <ArrowRight size={16} /></button> : <button className="button button-green" type="button" disabled={buyFlowBusy || (buyFlowPaymentMethod === 'mpesa' && !paymentOptionsQuery.data?.stkPushAvailable)} onClick={() => void submitBuyFlow()}>{buyFlowBusy ? 'Placing order…' : buyFlowPaymentMethod === 'mpesa' ? 'Send M-Pesa prompt' : 'Place order'} <ArrowRight size={16} /></button>}</div>
-        {buyFlowBusy && buyFlowPaymentMethod === 'mpesa' && <PaymentWaitState />}
+        {buyFlowBusy && buyFlowPaymentMethod === 'mpesa' && <PaymentWaitState onExpire={() => {
+          setBuyFlowBusy(false)
+          setBuyFlowError('M-PESA PIN entry expired after 90 seconds. Retry when you are ready.')
+        }} />}
       </form>}
     </section></div>}
     {zoomOpen && imageUrl && <div className="product-lightbox" role="dialog" aria-modal="true" aria-label={`${product.name} image preview`} onClick={(event) => { if (event.target === event.currentTarget) setZoomOpen(false) }}>

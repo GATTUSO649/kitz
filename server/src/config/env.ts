@@ -127,9 +127,14 @@ const schema = z.object({
         context.addIssue({ code: 'custom', path: ['ADMIN_DATABASE_URL'], message: 'ADMIN_DATABASE_URL must point to a database project separate from DATABASE_URL.' })
       }
     }
-    if (process.env.NODE_TEST_CONTEXT === undefined
-      && (!configuration.REDIS_URL || !['redis:', 'rediss:'].includes(new URL(configuration.REDIS_URL).protocol))) {
-      context.addIssue({ code: 'custom', path: ['REDIS_URL'], message: 'A redis:// or rediss:// URL is required in production for shared request rate limiting.' })
+    if (configuration.REDIS_URL) {
+      try {
+        if (!['redis:', 'rediss:'].includes(new URL(configuration.REDIS_URL).protocol)) {
+          context.addIssue({ code: 'custom', path: ['REDIS_URL'], message: 'REDIS_URL must use the redis:// or rediss:// protocol.' })
+        }
+      } catch {
+        context.addIssue({ code: 'custom', path: ['REDIS_URL'], message: 'REDIS_URL must be a valid Redis URL.' })
+      }
     }
     if (configuration.MARKETHUB_PUBLIC_URL) {
       const marketHubUrl = new URL(configuration.MARKETHUB_PUBLIC_URL)

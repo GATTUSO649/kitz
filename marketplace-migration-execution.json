@@ -1,0 +1,9 @@
+{
+  "status": "blocked",
+  "stage": "manifest",
+  "migrationId": null,
+  "errorCode": null,
+  "error": "Manifest entry 7 checksum does not match supabase/migrations/20261218000000_marketplace_reviews_pending_approval.sql.\nManifest entry 7 uses dynamic SQL or search_path behavior that cannot be safely scoped.\nManifest entry 7 contains transaction control; the executor manages its own transaction.\nManifest entry 7 contains an unsupported SQL statement; manual review is required.\nManifest entry 8 checksum does not match supabase/migrations/20261218010000_marketplace_product_specifications.sql.\nManifest entry 8 uses dynamic SQL or search_path behavior that cannot be safely scoped.\nManifest entry 8 contains transaction control; the executor manages its own transaction.\nManifest entry 8 contains an unsupported SQL statement; manual review is required.\nManifest entry 9 checksum does not match supabase/migrations/20261218020000_rental_subscription_billing.sql.\nManifest entry 9 uses dynamic SQL or search_path behavior that cannot be safely scoped.\nManifest entry 9 contains transaction control; the executor manages its own transaction.\nManifest entry 9 contains an unsupported SQL statement; manual review is required.\nManifest entry 10 checksum does not match supabase/migrations/20261220000000_marketplace_product_rental_requests.sql.",
+  "completedAt": "2026-12-20T15:42:43.778Z",
+  "supabaseMigrationLedgerUpdated": false
+}

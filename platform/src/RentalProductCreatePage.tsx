@@ -17,7 +17,7 @@ export function RentalProductCreateForm({ embedded = false, onCancel, onCreated 
   const [categoryError, setCategoryError] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [values, setValues] = useState({ title: '', description: '', categoryId: '', condition: 'new', priceKes: '', negotiable: false })
+  const [values, setValues] = useState({ title: '', description: '', categoryId: '', condition: 'new', priceKes: '', negotiable: false, rentalAvailable: false, rentalDailyRateKes: '', rentalAvailableFrom: '', rentalAvailableTo: '' })
   const [images, setImages] = useState<{ file: File; preview: string }[]>([])
   const [uploadProgress, setUploadProgress] = useState(0)
 
@@ -52,7 +52,7 @@ export function RentalProductCreateForm({ embedded = false, onCancel, onCreated 
       const response = await marketplaceFetch(`${rentalApi}/products`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...values, priceKes: Number(values.priceKes) }),
+        body: JSON.stringify({ ...values, priceKes: Number(values.priceKes), rentalAvailable: values.rentalAvailable, rentalDailyRateKes: values.rentalAvailable ? Number(values.rentalDailyRateKes || values.priceKes) : null, rentalAvailableFrom: values.rentalAvailable && values.rentalAvailableFrom ? new Date(`${values.rentalAvailableFrom}T00:00:00.000Z`).toISOString() : null, rentalAvailableTo: values.rentalAvailable && values.rentalAvailableTo ? new Date(`${values.rentalAvailableTo}T23:59:59.999Z`).toISOString() : null }),
       })
       const payload = await response.json().catch(() => ({})) as { data?: { created?: boolean; reference?: string }; error?: { message?: string } }
       if (response.status === 401) {
@@ -82,6 +82,8 @@ export function RentalProductCreateForm({ embedded = false, onCancel, onCreated 
     <label>Price (KES)<input type="number" min="1" max="100000000" step="1" required value={values.priceKes} onChange={(event) => setValues((current) => ({ ...current, priceKes: event.target.value }))} /></label>
     <label>Description<textarea required minLength={30} maxLength={5000} rows={5} value={values.description} onChange={(event) => setValues((current) => ({ ...current, description: event.target.value }))} /></label>
     <label className="rental-create-checkbox"><input type="checkbox" checked={values.negotiable} onChange={(event) => setValues((current) => ({ ...current, negotiable: event.target.checked }))} /> Price negotiable</label>
+    <label className="rental-create-checkbox"><input type="checkbox" checked={values.rentalAvailable} onChange={(event) => setValues((current) => ({ ...current, rentalAvailable: event.target.checked }))} /> Make this product available for rent</label>
+    {values.rentalAvailable && <><label>Daily rental rate (KES)<input type="number" min="1" max="100000000" step="1" required value={values.rentalDailyRateKes} onChange={(event) => setValues((current) => ({ ...current, rentalDailyRateKes: event.target.value }))} placeholder={values.priceKes || '1000'} /></label><label>Available from<input type="date" value={values.rentalAvailableFrom} onChange={(event) => setValues((current) => ({ ...current, rentalAvailableFrom: event.target.value }))} /></label><label>Available to<input type="date" min={values.rentalAvailableFrom || undefined} value={values.rentalAvailableTo} onChange={(event) => setValues((current) => ({ ...current, rentalAvailableTo: event.target.value }))} /></label></>}
     <fieldset className="rental-image-upload"><legend>Product images</legend><label className="rental-image-picker"><ImagePlus size={20} /><span>{images.length ? `${images.length} image${images.length === 1 ? '' : 's'} selected` : 'Choose up to 8 images'}</span><input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(event) => chooseImages(event.target.files)} /></label>{images.length > 0 && <div className="rental-image-previews">{images.map((item, index) => <article key={item.preview}><img src={item.preview} alt={`Product preview ${index + 1}`} /><button type="button" aria-label="Remove image" onClick={() => setImages((current) => current.filter((_, itemIndex) => itemIndex !== index))}><X size={14} /></button></article>)}</div>}<small>Clear JPG, PNG or WebP images up to 8 MB each.</small>{busy && uploadProgress > 0 && <progress max="100" value={uploadProgress}>{uploadProgress}%</progress>}</fieldset>
     <button className="seller-primary-button" type="submit" disabled={busy || !categories.length}>{busy ? (uploadProgress > 0 ? `Uploading ${uploadProgress}%…` : 'Submitting for approval…') : <>Submit for approval <ArrowRight size={16} /></>}</button>
   </form>

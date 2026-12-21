@@ -92,9 +92,9 @@ function createPool(connectionUrl: URL, applicationName: string, ssl: ReturnType
   return new Pool({
     connectionString: connectionUrl.toString(),
     ssl,
-    max: 10,
+    max: process.env.VERCEL === '1' ? 2 : 10,
     connectionTimeoutMillis: 8_000,
-    idleTimeoutMillis: 30_000,
+    idleTimeoutMillis: process.env.VERCEL === '1' ? 10_000 : 30_000,
     application_name: applicationName,
   })
 }

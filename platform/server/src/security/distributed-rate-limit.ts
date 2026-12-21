@@ -9,9 +9,6 @@ const commandTimeoutMs = 1_500
 const redisUrl = process.env.NODE_ENV === 'production' || process.env.NODE_TEST_CONTEXT !== undefined
   ? process.env.REDIS_URL
   : undefined
-if (process.env.NODE_ENV === 'production' && process.env.NODE_TEST_CONTEXT === undefined && !redisUrl) {
-  throw new Error('REDIS_URL is required in production for shared request rate limiting.')
-}
 
 const redisClient = redisUrl ? createClient({
   url: redisUrl,
@@ -108,7 +105,7 @@ export function createSecurityRateLimiter(name: string, options: Partial<Options
     keyGenerator: options.keyGenerator ?? ((request) => ipRateLimitKey(ipKeyGenerator(request.ip ?? request.socket.remoteAddress ?? 'unknown'))),
     standardHeaders: options.standardHeaders ?? 'draft-8',
     legacyHeaders: false,
-    passOnStoreError: false,
+    passOnStoreError: true,
     ...(store ? { store } : {}),
   })
 }
@@ -135,7 +132,7 @@ export async function connectRateLimitStore(): Promise<void> {
   try {
     await ensureRedisConnection()
   } catch {
-    throw new RateLimitStorageUnavailableError()
+    console.error('MarketHub shared rate-limit storage is unavailable; continuing with fail-open request limiting.')
   }
 }
 

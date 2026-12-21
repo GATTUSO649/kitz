@@ -18,6 +18,7 @@ import { marketplaceSellerAuthRouter, marketplaceSellerDataRouter } from './modu
 import { rentalSellerRouter } from './modules/marketplace/rental-seller.js'
 import { submissionRouter } from './modules/marketplace/submission.js'
 import { marketplaceRouter } from './modules/marketplace/routes.js'
+import { matrixPlatformAuthRouter, matrixPlatformDataRouter } from './modules/matrix-platform.js'
 import { paymentRouter } from './modules/payments/routes.js'
 import { rentalAdminRouter, rentalApplicationRouter } from './modules/marketplace/rental-applications.js'
 import { safeWorkerError, workerHealthSnapshot } from './workers/health.js'
@@ -162,6 +163,7 @@ app.get('/health/ready', async (request, response) => {
         ('marketplace_featured_products'), ('marketplace_notifications'), ('marketplace_payment_callbacks'),
         ('marketplace_payments'), ('marketplace_product_access'), ('marketplace_product_images'),
         ('marketplace_product_reports'), ('marketplace_product_reviews'), ('marketplace_product_views'), ('marketplace_products'),
+        ('marketplace_product_rental_requests'),
         ('marketplace_seller_accounts'), ('marketplace_seller_password_reset_tokens'), ('marketplace_seller_sessions'),
         ('marketplace_seller_verification_tokens'), ('marketplace_sellers'), ('marketplace_rental_plans'),
         ('marketplace_rental_assignments'), ('marketplace_rental_invoices'), ('marketplace_rental_maintenance'),
@@ -185,6 +187,7 @@ app.get('/health/ready', async (request, response) => {
         ('marketplace_payments', 'SELECT'), ('marketplace_payments', 'INSERT'), ('marketplace_payments', 'UPDATE'),
         ('marketplace_payment_callbacks', 'SELECT'), ('marketplace_payment_callbacks', 'INSERT'), ('marketplace_payment_callbacks', 'UPDATE'),
         ('marketplace_product_access', 'SELECT'), ('marketplace_product_access', 'INSERT'), ('marketplace_product_access', 'DELETE'),
+        ('marketplace_product_rental_requests', 'SELECT'), ('marketplace_product_rental_requests', 'INSERT'), ('marketplace_product_rental_requests', 'UPDATE'),
         ('marketplace_product_images', 'SELECT'), ('marketplace_product_images', 'INSERT'), ('marketplace_product_images', 'DELETE'),
         ('marketplace_product_reports', 'SELECT'), ('marketplace_product_reports', 'INSERT'), ('marketplace_product_reports', 'UPDATE'),
         ('marketplace_product_reviews', 'SELECT'), ('marketplace_product_reviews', 'INSERT'), ('marketplace_product_reviews', 'UPDATE'),
@@ -258,10 +261,13 @@ app.use('/api/v1/marketplace', marketplaceSellerAuthRouter)
 app.use('/api/v1/marketplace/rental-seller', rentalSellerRouter)
 app.use('/api/v1/marketplace', marketplaceSellerPasswordRecoveryRouter)
 app.use('/api/v1/marketplace', marketplaceSellerDataRouter)
+app.use('/api/v1/matrix/auth', matrixPlatformAuthRouter)
+app.use('/api/v1/matrix', matrixPlatformDataRouter)
 app.use('/api/v1/marketplace', submissionRouter)
 app.use('/api/v1/marketplace/payments', paymentRouter)
 app.use('/api/v1/admin/marketplace', marketplaceAdminRouter)
 app.use('/api/v1/admin/marketplace', marketplaceAdminDataRouter)
+app.use('/api/v1/admin/marketplace/matrix', matrixPlatformDataRouter)
 app.use('/api/v1/marketplace', rentalApplicationRouter)
 app.use('/api/v1/admin/marketplace', rentalAdminRouter)
 app.use(publicSeoRouter)

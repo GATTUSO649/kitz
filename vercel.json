@@ -102,10 +102,22 @@
     },
     {
       "source": "/api/v1/marketplace",
-      "destination": { "service": "marketplace_api" }
+      "destination": { "service": "kitz_api" }
+    },
+    {
+      "source": "/api/v1/marketplace/",
+      "destination": { "service": "kitz_api" }
     },
     {
       "source": "/api/v1/marketplace/(.*)",
+      "destination": { "service": "marketplace_api" }
+    },
+    {
+      "source": "/api/v1/matrix",
+      "destination": { "service": "marketplace_api" }
+    },
+    {
+      "source": "/api/v1/matrix/(.*)",
       "destination": { "service": "marketplace_api" }
     },
     {

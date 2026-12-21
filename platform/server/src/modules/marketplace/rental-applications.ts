@@ -4,7 +4,7 @@ import { and, count, desc, eq, gt, gte, ilike, inArray, isNull, lte, ne, or, sql
 import { Router, type Response } from 'express'
 import { z } from 'zod'
 import { database } from '../../database/connection.js'
-import { marketplaceAdminUsers, marketplaceAuditLogs, marketplaceCategories, marketplaceCounties, marketplaceNotifications, marketplaceProductImages, marketplaceProductViews, marketplaceProducts, marketplaceRentalAssignments, marketplaceRentalInvoices, marketplaceRentalMaintenance, marketplaceRentalNotifications, marketplaceRentalPayments, marketplaceRentalPlans, marketplaceRentalTenancies, marketplaceRentalUnits, marketplaceSellerAccounts, marketplaceSellerSessions, marketplaceSellers, marketplaceSettings, marketplaceShopActivationTokens, marketplaceShopCategories, marketplaceShopRentalApplicationHistory, marketplaceShopRentalApplications, marketplaceShops, marketplaceShopSubscriptionPayments, marketplaceShopSubscriptions } from '../../database/schema.js'
+import { marketplaceAdminUsers, marketplaceAuditLogs, marketplaceCategories, marketplaceCounties, marketplaceNotifications, marketplaceProductImages, marketplaceProductRentalRequests, marketplaceProductViews, marketplaceProducts, marketplaceRentalAssignments, marketplaceRentalInvoices, marketplaceRentalMaintenance, marketplaceRentalNotifications, marketplaceRentalPayments, marketplaceRentalPlans, marketplaceRentalTenancies, marketplaceRentalUnits, marketplaceSellerAccounts, marketplaceSellerSessions, marketplaceSellers, marketplaceSettings, marketplaceShopActivationTokens, marketplaceShopCategories, marketplaceShopRentalApplicationHistory, marketplaceShopRentalApplications, marketplaceShops, marketplaceShopSubscriptionPayments, marketplaceShopSubscriptions } from '../../database/schema.js'
 import { normalizeKenyanPhone } from './security.js'
 import { rentalProductDisplayStatus } from './rental-seller.js'
 import { enqueueMarketplaceEmail } from '../email/outbox.js'
@@ -282,6 +282,60 @@ rentalApplicationRouter.post('/shop-rental/applications/intake', async (request,
   } catch (error) {
     next(error)
   }
+})
+
+rentalAdminRouter.get('/shop-rental/rental-requests', requireRentalAdmin(), async (_request, response, next) => {
+  if (!database) return response.status(503).json({ error: { code: 'RENTAL_REQUESTS_UNAVAILABLE', message: 'Rental requests are temporarily unavailable.' } })
+  try {
+    const rows = await database.select({
+      id: marketplaceProductRentalRequests.id,
+      reference: marketplaceProductRentalRequests.reference,
+      customerName: marketplaceProductRentalRequests.customerName,
+      customerPhone: marketplaceProductRentalRequests.customerPhone,
+      customerEmail: marketplaceProductRentalRequests.customerEmail,
+      county: marketplaceProductRentalRequests.county,
+      town: marketplaceProductRentalRequests.town,
+      area: marketplaceProductRentalRequests.area,
+      startAt: marketplaceProductRentalRequests.startAt,
+      endAt: marketplaceProductRentalRequests.endAt,
+      quantity: marketplaceProductRentalRequests.quantity,
+      dailyRateKes: marketplaceProductRentalRequests.dailyRateKes,
+      estimatedTotalKes: marketplaceProductRentalRequests.estimatedTotalKes,
+      status: marketplaceProductRentalRequests.status,
+      notes: marketplaceProductRentalRequests.notes,
+      sellerResponse: marketplaceProductRentalRequests.sellerResponse,
+      createdAt: marketplaceProductRentalRequests.createdAt,
+      productTitle: marketplaceProducts.title,
+      shopName: marketplaceShops.name,
+    }).from(marketplaceProductRentalRequests)
+      .innerJoin(marketplaceProducts, eq(marketplaceProducts.id, marketplaceProductRentalRequests.productId))
+      .innerJoin(marketplaceShops, eq(marketplaceShops.id, marketplaceProductRentalRequests.shopId))
+      .orderBy(desc(marketplaceProductRentalRequests.createdAt)).limit(500)
+    response.setHeader('Cache-Control', 'no-store')
+    response.json({ data: rows })
+  } catch (error) { next(error) }
+})
+
+rentalAdminRouter.patch('/shop-rental/rental-requests/:reference/status', requireRentalAdmin(), async (request, response, next) => {
+  if (!database) return response.status(503).json({ error: { code: 'RENTAL_REQUESTS_UNAVAILABLE', message: 'Rental requests are temporarily unavailable.' } })
+  const reference = z.string().regex(/^RR-[A-F0-9]{14}$/).safeParse(request.params.reference)
+  const input = z.object({ status: z.enum(['accepted', 'declined', 'cancelled', 'active', 'completed', 'expired']), response: z.string().trim().max(2000).optional() }).safeParse(request.body)
+  if (!reference.success || !input.success) return response.status(400).json({ error: { code: 'INVALID_RENTAL_REQUEST_ACTION', message: 'Choose a valid rental request status.' } })
+  try {
+    const [row] = await database.select().from(marketplaceProductRentalRequests).where(eq(marketplaceProductRentalRequests.reference, reference.data)).limit(1)
+    if (!row) return response.status(404).json({ error: { code: 'RENTAL_REQUEST_NOT_FOUND', message: 'Rental request not found.' } })
+    const now = new Date()
+    await database.update(marketplaceProductRentalRequests).set({
+      status: input.data.status,
+      sellerResponse: input.data.response ?? row.sellerResponse,
+      acceptedAt: input.data.status === 'accepted' || input.data.status === 'active' ? now : row.acceptedAt,
+      declinedAt: input.data.status === 'declined' ? now : row.declinedAt,
+      cancelledAt: input.data.status === 'cancelled' ? now : row.cancelledAt,
+      completedAt: input.data.status === 'completed' ? now : row.completedAt,
+      updatedAt: now,
+    }).where(eq(marketplaceProductRentalRequests.id, row.id))
+    response.json({ data: { reference: row.reference, status: input.data.status } })
+  } catch (error) { next(error) }
 })
 
 rentalAdminRouter.get('/shop-rental/dashboard', requireRentalAdmin(), async (_request, response, next) => {

@@ -502,7 +502,12 @@ ordersRouter.post('/orders/guest/:orderNumber/mpesa/stk-push', rejectCrossOrigin
       const [existingPayment] = await transaction.select({ id: payments.id, status: payments.status, updatedAt: payments.updatedAt }).from(payments)
         .where(and(eq(payments.orderId, guestOrder.id), eq(payments.provider, 'mpesa'))).orderBy(desc(payments.createdAt)).limit(1)
       const retryable = existingPayment && ['failed', 'cancelled', 'expired'].includes(existingPayment.status)
-      if (existingPayment && !retryable) throw new OrderRequestError(409, 'MPESA_REQUEST_ALREADY_EXISTS', 'The existing payment request is unresolved. Check its status before trying again.')
+      if (existingPayment && !retryable) {
+        if (['initiated', 'pending'].includes(existingPayment.status)) {
+          throw new OrderRequestError(202, 'MPESA_REQUEST_ALREADY_EXISTS', 'The existing M-Pesa prompt is still active. Enter the PIN on your phone.')
+        }
+        throw new OrderRequestError(409, 'MPESA_REQUEST_ALREADY_EXISTS', 'The existing payment request is unresolved. Check its status before trying again.')
+      }
       const [createdPayment] = await transaction.insert(payments).values({ applicationId: 'KITZ', orderId: guestOrder.id, provider: 'mpesa', amount: guestOrder.total, status: 'initiated', merchantShortcode: shortcodes.businessShortcode, payerPhone: phone }).returning({ id: payments.id })
       return { order: guestOrder, amountCents, paymentId: createdPayment.id }
     })
@@ -513,7 +518,12 @@ ordersRouter.post('/orders/guest/:orderNumber/mpesa/stk-push', rejectCrossOrigin
     await db.update(payments).set({ providerRequestId: result.checkoutRequestId, merchantRequestId: result.merchantRequestId, status: 'pending', verificationMessage: 'Daraja accepted the STK request; waiting for verified payment confirmation.' }).where(eq(payments.id, paymentId!))
     return response.status(202).json({ data: { orderNumber: order.orderNumber, status: 'pending', message: result.customerMessage } })
   } catch (error) {
-    if (error instanceof OrderRequestError) return response.status(error.status).json({ error: { code: error.code, message: error.message } })
+    if (error instanceof OrderRequestError) {
+      if (error.status === 202 && error.code === 'MPESA_REQUEST_ALREADY_EXISTS') {
+        return response.status(202).json({ data: { orderNumber: orderNumber.data, status: 'pending', message: error.message } })
+      }
+      return response.status(error.status).json({ error: { code: error.code, message: error.message } })
+    }
     const unknownOutcome = providerAccepted || (error instanceof DarajaRequestError && error.outcome === 'unknown')
     request.log.warn({
       requestId: request.id,

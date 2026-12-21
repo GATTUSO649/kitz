@@ -1,10 +1,10 @@
 import { randomBytes } from 'node:crypto'
 import bcrypt from 'bcryptjs'
-import { and, asc, count, desc, eq, gt, inArray, isNull, ne } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gt, inArray, isNull, lt, ne } from 'drizzle-orm'
 import { raw, Router, type NextFunction, type Request, type Response } from 'express'
 import { z } from 'zod'
 import { database } from '../../database/connection.js'
-import { marketplaceAuditLogs, marketplaceCategories, marketplaceCounties, marketplaceProductImages, marketplaceProductViews, marketplaceProducts, marketplaceRentalAssignments, marketplaceRentalInvoices, marketplaceRentalMaintenance, marketplaceRentalNotifications, marketplaceRentalPayments, marketplaceRentalPlans, marketplaceRentalTenancies, marketplaceRentalUnits, marketplaceSellerAccounts, marketplaceSellerSessions, marketplaceSellers, marketplaceShopSubscriptionPayments, marketplaceShops, marketplaceShopSubscriptions, marketplaceSubcategories } from '../../database/schema.js'
+import { marketplaceAuditLogs, marketplaceCategories, marketplaceCounties, marketplaceProductImages, marketplaceProductRentalRequests, marketplaceProductViews, marketplaceProducts, marketplaceRentalAssignments, marketplaceRentalInvoices, marketplaceRentalMaintenance, marketplaceRentalNotifications, marketplaceRentalPayments, marketplaceRentalPlans, marketplaceRentalTenancies, marketplaceRentalUnits, marketplaceSellerAccounts, marketplaceSellerSessions, marketplaceSellers, marketplaceShopSubscriptionPayments, marketplaceShops, marketplaceShopSubscriptions, marketplaceSubcategories } from '../../database/schema.js'
 import { getMarketplaceImageStorageReadiness, isShareableMarketplaceImageUrl, MarketplaceImageStorageError, marketplaceImageDeliveryUrl } from './images.js'
 import { currentSeller, type MarketplaceSellerSession } from './seller-portal.js'
 import { createListingReference, createListingSlug, hashSecret, normalizeKenyanPhone } from './security.js'
@@ -663,6 +663,10 @@ const createRentalProductSchema = z.object({
   condition: z.enum(['new', 'like_new', 'good', 'fair', 'used']),
   priceKes: z.number().int().positive().max(100_000_000),
   negotiable: z.boolean(),
+  rentalAvailable: z.boolean().default(false),
+  rentalDailyRateKes: z.number().int().positive().max(100_000_000).nullable().optional(),
+  rentalAvailableFrom: z.string().datetime().nullable().optional(),
+  rentalAvailableTo: z.string().datetime().nullable().optional(),
   specifications: z.record(z.string(), z.union([z.string().trim().max(500), z.number(), z.boolean(), z.array(z.string().trim().max(500)).max(50)])).optional().default({}),
 }).strict()
 
@@ -826,6 +830,10 @@ rentalSellerRouter.post('/products', requireRentalSeller, async (request, respon
         condition: parsed.data.condition,
         priceKes: parsed.data.priceKes,
         negotiable: parsed.data.negotiable,
+        rentalAvailable: parsed.data.rentalAvailable,
+        rentalDailyRateKes: parsed.data.rentalAvailable ? (parsed.data.rentalDailyRateKes ?? parsed.data.priceKes) : null,
+        rentalAvailableFrom: parsed.data.rentalAvailable && parsed.data.rentalAvailableFrom ? new Date(parsed.data.rentalAvailableFrom) : null,
+        rentalAvailableTo: parsed.data.rentalAvailable && parsed.data.rentalAvailableTo ? new Date(parsed.data.rentalAvailableTo) : null,
         sellerId: seller.sellerId,
         shopId: shop.id,
         status: rentalProductSubmissionStatus,
@@ -863,6 +871,85 @@ rentalSellerRouter.post('/products/:reference/images', rentalProductImageBody, r
       await transaction.insert(marketplaceProductImages).values({ productId: product.id, storageKey: uploaded.storageKey, imageUrl: uploaded.imageUrl, contentType: uploaded.contentType, byteSize: uploaded.byteSize, width: uploaded.width, height: uploaded.height, isPrimary: makePrimary, sortOrder: existing.length })
     })
     response.status(201).json({ data: { imageUrl: uploaded.imageUrl, isPrimary: makePrimary } })
+  } catch (error) { next(error) }
+})
+
+rentalSellerRouter.get('/rental-requests', requireRentalSeller, async (request, response, next) => {
+  if (!database) return response.status(503).json({ error: { code: 'RENTAL_REQUESTS_UNAVAILABLE', message: 'Rental requests are temporarily unavailable.' } })
+  try {
+    const context = request.res?.locals.rentalSellerContext as RentalContext | undefined
+    if (!context?.assignmentId) return response.status(403).json({ error: { code: 'SHOP_ASSIGNMENT_REQUIRED', message: 'An assigned shop is required.' } })
+    const [shop] = await database.select({ id: marketplaceShops.id }).from(marketplaceShops).where(eq(marketplaceShops.sellerAccountId, context.sellerAccountId)).limit(1)
+    if (!shop) return response.status(403).json({ error: { code: 'SHOP_ASSIGNMENT_REQUIRED', message: 'A public shop must be linked to this account.' } })
+    const rows = await database.select({
+      id: marketplaceProductRentalRequests.id,
+      reference: marketplaceProductRentalRequests.reference,
+      productId: marketplaceProductRentalRequests.productId,
+      customerName: marketplaceProductRentalRequests.customerName,
+      customerPhone: marketplaceProductRentalRequests.customerPhone,
+      customerEmail: marketplaceProductRentalRequests.customerEmail,
+      county: marketplaceProductRentalRequests.county,
+      town: marketplaceProductRentalRequests.town,
+      area: marketplaceProductRentalRequests.area,
+      startAt: marketplaceProductRentalRequests.startAt,
+      endAt: marketplaceProductRentalRequests.endAt,
+      quantity: marketplaceProductRentalRequests.quantity,
+      dailyRateKes: marketplaceProductRentalRequests.dailyRateKes,
+      estimatedTotalKes: marketplaceProductRentalRequests.estimatedTotalKes,
+      notes: marketplaceProductRentalRequests.notes,
+      status: marketplaceProductRentalRequests.status,
+      sellerResponse: marketplaceProductRentalRequests.sellerResponse,
+      createdAt: marketplaceProductRentalRequests.createdAt,
+      productTitle: marketplaceProducts.title,
+      productSlug: marketplaceProducts.slug,
+    }).from(marketplaceProductRentalRequests)
+      .innerJoin(marketplaceProducts, eq(marketplaceProducts.id, marketplaceProductRentalRequests.productId))
+      .where(eq(marketplaceProductRentalRequests.shopId, shop.id))
+      .orderBy(desc(marketplaceProductRentalRequests.createdAt))
+    response.setHeader('Cache-Control', 'no-store')
+    response.json({ data: rows })
+  } catch (error) { next(error) }
+})
+
+const rentalRequestStatusSchema = z.object({ status: z.enum(['accepted', 'declined', 'cancelled', 'completed']), response: z.string().trim().max(2000).optional() })
+rentalSellerRouter.patch('/rental-requests/:reference/status', requireRentalSeller, async (request, response, next) => {
+  if (!database) return response.status(503).json({ error: { code: 'RENTAL_REQUESTS_UNAVAILABLE', message: 'Rental requests are temporarily unavailable.' } })
+  const reference = z.string().regex(/^RR-[A-F0-9]{14}$/).safeParse(request.params.reference)
+  const input = rentalRequestStatusSchema.safeParse(request.body)
+  if (!reference.success || !input.success) return response.status(400).json({ error: { code: 'INVALID_RENTAL_REQUEST_ACTION', message: 'Choose a valid rental request status.' } })
+  try {
+    const context = request.res?.locals.rentalSellerContext as RentalContext | undefined
+    if (!context?.assignmentId) return response.status(403).json({ error: { code: 'SHOP_ASSIGNMENT_REQUIRED', message: 'An assigned shop is required.' } })
+    const [shop] = await database.select({ id: marketplaceShops.id }).from(marketplaceShops).where(eq(marketplaceShops.sellerAccountId, context.sellerAccountId)).limit(1)
+    if (!shop) return response.status(403).json({ error: { code: 'SHOP_ASSIGNMENT_REQUIRED', message: 'A public shop must be linked to this account.' } })
+    const [row] = await database.select().from(marketplaceProductRentalRequests).where(and(eq(marketplaceProductRentalRequests.reference, reference.data), eq(marketplaceProductRentalRequests.shopId, shop.id))).limit(1)
+    if (!row) return response.status(404).json({ error: { code: 'RENTAL_REQUEST_NOT_FOUND', message: 'Rental request not found.' } })
+
+    if (input.data.status === 'accepted') {
+      const [conflict] = await database.select({ id: marketplaceProductRentalRequests.id })
+        .from(marketplaceProductRentalRequests)
+        .where(and(
+          eq(marketplaceProductRentalRequests.productId, row.productId),
+          ne(marketplaceProductRentalRequests.id, row.id),
+          inArray(marketplaceProductRentalRequests.status, ['pending', 'accepted', 'active']),
+          gt(marketplaceProductRentalRequests.endAt, row.startAt),
+          lt(marketplaceProductRentalRequests.startAt, row.endAt),
+        )).limit(1)
+      if (conflict) return response.status(409).json({ error: { code: 'RENTAL_DATES_UNAVAILABLE', message: 'Another rental request already occupies this period.' } })
+    }
+
+    const now = new Date()
+    const updates = {
+      status: input.data.status,
+      sellerResponse: input.data.response,
+      acceptedAt: input.data.status === 'accepted' ? now : row.acceptedAt,
+      declinedAt: input.data.status === 'declined' ? now : row.declinedAt,
+      cancelledAt: input.data.status === 'cancelled' ? now : row.cancelledAt,
+      completedAt: input.data.status === 'completed' ? now : row.completedAt,
+      updatedAt: now,
+    }
+    await database.update(marketplaceProductRentalRequests).set(updates).where(eq(marketplaceProductRentalRequests.id, row.id))
+    response.json({ data: { reference: row.reference, status: input.data.status, sellerResponse: input.data.response ?? null } })
   } catch (error) { next(error) }
 })
 
@@ -935,6 +1022,10 @@ rentalSellerRouter.get('/products', requireRentalSeller, async (_request, respon
       condition: marketplaceProducts.condition,
       priceKes: marketplaceProducts.priceKes,
       negotiable: marketplaceProducts.negotiable,
+      rentalAvailable: marketplaceProducts.rentalAvailable,
+      rentalDailyRateKes: marketplaceProducts.rentalDailyRateKes,
+      rentalAvailableFrom: marketplaceProducts.rentalAvailableFrom,
+      rentalAvailableTo: marketplaceProducts.rentalAvailableTo,
       status: marketplaceProducts.status,
       expiresAt: marketplaceProducts.expiresAt,
       categoryId: marketplaceProducts.categoryId,
@@ -967,6 +1058,10 @@ const editProductSchema = z.object({
   condition: z.enum(['new', 'like_new', 'good', 'fair', 'used']),
   priceKes: z.number().int().positive().max(100_000_000),
   negotiable: z.boolean(),
+  rentalAvailable: z.boolean().default(false),
+  rentalDailyRateKes: z.number().int().positive().max(100_000_000).nullable().optional(),
+  rentalAvailableFrom: z.string().datetime().nullable().optional(),
+  rentalAvailableTo: z.string().datetime().nullable().optional(),
   specifications: z.record(z.string(), z.union([z.string().trim().max(500), z.number(), z.boolean(), z.array(z.string().trim().max(500)).max(50)])).optional().default({}),
 }).strict()
 
@@ -992,7 +1087,7 @@ rentalSellerRouter.patch('/products/:reference', requireRentalSeller, async (req
       if (!subcategory) return response.status(400).json({ error: { code: 'INVALID_LISTING_SUBCATEGORY', message: 'Choose a subcategory within the selected category.' } })
     }
     await database.transaction(async (transaction) => {
-      await transaction.update(marketplaceProducts).set({ title: parsed.data.title, description: parsed.data.description, categoryId: parsed.data.categoryId, subcategoryId: parsed.data.subcategoryId ?? null, condition: parsed.data.condition, priceKes: parsed.data.priceKes, negotiable: parsed.data.negotiable, updatedAt: new Date() }).where(eq(marketplaceProducts.id, product.id))
+      await transaction.update(marketplaceProducts).set({ title: parsed.data.title, description: parsed.data.description, categoryId: parsed.data.categoryId, subcategoryId: parsed.data.subcategoryId ?? null, condition: parsed.data.condition, priceKes: parsed.data.priceKes, negotiable: parsed.data.negotiable, rentalAvailable: parsed.data.rentalAvailable, rentalDailyRateKes: parsed.data.rentalAvailable ? (parsed.data.rentalDailyRateKes ?? parsed.data.priceKes) : null, rentalAvailableFrom: parsed.data.rentalAvailable && parsed.data.rentalAvailableFrom ? new Date(parsed.data.rentalAvailableFrom) : null, rentalAvailableTo: parsed.data.rentalAvailable && parsed.data.rentalAvailableTo ? new Date(parsed.data.rentalAvailableTo) : null, updatedAt: new Date() }).where(eq(marketplaceProducts.id, product.id))
       await transaction.insert(marketplaceAuditLogs).values({ action: 'rental_seller.product_updated', resourceType: 'marketplace_product', resourceId: product.id, metadata: { sellerAccountId: seller.id, reference: reference.data } })
     })
     response.json({ data: { reference: reference.data, updated: true } })

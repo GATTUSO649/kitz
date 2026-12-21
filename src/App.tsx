@@ -903,7 +903,10 @@ function App() {
               <div className="checkout-total"><span>Items subtotal</span><strong>{money.format(checkoutSubtotal)}</strong></div><div className="checkout-total checkout-fee"><span>Delivery</span><strong>{money.format(checkoutDeliveryFee)}</strong></div><div className="checkout-total checkout-grand-total"><span>Total due</span><strong>{money.format(checkoutSubtotal + checkoutDeliveryFee)}</strong></div>
               <p className="checkout-disclaimer">Your selected delivery area is attached to the order. A map pin is optional. Stock and delivery fees are rechecked before confirmation.</p>
               <button className="button button-green" type="submit" disabled={checkoutBusy || checkoutCart.length === 0}>{checkoutBusy ? 'Creating order…' : `Place order · ${checkoutPaymentMethod === 'pay_on_delivery' ? 'Pay on Delivery' : 'M-Pesa'}`} <ArrowRight size={16} /></button>
-              {checkoutBusy && checkoutPaymentMethod === 'mpesa' && <PaymentWaitState />}
+              {checkoutBusy && checkoutPaymentMethod === 'mpesa' && <PaymentWaitState onExpire={() => {
+                setCheckoutBusy(false)
+                setCheckoutError('M-PESA PIN entry expired after 90 seconds. Retry the prompt when you are ready.')
+              }} />}
             </form>}
           </section>
       : pagePath === '/account/marketplace' || isPortalMarketplaceTeam
@@ -1021,7 +1024,10 @@ function App() {
             <div className="checkout-total checkout-grand-total"><span>Total due</span><strong>{money.format(checkoutSubtotal + checkoutDeliveryFee)}</strong></div>
             <p className="checkout-disclaimer">Your selected delivery area is attached to the order. A map pin is optional. Stock and delivery fees are rechecked before confirmation.</p>
             <button className="button button-green" type="submit" disabled={checkoutBusy || checkoutCart.length === 0}>{checkoutBusy ? 'Creating order…' : `Place order · ${checkoutPaymentMethod === 'pay_on_delivery' ? 'Pay on Delivery' : 'M-Pesa'}`} <ArrowRight size={16} /></button>
-            {checkoutBusy && checkoutPaymentMethod === 'mpesa' && <PaymentWaitState />}
+            {checkoutBusy && checkoutPaymentMethod === 'mpesa' && <PaymentWaitState onExpire={() => {
+              setCheckoutBusy(false)
+              setCheckoutError('M-PESA PIN entry expired after 90 seconds. Retry the prompt when you are ready.')
+            }} />}
           </form>}
         </section>}
         {isNotFoundPage && <section className="standalone-page page-width"><div className="catalogue-state"><strong>That page is not in our lineup.</strong><span>Check the address or head back to the shop.</span><Link className="button button-green" to="/shop">Browse teams <ArrowRight size={15} /></Link></div></section>}

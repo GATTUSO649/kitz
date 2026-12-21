@@ -1,4 +1,4 @@
-import { ArrowRight, BadgeCheck, CalendarDays, CheckCircle2, ChevronDown, CircleHelp, Clock3, Compass, House, LayoutGrid, List as ListIcon, LoaderCircle, Mail, MapPin, PackageCheck, Phone, Search, ShieldCheck, ShoppingBag, Shirt, SlidersHorizontal, Sparkles, Store, Truck, X, Zap } from 'lucide-react'
+import { ArrowRight, BadgeCheck, CalendarDays, CheckCircle2, ChevronDown, CircleHelp, Clock3, Compass, House, LayoutGrid, List as ListIcon, LoaderCircle, Mail, MapPin, PackageCheck, Phone, Search, ShieldCheck, ShoppingBag, Shirt, SlidersHorizontal, Sparkles, Store, Truck, Wifi, X, Zap } from 'lucide-react'
 import { FaFacebookF, FaInstagram, FaTelegram, FaTiktok, FaWhatsapp, FaXTwitter, FaYoutube } from 'react-icons/fa6'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -10,6 +10,10 @@ import { MarketplaceAdminPage } from './MarketplaceAdmin'
 import { SellerForgotPasswordPage, SellerPortalPage, SellerResetPasswordPage, SellerSignupPage, SellerVerifyPage } from './SellerPortal'
 import { RentalSellerLoginPage, RentalShopActivationPage, SecondHandSellerLoginPage } from './SellerAuthPages'
 import { RentalSellerPortalPage } from './RentalSellerPortal'
+import { MatrixPlatformLandingPage } from './MatrixPlatformLanding'
+import { MatrixPlatformFaqPage, MatrixPlatformFeaturesPage, MatrixPlatformHowItWorksPage, MatrixPlatformPricingPage, MatrixPlatformSecurityPage } from './MatrixPlatformPages'
+import { MatrixLoginPage, MatrixRegisterPage } from './MatrixAuthPages'
+import { MatrixAdminPortal, MatrixCaptivePortal, MatrixNetworkDiscoveryPage, MatrixOwnerPortal, MatrixStaffPortal } from './MatrixPortals'
 import { KitsAuthPage, KitsCartPage, KitsPage, KitsProductDetailPage, RentalPublicShopPage, RentalShopHomePage, RentalShopLegalPage, RentalShopProductPage, RentalShopsDirectoryPage } from './RentalShopfrontPages'
 import { RentalProductCreatePage } from './RentalProductCreatePage'
 import { RentalApplicationPage } from './RentalApplicationPage'
@@ -1119,7 +1123,7 @@ function LandingPage() {
               Explore Selling Kits <ArrowRight size={17} />
             </a>
           </div>
-          <span className="card-index">01 / 03</span>
+          <span className="card-index">01 / 05</span>
         </article>
 
         <article className="destination-card market-card">
@@ -1133,7 +1137,7 @@ function LandingPage() {
               Explore Second-Hand <ArrowRight size={17} />
             </Link>
           </div>
-          <span className="card-index">02 / 03</span>
+          <span className="card-index">02 / 05</span>
         </article>
 
         <article className="destination-card shops-card">
@@ -1147,7 +1151,7 @@ function LandingPage() {
               Explore Shops <ArrowRight size={17} />
             </Link>
           </div>
-          <span className="card-index">03 / 04</span>
+          <span className="card-index">03 / 05</span>
         </article>
 
         <article className="destination-card laundry-card">
@@ -1161,7 +1165,21 @@ function LandingPage() {
               Book Laundry <ArrowRight size={17} />
             </Link>
           </div>
-          <span className="card-index">04 / 04</span>
+          <span className="card-index">04 / 05</span>
+        </article>
+
+        <article className="destination-card mikrotik-card">
+          <img src="/images/Electric Blue Diagonal Techscape.png" alt="Professional Wi-Fi routers and wireless network infrastructure" loading="eager" decoding="async" fetchPriority="high" width="640" height="480" />
+          <div className="card-shade mikrotik-card-shade" />
+          <div className="destination-content">
+            <span className="destination-tag"><Wifi size={14} /> Wi-Fi Management</span>
+            <h2>MikroTik<br /><em>Management</em></h2>
+            <p>Manage Wi-Fi hotspots, internet packages, routers, customers and M-PESA payments from one powerful platform.</p>
+            <Link className="destination-button mikrotik-button" to="/mikrotik-management">
+              MikroTik Management <ArrowRight size={17} />
+            </Link>
+          </div>
+          <span className="card-index">05 / 05</span>
         </article>
       </section>
 
@@ -1175,7 +1193,7 @@ function LandingPage() {
 
     <footer id="about" className="landing-footer">
       <Link to="/" className="footer-brand" aria-label="MATRIX home"><SiteImage slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" /></Link>
-      <p><i />Two Amazing Shopping Experiences.<br />One Powerful Platform.<i /></p>
+      <p><i />Five Connected Experiences.<br />One Powerful Platform.<i /></p>
       <div className="footer-right">
         <div className="footer-contact-links">{publicFooterSocial.contactEmail && <a href={`mailto:${publicFooterSocial.contactEmail}`}><Mail size={14} />{publicFooterSocial.contactEmail}</a>}{publicFooterSocial.contactPhone && <a href={`tel:${publicFooterSocial.contactPhone}`}><Phone size={14} />{publicFooterSocial.contactPhone}</a>}</div>
         <div className="footer-social" role="group" aria-label="MATRIX social networks">
@@ -1560,6 +1578,32 @@ export function App() {
     <Route path="/kits/products/:slug" element={<KitsProductDetailPage />} />
     <Route path="/kits/*" element={<KitsPage />} />
     <Route path="/marketplace" element={<MarketplaceHome />} />
+    <Route path="/mikrotik-management" element={<MatrixPlatformLandingPage />} />
+    <Route path="/features" element={<MatrixPlatformFeaturesPage />} />
+    <Route path="/how-it-works" element={<MatrixPlatformHowItWorksPage />} />
+    <Route path="/pricing" element={<MatrixPlatformPricingPage />} />
+    <Route path="/security" element={<MatrixPlatformSecurityPage />} />
+    <Route path="/faq" element={<MatrixPlatformFaqPage />} />
+    <Route path="/matrix-platform/features" element={<MatrixPlatformFeaturesPage />} />
+    <Route path="/matrix-platform/how-it-works" element={<MatrixPlatformHowItWorksPage />} />
+    <Route path="/matrix-platform/pricing" element={<MatrixPlatformPricingPage />} />
+    <Route path="/matrix-platform/security" element={<MatrixPlatformSecurityPage />} />
+    <Route path="/matrix-platform/faqs" element={<MatrixPlatformFaqPage />} />
+    <Route path="/matrix-register" element={<MatrixRegisterPage />} />
+    <Route path="/matrix-login" element={<MatrixLoginPage />} />
+    <Route path="/matrix-portal" element={<MatrixOwnerPortal />} />
+    <Route path="/matrix-portal/network-discovery" element={<MatrixNetworkDiscoveryPage mode="owner" />} />
+    <Route path="/matrix-portal/router-detection" element={<MatrixNetworkDiscoveryPage mode="owner" />} />
+    <Route path="/matrix-portal/*" element={<MatrixOwnerPortal />} />
+    <Route path="/matrix-staff/network-discovery" element={<MatrixNetworkDiscoveryPage mode="staff" />} />
+    <Route path="/matrix-staff/router-detection" element={<MatrixNetworkDiscoveryPage mode="staff" />} />
+    <Route path="/matrix-staff" element={<MatrixStaffPortal />} />
+    <Route path="/matrix-staff/*" element={<MatrixStaffPortal />} />
+    <Route path="/matrix-admin" element={<MatrixAdminPortal />} />
+    <Route path="/matrix-admin/network-discovery" element={<MatrixNetworkDiscoveryPage mode="admin" />} />
+    <Route path="/matrix-admin/router-detection" element={<MatrixNetworkDiscoveryPage mode="admin" />} />
+    <Route path="/matrix-admin/*" element={<MatrixAdminPortal />} />
+    <Route path="/wifi-portal/:businessSlug" element={<MatrixCaptivePortal />} />
     <Route path="/laundry" element={<LaundryHomePage />} />
     <Route path="/laundry/services" element={<LaundryServicesPage />} />
     <Route path="/laundry/pricing" element={<LaundryPricingPage />} />
@@ -1590,6 +1634,7 @@ export function App() {
     <Route path="/rental-shop/apply" element={<RentalApplicationPage />} />
     <Route path="/rental-shop/products/new" element={<RentalProductCreatePage />} />
     <Route path="/rental-shop" element={<RentalShopHomePage />} />
+    <Route path="/rental-shop/rental-products" element={<RentalShopHomePage rentalOnly />} />
     <Route path="/rental-seller" element={<RentalSellerPortalPage />} />
     <Route path="/rental-shop/seller" element={<Navigate to="/rental-seller" replace />} />
     <Route path="/marketplace/shop-owner/login" element={<Navigate to="/rental-shop/signin" replace />} />

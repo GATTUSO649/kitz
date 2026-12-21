@@ -1,9 +1,11 @@
-import { and, asc, count, desc, eq, gte, gt, ilike, inArray, isNull, lte, lt, or, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gte, gt, ilike, inArray, isNull, lte, lt, ne, or, sql } from 'drizzle-orm'
 import { Router } from 'express'
+import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
 import { createSecurityRateLimiter } from '../../security/distributed-rate-limit.js'
 import { database } from '../../database/connection.js'
-import { marketplaceAdminUsers, marketplaceCategories, marketplaceContactUnlocks, marketplaceCounties, marketplacePayments, marketplaceProductImages, marketplaceProductReports, marketplaceProductReviews, marketplaceProductViews, marketplaceProducts, marketplaceSellers, marketplaceSettings, marketplaceShopCategories, marketplaceShops, marketplaceSubcategories } from '../../database/schema.js'
+import { safeDatabaseError } from '../../database/diagnostics.js'
+import { marketplaceAdminUsers, marketplaceCategories, marketplaceContactUnlocks, marketplaceCounties, marketplacePayments, marketplaceProductImages, marketplaceProductRentalRequests, marketplaceProductReports, marketplaceProductReviews, marketplaceProductViews, marketplaceProducts, marketplaceSellers, marketplaceSettings, marketplaceShopCategories, marketplaceShops, marketplaceSubcategories } from '../../database/schema.js'
 import { hashSecret, parseMarketplaceFeeRanges, resolveFeeForPrice } from './security.js'
 import { parseMarketplaceSocialLinks } from './social-links.js'
 import { enqueueMarketplaceEmail } from '../email/outbox.js'
@@ -14,6 +16,93 @@ const productViewLimiter = createSecurityRateLimiter('marketplace.product-view',
 const productReportLimiter = createSecurityRateLimiter('marketplace.product-report', { windowMs: 60 * 60_000, limit: 5 })
 const productShareImageLimiter = createSecurityRateLimiter('marketplace.product-share-image', { windowMs: 60_000, limit: 12 })
 const productSearchLimiter = createSecurityRateLimiter('marketplace.product-search', { windowMs: 60_000, limit: 30 })
+const rentalRequestLimiter = createSecurityRateLimiter('marketplace.rental-request', { windowMs: 15 * 60_000, limit: 10 })
+
+const rentalRequestSchema = z.object({
+  productSlug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(180),
+  customerName: z.string().trim().min(2).max(160),
+  customerPhone: z.string().trim().min(7).max(16),
+  customerEmail: z.string().trim().email().max(254).optional(),
+  county: z.string().trim().max(100).optional(),
+  town: z.string().trim().max(100).optional(),
+  area: z.string().trim().max(160).optional(),
+  startAt: z.string().datetime(),
+  endAt: z.string().datetime(),
+  quantity: z.number().int().min(1).max(5).default(1),
+  notes: z.string().trim().max(2000).optional(),
+}).refine((value) => new Date(value.endAt).getTime() > new Date(value.startAt).getTime(), { message: 'End date must be after start date.', path: ['endAt'] })
+
+marketplaceRouter.post('/rental-requests', rentalRequestLimiter, async (request, response, next) => {
+  if (!database) return response.status(503).json({ error: { code: 'RENTAL_REQUESTS_UNAVAILABLE', message: 'Rental requests are temporarily unavailable.' } })
+  const input = rentalRequestSchema.safeParse(request.body)
+  if (!input.success) return response.status(400).json({ error: { code: 'INVALID_RENTAL_REQUEST', message: 'Check the rental dates and customer details.', details: input.error.issues } })
+  try {
+    const [product] = await database.select({
+      id: marketplaceProducts.id,
+      shopId: marketplaceProducts.shopId,
+      priceKes: marketplaceProducts.priceKes,
+      rentalAvailable: marketplaceProducts.rentalAvailable,
+      rentalDailyRateKes: marketplaceProducts.rentalDailyRateKes,
+      rentalAvailableFrom: marketplaceProducts.rentalAvailableFrom,
+      rentalAvailableTo: marketplaceProducts.rentalAvailableTo,
+      status: marketplaceProducts.status,
+      expiresAt: marketplaceProducts.expiresAt,
+    }).from(marketplaceProducts).where(and(eq(marketplaceProducts.slug, input.data.productSlug), eq(marketplaceProducts.status, 'published'), eq(marketplaceProducts.rentalAvailable, true), gt(marketplaceProducts.expiresAt, new Date()))).limit(1)
+    if (!product?.shopId || !product.rentalAvailable) return response.status(404).json({ error: { code: 'RENTAL_PRODUCT_NOT_FOUND', message: 'This rental product is not available.' } })
+
+    const startAt = new Date(input.data.startAt)
+    const endAt = new Date(input.data.endAt)
+    if (product.rentalAvailableFrom && startAt < product.rentalAvailableFrom) return response.status(409).json({ error: { code: 'RENTAL_DATES_UNAVAILABLE', message: 'The rental period starts before this product is available.' } })
+    if (product.rentalAvailableTo && endAt > product.rentalAvailableTo) return response.status(409).json({ error: { code: 'RENTAL_DATES_UNAVAILABLE', message: 'The rental period extends beyond this product availability.' } })
+    const [conflict] = await database.select({ id: marketplaceProductRentalRequests.id })
+      .from(marketplaceProductRentalRequests)
+      .where(and(
+        eq(marketplaceProductRentalRequests.productId, product.id),
+        inArray(marketplaceProductRentalRequests.status, ['pending', 'accepted', 'active']),
+        lt(marketplaceProductRentalRequests.startAt, endAt),
+        gt(marketplaceProductRentalRequests.endAt, startAt),
+      )).limit(1)
+    if (conflict) return response.status(409).json({ error: { code: 'RENTAL_DATES_UNAVAILABLE', message: 'This product is unavailable for part or all of the selected rental period.' } })
+
+    const days = Math.max(1, Math.ceil((endAt.getTime() - startAt.getTime()) / 86_400_000))
+    const dailyRateKes = product.rentalDailyRateKes ?? product.priceKes
+    const estimatedTotalKes = dailyRateKes * days * input.data.quantity
+    const reference = `RR-${randomBytes(7).toString('hex').toUpperCase()}`
+    const [requestRow] = await database.insert(marketplaceProductRentalRequests).values({
+      reference,
+      productId: product.id,
+      shopId: product.shopId,
+      customerName: input.data.customerName,
+      customerPhone: input.data.customerPhone,
+      customerEmail: input.data.customerEmail,
+      county: input.data.county,
+      town: input.data.town,
+      area: input.data.area,
+      startAt,
+      endAt,
+      quantity: input.data.quantity,
+      dailyRateKes,
+      estimatedTotalKes,
+      notes: input.data.notes,
+      status: 'pending',
+    }).returning({ reference: marketplaceProductRentalRequests.reference, status: marketplaceProductRentalRequests.status, estimatedTotalKes: marketplaceProductRentalRequests.estimatedTotalKes })
+    response.status(201).json({ data: { ...requestRow, startAt: startAt.toISOString(), endAt: endAt.toISOString(), quantity: input.data.quantity } })
+  } catch (error) {
+    if (safeDatabaseError(error)?.failureKind === 'missing_relation') return response.status(503).json({ error: { code: 'RENTAL_REQUESTS_NOT_MIGRATED', message: 'Rental requests are not enabled until the database migration is approved and applied.' } })
+    next(error)
+  }
+})
+
+marketplaceRouter.get('/rental-requests/:reference/status', async (request, response, next) => {
+  const reference = z.string().regex(/^RR-[A-F0-9]{14}$/).safeParse(request.params.reference)
+  if (!reference.success) return response.status(404).json({ error: { code: 'RENTAL_REQUEST_NOT_FOUND', message: 'Rental request not found.' } })
+  if (!database) return response.status(503).json({ error: { code: 'RENTAL_REQUESTS_UNAVAILABLE', message: 'Rental requests are temporarily unavailable.' } })
+  try {
+    const [row] = await database.select({ reference: marketplaceProductRentalRequests.reference, status: marketplaceProductRentalRequests.status, startAt: marketplaceProductRentalRequests.startAt, endAt: marketplaceProductRentalRequests.endAt, estimatedTotalKes: marketplaceProductRentalRequests.estimatedTotalKes, sellerResponse: marketplaceProductRentalRequests.sellerResponse }).from(marketplaceProductRentalRequests).where(eq(marketplaceProductRentalRequests.reference, reference.data)).limit(1)
+    if (!row) return response.status(404).json({ error: { code: 'RENTAL_REQUEST_NOT_FOUND', message: 'Rental request not found.' } })
+    response.json({ data: row })
+  } catch (error) { next(error) }
+})
 
 marketplaceRouter.get('/settings/footer-social-links', async (_request, response, next) => {
   if (!database) {
@@ -286,6 +375,7 @@ marketplaceRouter.get('/products/:slug/images/:imageIndex/share', productShareIm
 const rentalShopProductQuery = z.object({
   q: z.string().trim().max(120).optional(),
   category: z.string().trim().max(120).optional(),
+  rentalOnly: z.enum(['true', 'false']).optional().default('false'),
   page: z.coerce.number().int().min(1).max(100_000).default(1),
   limit: z.coerce.number().int().min(1).max(48).default(24),
 })
@@ -295,8 +385,9 @@ marketplaceRouter.get('/rental-shop/products', productSearchLimiter, async (requ
   if (!parsed.success) return response.status(400).json({ error: { code: 'INVALID_QUERY', message: 'Rental shop product filters are invalid.' } })
   if (!database) return response.status(503).json({ error: { code: 'MARKETPLACE_UNAVAILABLE', message: 'Rental shop products are temporarily unavailable.' } })
   try {
-    const { q, category, page, limit } = parsed.data
+    const { q, category, rentalOnly, page, limit } = parsed.data
     const conditions = [eq(marketplaceProducts.status, 'published'), gt(marketplaceProducts.expiresAt, new Date()), eq(marketplaceShops.status, 'active')]
+    if (rentalOnly === 'true') conditions.push(eq(marketplaceProducts.rentalAvailable, true))
     if (q) conditions.push(or(ilike(marketplaceProducts.title, `%${q}%`), ilike(marketplaceProducts.description, `%${q}%`), ilike(marketplaceShops.name, `%${q}%`))!)
     if (category) conditions.push(eq(marketplaceCategories.slug, category))
     const where = and(...conditions)
@@ -315,12 +406,20 @@ marketplaceRouter.get('/rental-shop/products', productSearchLimiter, async (requ
         publishedAt: marketplaceProducts.publishedAt,
         category: marketplaceCategories.name,
         categorySlug: marketplaceCategories.slug,
+        subcategory: sql<string | null>`case when ${marketplaceSubcategories.name} is null then null else ${marketplaceSubcategories.name} end`,
+        specifications: marketplaceProducts.specifications,
+        sellerWhatsapp: marketplaceSellers.whatsapp,
         county: marketplaceCounties.name,
         town: marketplaceSellers.town,
+        rentalAvailable: marketplaceProducts.rentalAvailable,
+        rentalDailyRateKes: marketplaceProducts.rentalDailyRateKes,
+        rentalAvailableFrom: marketplaceProducts.rentalAvailableFrom,
+        rentalAvailableTo: marketplaceProducts.rentalAvailableTo,
         shopName: marketplaceShops.name,
         shopSlug: marketplaceShops.slug,
       }).from(marketplaceProducts)
         .innerJoin(marketplaceCategories, eq(marketplaceProducts.categoryId, marketplaceCategories.id))
+        .leftJoin(marketplaceSubcategories, eq(marketplaceProducts.subcategoryId, marketplaceSubcategories.id))
         .innerJoin(marketplaceSellers, eq(marketplaceProducts.sellerId, marketplaceSellers.id))
         .innerJoin(marketplaceCounties, eq(marketplaceSellers.countyId, marketplaceCounties.id))
         .innerJoin(marketplaceShops, eq(marketplaceProducts.shopId, marketplaceShops.id))
@@ -333,18 +432,28 @@ marketplaceRouter.get('/rental-shop/products', productSearchLimiter, async (requ
       database.selectDistinct({ name: marketplaceCategories.name }).from(marketplaceProducts)
         .innerJoin(marketplaceCategories, eq(marketplaceProducts.categoryId, marketplaceCategories.id))
         .innerJoin(marketplaceShops, eq(marketplaceProducts.shopId, marketplaceShops.id))
-        .where(and(eq(marketplaceProducts.status, 'published'), gt(marketplaceProducts.expiresAt, new Date()), eq(marketplaceShops.status, 'active'), eq(marketplaceCategories.active, true)))
+        .where(and(eq(marketplaceProducts.status, 'published'), ...(rentalOnly === 'true' ? [eq(marketplaceProducts.rentalAvailable, true)] : []), gt(marketplaceProducts.expiresAt, new Date()), eq(marketplaceShops.status, 'active'), eq(marketplaceCategories.active, true)))
         .orderBy(asc(marketplaceCategories.name)),
     ])
     const images = products.length ? await database.select({ productId: marketplaceProductImages.productId, imageUrl: marketplaceProductImages.imageUrl, isPrimary: marketplaceProductImages.isPrimary, sortOrder: marketplaceProductImages.sortOrder })
       .from(marketplaceProductImages).where(inArray(marketplaceProductImages.productId, products.map((product) => product.id)))
       .orderBy(desc(marketplaceProductImages.isPrimary), asc(marketplaceProductImages.sortOrder)) : []
     const imageByProduct = new Map<string, string>()
-    for (const image of images) if (!imageByProduct.has(image.productId)) imageByProduct.set(image.productId, marketplaceImageDeliveryUrl(image.imageUrl, 640))
+    const imagesByProduct = new Map<string, { imageUrl: string; isPrimary: boolean; sortOrder: number }[]>()
+    for (const image of images) {
+      if (!imageByProduct.has(image.productId)) imageByProduct.set(image.productId, marketplaceImageDeliveryUrl(image.imageUrl, 640))
+      const list = imagesByProduct.get(image.productId) ?? []
+      list.push({ imageUrl: marketplaceImageDeliveryUrl(image.imageUrl, 640), isPrimary: image.isPrimary, sortOrder: image.sortOrder })
+      imagesByProduct.set(image.productId, list)
+    }
     const total = Number(totalRows[0]?.total ?? 0)
     response.setHeader('Cache-Control', 'no-store')
-    response.json({ data: products.map(({ id, ...product }) => ({ ...product, imageUrl: imageByProduct.get(id) ?? null })), categories: categoryRows.map(({ name }) => name), pagination: { page, limit, total, hasMore: offset + products.length < total } })
-  } catch (error) { next(error) }
+    response.json({ data: products.map(({ id, ...product }) => ({ ...product, imageUrl: imageByProduct.get(id) ?? null, images: imagesByProduct.get(id) ?? [] })), categories: categoryRows.map(({ name }) => name), pagination: { page, limit, total, hasMore: offset + products.length < total } })
+  } catch (error) {
+    const dbError = safeDatabaseError(error)
+    if (dbError?.failureKind === 'missing_relation' || dbError?.code === '42703') return response.status(200).json({ data: [], categories: [], pagination: { page: parsed.data.page, limit: parsed.data.limit, total: 0, hasMore: false } })
+    next(error)
+  }
 })
 
 marketplaceRouter.get('/shops', async (_request, response, next) => {
@@ -408,13 +517,22 @@ marketplaceRouter.get('/shops/:slug/products', async (request, response, next) =
       condition: marketplaceProducts.condition,
       priceKes: marketplaceProducts.priceKes,
       negotiable: marketplaceProducts.negotiable,
+      rentalAvailable: marketplaceProducts.rentalAvailable,
+      rentalDailyRateKes: marketplaceProducts.rentalDailyRateKes,
+      rentalAvailableFrom: marketplaceProducts.rentalAvailableFrom,
+      rentalAvailableTo: marketplaceProducts.rentalAvailableTo,
       featured: marketplaceProducts.featured,
       publishedAt: marketplaceProducts.publishedAt,
       category: marketplaceCategories.name,
+      categorySlug: marketplaceCategories.slug,
+      subcategory: sql<string | null>`case when ${marketplaceSubcategories.name} is null then null else ${marketplaceSubcategories.name} end`,
+      specifications: marketplaceProducts.specifications,
+      sellerWhatsapp: marketplaceSellers.whatsapp,
       county: marketplaceCounties.name,
       town: marketplaceSellers.town,
     }).from(marketplaceProducts)
       .innerJoin(marketplaceCategories, eq(marketplaceProducts.categoryId, marketplaceCategories.id))
+      .leftJoin(marketplaceSubcategories, eq(marketplaceProducts.subcategoryId, marketplaceSubcategories.id))
       .innerJoin(marketplaceSellers, eq(marketplaceProducts.sellerId, marketplaceSellers.id))
       .innerJoin(marketplaceCounties, eq(marketplaceSellers.countyId, marketplaceCounties.id))
       .where(and(eq(marketplaceProducts.shopId, shop.id), eq(marketplaceProducts.status, 'published'), gt(marketplaceProducts.expiresAt, new Date())))
@@ -424,10 +542,20 @@ marketplaceRouter.get('/shops/:slug/products', async (request, response, next) =
       .where(inArray(marketplaceProducts.reference, products.map((product) => product.reference)))
       .orderBy(desc(marketplaceProductImages.isPrimary), asc(marketplaceProductImages.sortOrder)) : []
     const imageByReference = new Map<string, string>()
-    for (const image of images) if (!imageByReference.has(image.productReference)) imageByReference.set(image.productReference, marketplaceImageDeliveryUrl(image.imageUrl, 640))
+    const imagesByReference = new Map<string, { imageUrl: string; isPrimary: boolean; sortOrder: number }[]>()
+    for (const image of images) {
+      if (!imageByReference.has(image.productReference)) imageByReference.set(image.productReference, marketplaceImageDeliveryUrl(image.imageUrl, 640))
+      const list = imagesByReference.get(image.productReference) ?? []
+      list.push({ imageUrl: marketplaceImageDeliveryUrl(image.imageUrl, 640), isPrimary: image.isPrimary, sortOrder: image.sortOrder })
+      imagesByReference.set(image.productReference, list)
+    }
     response.setHeader('Cache-Control', 'no-store')
-    response.json({ data: products.map((product) => ({ ...product, imageUrl: imageByReference.get(product.reference) ?? null })) })
-  } catch (error) { next(error) }
+    response.json({ data: products.map((product) => ({ ...product, imageUrl: imageByReference.get(product.reference) ?? null, images: imagesByReference.get(product.reference) ?? [] })) })
+  } catch (error) {
+    const dbError = safeDatabaseError(error)
+    if (dbError?.failureKind === 'missing_relation' || dbError?.code === '42703') return response.status(200).json({ data: [] })
+    next(error)
+  }
 })
 
 marketplaceRouter.post('/products/:slug/views', productViewLimiter, async (request, response) => {

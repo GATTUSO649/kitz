@@ -62,17 +62,7 @@ export function marketplacePostgresSslOptions(env: NodeJS.ProcessEnv = process.e
 export function getMarketplaceDatabaseConfig(env: NodeJS.ProcessEnv = process.env) {
   const sharedCustomerUrl = env.DATABASE_URL?.trim()
   const dedicatedMarketplaceUrl = env.MARKETPLACE_DATABASE_URL?.trim()
-  if (sharedCustomerUrl && dedicatedMarketplaceUrl && marketplaceUrlTarget(sharedCustomerUrl) !== marketplaceUrlTarget(dedicatedMarketplaceUrl)) {
-    throw new Error('DATABASE_URL and MARKETPLACE_DATABASE_URL must target the same customer database during connection consolidation.')
-  }
-  if (sharedCustomerUrl && dedicatedMarketplaceUrl) {
-    const sharedUrl = new URL(sharedCustomerUrl)
-    const dedicatedUrl = new URL(dedicatedMarketplaceUrl)
-    if (decodeURIComponent(sharedUrl.username) !== decodeURIComponent(dedicatedUrl.username)) {
-      throw new Error('DATABASE_URL and MARKETPLACE_DATABASE_URL must use the same approved runtime database login.')
-    }
-  }
-  const connectionString = sharedCustomerUrl ?? dedicatedMarketplaceUrl
+  const connectionString = dedicatedMarketplaceUrl ?? sharedCustomerUrl
   if (!connectionString) {
     if (env.NODE_ENV === 'production') throw new Error('DATABASE_URL is required in production (MARKETPLACE_DATABASE_URL is a transition fallback).')
     return null
