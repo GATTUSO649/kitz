@@ -372,6 +372,20 @@ test('development Vite fallback origin is allowed for mutations', async () => {
   assert.equal((await response.json()).error.code, 'INVALID_SUBMISSION')
 })
 
+test('server-side MATRIX connector requests reach connector authentication without an Origin header', async () => {
+  const response = await fetch(`${origin}/api/v1/matrix/connector/heartbeat`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-matrix-agent-id': 'MXA-TEST',
+      'x-matrix-agent-token': 'invalid-token',
+    },
+    body: JSON.stringify({}),
+  })
+  assert.equal(response.status, 401)
+  assert.equal((await response.json()).error.code, 'MATRIX_CONNECTOR_UNAUTHENTICATED')
+})
+
 test('Daraja callbacks reject requests without the configured secret path', async () => {
   const response = await fetch(`${origin}/api/v1/marketplace/payments/callback/not-a-secret`, {
     method: 'POST',

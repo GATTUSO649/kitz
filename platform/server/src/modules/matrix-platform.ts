@@ -296,6 +296,74 @@ matrixPlatformDataRouter.post('/locations', requireMatrixSession, requireMatrixP
   } catch (error) { next(error) }
 })
 
+const routerPairSchema = z.object({ connectionMethod: z.enum(['agent', 'api', 'vpn']).default('agent') }).strict()
+matrixPlatformDataRouter.post('/routers/pair', requireMatrixSession, requireMatrixPermission('create'), async (request, response, next) => {
+  const parsed = routerPairSchema.safeParse(request.body)
+  if (!parsed.success) return response.status(400).json({ error: { code: 'INVALID_MATRIX_ROUTER_PAIR', message: 'Select a valid connection method.' } })
+  if (!database) return
+  try {
+    const session = currentMatrixSession(response)
+    if (!session.businessId) return response.status(404).json({ error: { code: 'MATRIX_BUSINESS_REQUIRED', message: 'A business profile is required.' } })
+    const [router] = await database.insert(matrixPlatformRouters).values({ businessId: session.businessId, name: 'Pending router discovery', connectionMethod: parsed.data.connectionMethod, status: 'offline' }).returning()
+    if (!router) throw new Error('MATRIX router pairing failed.')
+    let credentials: { agentId: string; enrollmentToken: string } | null = null
+    if (parsed.data.connectionMethod === 'agent') {
+      const agentId = `MXA-${randomBytes(12).toString('hex').toUpperCase()}`
+      const enrollmentToken = randomBytes(32).toString('base64url')
+      await database.insert(matrixRouterAgents).values({ businessId: session.businessId, routerId: router.id, agentId, tokenHash: tokenHash(enrollmentToken), status: 'pending' })
+      credentials = { agentId, enrollmentToken }
+    }
+    await database.insert(matrixRouterEvents).values({ businessId: session.businessId, routerId: router.id, eventType: 'connector.pairing_created', payload: { connectionMethod: parsed.data.connectionMethod }, severity: 'info' })
+    response.status(201).json({ data: { router, credentials } })
+  } catch (error) { next(error) }
+})
+
+matrixPlatformDataRouter.get('/routers/discovered', requireMatrixSession, async (_request, response, next) => {
+  if (!database) return
+  try {
+    const session = currentMatrixSession(response)
+    if (!session.businessId) return response.status(404).json({ error: { code: 'MATRIX_BUSINESS_REQUIRED', message: 'A business profile is required.' } })
+    const pendingRouters = await database.select().from(matrixPlatformRouters).where(and(eq(matrixPlatformRouters.businessId, session.businessId), eq(matrixPlatformRouters.name, 'Pending router discovery')))
+    const candidates: Array<{ routerId: string; candidateId: string; name: string; model: string | null; routerosVersion: string | null; managementAddress: string | null; source: string; status: string; connectionMethod: string }> = []
+    for (const router of pendingRouters) {
+      const [snapshot] = await database.select({ payload: matrixRouterSnapshots.payload }).from(matrixRouterSnapshots).where(and(eq(matrixRouterSnapshots.businessId, session.businessId), eq(matrixRouterSnapshots.routerId, router.id), eq(matrixRouterSnapshots.snapshotType, 'router'))).orderBy(desc(matrixRouterSnapshots.collectedAt)).limit(1)
+      const payload = snapshot?.payload ?? {}
+      const detected = Array.isArray(payload.detectedRouters) ? payload.detectedRouters.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object' && !Array.isArray(item))) : []
+      const routerEvidence = payload.router && typeof payload.router === 'object' && !Array.isArray(payload.router) ? payload.router as Record<string, unknown> : null
+      const evidence = detected.length ? detected : routerEvidence ? [routerEvidence] : []
+      evidence.forEach((item, index) => candidates.push({
+        routerId: router.id,
+        candidateId: `${router.id}:${index}`,
+        name: typeof item.name === 'string' ? item.name : typeof item.identity === 'string' ? item.identity : typeof item.hostname === 'string' ? item.hostname : 'MikroTik router',
+        model: typeof item.model === 'string' ? item.model : null,
+        routerosVersion: typeof item.routerosVersion === 'string' ? item.routerosVersion : null,
+        managementAddress: typeof item.managementAddress === 'string' ? item.managementAddress : typeof item.address === 'string' ? item.address : null,
+        source: typeof item.source === 'string' ? item.source : 'routeros',
+        status: router.status,
+        connectionMethod: router.connectionMethod,
+      }))
+    }
+    response.json({ data: candidates })
+  } catch (error) { next(error) }
+})
+
+const routerConfirmSchema = z.object({ name: z.string().trim().min(2).max(160), model: z.string().trim().max(120).nullable().optional(), routerosVersion: z.string().trim().max(80).nullable().optional(), managementAddress: z.string().trim().max(240).nullable().optional() }).strict()
+matrixPlatformDataRouter.patch('/routers/:id/confirm-discovery', requireMatrixSession, requireMatrixPermission('edit'), async (request, response, next) => {
+  const parsed = routerConfirmSchema.safeParse(request.body)
+  if (!parsed.success) return response.status(400).json({ error: { code: 'INVALID_MATRIX_ROUTER_CONFIRMATION', message: 'Confirm the discovered router details.' } })
+  if (!database) return
+  try {
+    const session = currentMatrixSession(response)
+    if (!session.businessId) return response.status(404).json({ error: { code: 'MATRIX_BUSINESS_REQUIRED', message: 'A business profile is required.' } })
+    const [router] = await database.select().from(matrixPlatformRouters).where(and(eq(matrixPlatformRouters.id, String(request.params.id ?? '')), eq(matrixPlatformRouters.businessId, session.businessId), eq(matrixPlatformRouters.name, 'Pending router discovery'))).limit(1)
+    if (!router) return response.status(404).json({ error: { code: 'MATRIX_DISCOVERED_ROUTER_NOT_FOUND', message: 'Discovered router not found.' } })
+    if (router.status !== 'online') return response.status(409).json({ error: { code: 'MATRIX_ROUTER_NOT_CONNECTED', message: 'Wait for the MATRIX Connector heartbeat before confirming this router.' } })
+    const [updated] = await database.update(matrixPlatformRouters).set({ name: parsed.data.name, model: parsed.data.model ?? undefined, routerosVersion: parsed.data.routerosVersion ?? undefined, managementAddress: parsed.data.managementAddress ?? undefined, lastError: null, updatedAt: new Date() }).where(eq(matrixPlatformRouters.id, router.id)).returning()
+    await database.insert(matrixRouterEvents).values({ businessId: session.businessId, routerId: router.id, eventType: 'router.registration_confirmed', payload: { source: 'discovery', name: parsed.data.name }, severity: 'info' })
+    response.json({ data: updated })
+  } catch (error) { next(error) }
+})
+
 const routerSchema = z.object({ name: z.string().trim().min(2).max(160), model: z.string().trim().max(120).optional(), routerosVersion: z.string().trim().max(80).optional(), locationId: z.string().uuid().optional(), managementAddress: z.string().trim().max(240).optional(), connectionMethod: z.enum(['agent', 'api', 'vpn']).default('agent') }).strict()
 matrixPlatformDataRouter.get('/routers', requireMatrixSession, async (_request, response, next) => {
   if (!database) return
@@ -551,7 +619,7 @@ matrixPlatformDataRouter.get('/payments', requireMatrixSession, async (_request,
   try {
     const session = currentMatrixSession(response)
     if (!session.businessId) return response.status(404).json({ error: { code: 'MATRIX_BUSINESS_REQUIRED', message: 'A business profile is required.' } })
-    const payments = await database.select().from(matrixPlatformPayments).where(eq(matrixPlatformPayments.businessId, session.businessId)).orderBy(desc(matrixPlatformPayments.createdAt))
+    const payments = await database.select().from(matrixPlatformPayments).where(and(eq(matrixPlatformPayments.businessId, session.businessId), eq(matrixPlatformPayments.status, 'succeeded'))).orderBy(desc(matrixPlatformPayments.createdAt))
     response.json({ data: payments.map((payment) => ({ ...payment, callbackPayload: undefined, checkoutRequestId: undefined, merchantRequestId: undefined })) })
   } catch (error) { next(error) }
 })
@@ -670,7 +738,7 @@ matrixPlatformDataRouter.get('/reports', requireMatrixSession, async (_request, 
     const [customerCount, sessionCount, paymentCount] = await Promise.all([
       database.select({ value: count() }).from(matrixPlatformCustomers).where(eq(matrixPlatformCustomers.businessId, session.businessId)),
       database.select({ value: count() }).from(matrixPlatformHotspotSessions).where(eq(matrixPlatformHotspotSessions.businessId, session.businessId)),
-      database.select({ value: count() }).from(matrixPlatformPayments).where(and(eq(matrixPlatformPayments.businessId, session.businessId), eq(matrixPlatformPayments.purpose, 'hotspot'))),
+      database.select({ value: count() }).from(matrixPlatformPayments).where(and(eq(matrixPlatformPayments.businessId, session.businessId), eq(matrixPlatformPayments.purpose, 'hotspot'), eq(matrixPlatformPayments.status, 'succeeded'))),
     ])
     response.json({ data: { customers: customerCount[0]?.value ?? 0, sessions: sessionCount[0]?.value ?? 0, payments: paymentCount[0]?.value ?? 0 } })
   } catch (error) { next(error) }

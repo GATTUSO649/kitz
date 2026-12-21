@@ -8,7 +8,7 @@ import './network-discovery.css'
 type MatrixSession = { accountId: string; name: string; email: string; role: string; businessId: string | null; businessName: string | null; businessStatus: string | null }
 
 const ownerModules = [
-  ['dashboard', 'Dashboard', LayoutDashboard], ['subscription', 'My Subscription', CreditCard], ['business', 'My Business', Building2], ['routers', 'My Routers', Router], ['detection', 'Network Discovery', Activity], ['packages', 'Hotspot Packages', Package], ['customers', 'Customers', Users], ['sessions', 'Live Sessions', Activity], ['vouchers', 'Vouchers', TicketCheck], ['payments', 'Payments', ReceiptText], ['locations', 'Locations', MapPin], ['reports', 'Reports & Analytics', BarChart3], ['staff', 'Staff Management', Users], ['notifications', 'Notifications', Bell], ['settings', 'Settings', Settings], ['support', 'Help & Support', CircleHelp],
+  ['dashboard', 'Dashboard', LayoutDashboard], ['subscription', 'My Subscription', CreditCard], ['business', 'My Business', Building2], ['routers', 'My Routers', Router], ['detection', 'Network Discovery', Activity], ['portal', 'Captive Portal', Wifi], ['packages', 'Hotspot Packages', Package], ['customers', 'Customers', Users], ['sessions', 'Live Sessions', Activity], ['vouchers', 'Vouchers', TicketCheck], ['payments', 'Payments', ReceiptText], ['locations', 'Locations', MapPin], ['reports', 'Reports & Analytics', BarChart3], ['staff', 'Staff Management', Users], ['notifications', 'Notifications', Bell], ['settings', 'Settings', Settings], ['support', 'Help & Support', CircleHelp],
 ] as const
 
 async function matrixFetch<T>(path: string, init?: RequestInit): Promise<T> {
@@ -20,7 +20,7 @@ async function matrixFetch<T>(path: string, init?: RequestInit): Promise<T> {
 
 function MatrixPortalShell({ admin = false, staff = false, children }: { admin?: boolean; staff?: boolean; children: (active: string, session: MatrixSession | null) => ReactNode }) {
   const navigate = useNavigate()
-  const [searchParams, setSearchParams] = useSearchParams()
+  const [searchParams] = useSearchParams()
   const [session, setSession] = useState<MatrixSession | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -54,7 +54,7 @@ function MatrixPortalShell({ admin = false, staff = false, children }: { admin?:
     </header>
     <div className="rental-seller-layout">
       {menuOpen && <button className="rental-seller-menu-backdrop" type="button" aria-label="Close navigation menu" onClick={() => setMenuOpen(false)} />}
-      <aside className={`rental-seller-sidebar${menuOpen ? ' is-open' : ''}`} id="matrix-portal-navigation"><span className="rental-seller-section-label">{sectionLabel}</span><nav aria-label="MATRIX portal navigation">{modules.map(([id, label, Icon]) => <button type="button" key={id} className={active === id ? 'active' : ''} onClick={() => { setMenuOpen(false); if (id === 'detection') navigate(admin ? '/matrix-admin/network-discovery' : staff ? '/matrix-staff/network-discovery' : '/matrix-portal/network-discovery'); else setSearchParams({ section: id }) }}><Icon size={17} /><span>{label}</span></button>)}</nav><div className="rental-seller-sidebar-footer"><ShieldCheck size={16} /><span>{admin ? 'Super Admin account' : staff ? 'Authorized staff account' : 'Business owner account'}</span></div></aside>
+      <aside className={`rental-seller-sidebar${menuOpen ? ' is-open' : ''}`} id="matrix-portal-navigation"><span className="rental-seller-section-label">{sectionLabel}</span><nav aria-label="MATRIX portal navigation">{modules.map(([id, label, Icon]) => <button type="button" key={id} className={active === id ? 'active' : ''} onClick={() => { setMenuOpen(false); if (id === 'detection') navigate(admin ? '/matrix-admin/network-discovery' : staff ? '/matrix-staff/network-discovery' : '/matrix-portal/network-discovery'); else navigate(`${admin ? '/matrix-admin' : staff ? '/matrix-staff' : '/matrix-portal'}?section=${encodeURIComponent(id)}`) }}><Icon size={17} /><span>{label}</span></button>)}</nav><div className="rental-seller-sidebar-footer"><ShieldCheck size={16} /><span>{admin ? 'Super Admin account' : staff ? 'Authorized staff account' : 'Business owner account'}</span></div></aside>
       <section className="rental-seller-main">
         <div className="rental-seller-title"><div><span>{portalLabel}</span><h1>{admin ? 'Super Admin Dashboard' : staff ? 'Staff Dashboard' : 'Business Portal'}</h1></div></div>
         {loading ? <div className="rental-loading">Loading MATRIX PLATFORM...</div> : children(active, session)}
@@ -71,6 +71,11 @@ function MatrixTenantModule({ active }: { active: string }) {
   const [items, setItems] = useState<any[]>([])
   const [plans, setPlans] = useState<any[]>([])
   const [subscription, setSubscription] = useState<any>(null)
+  const [portalConfig, setPortalConfig] = useState<any>(null)
+  const [portalReadiness, setPortalReadiness] = useState<any>(null)
+  const [businessSlug, setBusinessSlug] = useState('')
+  const [discovered, setDiscovered] = useState<any[]>([])
+  const [selectedDiscovery, setSelectedDiscovery] = useState<any>(null)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [form, setForm] = useState<Record<string, string>>({})
@@ -84,11 +89,79 @@ function MatrixTenantModule({ active }: { active: string }) {
       else if (active === 'business') setItems(value ? [value] : [])
       else setItems(Array.isArray(value) ? value : [])
     }).catch((error) => setNotice(error instanceof Error ? error.message : 'Data unavailable.'))
+    if (active === 'routers') {
+      matrixFetch<any[]>('/api/v1/matrix/routers/discovered').then(setDiscovered).catch(() => setDiscovered([]))
+    }
+    if (active === 'portal') {
+      matrixFetch<any>('/api/v1/matrix/business').then(async (business) => {
+        const slug = String(business?.slug ?? '')
+        setBusinessSlug(slug)
+        if (!slug) return
+        const [config, readiness] = await Promise.all([
+          matrixFetch<any>(`/api/v1/matrix/portal/${encodeURIComponent(slug)}/config`).catch(() => null),
+          matrixFetch<any>(`/api/v1/matrix/portal/${encodeURIComponent(slug)}/readiness`).catch(() => null),
+        ])
+        setPortalConfig(config)
+        setPortalReadiness(readiness)
+        setForm({
+          enabled: config?.enabled ? 'true' : 'false',
+          externalLoginUrl: config?.externalLoginUrl ?? '',
+          loginMethod: config?.loginMethod ?? 'hotspot_user',
+          primaryColor: config?.primaryColor ?? '#0077cc',
+          welcomeMessage: config?.welcomeMessage ?? '',
+          supportPhone: config?.supportPhone ?? '',
+          supportEmail: config?.supportEmail ?? '',
+        })
+      }).catch((error) => setNotice(error instanceof Error ? error.message : 'Captive portal data unavailable.'))
+    }
     if (active === 'subscriptions' || active === 'subscription') {
       matrixFetch<any[]>('/api/v1/matrix/subscriptions/plans').then(setPlans).catch(() => setPlans([]))
       matrixFetch<any>('/api/v1/matrix/subscriptions/current').then(setSubscription).catch(() => setSubscription(null))
     }
   }, [active])
+
+  async function refreshRouterData() {
+    const [routers, candidates] = await Promise.all([
+      matrixFetch<any[]>('/api/v1/matrix/routers'),
+      matrixFetch<any[]>('/api/v1/matrix/routers/discovered'),
+    ])
+    setItems(routers)
+    setDiscovered(candidates)
+  }
+
+  async function discoverLocalRouters() {
+    setBusy(true)
+    setNotice('')
+    try {
+      const candidates = await matrixFetch<any[]>('/api/v1/matrix/routers/discovered')
+      setDiscovered(candidates)
+      setNotice(candidates.length ? `Found ${candidates.length} router candidate${candidates.length === 1 ? '' : 's'} from authorized connector evidence.` : 'No router candidates were reported by an authorized connector yet.')
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Local router discovery failed.') } finally { setBusy(false) }
+  }
+
+  async function pairRemoteRouter() {
+    setBusy(true)
+    setNotice('')
+    try {
+      const connectionMethod = form.connectionMethod || 'agent'
+      const result = await matrixFetch<{ router: any; credentials: { agentId: string; enrollmentToken: string } | null }>('/api/v1/matrix/routers/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ connectionMethod }) })
+      if (result.credentials) setNotice(`MATRIX Connector pair created. Agent ID: ${result.credentials.agentId}. One-time token: ${result.credentials.enrollmentToken}`)
+      else setNotice('Private VPN/API pairing created. Configure the secure tunnel and RouterOS API access before registration.')
+      await refreshRouterData()
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Remote router pairing failed.') } finally { setBusy(false) }
+  }
+
+  async function registerDiscoveredRouter() {
+    if (!selectedDiscovery) return
+    setBusy(true)
+    setNotice('')
+    try {
+      await matrixFetch(`/api/v1/matrix/routers/${encodeURIComponent(selectedDiscovery.routerId)}/confirm-discovery`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: selectedDiscovery.name, model: selectedDiscovery.model, routerosVersion: selectedDiscovery.routerosVersion, managementAddress: selectedDiscovery.managementAddress }) })
+      setSelectedDiscovery(null)
+      setNotice('Router registered from discovered evidence.')
+      await refreshRouterData()
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Router registration failed.') } finally { setBusy(false) }
+  }
 
   async function create() {
     setBusy(true)
@@ -98,8 +171,10 @@ function MatrixTenantModule({ active }: { active: string }) {
         await matrixFetch('/api/v1/matrix/business', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: form.name, businessType: form.businessType, phone: form.phone, email: form.email, county: form.county, town: form.town, country: form.country, captivePortalBranding: form.welcome ? { welcomeMessage: form.welcome } : undefined }) })
       } else if (active === 'locations') {
         await matrixFetch('/api/v1/matrix/locations', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: form.name, county: form.county, town: form.town, address: form.address }) })
-      } else if (active === 'routers') {
-        await matrixFetch('/api/v1/matrix/routers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: form.name, model: form.model, routerosVersion: form.routerosVersion, managementAddress: form.managementAddress, connectionMethod: form.connectionMethod || 'agent' }) })
+      } else if (active === 'portal') {
+        if (!businessSlug) throw new Error('Business portal slug is unavailable.')
+        await matrixFetch(`/api/v1/matrix/portal/${encodeURIComponent(businessSlug)}/config`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: form.enabled === 'true', externalLoginUrl: form.externalLoginUrl || null, loginMethod: form.loginMethod || 'hotspot_user', primaryColor: form.primaryColor || '#0077cc', welcomeMessage: form.welcomeMessage || null, supportPhone: form.supportPhone || null, supportEmail: form.supportEmail || null }) })
+        setNotice('Captive portal configuration saved.')
       } else if (active === 'packages') {
         await matrixFetch('/api/v1/matrix/packages', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: form.name, description: form.description, priceKes: Number(form.priceKes || 0), durationSeconds: Number(form.durationSeconds || 3600), downloadSpeedKbps: form.downloadSpeedKbps ? Number(form.downloadSpeedKbps) : null, uploadSpeedKbps: form.uploadSpeedKbps ? Number(form.uploadSpeedKbps) : null, deviceLimit: Number(form.deviceLimit || 1), status: 'active' }) })
       } else if (active === 'vouchers') {
@@ -110,7 +185,7 @@ function MatrixTenantModule({ active }: { active: string }) {
         setNotice('Staff membership created.')
       }
       setForm({})
-      if (active !== 'vouchers') setNotice('Saved successfully.')
+      if (!['vouchers', 'routers', 'portal'].includes(active)) setNotice('Saved successfully.')
       const endpoint = active === 'business' ? '/business' : active === 'locations' ? '/locations' : active === 'routers' ? '/routers' : active === 'packages' ? '/packages' : active === 'staff' ? '/staff' : null
       if (endpoint) {
         const value = await matrixFetch<any>(`/api/v1/matrix${endpoint}`)
@@ -131,9 +206,37 @@ function MatrixTenantModule({ active }: { active: string }) {
 
   if (active === 'subscription') return <section className="rental-shop-profile-panel"><header><span>MATRIX PLATFORM</span><h2>My Subscription</h2><p>Select a plan and review subscription status.</p></header>{notice && <div className="rental-note">{notice}</div>}<div className="rental-subscription-grid">{plans.map((plan) => <article className="rental-subscription-plan" key={plan.id}><header><div className="rental-plan-icon"><CreditCard size={22} /></div><div><span>{plan.code}</span><h2>{plan.name}</h2><p>Platform subscription</p></div></header><strong className="rental-plan-price">KSh {plan.monthlyPriceKes.toLocaleString('en-KE')}<small>/ month</small></strong><ul><li>Up to {plan.routerLimit} routers</li><li>Business management</li><li>Hotspot operations</li></ul><button type="button" className="rental-subscription-pay" disabled={busy} onClick={() => void selectPlan(plan.id)}>Select plan</button></article>)}</div>{subscription?.subscription && <p className="matrix-module-status">Current status: <b>{subscription.subscription.status}</b></p>}</section>
 
-  const hasForm = ['business', 'locations', 'routers', 'packages', 'vouchers', 'staff'].includes(active)
+  if (active === 'routers') return <section className="rental-shop-profile-panel"><header><span>MATRIX PLATFORM</span><h2>Connect MikroTik Router</h2><p>Discover a real router, select it, and confirm registration. Router details are populated from authorized connector evidence.</p></header>{notice && <div className="rental-note">{notice}</div>}
+    <div className="rental-seller-form">
+      <button type="button" disabled={busy} onClick={() => void discoverLocalRouters()}>{busy ? 'Discovering...' : 'Discover Local Routers'}</button>
+      <select value={form.connectionMethod ?? 'agent'} onChange={(e) => setForm({ ...form, connectionMethod: e.target.value })}><option value="agent">MATRIX Agent</option><option value="vpn">Secure VPN</option><option value="api">Secure RouterOS API</option></select>
+      <button type="button" disabled={busy} onClick={() => void pairRemoteRouter()}>{busy ? 'Pairing...' : 'Connect Remote Router'}</button>
+    </div>
+    <div className="matrix-module-status"><b>Local discovery</b> uses real evidence from an authorized MATRIX Connector. <b>Remote pairing</b> creates a secure connector identity without exposing RouterOS management ports.</div>
+    {discovered.length ? <section className="matrix-discovery-section"><header className="matrix-discovery-section-header"><div className="matrix-discovery-section-title"><Router size={18} /><h2>Discovered Routers</h2></div><span>{discovered.length}</span></header><div className="matrix-discovery-list">{discovered.map((candidate) => <button type="button" className="matrix-discovery-row" key={candidate.candidateId} onClick={() => setSelectedDiscovery(candidate)}><div><b>{candidate.name}</b><span>{candidate.model ?? 'Model pending'} · {candidate.routerosVersion ?? 'RouterOS pending'} · {candidate.managementAddress ?? 'Private address pending'}</span></div><small className={`matrix-discovery-badge ${candidate.status === 'online' ? 'direct' : 'pending'}`}>{candidate.status === 'online' ? 'Connected' : 'Waiting for connector'}</small></button>)}</div></section> : <EmptyState title="No discovered routers yet" text="Run local discovery or connect a remote router through the MATRIX Connector." />}
+    {selectedDiscovery && <section className="rental-shop-profile-panel"><header><span>SELECTED DISCOVERY</span><h2>{selectedDiscovery.name}</h2></header><p>{selectedDiscovery.model ?? 'Model pending'} · {selectedDiscovery.routerosVersion ?? 'RouterOS pending'} · {selectedDiscovery.managementAddress ?? 'Private address pending'}</p><button type="button" disabled={busy || selectedDiscovery.status !== 'online'} onClick={() => void registerDiscoveredRouter()}>{busy ? 'Registering...' : 'Register Selected Router'}</button>{selectedDiscovery.status !== 'online' && <small>Wait for the connector heartbeat before registration.</small>}</section>}
+    {items.length ? <div className="rental-table-wrap"><table><thead><tr><th>Router</th><th>Model</th><th>RouterOS</th><th>Connection</th><th>Status</th></tr></thead><tbody>{items.map((router) => <tr key={router.id}><td>{router.name}</td><td>{router.model ?? '-'}</td><td>{router.routerosVersion ?? '-'}</td><td>{router.connectionMethod}</td><td>{router.status}</td></tr>)}</tbody></table></div> : null}
+  </section>
+
+  if (active === 'portal') return <section className="rental-shop-profile-panel"><header><span>MATRIX PLATFORM</span><h2>Captive Portal</h2><p>Configure the business-specific Wi-Fi subscription page and RouterOS login handoff.</p></header>{notice && <div className="rental-note">{notice}</div>}
+    {portalReadiness && <div className="matrix-module-status">Readiness: <b>{portalReadiness.status}</b>{portalReadiness.missing?.length ? ` · Missing: ${portalReadiness.missing.join(', ')}` : ' · Ready'}</div>}
+    {businessSlug && <p className="matrix-module-status">Portal URL: <b>https://matrixx.co.ke/wifi-portal/{businessSlug}</b></p>}
+    <div className="rental-seller-form">
+      <select value={form.enabled ?? 'false'} onChange={(e) => setForm({ ...form, enabled: e.target.value })}><option value="false">Portal disabled</option><option value="true">Portal enabled</option></select>
+      <input value={form.externalLoginUrl ?? ''} onChange={(e) => setForm({ ...form, externalLoginUrl: e.target.value })} placeholder="RouterOS HotSpot login URL" />
+      <select value={form.loginMethod ?? 'hotspot_user'} onChange={(e) => setForm({ ...form, loginMethod: e.target.value })}><option value="hotspot_user">HotSpot user</option><option value="radius">RADIUS</option><option value="voucher">Voucher</option></select>
+      <input value={form.primaryColor ?? '#0077cc'} onChange={(e) => setForm({ ...form, primaryColor: e.target.value })} placeholder="Primary color #0077cc" />
+      <input value={form.welcomeMessage ?? ''} onChange={(e) => setForm({ ...form, welcomeMessage: e.target.value })} placeholder="Welcome message" />
+      <input value={form.supportPhone ?? ''} onChange={(e) => setForm({ ...form, supportPhone: e.target.value })} placeholder="Support phone" />
+      <input type="email" value={form.supportEmail ?? ''} onChange={(e) => setForm({ ...form, supportEmail: e.target.value })} placeholder="Support email" />
+      <button type="button" disabled={busy} onClick={() => void create()}>{busy ? 'Saving...' : 'Save captive portal'}</button>
+    </div>
+    {portalConfig && <p className="matrix-module-status">Current portal status: <b>{portalConfig.enabled ? 'Enabled' : 'Disabled'}</b></p>}
+  </section>
+
+  const hasForm = ['business', 'locations', 'packages', 'vouchers', 'staff'].includes(active)
   return <section className="rental-shop-profile-panel"><header><span>MATRIX PLATFORM</span><h2>{active === 'business' ? 'My Business' : active === 'locations' ? 'Locations' : active === 'routers' ? 'My Routers' : active === 'packages' ? 'Hotspot Packages' : active === 'customers' ? 'Customers' : active === 'sessions' ? 'Live Sessions' : active === 'vouchers' ? 'Vouchers' : active === 'payments' ? 'Payments' : active === 'staff' ? 'Staff Management' : active === 'notifications' ? 'Notifications' : active === 'reports' ? 'Reports & Analytics' : 'MATRIX PLATFORM'}</h2></header>{notice && <div className="rental-note">{notice}</div>}
-    {hasForm && <div className="rental-seller-form">{active === 'business' && <><input value={form.name ?? ''} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Business name" /><input value={form.businessType ?? ''} onChange={(e) => setForm({ ...form, businessType: e.target.value })} placeholder="Business type" /><input value={form.phone ?? ''} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="Contact phone" /><input type="email" value={form.email ?? ''} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="Contact email" /><input value={form.county ?? ''} onChange={(e) => setForm({ ...form, county: e.target.value })} placeholder="County" /><input value={form.town ?? ''} onChange={(e) => setForm({ ...form, town: e.target.value })} placeholder="Town" /><input value={form.welcome ?? ''} onChange={(e) => setForm({ ...form, welcome: e.target.value })} placeholder="Captive portal welcome message" /></>}{active === 'locations' && <><input value={form.name ?? ''} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Location name" /><input value={form.county ?? ''} onChange={(e) => setForm({ ...form, county: e.target.value })} placeholder="County" /><input value={form.town ?? ''} onChange={(e) => setForm({ ...form, town: e.target.value })} placeholder="Town" /><input value={form.address ?? ''} onChange={(e) => setForm({ ...form, address: e.target.value })} placeholder="Address" /></>}{active === 'routers' && <><input value={form.name ?? ''} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Router name" /><input value={form.model ?? ''} onChange={(e) => setForm({ ...form, model: e.target.value })} placeholder="Router model" /><input value={form.routerosVersion ?? ''} onChange={(e) => setForm({ ...form, routerosVersion: e.target.value })} placeholder="RouterOS version" /><input value={form.managementAddress ?? ''} onChange={(e) => setForm({ ...form, managementAddress: e.target.value })} placeholder="Management address" /><select value={form.connectionMethod ?? 'agent'} onChange={(e) => setForm({ ...form, connectionMethod: e.target.value })}><option value="agent">Outbound agent</option><option value="vpn">VPN</option><option value="api">RouterOS API</option></select></>}{active === 'packages' && <><input value={form.name ?? ''} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Package name" /><input value={form.description ?? ''} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Description" /><input type="number" value={form.priceKes ?? ''} onChange={(e) => setForm({ ...form, priceKes: e.target.value })} placeholder="Price KSh" /><input type="number" value={form.durationSeconds ?? ''} onChange={(e) => setForm({ ...form, durationSeconds: e.target.value })} placeholder="Duration in seconds" /><input type="number" value={form.downloadSpeedKbps ?? ''} onChange={(e) => setForm({ ...form, downloadSpeedKbps: e.target.value })} placeholder="Download kbps" /><input type="number" value={form.uploadSpeedKbps ?? ''} onChange={(e) => setForm({ ...form, uploadSpeedKbps: e.target.value })} placeholder="Upload kbps" /></>}{active === 'vouchers' && <><input value={form.packageId ?? ''} onChange={(e) => setForm({ ...form, packageId: e.target.value })} placeholder="Package ID" /><input type="number" min="1" max="500" value={form.quantity ?? '1'} onChange={(e) => setForm({ ...form, quantity: e.target.value })} placeholder="Quantity" /></>}{active === 'staff' && <><input value={form.name ?? ''} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Staff name" /><input type="email" value={form.email ?? ''} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="Email address" /><select value={form.role ?? 'staff'} onChange={(e) => setForm({ ...form, role: e.target.value })}><option value="staff">Staff</option><option value="manager">Manager</option><option value="cashier">Cashier</option><option value="technical_staff">Technical staff</option><option value="customer_support">Customer support</option></select></>}<button type="button" disabled={busy} onClick={() => void create()}>{busy ? 'Saving...' : 'Save'}</button></div>}
+    {hasForm && <div className="rental-seller-form">{active === 'business' && <><input value={form.name ?? ''} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Business name" /><input value={form.businessType ?? ''} onChange={(e) => setForm({ ...form, businessType: e.target.value })} placeholder="Business type" /><input value={form.phone ?? ''} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="Contact phone" /><input type="email" value={form.email ?? ''} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="Contact email" /><input value={form.county ?? ''} onChange={(e) => setForm({ ...form, county: e.target.value })} placeholder="County" /><input value={form.town ?? ''} onChange={(e) => setForm({ ...form, town: e.target.value })} placeholder="Town" /><input value={form.welcome ?? ''} onChange={(e) => setForm({ ...form, welcome: e.target.value })} placeholder="Captive portal welcome message" /></>}{active === 'locations' && <><input value={form.name ?? ''} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Location name" /><input value={form.county ?? ''} onChange={(e) => setForm({ ...form, county: e.target.value })} placeholder="County" /><input value={form.town ?? ''} onChange={(e) => setForm({ ...form, town: e.target.value })} placeholder="Town" /><input value={form.address ?? ''} onChange={(e) => setForm({ ...form, address: e.target.value })} placeholder="Address" /></>}{active === 'packages' && <><input value={form.name ?? ''} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Package name" /><input value={form.description ?? ''} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Description" /><input type="number" value={form.priceKes ?? ''} onChange={(e) => setForm({ ...form, priceKes: e.target.value })} placeholder="Price KSh" /><input type="number" value={form.durationSeconds ?? ''} onChange={(e) => setForm({ ...form, durationSeconds: e.target.value })} placeholder="Duration in seconds" /><input type="number" value={form.downloadSpeedKbps ?? ''} onChange={(e) => setForm({ ...form, downloadSpeedKbps: e.target.value })} placeholder="Download kbps" /><input type="number" value={form.uploadSpeedKbps ?? ''} onChange={(e) => setForm({ ...form, uploadSpeedKbps: e.target.value })} placeholder="Upload kbps" /></>}{active === 'vouchers' && <><input value={form.packageId ?? ''} onChange={(e) => setForm({ ...form, packageId: e.target.value })} placeholder="Package ID" /><input type="number" min="1" max="500" value={form.quantity ?? '1'} onChange={(e) => setForm({ ...form, quantity: e.target.value })} placeholder="Quantity" /></>}{active === 'staff' && <><input value={form.name ?? ''} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Staff name" /><input type="email" value={form.email ?? ''} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="Email address" /><select value={form.role ?? 'staff'} onChange={(e) => setForm({ ...form, role: e.target.value })}><option value="staff">Staff</option><option value="manager">Manager</option><option value="cashier">Cashier</option><option value="technical_staff">Technical staff</option><option value="customer_support">Customer support</option></select></>}<button type="button" disabled={busy} onClick={() => void create()}>{busy ? 'Saving...' : 'Save'}</button></div>}
     {items.length ? <div className="rental-table-wrap"><table><thead><tr>{Object.keys(items[0]).filter((key) => !['id','callbackPayload','checkoutRequestId','merchantRequestId','passwordHash','credentialsEncrypted','codeHash'].includes(key)).slice(0,7).map((key) => <th key={key}>{key.replace(/([A-Z])/g,' $1')}</th>)}</tr></thead><tbody>{items.map((item, index) => <tr key={item.id ?? index}>{Object.keys(item).filter((key) => !['id','callbackPayload','checkoutRequestId','merchantRequestId','passwordHash','credentialsEncrypted','codeHash'].includes(key)).slice(0,7).map((key) => <td key={key}>{typeof item[key] === 'object' ? JSON.stringify(item[key]) : String(item[key] ?? '-')}</td>)}</tr>)}</tbody></table></div> : <EmptyState title="No records yet" text="Verified operational records will appear here when they are created or reported by the system." />}
   </section>
 }

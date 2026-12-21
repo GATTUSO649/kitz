@@ -492,7 +492,7 @@ paymentRouter.post('/callback/:token', async (request, response) => {
           if (matches) {
             const now = new Date()
             await database.transaction(async (transaction) => {
-              await transaction.update(matrixPlatformPayments).set({ status: 'succeeded', receiptNumber: receipt || null, verifiedAt: now, provisioningStatus: 'pending', callbackPayload: { checkoutRequestId: callback.CheckoutRequestID, merchantRequestId: callback.MerchantRequestID, receipt }, updatedAt: now }).where(and(eq(matrixPlatformPayments.id, matrixPayment.id), eq(matrixPlatformPayments.status, 'pending')))
+              await transaction.update(matrixPlatformPayments).set({ status: 'succeeded', amountKes: amount, receiptNumber: receipt || null, verifiedAt: now, provisioningStatus: 'pending', callbackPayload: { checkoutRequestId: callback.CheckoutRequestID, merchantRequestId: callback.MerchantRequestID, receipt }, updatedAt: now }).where(and(eq(matrixPlatformPayments.id, matrixPayment.id), eq(matrixPlatformPayments.status, 'pending')))
               const [existing] = await transaction.select({ id: matrixAccessActivations.id }).from(matrixAccessActivations).where(eq(matrixAccessActivations.paymentId, matrixPayment.id)).limit(1)
               if (!existing) {
                 const [packageRow] = matrixPayment.packageId ? await transaction.select().from(matrixPlatformHotspotPackages).where(eq(matrixPlatformHotspotPackages.id, matrixPayment.packageId)).limit(1) : [undefined]

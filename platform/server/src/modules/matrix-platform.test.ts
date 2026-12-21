@@ -38,3 +38,34 @@ test('Matrix migrations include connector worker and RLS tables', async () => {
   assert.match(connector, /matrix_router_commands/)
   assert.match(connector, /ENABLE ROW LEVEL SECURITY/)
 })
+
+test('Matrix billing exposes only successful payments and stores verified amount', async () => {
+  const platform = await readFile(new URL('platform/server/src/modules/matrix-platform.ts', workspace), 'utf8')
+  const payments = await readFile(new URL('platform/server/src/modules/payments/routes.ts', workspace), 'utf8')
+  assert.match(platform, /matrixPlatformPayments\.status, 'succeeded'/)
+  assert.match(payments, /status: 'succeeded', amountKes: amount/)
+})
+
+test('Matrix owner flow links router pairing and captive portal setup', async () => {
+  const source = await readFile(new URL('platform/src/MatrixPortals.tsx', workspace), 'utf8')
+  assert.match(source, /\['portal', 'Captive Portal'/)
+  assert.match(source, /\/api\/v1\/matrix\/routers\/pair/)
+  assert.match(source, /portal\/\$\{encodeURIComponent\(businessSlug\)\}\/config/)
+})
+
+test('Matrix router onboarding is discovery-first and has no manual router form', async () => {
+  const source = await readFile(new URL('platform/src/MatrixPortals.tsx', workspace), 'utf8')
+  const platform = await readFile(new URL('platform/server/src/modules/matrix-platform.ts', workspace), 'utf8')
+  assert.match(source, /Discover Local Routers/)
+  assert.match(source, /Connect Remote Router/)
+  assert.match(source, /Register Selected Router/)
+  assert.doesNotMatch(source, /active === 'routers' && <><input value=\{form\.name/)
+  assert.match(platform, /\/routers\/pair/)
+  assert.match(platform, /\/routers\/discovered/)
+  assert.match(platform, /\/routers\/\:id\/confirm-discovery/)
+})
+
+test('Matrix discovery modules navigate back to the owning portal route', async () => {
+  const source = await readFile(new URL('platform/src/MatrixPortals.tsx', workspace), 'utf8')
+  assert.match(source, /navigate\(`\$\{admin \? '\/matrix-admin' : staff \? '\/matrix-staff' : '\/matrix-portal'\}\?section=/)
+})

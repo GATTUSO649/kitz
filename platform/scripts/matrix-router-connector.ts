@@ -98,8 +98,22 @@ async function collectEvidence() {
   const gateways = routes.filter((route) => route.dst === '0.0.0.0/0').map((route) => ({ ...route, observationType: 'direct' }))
   const availableNetworks = wireless.map((item) => ({ name: item.ssid ?? item.name, ssid: item.ssid, status: item.running ?? item.disabled, observationType: 'direct' }))
   const connectedDevices = [...dhcpLeases, ...neighbors, ...hotspotActive].map((item) => ({ ...item, observationType: 'direct' }))
+  const routerIdentity = {
+    name: typeof resource.identity === 'string' ? resource.identity : undefined,
+    model: resource['board-name'],
+    routerosVersion: resource.version,
+    managementAddress: routerApiUrl,
+    uptimeSeconds: uptimeSeconds(resource.uptime),
+    cpuUsage: numberValue(resource['cpu-load']),
+    memoryUsagePercent: numberValue(resource['total-memory']) ? (1 - numberValue(resource['free-memory']) / numberValue(resource['total-memory'])) * 100 : undefined,
+  }
+  const detectedRouters = [
+    { ...routerIdentity, observationType: 'direct', source: 'routeros_resource' },
+    ...neighbors.filter((item) => String(item.platform ?? item['device-type'] ?? '').toLowerCase().includes('mikrotik')).map((item) => ({ ...item, observationType: 'direct', source: 'routeros_neighbor' })),
+  ]
   const evidence = {
-    router: { model: resource['board-name'], routerosVersion: resource.version, uptimeSeconds: uptimeSeconds(resource.uptime), cpuUsage: numberValue(resource['cpu-load']), memoryUsagePercent: numberValue(resource['total-memory']) ? (1 - numberValue(resource['free-memory']) / numberValue(resource['total-memory'])) * 100 : undefined },
+    router: routerIdentity,
+    detectedRouters,
     availableNetworks,
     gateways,
     networkInterfaces: interfaces,

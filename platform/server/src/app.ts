@@ -95,6 +95,10 @@ app.use(express.json({ limit: '100kb', strict: true }))
 app.use((request, response, next) => {
   if (!['POST', 'PATCH', 'DELETE'].includes(request.method)) return next()
   if (request.path.startsWith('/api/v1/marketplace/payments/callback/')) return next()
+  const connectorRequest = request.path.startsWith('/api/v1/matrix/connector/')
+    && Boolean(request.get('x-matrix-agent-id'))
+    && Boolean(request.get('x-matrix-agent-token'))
+  if (connectorRequest) return next()
   const origin = request.get('Origin')?.trim() ?? ''
   const sameHostOrigin = `${request.protocol}://${request.get('Host')}`
   if (!allowedOrigins.has(origin) && origin !== sameHostOrigin) {
