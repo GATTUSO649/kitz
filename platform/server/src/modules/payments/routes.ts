@@ -496,15 +496,20 @@ paymentRouter.post('/callback/:token', async (request, response) => {
               const [existing] = await transaction.select({ id: matrixAccessActivations.id }).from(matrixAccessActivations).where(eq(matrixAccessActivations.paymentId, matrixPayment.id)).limit(1)
               if (!existing) {
                 const [packageRow] = matrixPayment.packageId ? await transaction.select().from(matrixPlatformHotspotPackages).where(eq(matrixPlatformHotspotPackages.id, matrixPayment.packageId)).limit(1) : [undefined]
-                const [router] = await transaction.select({ id: matrixPlatformRouters.id }).from(matrixPlatformRouters).where(and(eq(matrixPlatformRouters.businessId, matrixPayment.businessId), eq(matrixPlatformRouters.status, 'online'))).limit(1)
+                const [router] = packageRow?.routerId ? await transaction.select({ id: matrixPlatformRouters.id }).from(matrixPlatformRouters).where(and(eq(matrixPlatformRouters.id, packageRow.routerId), eq(matrixPlatformRouters.businessId, matrixPayment.businessId), eq(matrixPlatformRouters.status, 'online'))).limit(1) : []
                 if (!packageRow || !router) {
-                  await transaction.update(matrixPlatformPayments).set({ provisioningStatus: 'failed', provisioningError: !router ? 'No authorized online router is available.' : 'Purchased package is unavailable.', updatedAt: now }).where(eq(matrixPlatformPayments.id, matrixPayment.id))
+                  await transaction.update(matrixPlatformPayments).set({ provisioningStatus: 'failed', provisioningError: !router ? 'The package router is offline or unavailable.' : 'Purchased package is unavailable.', updatedAt: now }).where(eq(matrixPlatformPayments.id, matrixPayment.id))
                 } else {
                   const expiresAt = new Date(now.getTime() + packageRow.durationSeconds * 1000)
                   const username = `MX-${receipt.replace(/[^A-Z0-9]/gi, '').slice(0, 12).toUpperCase() || randomBytes(6).toString('hex').toUpperCase()}`
+                  const profileName = packageRow.routerProfileName ?? `matrix-${packageRow.id.slice(0, 12)}`
                   const [activation] = await transaction.insert(matrixAccessActivations).values({ businessId: matrixPayment.businessId, routerId: router.id, packageId: packageRow.id, customerId: matrixPayment.customerId, paymentId: matrixPayment.id, username, status: 'queued', activationType: 'payment', expiresAt }).returning()
                   if (activation) {
-                    await transaction.insert(matrixRouterCommands).values({ businessId: matrixPayment.businessId, routerId: router.id, commandType: 'hotspot.provision.user', payload: { activationId: activation.id, username, expiresAt: expiresAt.toISOString(), durationSeconds: packageRow.durationSeconds, downloadSpeedKbps: packageRow.downloadSpeedKbps, uploadSpeedKbps: packageRow.uploadSpeedKbps, deviceLimit: packageRow.deviceLimit }, status: 'queued', expiresAt: new Date(now.getTime() + 10 * 60_000) })
+                    if (packageRow.syncStatus !== 'synced') {
+                      await transaction.update(matrixPlatformHotspotPackages).set({ syncStatus: 'pending', syncError: null, routerProfileName: profileName, updatedAt: now }).where(eq(matrixPlatformHotspotPackages.id, packageRow.id))
+                      await transaction.insert(matrixRouterCommands).values({ businessId: matrixPayment.businessId, routerId: router.id, commandType: 'hotspot.sync.package', payload: { packageId: packageRow.id, profileName, name: packageRow.name, durationSeconds: packageRow.durationSeconds, dataLimitMb: packageRow.dataLimitMb, downloadSpeedKbps: packageRow.downloadSpeedKbps, uploadSpeedKbps: packageRow.uploadSpeedKbps, deviceLimit: packageRow.deviceLimit, status: packageRow.status }, status: 'queued', expiresAt: new Date(now.getTime() + 10 * 60_000) })
+                    }
+                    await transaction.insert(matrixRouterCommands).values({ businessId: matrixPayment.businessId, routerId: router.id, commandType: 'hotspot.provision.user', payload: { activationId: activation.id, username, profileName, expiresAt: expiresAt.toISOString(), durationSeconds: packageRow.durationSeconds, dataLimitMb: packageRow.dataLimitMb, downloadSpeedKbps: packageRow.downloadSpeedKbps, uploadSpeedKbps: packageRow.uploadSpeedKbps, deviceLimit: packageRow.deviceLimit }, status: 'queued', expiresAt: new Date(now.getTime() + 10 * 60_000) })
                     await transaction.update(matrixPlatformPayments).set({ provisioningStatus: 'queued', updatedAt: now }).where(eq(matrixPlatformPayments.id, matrixPayment.id))
                   }
                 }

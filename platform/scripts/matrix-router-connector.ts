@@ -153,12 +153,45 @@ async function executeCommand(command: { id: string; type: string; payload: Reco
       await acknowledge(command.id, 'succeeded', { ...detection, scanId: command.payload.scanId })
       return
     }
+    if (command.type === 'hotspot.sync.package') {
+      const profileName = String(command.payload.profileName ?? '')
+      if (!profileName) throw new Error('Package sync command is missing profile name.')
+      const existing = records(await routerGet<unknown>(`/rest/ip/hotspot/user/profile?name=${encodeURIComponent(profileName)}`))
+      const downloadSpeedKbps = numberValue(command.payload.downloadSpeedKbps)
+      const uploadSpeedKbps = numberValue(command.payload.uploadSpeedKbps)
+      const body = {
+        name: profileName,
+        'shared-users': String(Math.max(1, numberValue(command.payload.deviceLimit))),
+        'session-timeout': `${Math.max(60, numberValue(command.payload.durationSeconds))}s`,
+        ...(downloadSpeedKbps || uploadSpeedKbps ? { 'rate-limit': `${uploadSpeedKbps || 0}k/${downloadSpeedKbps || 0}k` } : {}),
+      }
+      if (existing[0]?.['.id']) await routerPatch(`/rest/ip/hotspot/user/profile/${encodeURIComponent(String(existing[0]['.id']))}`, body)
+      else await routerPost('/rest/ip/hotspot/user/profile', body)
+      await acknowledge(command.id, 'succeeded', { profileName, synchronized: true })
+      return
+    }
+    if (command.type === 'hotspot.delete.package') {
+      const profileName = String(command.payload.profileName ?? '')
+      if (!profileName) throw new Error('Package delete command is missing profile name.')
+      const existing = records(await routerGet<unknown>(`/rest/ip/hotspot/user/profile?name=${encodeURIComponent(profileName)}`))
+      if (existing[0]?.['.id']) await routerDelete(`/rest/ip/hotspot/user/profile/${encodeURIComponent(String(existing[0]['.id']))}`)
+      await acknowledge(command.id, 'succeeded', { profileName, deleted: true })
+      return
+    }
     if (command.type === 'hotspot.provision.user') {
       const username = String(command.payload.username ?? '')
       const durationSeconds = numberValue(command.payload.durationSeconds)
       if (!username) throw new Error('Provision command is missing username.')
       const existing = records(await routerGet<unknown>(`/rest/ip/hotspot/user?name=${encodeURIComponent(username)}`))
-      const body = { name: username, password: username, profile: 'default', 'limit-uptime': `${Math.max(60, durationSeconds)}s` }
+      const profileName = String(command.payload.profileName ?? 'default')
+      const dataLimitMb = numberValue(command.payload.dataLimitMb)
+      const body = {
+        name: username,
+        password: username,
+        profile: profileName,
+        'limit-uptime': `${Math.max(60, durationSeconds)}s`,
+        ...(dataLimitMb ? { 'limit-bytes-in': String(dataLimitMb * 1024 * 1024), 'limit-bytes-out': String(dataLimitMb * 1024 * 1024) } : {}),
+      }
       if (existing[0]?.['.id']) await routerPatch(`/rest/ip/hotspot/user/${encodeURIComponent(String(existing[0]['.id']))}`, body)
       else await routerPost('/rest/ip/hotspot/user', body)
       await acknowledge(command.id, 'succeeded', { username, provisioned: true })

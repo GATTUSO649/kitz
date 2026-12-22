@@ -50,4 +50,29 @@
 .matrix-discovery-awaiting h2 { margin:12px 0 6px; color:#10284a; font-size:15px; }
 .matrix-discovery-awaiting p { max-width:510px; margin:0; color:#687b91; font-size:11px; line-height:1.6; }
 @media (max-width:900px) { .matrix-discovery-summary { grid-template-columns:repeat(2,minmax(0,1fr)); } .matrix-discovery-grid { grid-template-columns:1fr; } .matrix-discovery-section.is-wide { grid-column:auto; } }
+.matrix-topology { border:1px solid #dbe5ed; border-radius:8px; background:#fff; overflow:hidden; }
+.matrix-topology > header { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:14px; border-bottom:1px solid #edf1f5; background:#f8fafc; }
+.matrix-topology > header div { display:grid; gap:3px; }
+.matrix-topology > header span { color:#1769aa; font-size:9px; font-weight:900; }
+.matrix-topology > header h2 { margin:0; color:#10284a; font-size:13px; }
+.matrix-topology > header small { color:#687b91; font-size:10px; }
+.matrix-topology-canvas { position:relative; height:360px; overflow:auto; background:radial-gradient(circle at 1px 1px,#d9e4ed 1px,transparent 1px); background-size:18px 18px; }
+.matrix-topology-canvas svg { position:absolute; inset:0; width:840px; height:360px; pointer-events:none; }
+.matrix-topology-canvas line { stroke:#8aa2b7; stroke-width:2; }
+.matrix-topology-canvas line.verified { stroke:#1769aa; }
+.matrix-topology-canvas line.inferred { stroke:#d59a30; stroke-dasharray:6 5; }
+.matrix-topology-node { position:absolute; width:150px; min-height:58px; transform:translate(-50%,-50%); display:grid; gap:2px; padding:8px 10px; border:1px solid #bcd0df; border-radius:8px; background:#fff; box-shadow:0 6px 16px rgba(16,40,74,.08); text-align:left; cursor:pointer; }
+.matrix-topology-node.selected { border-color:#1769aa; box-shadow:0 0 0 3px #1769aa24; }
+.matrix-topology-node.gateway { border-color:#08733e; }
+.matrix-topology-node.router { border-color:#1769aa; }
+.matrix-topology-node.access-point { border-color:#6c4bc4; }
+.matrix-topology-node.interface { border-color:#687b91; }
+.matrix-topology-node.client { border-color:#d59a30; }
+.matrix-topology-node b,.matrix-topology-node span,.matrix-topology-node small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.matrix-topology-node b { color:#10284a; font-size:10px; }
+.matrix-topology-node span { color:#40566e; font-size:9px; }
+.matrix-topology-node small { color:#687b91; font-size:8px; }
+.matrix-topology-details { display:flex; flex-wrap:wrap; gap:8px 16px; padding:12px 14px; border-top:1px solid #edf1f5; background:#f8fafc; color:#40566e; font-size:10px; }
+.matrix-topology-details b { color:#10284a; }
+@media (max-width:680px) { .matrix-topology > header { align-items:flex-start; flex-direction:column; } .matrix-topology-canvas { height:430px; } }
 @media (max-width:680px) { .matrix-discovery-hero { grid-template-columns:1fr; padding:20px; } .matrix-discovery-hero-status { min-width:0; } .matrix-discovery-toolbar { align-items:stretch; flex-direction:column; } .matrix-discovery-toolbar-actions { align-items:stretch; flex-direction:column; } .matrix-discovery-toolbar select,.matrix-discovery-toolbar button { width:100%; max-width:none; } .matrix-discovery-toolbar button { justify-content:center; } .matrix-discovery-provenance { align-items:flex-start; flex-direction:column; } .matrix-discovery-summary { grid-template-columns:1fr 1fr; } }

@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { isIPv4 } from 'node:net'
 import bcrypt from 'bcryptjs'
 import { and, asc, count, desc, eq, gt, or } from 'drizzle-orm'
 import { Router, type NextFunction, type Request, type Response } from 'express'
@@ -296,7 +297,7 @@ matrixPlatformDataRouter.post('/locations', requireMatrixSession, requireMatrixP
   } catch (error) { next(error) }
 })
 
-const routerPairSchema = z.object({ connectionMethod: z.enum(['agent', 'api', 'vpn']).default('agent') }).strict()
+const routerPairSchema = z.object({ gatewayIp: z.string().trim().refine(isIPv4, 'Enter a valid IPv4 gateway address.'), connectionMethod: z.enum(['agent', 'api', 'vpn']).default('agent') }).strict()
 matrixPlatformDataRouter.post('/routers/pair', requireMatrixSession, requireMatrixPermission('create'), async (request, response, next) => {
   const parsed = routerPairSchema.safeParse(request.body)
   if (!parsed.success) return response.status(400).json({ error: { code: 'INVALID_MATRIX_ROUTER_PAIR', message: 'Select a valid connection method.' } })
@@ -304,7 +305,7 @@ matrixPlatformDataRouter.post('/routers/pair', requireMatrixSession, requireMatr
   try {
     const session = currentMatrixSession(response)
     if (!session.businessId) return response.status(404).json({ error: { code: 'MATRIX_BUSINESS_REQUIRED', message: 'A business profile is required.' } })
-    const [router] = await database.insert(matrixPlatformRouters).values({ businessId: session.businessId, name: 'Pending router discovery', connectionMethod: parsed.data.connectionMethod, status: 'offline' }).returning()
+    const [router] = await database.insert(matrixPlatformRouters).values({ businessId: session.businessId, name: 'Pending router discovery', gatewayIp: parsed.data.gatewayIp, connectionMethod: parsed.data.connectionMethod, status: 'offline' }).returning()
     if (!router) throw new Error('MATRIX router pairing failed.')
     let credentials: { agentId: string; enrollmentToken: string } | null = null
     if (parsed.data.connectionMethod === 'agent') {
@@ -324,30 +325,46 @@ matrixPlatformDataRouter.get('/routers/discovered', requireMatrixSession, async 
     const session = currentMatrixSession(response)
     if (!session.businessId) return response.status(404).json({ error: { code: 'MATRIX_BUSINESS_REQUIRED', message: 'A business profile is required.' } })
     const pendingRouters = await database.select().from(matrixPlatformRouters).where(and(eq(matrixPlatformRouters.businessId, session.businessId), eq(matrixPlatformRouters.name, 'Pending router discovery')))
-    const candidates: Array<{ routerId: string; candidateId: string; name: string; model: string | null; routerosVersion: string | null; managementAddress: string | null; source: string; status: string; connectionMethod: string }> = []
+    const candidates: Array<{ routerId: string; candidateId: string; name: string; identity: string | null; ipAddress: string | null; macAddress: string | null; model: string | null; routerosVersion: string | null; managementAddress: string | null; gatewayIp: string | null; source: string; status: string; connectionStatus: string; connectionMethod: string; registrationEligible: boolean; hotspotStatus: string | null; internetStatus: string | null; networkStatus: string | null }> = []
     for (const router of pendingRouters) {
       const [snapshot] = await database.select({ payload: matrixRouterSnapshots.payload }).from(matrixRouterSnapshots).where(and(eq(matrixRouterSnapshots.businessId, session.businessId), eq(matrixRouterSnapshots.routerId, router.id), eq(matrixRouterSnapshots.snapshotType, 'router'))).orderBy(desc(matrixRouterSnapshots.collectedAt)).limit(1)
       const payload = snapshot?.payload ?? {}
       const detected = Array.isArray(payload.detectedRouters) ? payload.detectedRouters.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object' && !Array.isArray(item))) : []
       const routerEvidence = payload.router && typeof payload.router === 'object' && !Array.isArray(payload.router) ? payload.router as Record<string, unknown> : null
       const evidence = detected.length ? detected : routerEvidence ? [routerEvidence] : []
-      evidence.forEach((item, index) => candidates.push({
-        routerId: router.id,
-        candidateId: `${router.id}:${index}`,
-        name: typeof item.name === 'string' ? item.name : typeof item.identity === 'string' ? item.identity : typeof item.hostname === 'string' ? item.hostname : 'MikroTik router',
-        model: typeof item.model === 'string' ? item.model : null,
-        routerosVersion: typeof item.routerosVersion === 'string' ? item.routerosVersion : null,
-        managementAddress: typeof item.managementAddress === 'string' ? item.managementAddress : typeof item.address === 'string' ? item.address : null,
-        source: typeof item.source === 'string' ? item.source : 'routeros',
-        status: router.status,
-        connectionMethod: router.connectionMethod,
-      }))
+      const [latestScan] = await database.select({ status: matrixDetectionScans.status, hotspotStatus: matrixDetectionScans.hotspotStatus, internetStatus: matrixDetectionScans.internetStatus, networkStatus: matrixDetectionScans.networkStatus }).from(matrixDetectionScans).where(and(eq(matrixDetectionScans.businessId, session.businessId), eq(matrixDetectionScans.routerId, router.id))).orderBy(desc(matrixDetectionScans.createdAt)).limit(1)
+      evidence.forEach((item, index) => {
+        const source = typeof item.source === 'string' ? item.source : 'routeros'
+        const identity = typeof item.identity === 'string' ? item.identity : typeof item.name === 'string' ? item.name : typeof item.hostname === 'string' ? item.hostname : null
+        const ipAddress = typeof item.ipAddress === 'string' ? item.ipAddress : typeof item.address === 'string' ? item.address : typeof item['ip-address'] === 'string' ? item['ip-address'] : null
+        const macAddress = typeof item.macAddress === 'string' ? item.macAddress : typeof item['mac-address'] === 'string' ? item['mac-address'] : typeof item.mac === 'string' ? item.mac : null
+        candidates.push({
+          routerId: router.id,
+          candidateId: `${router.id}:${index}`,
+          name: identity ?? 'MikroTik router',
+          identity,
+          ipAddress,
+          macAddress,
+          model: typeof item.model === 'string' ? item.model : null,
+          routerosVersion: typeof item.routerosVersion === 'string' ? item.routerosVersion : null,
+          managementAddress: typeof item.managementAddress === 'string' ? item.managementAddress : ipAddress,
+          gatewayIp: router.gatewayIp,
+          source,
+          status: router.status,
+          connectionStatus: router.status,
+          connectionMethod: router.connectionMethod,
+          registrationEligible: source === 'routeros_resource',
+          hotspotStatus: latestScan?.hotspotStatus ?? null,
+          internetStatus: latestScan?.internetStatus ?? null,
+          networkStatus: latestScan?.networkStatus ?? null,
+        })
+      })
     }
     response.json({ data: candidates })
   } catch (error) { next(error) }
 })
 
-const routerConfirmSchema = z.object({ name: z.string().trim().min(2).max(160), model: z.string().trim().max(120).nullable().optional(), routerosVersion: z.string().trim().max(80).nullable().optional(), managementAddress: z.string().trim().max(240).nullable().optional() }).strict()
+const routerConfirmSchema = z.object({ name: z.string().trim().min(2).max(160), locationId: z.string().uuid().nullable().optional(), model: z.string().trim().max(120).nullable().optional(), routerosVersion: z.string().trim().max(80).nullable().optional(), managementAddress: z.string().trim().max(240).nullable().optional() }).strict()
 matrixPlatformDataRouter.patch('/routers/:id/confirm-discovery', requireMatrixSession, requireMatrixPermission('edit'), async (request, response, next) => {
   const parsed = routerConfirmSchema.safeParse(request.body)
   if (!parsed.success) return response.status(400).json({ error: { code: 'INVALID_MATRIX_ROUTER_CONFIRMATION', message: 'Confirm the discovered router details.' } })
@@ -358,7 +375,7 @@ matrixPlatformDataRouter.patch('/routers/:id/confirm-discovery', requireMatrixSe
     const [router] = await database.select().from(matrixPlatformRouters).where(and(eq(matrixPlatformRouters.id, String(request.params.id ?? '')), eq(matrixPlatformRouters.businessId, session.businessId), eq(matrixPlatformRouters.name, 'Pending router discovery'))).limit(1)
     if (!router) return response.status(404).json({ error: { code: 'MATRIX_DISCOVERED_ROUTER_NOT_FOUND', message: 'Discovered router not found.' } })
     if (router.status !== 'online') return response.status(409).json({ error: { code: 'MATRIX_ROUTER_NOT_CONNECTED', message: 'Wait for the MATRIX Connector heartbeat before confirming this router.' } })
-    const [updated] = await database.update(matrixPlatformRouters).set({ name: parsed.data.name, model: parsed.data.model ?? undefined, routerosVersion: parsed.data.routerosVersion ?? undefined, managementAddress: parsed.data.managementAddress ?? undefined, lastError: null, updatedAt: new Date() }).where(eq(matrixPlatformRouters.id, router.id)).returning()
+    const [updated] = await database.update(matrixPlatformRouters).set({ name: parsed.data.name, locationId: parsed.data.locationId ?? undefined, model: parsed.data.model ?? undefined, routerosVersion: parsed.data.routerosVersion ?? undefined, managementAddress: parsed.data.managementAddress ?? undefined, lastError: null, updatedAt: new Date() }).where(eq(matrixPlatformRouters.id, router.id)).returning()
     await database.insert(matrixRouterEvents).values({ businessId: session.businessId, routerId: router.id, eventType: 'router.registration_confirmed', payload: { source: 'discovery', name: parsed.data.name }, severity: 'info' })
     response.json({ data: updated })
   } catch (error) { next(error) }
@@ -386,6 +403,21 @@ matrixPlatformDataRouter.post('/routers', requireMatrixSession, requireMatrixPer
   } catch (error) { next(error) }
 })
 
+async function queuePackageSync(businessId: string, accountId: string, packageId: string, commandType: 'hotspot.sync.package' | 'hotspot.delete.package' = 'hotspot.sync.package') {
+  if (!database) throw new Error('MATRIX database unavailable')
+  const [packageRow] = await database.select().from(matrixPlatformHotspotPackages).where(and(eq(matrixPlatformHotspotPackages.id, packageId), eq(matrixPlatformHotspotPackages.businessId, businessId))).limit(1)
+  if (!packageRow) return null
+  const profileName = `matrix-${packageRow.id.slice(0, 12)}`
+  const [router] = packageRow.routerId ? await database.select({ id: matrixPlatformRouters.id, status: matrixPlatformRouters.status }).from(matrixPlatformRouters).where(and(eq(matrixPlatformRouters.id, packageRow.routerId), eq(matrixPlatformRouters.businessId, businessId))).limit(1) : []
+  if (!router || router.status !== 'online') {
+    await database.update(matrixPlatformHotspotPackages).set({ syncStatus: 'router_offline', syncError: 'Assigned router is offline or unavailable.', routerProfileName: profileName, updatedAt: new Date() }).where(eq(matrixPlatformHotspotPackages.id, packageRow.id))
+    return null
+  }
+  await database.update(matrixPlatformHotspotPackages).set({ syncStatus: 'pending', syncError: null, routerProfileName: profileName, updatedAt: new Date() }).where(eq(matrixPlatformHotspotPackages.id, packageRow.id))
+  await database.insert(matrixRouterCommands).values({ businessId, routerId: router.id, commandType, payload: { packageId: packageRow.id, profileName, name: packageRow.name, durationSeconds: packageRow.durationSeconds, dataLimitMb: packageRow.dataLimitMb, downloadSpeedKbps: packageRow.downloadSpeedKbps, uploadSpeedKbps: packageRow.uploadSpeedKbps, deviceLimit: packageRow.deviceLimit, status: packageRow.status }, status: 'queued', expiresAt: new Date(Date.now() + 10 * 60_000), createdBy: accountId })
+  return router.id
+}
+
 const packageSchema = z.object({ name: z.string().trim().min(2).max(160), description: z.string().trim().max(2000).optional(), priceKes: z.number().int().min(0).max(1000000), durationSeconds: z.number().int().min(60).max(315360000), dataLimitMb: z.number().int().min(1).max(1000000).nullable().optional(), downloadSpeedKbps: z.number().int().min(1).max(100000000).nullable().optional(), uploadSpeedKbps: z.number().int().min(1).max(100000000).nullable().optional(), deviceLimit: z.number().int().min(1).max(100).default(1), locationId: z.string().uuid().nullable().optional(), routerId: z.string().uuid().nullable().optional(), status: z.enum(['active', 'inactive']).default('active') }).strict()
 matrixPlatformDataRouter.get('/packages', requireMatrixSession, async (_request, response, next) => {
   if (!database) return
@@ -403,7 +435,16 @@ matrixPlatformDataRouter.post('/packages', requireMatrixSession, requireMatrixPe
   try {
     const session = currentMatrixSession(response)
     if (!session.businessId) return response.status(404).json({ error: { code: 'MATRIX_BUSINESS_REQUIRED', message: 'A business profile is required.' } })
-    const [item] = await database.insert(matrixPlatformHotspotPackages).values({ businessId: session.businessId, name: parsed.data.name, description: parsed.data.description, priceKes: parsed.data.priceKes, durationSeconds: parsed.data.durationSeconds, dataLimitMb: parsed.data.dataLimitMb, downloadSpeedKbps: parsed.data.downloadSpeedKbps, uploadSpeedKbps: parsed.data.uploadSpeedKbps, deviceLimit: parsed.data.deviceLimit, locationId: parsed.data.locationId, routerId: parsed.data.routerId, status: parsed.data.status }).returning()
+    if (parsed.data.routerId) {
+      const [router] = await database.select({ id: matrixPlatformRouters.id }).from(matrixPlatformRouters).where(and(eq(matrixPlatformRouters.id, parsed.data.routerId), eq(matrixPlatformRouters.businessId, session.businessId))).limit(1)
+      if (!router) return response.status(404).json({ error: { code: 'MATRIX_ROUTER_NOT_FOUND', message: 'The selected router does not belong to this business.' } })
+    }
+    const [existing] = await database.select({ id: matrixPlatformHotspotPackages.id }).from(matrixPlatformHotspotPackages).where(and(eq(matrixPlatformHotspotPackages.businessId, session.businessId), eq(matrixPlatformHotspotPackages.name, parsed.data.name), parsed.data.routerId ? eq(matrixPlatformHotspotPackages.routerId, parsed.data.routerId) : undefined)).limit(1)
+    if (existing) return response.status(409).json({ error: { code: 'MATRIX_PACKAGE_DUPLICATE', message: 'A package with this name already exists for the selected router.' } })
+    const [item] = await database.insert(matrixPlatformHotspotPackages).values({ businessId: session.businessId, name: parsed.data.name, description: parsed.data.description, priceKes: parsed.data.priceKes, durationSeconds: parsed.data.durationSeconds, dataLimitMb: parsed.data.dataLimitMb, downloadSpeedKbps: parsed.data.downloadSpeedKbps, uploadSpeedKbps: parsed.data.uploadSpeedKbps, deviceLimit: parsed.data.deviceLimit, locationId: parsed.data.locationId, routerId: parsed.data.routerId, status: parsed.data.status, syncStatus: parsed.data.routerId ? 'pending' : 'not_assigned' }).returning()
+    if (!item) throw new Error('MATRIX package creation failed.')
+    if (item.routerId) await queuePackageSync(session.businessId, session.accountId, item.id)
+    await database.insert(matrixPlatformAuditLogs).values({ businessId: session.businessId, actorAccountId: session.accountId, action: 'package.created', resourceType: 'matrix_hotspot_package', resourceId: item.id, metadata: { name: item.name, routerId: item.routerId, status: item.status } })
     response.status(201).json({ data: item })
   } catch (error) { next(error) }
 })
@@ -411,13 +452,20 @@ matrixPlatformDataRouter.post('/packages', requireMatrixSession, requireMatrixPe
 matrixPlatformDataRouter.get('/captive/:businessSlug/packages', async (request, response, next) => {
   if (!database) return
   try {
-    const [business] = await database.select({ id: matrixPlatformBusinesses.id, name: matrixPlatformBusinesses.name, status: matrixPlatformBusinesses.status, captivePortalBranding: matrixPlatformBusinesses.captivePortalBranding }).from(matrixPlatformBusinesses).where(eq(matrixPlatformBusinesses.slug, request.params.businessSlug)).limit(1)
+    const [business] = await database.select({ id: matrixPlatformBusinesses.id, name: matrixPlatformBusinesses.name, slug: matrixPlatformBusinesses.slug, status: matrixPlatformBusinesses.status, captivePortalBranding: matrixPlatformBusinesses.captivePortalBranding }).from(matrixPlatformBusinesses).where(eq(matrixPlatformBusinesses.slug, request.params.businessSlug)).limit(1)
     if (!business || business.status !== 'active') return response.status(404).json({ error: { code: 'MATRIX_CAPTIVE_UNAVAILABLE', message: 'This Wi-Fi portal is unavailable.' } })
     const [portal] = await database.select({ enabled: matrixCaptivePortals.enabled, primaryColor: matrixCaptivePortals.primaryColor, welcomeMessage: matrixCaptivePortals.welcomeMessage, supportPhone: matrixCaptivePortals.supportPhone, supportEmail: matrixCaptivePortals.supportEmail, externalLoginUrl: matrixCaptivePortals.externalLoginUrl }).from(matrixCaptivePortals).where(eq(matrixCaptivePortals.businessId, business.id)).limit(1)
-    if (!portal?.enabled || !portal.externalLoginUrl) return response.status(404).json({ error: { code: 'MATRIX_CAPTIVE_UNAVAILABLE', message: 'This Wi-Fi portal is unavailable.' } })
-    const packages = await database.select({ id: matrixPlatformHotspotPackages.id, name: matrixPlatformHotspotPackages.name, priceKes: matrixPlatformHotspotPackages.priceKes, durationSeconds: matrixPlatformHotspotPackages.durationSeconds, downloadSpeedKbps: matrixPlatformHotspotPackages.downloadSpeedKbps, uploadSpeedKbps: matrixPlatformHotspotPackages.uploadSpeedKbps }).from(matrixPlatformHotspotPackages).where(and(eq(matrixPlatformHotspotPackages.businessId, business.id), eq(matrixPlatformHotspotPackages.status, 'active'))).orderBy(desc(matrixPlatformHotspotPackages.priceKes))
+    if (!portal?.enabled) return response.status(404).json({ error: { code: 'MATRIX_CAPTIVE_UNAVAILABLE', message: 'This Wi-Fi portal is unavailable.' } })
+    const externalLoginUrl = portal.externalLoginUrl ?? `https://matrixx.co.ke/wifi-portal/${business.slug}`
+    if (!portal.externalLoginUrl) {
+      await database.update(matrixCaptivePortals).set({ externalLoginUrl, updatedAt: new Date() }).where(eq(matrixCaptivePortals.businessId, business.id))
+    }
+    const activePackages = await database.select({ id: matrixPlatformHotspotPackages.id, name: matrixPlatformHotspotPackages.name, priceKes: matrixPlatformHotspotPackages.priceKes, durationSeconds: matrixPlatformHotspotPackages.durationSeconds, downloadSpeedKbps: matrixPlatformHotspotPackages.downloadSpeedKbps, uploadSpeedKbps: matrixPlatformHotspotPackages.uploadSpeedKbps, routerId: matrixPlatformHotspotPackages.routerId }).from(matrixPlatformHotspotPackages).where(and(eq(matrixPlatformHotspotPackages.businessId, business.id), eq(matrixPlatformHotspotPackages.status, 'active'))).orderBy(desc(matrixPlatformHotspotPackages.priceKes))
+    const onlineRouters = await database.select({ id: matrixPlatformRouters.id }).from(matrixPlatformRouters).where(and(eq(matrixPlatformRouters.businessId, business.id), eq(matrixPlatformRouters.status, 'online')))
+    const onlineRouterIds = new Set(onlineRouters.map((router) => router.id))
+    const packages = activePackages.filter((packageRow) => packageRow.routerId && onlineRouterIds.has(packageRow.routerId))
     response.setHeader('Cache-Control', 'no-store')
-    response.json({ data: { business: { name: business.name, branding: business.captivePortalBranding }, portal: { primaryColor: portal.primaryColor, welcomeMessage: portal.welcomeMessage, supportPhone: portal.supportPhone, supportEmail: portal.supportEmail, externalLoginUrl: portal.externalLoginUrl }, packages } })
+    response.json({ data: { business: { name: business.name, branding: business.captivePortalBranding }, portal: { primaryColor: portal.primaryColor, welcomeMessage: portal.welcomeMessage, supportPhone: portal.supportPhone, supportEmail: portal.supportEmail, externalLoginUrl }, packages } })
   } catch (error) { next(error) }
 })
 
@@ -521,9 +569,33 @@ matrixPlatformDataRouter.patch('/packages/:id', requireMatrixSession, requireMat
   try {
     const session = currentMatrixSession(response)
     if (!session.businessId) return response.status(404).json({ error: { code: 'MATRIX_BUSINESS_REQUIRED', message: 'A business profile is required.' } })
-    const [updated] = await database.update(matrixPlatformHotspotPackages).set({ ...parsed.data, updatedAt: new Date() }).where(and(eq(matrixPlatformHotspotPackages.id, String(request.params.id ?? '')), eq(matrixPlatformHotspotPackages.businessId, session.businessId))).returning()
+    const [existingPackage] = await database.select({ routerId: matrixPlatformHotspotPackages.routerId }).from(matrixPlatformHotspotPackages).where(and(eq(matrixPlatformHotspotPackages.id, String(request.params.id ?? '')), eq(matrixPlatformHotspotPackages.businessId, session.businessId))).limit(1)
+    if (!existingPackage) return response.status(404).json({ error: { code: 'MATRIX_PACKAGE_NOT_FOUND', message: 'Package not found.' } })
+    const assignedRouterId = parsed.data.routerId === undefined ? existingPackage.routerId : parsed.data.routerId
+    if (assignedRouterId) {
+      const [router] = await database.select({ id: matrixPlatformRouters.id }).from(matrixPlatformRouters).where(and(eq(matrixPlatformRouters.id, assignedRouterId), eq(matrixPlatformRouters.businessId, session.businessId))).limit(1)
+      if (!router) return response.status(404).json({ error: { code: 'MATRIX_ROUTER_NOT_FOUND', message: 'The selected router does not belong to this business.' } })
+    }
+    const [updated] = await database.update(matrixPlatformHotspotPackages).set({ ...parsed.data, syncStatus: assignedRouterId ? 'pending' : 'not_assigned', syncError: null, updatedAt: new Date() }).where(and(eq(matrixPlatformHotspotPackages.id, String(request.params.id ?? '')), eq(matrixPlatformHotspotPackages.businessId, session.businessId))).returning()
     if (!updated) return response.status(404).json({ error: { code: 'MATRIX_PACKAGE_NOT_FOUND', message: 'Package not found.' } })
+    if (updated.routerId) await queuePackageSync(session.businessId, session.accountId, updated.id)
+    await database.insert(matrixPlatformAuditLogs).values({ businessId: session.businessId, actorAccountId: session.accountId, action: 'package.updated', resourceType: 'matrix_hotspot_package', resourceId: updated.id, metadata: { changes: parsed.data, routerId: updated.routerId, status: updated.status } })
     response.json({ data: updated })
+  } catch (error) { next(error) }
+})
+
+matrixPlatformDataRouter.post('/packages/:id/sync', requireMatrixSession, requireMatrixPermission('edit'), async (request, response, next) => {
+  if (!database) return
+  try {
+    const session = currentMatrixSession(response)
+    if (!session.businessId) return response.status(404).json({ error: { code: 'MATRIX_BUSINESS_REQUIRED', message: 'A business profile is required.' } })
+    const packageId = String(request.params.id ?? '')
+    const [packageRow] = await database.select({ id: matrixPlatformHotspotPackages.id, routerId: matrixPlatformHotspotPackages.routerId }).from(matrixPlatformHotspotPackages).where(and(eq(matrixPlatformHotspotPackages.id, packageId), eq(matrixPlatformHotspotPackages.businessId, session.businessId))).limit(1)
+    if (!packageRow) return response.status(404).json({ error: { code: 'MATRIX_PACKAGE_NOT_FOUND', message: 'Package not found.' } })
+    if (!packageRow.routerId) return response.status(409).json({ error: { code: 'MATRIX_PACKAGE_ROUTER_REQUIRED', message: 'Assign this package to a router before synchronization.' } })
+    const routerId = await queuePackageSync(session.businessId, session.accountId, packageRow.id)
+    if (!routerId) return response.status(409).json({ error: { code: 'MATRIX_PACKAGE_ROUTER_OFFLINE', message: 'The assigned router is offline or unavailable.' } })
+    response.status(202).json({ data: { syncQueued: true, routerId } })
   } catch (error) { next(error) }
 })
 
@@ -532,9 +604,14 @@ matrixPlatformDataRouter.delete('/packages/:id', requireMatrixSession, requireMa
   try {
     const session = currentMatrixSession(response)
     if (!session.businessId) return response.status(404).json({ error: { code: 'MATRIX_BUSINESS_REQUIRED', message: 'A business profile is required.' } })
-    const [deleted] = await database.update(matrixPlatformHotspotPackages).set({ status: 'inactive', updatedAt: new Date() }).where(and(eq(matrixPlatformHotspotPackages.id, String(request.params.id ?? '')), eq(matrixPlatformHotspotPackages.businessId, session.businessId))).returning({ id: matrixPlatformHotspotPackages.id })
+    const packageId = String(request.params.id ?? '')
+    const [activeActivation] = await database.select({ id: matrixAccessActivations.id }).from(matrixAccessActivations).where(and(eq(matrixAccessActivations.businessId, session.businessId), eq(matrixAccessActivations.packageId, packageId), or(eq(matrixAccessActivations.status, 'active'), eq(matrixAccessActivations.status, 'queued'), eq(matrixAccessActivations.status, 'pending')))).limit(1)
+    if (activeActivation) return response.status(409).json({ error: { code: 'MATRIX_PACKAGE_HAS_ACTIVE_SUBSCRIPTIONS', message: 'Deactivate or safely expire active subscriptions before deleting this package.' } })
+    const [deleted] = await database.update(matrixPlatformHotspotPackages).set({ status: 'deleted', syncStatus: 'pending', syncError: null, updatedAt: new Date() }).where(and(eq(matrixPlatformHotspotPackages.id, packageId), eq(matrixPlatformHotspotPackages.businessId, session.businessId))).returning({ id: matrixPlatformHotspotPackages.id, routerId: matrixPlatformHotspotPackages.routerId })
     if (!deleted) return response.status(404).json({ error: { code: 'MATRIX_PACKAGE_NOT_FOUND', message: 'Package not found.' } })
-    response.json({ data: { deactivated: true } })
+    if (deleted.routerId) await queuePackageSync(session.businessId, session.accountId, deleted.id, 'hotspot.delete.package')
+    await database.insert(matrixPlatformAuditLogs).values({ businessId: session.businessId, actorAccountId: session.accountId, action: 'package.deleted', resourceType: 'matrix_hotspot_package', resourceId: deleted.id, metadata: { routerId: deleted.routerId } })
+    response.json({ data: { deleted: true } })
   } catch (error) { next(error) }
 })
 
@@ -916,6 +993,16 @@ matrixPlatformDataRouter.post('/connector/commands/:id/ack', async (request, res
           })))
         }
       }
+    } else if ((updated.commandType === 'hotspot.sync.package' || updated.commandType === 'hotspot.delete.package') && updated.payload && typeof updated.payload === 'object') {
+      const packageId = 'packageId' in updated.payload && typeof updated.payload.packageId === 'string' ? updated.payload.packageId : null
+      if (packageId) {
+        await database.update(matrixPlatformHotspotPackages).set({
+          syncStatus: parsed.data.status === 'succeeded' ? 'synced' : 'failed',
+          syncError: parsed.data.status === 'failed' ? parsed.data.error ?? 'Router package synchronization failed.' : null,
+          syncedAt: parsed.data.status === 'succeeded' ? now : null,
+          updatedAt: now,
+        }).where(and(eq(matrixPlatformHotspotPackages.id, packageId), eq(matrixPlatformHotspotPackages.businessId, agent.businessId)))
+      }
     } else if (updated.commandType === 'hotspot.provision.user' && updated.payload && typeof updated.payload === 'object') {
       const activationId = 'activationId' in updated.payload && typeof updated.payload.activationId === 'string' ? updated.payload.activationId : null
       if (activationId) {
@@ -983,12 +1070,17 @@ matrixPlatformDataRouter.post('/captive/:businessSlug/voucher/redeem', async (re
     const expiresAt = new Date(now.getTime() + packageRow.durationSeconds * 1000)
     const [redeemed] = await database.update(matrixPlatformVouchers).set({ status: 'active', redeemedAt: now, updatedAt: now }).where(and(eq(matrixPlatformVouchers.id, voucher.id), eq(matrixPlatformVouchers.status, 'unused'))).returning()
     if (!redeemed) return response.status(409).json({ error: { code: 'MATRIX_VOUCHER_ALREADY_REDEEMED', message: 'Voucher was redeemed concurrently.' } })
-    const [router] = await database.select({ id: matrixPlatformRouters.id }).from(matrixPlatformRouters).where(and(eq(matrixPlatformRouters.businessId, business.id), eq(matrixPlatformRouters.status, 'online'))).limit(1)
-    if (!router) return response.status(503).json({ error: { code: 'MATRIX_ROUTER_OFFLINE', message: 'No authorized online router is available.' } })
+    const [router] = packageRow.routerId ? await database.select({ id: matrixPlatformRouters.id }).from(matrixPlatformRouters).where(and(eq(matrixPlatformRouters.id, packageRow.routerId), eq(matrixPlatformRouters.businessId, business.id), eq(matrixPlatformRouters.status, 'online'))).limit(1) : []
+    if (!router) return response.status(503).json({ error: { code: 'MATRIX_ROUTER_OFFLINE', message: 'The package router is offline or unavailable.' } })
     const username = `V-${randomBytes(6).toString('hex').toUpperCase()}`
+    const profileName = packageRow.routerProfileName ?? `matrix-${packageRow.id.slice(0, 12)}`
     const [activation] = await database.insert(matrixAccessActivations).values({ businessId: business.id, routerId: router.id, packageId: packageRow.id, customerId: customer?.id, voucherId: voucher.id, username, status: 'queued', activationType: 'voucher', expiresAt }).returning()
     if (!activation) throw new Error('MATRIX voucher activation failed.')
-    await database.insert(matrixRouterCommands).values({ businessId: business.id, routerId: router.id, commandType: 'hotspot.provision.user', payload: { activationId: activation.id, username, expiresAt: expiresAt.toISOString(), durationSeconds: packageRow.durationSeconds, downloadSpeedKbps: packageRow.downloadSpeedKbps, uploadSpeedKbps: packageRow.uploadSpeedKbps, deviceLimit: packageRow.deviceLimit }, status: 'queued', expiresAt: new Date(now.getTime() + 5 * 60_000) })
+    if (packageRow.syncStatus !== 'synced') {
+      await database.update(matrixPlatformHotspotPackages).set({ syncStatus: 'pending', syncError: null, routerProfileName: profileName, updatedAt: now }).where(eq(matrixPlatformHotspotPackages.id, packageRow.id))
+      await database.insert(matrixRouterCommands).values({ businessId: business.id, routerId: router.id, commandType: 'hotspot.sync.package', payload: { packageId: packageRow.id, profileName, name: packageRow.name, durationSeconds: packageRow.durationSeconds, dataLimitMb: packageRow.dataLimitMb, downloadSpeedKbps: packageRow.downloadSpeedKbps, uploadSpeedKbps: packageRow.uploadSpeedKbps, deviceLimit: packageRow.deviceLimit, status: packageRow.status }, status: 'queued', expiresAt: new Date(now.getTime() + 5 * 60_000) })
+    }
+    await database.insert(matrixRouterCommands).values({ businessId: business.id, routerId: router.id, commandType: 'hotspot.provision.user', payload: { activationId: activation.id, username, profileName, expiresAt: expiresAt.toISOString(), durationSeconds: packageRow.durationSeconds, dataLimitMb: packageRow.dataLimitMb, downloadSpeedKbps: packageRow.downloadSpeedKbps, uploadSpeedKbps: packageRow.uploadSpeedKbps, deviceLimit: packageRow.deviceLimit }, status: 'queued', expiresAt: new Date(now.getTime() + 5 * 60_000) })
     response.status(201).json({ data: { status: 'activating', activationId: activation.id, expiresAt: expiresAt.toISOString() } })
   } catch (error) { next(error) }
 })
@@ -1080,6 +1172,18 @@ matrixPlatformDataRouter.post('/detections/:routerId/scans', requireMatrixSessio
     if (!scan) throw new Error('MATRIX detection scan creation failed.')
     await database.insert(matrixRouterCommands).values({ businessId: session.businessId, routerId: router.id, commandType: `detection.${parsed.data.scanType}`, payload: { scanId: scan.id, scanType: parsed.data.scanType }, status: 'queued', expiresAt: new Date(Date.now() + 10 * 60_000), createdBy: session.accountId })
     response.status(202).json({ data: scan })
+  } catch (error) { next(error) }
+})
+
+matrixPlatformDataRouter.get('/admin/packages', requireMarketplacePermission(['settings:manage'], 'super_admin'), async (_request, response, next) => {
+  if (!database) return
+  try {
+    const [packages, businesses] = await Promise.all([
+      database.select().from(matrixPlatformHotspotPackages).orderBy(desc(matrixPlatformHotspotPackages.createdAt)),
+      database.select({ id: matrixPlatformBusinesses.id, name: matrixPlatformBusinesses.name, slug: matrixPlatformBusinesses.slug }).from(matrixPlatformBusinesses),
+    ])
+    const businessNames = new Map(businesses.map((business) => [business.id, business]))
+    response.json({ data: packages.map((packageRow) => ({ ...packageRow, businessName: businessNames.get(packageRow.businessId)?.name ?? 'Unknown business', businessSlug: businessNames.get(packageRow.businessId)?.slug ?? null })) })
   } catch (error) { next(error) }
 })
 

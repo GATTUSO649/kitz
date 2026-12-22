@@ -33,10 +33,12 @@ test('Matrix uses staff route and central assignment authorization', async () =>
 test('Matrix migrations include connector worker and RLS tables', async () => {
   const foundation = await readFile(new URL('supabase/migrations/20261221000000_matrix_platform_foundation.sql', workspace), 'utf8')
   const connector = await readFile(new URL('supabase/migrations/20261221010000_matrix_platform_connector_worker.sql', workspace), 'utf8')
+  const gateway = await readFile(new URL('supabase/migrations/20261222000000_matrix_router_gateway.sql', workspace), 'utf8')
   assert.match(foundation, /matrix_platform_accounts/)
   assert.match(connector, /matrix_router_agents/)
   assert.match(connector, /matrix_router_commands/)
   assert.match(connector, /ENABLE ROW LEVEL SECURITY/)
+  assert.match(gateway, /gateway_ip/)
 })
 
 test('Matrix billing exposes only successful payments and stores verified amount', async () => {
@@ -46,20 +48,39 @@ test('Matrix billing exposes only successful payments and stores verified amount
   assert.match(payments, /status: 'succeeded', amountKes: amount/)
 })
 
-test('Matrix owner flow links router pairing and captive portal setup', async () => {
+test('Matrix owner flow keeps captive portal setup and router management', async () => {
   const source = await readFile(new URL('platform/src/MatrixPortals.tsx', workspace), 'utf8')
   assert.match(source, /\['portal', 'Captive Portal'/)
   assert.match(source, /\/api\/v1\/matrix\/routers\/pair/)
   assert.match(source, /portal\/\$\{encodeURIComponent\(businessSlug\)\}\/config/)
 })
 
-test('Matrix router onboarding is discovery-first and has no manual router form', async () => {
+test('Matrix package synchronization and captive portal wiring are implemented', async () => {
+  const platform = await readFile(new URL('platform/server/src/modules/matrix-platform.ts', workspace), 'utf8')
+  const connector = await readFile(new URL('platform/scripts/matrix-router-connector.ts', workspace), 'utf8')
+  const payments = await readFile(new URL('platform/server/src/modules/payments/routes.ts', workspace), 'utf8')
+  assert.match(platform, /hotspot\.sync\.package/)
+  assert.match(platform, /hotspot\.delete\.package/)
+  assert.match(connector, /\/rest\/ip\/hotspot\/user\/profile/)
+  assert.match(payments, /packageRow\.routerId/)
+  assert.match(platform, /https:\/\/matrixx\.co\.ke\/wifi-portal/)
+})
+
+test('Matrix network topology uses real discovery evidence', async () => {
+  const source = await readFile(new URL('platform/src/MatrixPortals.tsx', workspace), 'utf8')
+  assert.match(source, /function TopologyView/)
+  assert.match(source, /evidenceRecords\(evidence, \['gateways'/)
+  assert.match(source, /Verified lines come from direct RouterOS evidence/)
+})
+
+test('Matrix router management uses gateway discovery and selected registration', async () => {
   const source = await readFile(new URL('platform/src/MatrixPortals.tsx', workspace), 'utf8')
   const platform = await readFile(new URL('platform/server/src/modules/matrix-platform.ts', workspace), 'utf8')
-  assert.match(source, /Discover Local Routers/)
-  assert.match(source, /Connect Remote Router/)
-  assert.match(source, /Register Selected Router/)
-  assert.doesNotMatch(source, /active === 'routers' && <><input value=\{form\.name/)
+  assert.match(source, /\['routers', 'Router Management'/)
+  assert.match(source, /Network gateway IP/)
+  assert.match(source, /Register Selected Routers/)
+  assert.match(source, /Assign packages to routers/)
+  assert.match(platform, /gatewayIp: z\.string/)
   assert.match(platform, /\/routers\/pair/)
   assert.match(platform, /\/routers\/discovered/)
   assert.match(platform, /\/routers\/\:id\/confirm-discovery/)

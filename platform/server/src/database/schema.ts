@@ -716,6 +716,7 @@ export const matrixPlatformRouters = marketplaceSchema.table('matrix_platform_ro
   name: varchar('name', { length: 160 }).notNull(),
   model: varchar('model', { length: 120 }),
   routerosVersion: varchar('routeros_version', { length: 80 }),
+  gatewayIp: varchar('gateway_ip', { length: 45 }),
   managementAddress: varchar('management_address', { length: 240 }),
   connectionMethod: varchar('connection_method', { length: 32 }).notNull().default('agent'),
   credentialsEncrypted: text('credentials_encrypted'),
@@ -740,6 +741,10 @@ export const matrixPlatformHotspotPackages = marketplaceSchema.table('matrix_pla
   uploadSpeedKbps: integer('upload_speed_kbps'),
   deviceLimit: integer('device_limit').notNull().default(1),
   status: varchar('status', { length: 24 }).notNull().default('active'),
+  syncStatus: varchar('sync_status', { length: 32 }).notNull().default('pending'),
+  syncError: text('sync_error'),
+  syncedAt: timestamp('synced_at', { withTimezone: true }),
+  routerProfileName: varchar('router_profile_name', { length: 80 }),
   createdAt: createdAt(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [index('matrix_platform_packages_business_idx').on(table.businessId, table.status)])
