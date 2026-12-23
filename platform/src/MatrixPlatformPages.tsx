@@ -35,6 +35,7 @@ export function MatrixPlatformHeader({ active }: { active?: string }) {
     ['Home', '/mikrotik-management'],
     ['Features', '/features'],
     ['How It Works', '/how-it-works'],
+    ['Connector', '/mikrotik-management/connector'],
     ['Pricing', '/pricing'],
     ['Security', '/security'],
     ['FAQs', '/faq'],

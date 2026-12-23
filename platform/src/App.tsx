@@ -11,6 +11,7 @@ import { SellerForgotPasswordPage, SellerPortalPage, SellerResetPasswordPage, Se
 import { RentalSellerLoginPage, RentalShopActivationPage, SecondHandSellerLoginPage } from './SellerAuthPages'
 import { RentalSellerPortalPage } from './RentalSellerPortal'
 import { MatrixPlatformLandingPage } from './MatrixPlatformLanding'
+import { MatrixConnectorPage } from './MatrixConnectorPage'
 import { MatrixPlatformFaqPage, MatrixPlatformFeaturesPage, MatrixPlatformHowItWorksPage, MatrixPlatformPricingPage, MatrixPlatformSecurityPage } from './MatrixPlatformPages'
 import { MatrixLoginPage, MatrixRegisterPage } from './MatrixAuthPages'
 import { MatrixAdminPortal, MatrixCaptivePortal, MatrixNetworkDiscoveryPage, MatrixOwnerPortal, MatrixStaffPortal } from './MatrixPortals'
@@ -1579,6 +1580,8 @@ export function App() {
     <Route path="/kits/*" element={<KitsPage />} />
     <Route path="/marketplace" element={<MarketplaceHome />} />
     <Route path="/mikrotik-management" element={<MatrixPlatformLandingPage />} />
+    <Route path="/mikrotik-management/connector" element={<MatrixConnectorPage />} />
+    <Route path="/connector" element={<MatrixConnectorPage />} />
     <Route path="/features" element={<MatrixPlatformFeaturesPage />} />
     <Route path="/how-it-works" element={<MatrixPlatformHowItWorksPage />} />
     <Route path="/pricing" element={<MatrixPlatformPricingPage />} />

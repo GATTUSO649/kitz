@@ -7,7 +7,7 @@ export function MatrixPlatformLandingPage() {
   return <main className="matrix-platform-page">
     <header className="matrix-platform-header">
       <Link className="matrix-platform-brand" to="/" aria-label="MATRIX home"><SiteImage slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" /><span>MATRIX PLATFORM</span></Link>
-      <nav aria-label="MATRIX Platform navigation"><Link to="/features">Features</Link><Link to="/how-it-works">How it works</Link><Link to="/pricing">Pricing</Link><Link to="/security">Security</Link><Link to="/faq">FAQs</Link></nav>
+      <nav aria-label="MATRIX Platform navigation"><Link to="/features">Features</Link><Link to="/how-it-works">How it works</Link><Link to="/pricing">Pricing</Link><Link to="/connector">Connector</Link><Link to="/security">Security</Link><Link to="/faq">FAQs</Link></nav>
     </header>
 
     <section className="matrix-platform-hero">
