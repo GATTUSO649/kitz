@@ -1,5 +1,8 @@
 node_modules/
 dist/
 connector-app/
+MatrixConnector/dist/
+MatrixConnector/src/**/bin/
+MatrixConnector/src/**/obj/
 .cache/
 *.log
