@@ -1,0 +1,29 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="MATRIX Router Connector" Manufacturer="MATRIX" Version="1.0.0" UpgradeCode="2A91CBF8-C9E7-4E1D-9B92-5E0A6BE6E3F4">
+    <SummaryInformation Description="MATRIX MikroTik Router Connector" />
+    <MediaTemplate EmbedCab="yes" />
+
+    <StandardDirectory Id="ProgramFilesFolder">
+      <Directory Id="INSTALLFOLDER" Name="MATRIX Router Connector">
+        <Component Id="WpfApplication" Guid="2B4A0E53-EA9F-4E6F-9BF8-3C1484F3A3B1">
+          <File Id="ConnectorExe" Source="dist\windows\MatrixConnector.Wpf.exe" KeyPath="yes" />
+          <Shortcut Id="DesktopShortcut" Directory="DesktopFolder" Name="MATRIX Router Connector" WorkingDirectory="INSTALLFOLDER" Advertise="no" />
+        </Component>
+        <Component Id="WorkerService" Guid="DD477E6A-8E5C-4A74-B7D8-15AD9A9D1F01">
+          <File Id="WorkerExe" Source="dist\service\MatrixConnector.Worker.exe" KeyPath="yes" />
+          <ServiceInstall Id="MatrixWorkerService" Name="MatrixRouterConnector" DisplayName="MATRIX Router Connector" Description="Maintains secure MATRIX and MikroTik synchronization." Start="auto" ErrorControl="normal" />
+          <ServiceControl Id="MatrixWorkerControl" Name="MatrixRouterConnector" Start="install" Stop="both" Remove="uninstall" />
+        </Component>
+        <Component Id="WorkerRuntime" Guid="AF2B0A5D-1E40-4EF9-8EA2-1D18A8BCEAF2">
+          <File Source="dist\service\appsettings.json" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="Complete" Level="1">
+      <ComponentRef Id="WpfApplication" />
+      <ComponentRef Id="WorkerService" />
+      <ComponentRef Id="WorkerRuntime" />
+    </Feature>
+  </Package>
+</Wix>

@@ -1,12 +1,18 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Activity, Bell, Building2, CircleHelp, CreditCard, LayoutDashboard, LogOut, MapPin, Menu, Package, Router, Settings, TicketCheck, Users, Wifi, BarChart3, ReceiptText, ShieldCheck, X } from 'lucide-react'
+import { Activity, Bell, Building2, CircleHelp, CreditCard, LayoutDashboard, LogOut, MapPin, Menu, Package, Router, Settings, TicketCheck, Users, Wifi, BarChart3, ReceiptText, ShieldCheck, X, Download, Search, RefreshCw, Bolt, Eye, Shield, Network, Gauge, Plug } from 'lucide-react'
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { marketplaceFetch } from './api'
 import { routerosChapResponse } from './routeros-chap'
 import { SiteImage } from './SiteImages'
 import './network-discovery.css'
+import './matrix-router-management.css'
 
 type MatrixSession = { accountId: string; name: string; email: string; role: string; businessId: string | null; businessName: string | null; businessStatus: string | null }
+
+const routerSubpages = [
+  ['router-overview', 'Router Overview'], ['router-registration', 'Router Registration'], ['network-discovery', 'Network Discovery'], ['router-details', 'Router Details'], ['hotspot-management', 'Hotspot Management'], ['client-management', 'Client Management'], ['connector-management', 'Connector Management'], ['router-configuration', 'Router Configuration'], ['traffic-monitoring', 'Traffic Monitoring'], ['security-access', 'Security & Access'], ['logs-events', 'Logs & Events'],
+] as const
 
 const ownerModules = [
   ['dashboard', 'Dashboard', LayoutDashboard], ['subscription', 'My Subscription', CreditCard], ['business', 'My Business', Building2], ['routers', 'Router Management', Router], ['detection', 'Network Discovery', Activity], ['portal', 'Captive Portal', Wifi], ['packages', 'Hotspot Packages', Package], ['customers', 'Paying Customers', Users], ['sessions', 'Live Sessions', Activity], ['vouchers', 'Vouchers', TicketCheck], ['payments', 'Payments', ReceiptText], ['locations', 'Locations', MapPin], ['reports', 'Reports & Analytics', BarChart3], ['staff', 'Staff Management', Users], ['notifications', 'Notifications', Bell], ['settings', 'Settings', Settings], ['support', 'Help & Support', CircleHelp],
@@ -26,8 +32,9 @@ function MatrixPortalShell({ admin = false, staff = false, children }: { admin?:
   const [session, setSession] = useState<MatrixSession | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [loading, setLoading] = useState(true)
-  const active = /network-discovery|router-detection/.test(location.pathname) ? 'detection' : (searchParams.get('section') ?? 'dashboard')
-  const hideRouterManagementTitle = !admin && !staff && active === 'routers'
+  const routerSubpageMatch = location.pathname.match(/\/router\/([^/]+)/)
+  const active = routerSubpageMatch ? routerSubpageMatch[1] : (/network-discovery|router-detection/.test(location.pathname) ? 'detection' : (searchParams.get('section') ?? 'dashboard'))
+  const hideRouterManagementTitle = !admin && !staff && (active === 'routers' || active.startsWith('router-') || active === 'network-discovery' || active === 'hotspot-management' || active === 'client-management' || active === 'connector-management' || active === 'router-configuration' || active === 'traffic-monitoring' || active === 'security-access' || active === 'logs-events')
 
   useEffect(() => {
     if (admin) {
@@ -57,7 +64,7 @@ function MatrixPortalShell({ admin = false, staff = false, children }: { admin?:
     </header>
     <div className="rental-seller-layout">
       {menuOpen && <button className="rental-seller-menu-backdrop" type="button" aria-label="Close navigation menu" onClick={() => setMenuOpen(false)} />}
-      <aside className={`rental-seller-sidebar${menuOpen ? ' is-open' : ''}`} id="matrix-portal-navigation"><span className="rental-seller-section-label">{sectionLabel}</span><nav aria-label="MATRIX portal navigation">{modules.map(([id, label, Icon]) => <button type="button" key={id} className={active === id ? 'active' : ''} onClick={() => { setMenuOpen(false); if (id === 'detection') navigate(admin ? '/matrix-admin/network-discovery' : staff ? '/matrix-staff/network-discovery' : '/matrix-portal/network-discovery'); else navigate(`${admin ? '/matrix-admin' : staff ? '/matrix-staff' : '/matrix-portal'}?section=${encodeURIComponent(id)}`) }}><Icon size={17} /><span>{label}</span></button>)}</nav><div className="rental-seller-sidebar-footer"><ShieldCheck size={16} /><span>{admin ? 'Super Admin account' : staff ? 'Authorized staff account' : 'Business owner account'}</span></div></aside>
+      <aside className={`rental-seller-sidebar${menuOpen ? ' is-open' : ''}`} id="matrix-portal-navigation"><span className="rental-seller-section-label">{sectionLabel}</span><nav aria-label="MATRIX portal navigation">{modules.map(([id, label, Icon]) => <div className="matrix-router-nav-group" key={id}><button type="button" key={id} className={active === id || (id === 'routers' && active.startsWith('router-')) ? 'active' : ''} onClick={() => { setMenuOpen(false); if (id === 'detection') navigate(admin ? '/matrix-admin/network-discovery' : staff ? '/matrix-staff/network-discovery' : '/matrix-portal/network-discovery'); else if (id === 'routers') navigate('/matrix-portal/router/router-overview'); else navigate(`${admin ? '/matrix-admin' : staff ? '/matrix-staff' : '/matrix-portal'}?section=${encodeURIComponent(id)}`) }}><Icon size={17} /><span>{label}</span></button>{id === 'routers' && <div className="matrix-router-subnav">{routerSubpages.map(([subId, subLabel]) => <button type="button" key={subId} className={active === subId ? 'active' : ''} onClick={() => { setMenuOpen(false); navigate(`/matrix-portal/router/${subId}`) }}><span>{subLabel}</span></button>)}</div>}</div>)}</nav><div className="rental-seller-sidebar-footer"><ShieldCheck size={16} /><span>{admin ? 'Super Admin account' : staff ? 'Authorized staff account' : 'Business owner account'}</span></div></aside>
       <section className="rental-seller-main">
         {!hideRouterManagementTitle && <div className="rental-seller-title"><div><span>{portalLabel}</span><h1>{admin ? 'Super Admin Dashboard' : staff ? 'Staff Dashboard' : 'Business Portal'}</h1></div></div>}
         {loading ? <div className="rental-loading">Loading MATRIX PLATFORM...</div> : children(active, session)}
@@ -71,8 +78,47 @@ function EmptyState({ title, text }: { title: string; text: string }) {
 }
 
 
-function MatrixRouterOnboarding() {
-  return null
+function MatrixRouterManagement({ subpage }: { subpage: string }) {
+  const [routers, setRouters] = useState<any[]>([])
+  const [sessions, setSessions] = useState<any[]>([])
+  const [dashboard, setDashboard] = useState<any>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    setLoading(true)
+    setError('')
+    Promise.all([
+      matrixFetch<any>('/api/v1/matrix/router-overview'),
+      matrixFetch<any[]>('/api/v1/matrix/sessions'),
+    ]).then(([overviewData, sessionData]) => {
+      setRouters(overviewData.routers ?? [])
+      setSessions(sessionData)
+      setDashboard(overviewData)
+    }).catch((reason) => setError(reason instanceof Error ? reason.message : 'Router data unavailable.'))
+      .finally(() => setLoading(false))
+  }, [subpage])
+
+  if (loading) return <div className="matrix-router-loading">Loading router data...</div>
+  if (error) return <div className="matrix-router-error">{error}</div>
+
+  const online = routers.filter((router) => router.status === 'online').length
+  const offline = routers.length - online
+  const activeSessions = sessions.filter((session) => session.status === 'active').length
+  const labels = routers.map((router) => router.name || router.gatewayIp || 'Router')
+  const chartData = routers.map((router, index) => ({ name: labels[index], value: router.status === 'online' ? 100 : 0 }))
+
+  if (subpage === 'router-overview') return <section className="matrix-router-dashboard">
+    <header className="matrix-router-dashboard-header"><div><span>MATRIX ROUTER MANAGEMENT</span><h1>Router Overview</h1><p>Live router, connector and client status.</p></div><button type="button"><Download size={16} /> Download report</button></header>
+    <div className="matrix-router-stats"><article><div className="matrix-router-stat-icon"><Router /></div><div><span>Registered Routers</span><strong>{routers.length}</strong></div></article><article><div className="matrix-router-stat-icon online"><Plug /></div><div><span>Online</span><strong>{online}</strong></div></article><article><div className="matrix-router-stat-icon offline"><Activity /></div><div><span>Offline</span><strong>{offline}</strong></div></article><article><div className="matrix-router-stat-icon"><Users /></div><div><span>Connected Clients</span><strong>{activeSessions}</strong></div></article><article><div className="matrix-router-stat-icon"><Wifi /></div><div><span>Active Hotspots</span><strong>{dashboard?.activeSessions ?? activeSessions}</strong></div></article></div>
+    <div className="matrix-router-dashboard-grid"><section><header><h2>Router Health</h2><span>Registered devices</span></header><div className="matrix-router-chart"><ResponsiveContainer width="100%" height={220}><AreaChart data={chartData}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="name" /><YAxis domain={[0,100]} /><Tooltip /><Area type="monotone" dataKey="value" stroke="#1769aa" fill="#1769aa22" /></AreaChart></ResponsiveContainer></div></section><section><header><h2>Quick Actions</h2><span>Router operations</span></header><div className="matrix-router-actions"><button type="button"><Network />Discovery</button><button type="button"><Router />Registration</button><button type="button"><RefreshCw />Synchronize</button><button type="button"><Gauge />Diagnostics</button><button type="button"><Shield />Security</button><button type="button"><Bolt />Restart</button></div></section></div>
+    <section className="matrix-router-table"><header><div><h2>Registered Routers</h2><span>{routers.length} devices</span></div><button type="button"><Search size={15} /> Search</button></header><div className="matrix-router-table-scroll"><table><thead><tr><th>Router</th><th>Gateway / IP</th><th>Status</th><th>RouterOS</th><th>Last sync</th><th>Action</th></tr></thead><tbody>{routers.map((router) => <tr key={router.id}><td><b>{router.name}</b><small>{router.model ?? 'MikroTik'}</small></td><td>{router.gatewayIp ?? router.managementAddress ?? '-'}</td><td><span className={`matrix-router-status ${router.status === 'online' ? 'online' : 'offline'}`}>{router.status}</span></td><td>{router.routerosVersion ?? '-'}</td><td>{router.lastSeenAt ? new Date(router.lastSeenAt).toLocaleString() : 'Never'}</td><td><button type="button"><Eye size={15} /> View</button></td></tr>)}</tbody></table></div>{!routers.length && <div className="matrix-router-empty">No routers have been registered for this business.</div>}</section>
+  </section>
+
+  const titles: Record<string, string> = {
+    'router-registration': 'Router Registration', 'network-discovery': 'Network Discovery', 'router-details': 'Router Details', 'hotspot-management': 'Hotspot Management', 'client-management': 'Client Management', 'connector-management': 'Connector Management', 'router-configuration': 'Router Configuration', 'traffic-monitoring': 'Traffic Monitoring', 'security-access': 'Security & Access', 'logs-events': 'Logs & Events',
+  }
+  return <section className="matrix-router-dashboard"><header className="matrix-router-dashboard-header"><div><span>MATRIX ROUTER MANAGEMENT</span><h1>{titles[subpage] ?? subpage}</h1><p>Operational router data reported by registered connectors.</p></div></header><div className="matrix-router-workspace-grid"><section><header><h2>Live Routers</h2><span>{routers.length} registered</span></header>{routers.map((router) => <div className="matrix-router-workspace-row" key={router.id}><div><b>{router.name}</b><span>{router.gatewayIp ?? router.managementAddress ?? '-'}</span></div><span className={`matrix-router-status ${router.status === 'online' ? 'online' : 'offline'}`}>{router.status}</span></div>)}</section><section><header><h2>Recent Sessions</h2><span>{sessions.length} records</span></header>{sessions.slice(0,8).map((session) => <div className="matrix-router-workspace-row" key={session.id}><div><b>{session.username}</b><span>{session.ipAddress ?? session.macAddress ?? 'Device address unavailable'}</span></div><span className={`matrix-router-status ${session.status === 'active' ? 'online' : 'offline'}`}>{session.status}</span></div>)}</section></div></section>
 }
 
 /*
@@ -459,7 +505,7 @@ function MatrixTenantModule({ active }: { active: string }) {
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Plan selection failed.') } finally { setBusy(false) }
   }
 
-  if (active === 'routers') return <MatrixRouterOnboarding />
+  if (active === 'routers' || active.startsWith('router-') || active === 'network-discovery' || active === 'hotspot-management' || active === 'client-management' || active === 'connector-management' || active === 'router-configuration' || active === 'traffic-monitoring' || active === 'security-access' || active === 'logs-events') return <MatrixRouterManagement subpage={active === 'routers' ? 'router-overview' : active} />
   if (active === 'portal') return <MatrixPortalSettings />
   if (active === 'payments') return <MatrixPaymentsDashboard />
   if (active === 'packages') return <MatrixWifiPackages />

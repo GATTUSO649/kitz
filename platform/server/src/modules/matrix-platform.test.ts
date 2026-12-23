@@ -50,6 +50,14 @@ test('Matrix billing exposes paying-customer states and stores the verified amou
   assert.match(payments, /duplicate_receipt|callback_verification_failed/)
 })
 
+test('Matrix router overview uses real tenant scoped router and session records', async () => {
+  const platform = await readFile(new URL('platform/server/src/modules/matrix-platform.ts', workspace), 'utf8')
+  assert.match(platform, /\/router-overview/)
+  assert.match(platform, /latestSnapshots/)
+  assert.match(platform, /connectorAvailable/)
+  assert.match(platform, /latestSnapshots/)
+})
+
 test('Matrix owner flow keeps captive portal setup and router management', async () => {
   const source = await readFile(new URL('platform/src/MatrixPortals.tsx', workspace), 'utf8')
   assert.match(source, /\['portal', 'Captive Portal'/)

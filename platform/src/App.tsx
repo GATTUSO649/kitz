@@ -1592,6 +1592,7 @@ export function App() {
     <Route path="/matrix-register" element={<MatrixRegisterPage />} />
     <Route path="/matrix-login" element={<MatrixLoginPage />} />
     <Route path="/matrix-portal" element={<MatrixOwnerPortal />} />
+    <Route path="/matrix-portal/router/:subpage" element={<MatrixOwnerPortal />} />
     <Route path="/matrix-portal/network-discovery" element={<MatrixNetworkDiscoveryPage mode="owner" />} />
     <Route path="/matrix-portal/router-detection" element={<MatrixNetworkDiscoveryPage mode="owner" />} />
     <Route path="/matrix-portal/*" element={<MatrixOwnerPortal />} />

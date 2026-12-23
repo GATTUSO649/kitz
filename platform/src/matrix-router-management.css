@@ -1,0 +1,56 @@
+.matrix-router-nav-group { display: grid; gap: 2px; }
+.matrix-router-subnav { display: grid; gap: 1px; max-height: 0; overflow: hidden; opacity: 0; transition: max-height .2s ease, opacity .2s ease; }
+.matrix-router-nav-group:has(.matrix-router-subnav button.active), .matrix-router-nav-group:has(> button.active) .matrix-router-subnav { max-height: 420px; opacity: 1; }
+.matrix-router-subnav button { min-height: 34px; padding: 0 10px 0 38px; border: 0; background: transparent; color: #d8e8f4; text-align: left; font-size: 10px; cursor: pointer; }
+.matrix-router-subnav button.active { color: #102b46; background: #f5c13d; border-radius: 4px; }
+.matrix-router-loading, .matrix-router-error { min-height: 240px; display: grid; place-items: center; color: #687b91; }
+.matrix-router-error { color: #b42318; }
+.matrix-router-dashboard { display: grid; gap: 14px; }
+.matrix-router-dashboard-header { min-height: 74px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 18px; border: 1px solid #dbe5ed; border-radius: 8px; background: linear-gradient(118deg,#eef8fa 0%,#edf4fa 100%); }
+.matrix-router-dashboard-header div { display: grid; gap: 4px; }
+.matrix-router-dashboard-header span { color: #1769aa; font-size: 9px; font-weight: 900; }
+.matrix-router-dashboard-header h1 { margin: 0; color: #10284a; font: 800 24px/1.1 'Space Grotesk',sans-serif; }
+.matrix-router-dashboard-header p { margin: 0; color: #687b91; font-size: 11px; }
+.matrix-router-dashboard-header button, .matrix-router-table header button { min-height: 38px; display: inline-flex; align-items: center; gap: 7px; border: 0; border-radius: 7px; background: #1769aa; color: #fff; padding: 0 12px; font-size: 11px; font-weight: 900; cursor: pointer; }
+.matrix-router-stats { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 10px; }
+.matrix-router-stats article { min-height: 92px; display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid #dbe5ed; border-radius: 8px; background: #fff; box-shadow: 0 8px 22px rgba(16,40,74,.05); }
+.matrix-router-stat-icon { width: 44px; height: 44px; flex: 0 0 44px; display: grid; place-items: center; border-radius: 8px; background: #edf4fa; color: #1769aa; }
+.matrix-router-stat-icon svg { width: 22px; }
+.matrix-router-stat-icon.online { background: #e9f7ef; color: #08733e; }
+.matrix-router-stat-icon.offline { background: #fff0ef; color: #b42318; }
+.matrix-router-stats article div:last-child { display: grid; gap: 5px; }
+.matrix-router-stats span { color: #687b91; font-size: 10px; font-weight: 800; }
+.matrix-router-stats strong { color: #10284a; font: 800 24px/1 'Space Grotesk',sans-serif; }
+.matrix-router-dashboard-grid { display: grid; grid-template-columns: minmax(0,1.65fr) minmax(280px,.85fr); gap: 12px; }
+.matrix-router-dashboard-grid>section, .matrix-router-table, .matrix-router-workspace-grid>section { border: 1px solid #dbe5ed; border-radius: 8px; background: #fff; overflow: hidden; }
+.matrix-router-dashboard-grid section>header, .matrix-router-table>header, .matrix-router-workspace-grid section>header { min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 14px; background: #edf4fa; border-bottom: 1px solid #dbe5ed; }
+.matrix-router-dashboard-grid h2, .matrix-router-table h2, .matrix-router-workspace-grid h2 { margin: 0; color: #10284a; font-size: 13px; }
+.matrix-router-dashboard-grid header span, .matrix-router-table header span, .matrix-router-workspace-grid header span { color: #687b91; font-size: 10px; }
+.matrix-router-chart { height: 220px; padding: 8px 12px 4px; }
+.matrix-router-actions { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; padding: 12px; }
+.matrix-router-actions button { min-height: 82px; display: grid; place-items: center; align-content: center; gap: 8px; border: 0; border-radius: 7px; background: #1769aa; color: #fff; font-size: 10px; font-weight: 900; cursor: pointer; }
+.matrix-router-actions button svg { width: 20px; }
+.matrix-router-actions button:nth-child(2), .matrix-router-actions button:nth-child(5) { background: #40566e; }
+.matrix-router-actions button:nth-child(3), .matrix-router-actions button:nth-child(6) { background: #08733e; }
+.matrix-router-table header>div { display: grid; gap: 3px; }
+.matrix-router-table-scroll { width: 100%; overflow-x: auto; }
+.matrix-router-table table { width: 100%; border-collapse: collapse; }
+.matrix-router-table th, .matrix-router-table td { height: 54px; padding: 8px 12px; border-bottom: 1px solid #edf1f5; text-align: left; white-space: nowrap; }
+.matrix-router-table th { color: #687b91; background: #f8fafc; font-size: 10px; }
+.matrix-router-table td { color: #40566e; font-size: 11px; }
+.matrix-router-table td b, .matrix-router-table td small { display: block; }
+.matrix-router-table td b { color: #10284a; }
+.matrix-router-table td small { color: #687b91; margin-top: 3px; }
+.matrix-router-table td button { min-height: 34px; display: inline-flex; align-items: center; gap: 5px; border: 1px solid #dbe5ed; border-radius: 6px; background: #fff; color: #1769aa; font-size: 10px; font-weight: 900; cursor: pointer; }
+.matrix-router-status { min-width: 72px; display: inline-flex; justify-content: center; padding: 5px 8px; border-radius: 999px; font-size: 9px; font-weight: 900; text-transform: capitalize; }
+.matrix-router-status.online { background: #e9f7ef; color: #08733e; }
+.matrix-router-status.offline { background: #fff0ef; color: #b42318; }
+.matrix-router-empty { min-height: 120px; display: grid; place-items: center; color: #687b91; font-size: 11px; }
+.matrix-router-workspace-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.matrix-router-workspace-row { min-height: 58px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border-bottom: 1px solid #edf1f5; }
+.matrix-router-workspace-row div { display: grid; gap: 4px; }
+.matrix-router-workspace-row b { color: #10284a; font-size: 11px; }
+.matrix-router-workspace-row span { color: #687b91; font-size: 10px; }
+@media (max-width: 1100px) { .matrix-router-stats { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+@media (max-width: 800px) { .matrix-router-dashboard-header { align-items: flex-start; } .matrix-router-stats { grid-template-columns: repeat(2,minmax(0,1fr)); } .matrix-router-dashboard-grid, .matrix-router-workspace-grid { grid-template-columns: 1fr; } .matrix-router-actions { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width: 520px) { .matrix-router-stats { grid-template-columns: 1fr; } .matrix-router-dashboard-header { flex-direction: column; } }

@@ -252,6 +252,25 @@ matrixPlatformDataRouter.get('/dashboard', requireMatrixSession, async (_request
 })
 
 const locationSchema = z.object({ name: z.string().trim().min(2).max(160), county: z.string().trim().min(2).max(100), town: z.string().trim().min(2).max(120), address: z.string().trim().max(240).optional() }).strict()
+matrixPlatformDataRouter.get('/router-overview', requireMatrixSession, async (_request, response, next) => {
+  if (!database) return
+  try {
+    const session = currentMatrixSession(response)
+    if (!session.businessId) return response.status(404).json({ error: { code: 'MATRIX_BUSINESS_REQUIRED', message: 'A business profile is required.' } })
+    const [routers, activeSessions, agents, snapshots] = await Promise.all([
+      database.select().from(matrixPlatformRouters).where(eq(matrixPlatformRouters.businessId, session.businessId)),
+      database.select().from(matrixPlatformHotspotSessions).where(and(eq(matrixPlatformHotspotSessions.businessId, session.businessId), eq(matrixPlatformHotspotSessions.status, 'active'))),
+      database.select({ status: matrixRouterAgents.status, routerId: matrixRouterAgents.routerId, lastSeenAt: matrixRouterAgents.lastSeenAt }).from(matrixRouterAgents).where(eq(matrixRouterAgents.businessId, session.businessId)),
+      database.select({ routerId: matrixRouterSnapshots.routerId, payload: matrixRouterSnapshots.payload, collectedAt: matrixRouterSnapshots.collectedAt }).from(matrixRouterSnapshots).where(eq(matrixRouterSnapshots.businessId, session.businessId)).orderBy(desc(matrixRouterSnapshots.collectedAt)).limit(200),
+    ])
+    const onlineRouters = routers.filter((router) => router.status === 'online').length
+    const latestByRouter = new Map<string, (typeof snapshots)[number]>()
+    for (const snapshot of snapshots) if (!latestByRouter.has(snapshot.routerId)) latestByRouter.set(snapshot.routerId, snapshot)
+    response.setHeader('Cache-Control', 'no-store')
+    response.json({ data: { routers, agents, activeSessions, latestSnapshots: Array.from(latestByRouter.values()), registeredRouters: routers.length, onlineRouters, offlineRouters: routers.length - onlineRouters, connectedClients: activeSessions.length, connectorAvailable: agents.some((agent) => agent.status === 'active') } })
+  } catch (error) { next(error) }
+})
+
 matrixPlatformDataRouter.get('/locations', requireMatrixSession, async (_request, response, next) => {
   if (!database) return
   try {
