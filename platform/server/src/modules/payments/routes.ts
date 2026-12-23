@@ -527,7 +527,7 @@ paymentRouter.post('/callback/:token', async (request, response) => {
           return
         }
       }
-      await database.update(matrixPlatformPayments).set({ status: callbackFailureStatus(resultCode), callbackPayload: { resultCode, resultDesc: safeCallbackDescription(callback.ResultDesc) }, updatedAt: new Date() }).where(and(eq(matrixPlatformPayments.id, matrixPayment.id), eq(matrixPlatformPayments.status, 'pending')))
+      await database.update(matrixPlatformPayments).set({ status: 'failed', provisioningStatus: 'failed', provisioningError: 'Payment verification did not match the selected package amount, phone number or Daraja callback.', callbackPayload: { resultCode, resultDesc: safeCallbackDescription(callback.ResultDesc), mismatch: 'callback_verification_failed' }, updatedAt: new Date() }).where(and(eq(matrixPlatformPayments.id, matrixPayment.id), eq(matrixPlatformPayments.status, 'pending')))
       response.status(200).json({ ResultCode: 0, ResultDesc: 'Accepted' })
       return
     }

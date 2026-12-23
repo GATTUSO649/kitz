@@ -484,7 +484,8 @@ matrixPlatformDataRouter.post('/packages/:id/sync', requireMatrixSession, requir
     const [router] = await database.select({ id: matrixPlatformRouters.id, status: matrixPlatformRouters.status }).from(matrixPlatformRouters).where(and(eq(matrixPlatformRouters.id, item.routerId), eq(matrixPlatformRouters.businessId, session.businessId))).limit(1)
     const [agent] = router ? await database.select({ id: matrixRouterAgents.id, status: matrixRouterAgents.status }).from(matrixRouterAgents).where(and(eq(matrixRouterAgents.routerId, router.id), eq(matrixRouterAgents.businessId, session.businessId))).limit(1) : [undefined]
     if (!router || router.status !== 'online' || agent?.status !== 'active') return response.status(409).json({ error: { code: 'MATRIX_ROUTER_CONNECTOR_OFFLINE', message: 'An active connector heartbeat is required before package synchronization.' } })
-    const profileName = item.routerProfileName?.startsWith('MX-') ? item.routerProfileName : `MX-${item.id.replaceAll('-', '').toUpperCase()}`
+    const profileName = item.routerProfileName?.trim()
+    if (!profileName) return response.status(409).json({ error: { code: 'MATRIX_PACKAGE_PROFILE_REQUIRED', message: 'Link this package to an existing MikroTik HotSpot profile before syncing.' } })
     const [updated] = await database.update(matrixPlatformHotspotPackages).set({ routerProfileName: profileName, syncStatus: 'queued', syncError: null, updatedAt: new Date() }).where(and(eq(matrixPlatformHotspotPackages.id, item.id), eq(matrixPlatformHotspotPackages.businessId, session.businessId))).returning()
     const [command] = await database.insert(matrixRouterCommands).values({ businessId: session.businessId, routerId: router.id, commandType: 'hotspot.sync.package', payload: { packageId: item.id, profileName, durationSeconds: item.durationSeconds, downloadSpeedKbps: item.downloadSpeedKbps, uploadSpeedKbps: item.uploadSpeedKbps, deviceLimit: item.deviceLimit }, status: 'queued', expiresAt: new Date(Date.now() + 5 * 60_000), createdBy: session.accountId }).returning({ id: matrixRouterCommands.id })
     if (!command) throw new Error('HotSpot profile sync command could not be queued.')
@@ -810,6 +811,7 @@ matrixPlatformDataRouter.get('/payments', requireMatrixSession, async (_request,
       hotspotUsername: matrixAccessActivations.username,
       activationExpiresAt: matrixAccessActivations.expiresAt,
       activationError: matrixAccessActivations.lastError,
+      deviceMacAddress: matrixCustomerDevices.macAddress,
     }).from(matrixPlatformPayments)
       .leftJoin(matrixPlatformBusinesses, eq(matrixPlatformPayments.businessId, matrixPlatformBusinesses.id))
       .leftJoin(matrixPlatformHotspotPackages, eq(matrixPlatformPayments.packageId, matrixPlatformHotspotPackages.id))
@@ -817,7 +819,8 @@ matrixPlatformDataRouter.get('/payments', requireMatrixSession, async (_request,
       .leftJoin(matrixPlatformCustomers, eq(matrixPlatformPayments.customerId, matrixPlatformCustomers.id))
       .leftJoin(matrixPlatformRouters, eq(matrixPlatformHotspotPackages.routerId, matrixPlatformRouters.id))
       .leftJoin(matrixAccessActivations, eq(matrixPlatformPayments.id, matrixAccessActivations.paymentId))
-      .where(and(eq(matrixPlatformPayments.businessId, session.businessId), eq(matrixPlatformPayments.status, 'succeeded')))
+      .leftJoin(matrixCustomerDevices, eq(matrixAccessActivations.deviceId, matrixCustomerDevices.id))
+      .where(eq(matrixPlatformPayments.businessId, session.businessId))
       .orderBy(desc(matrixPlatformPayments.createdAt))
     response.json({ data: payments })
   } catch (error) { next(error) }
@@ -1069,7 +1072,7 @@ matrixPlatformDataRouter.post('/connector/revoke', async (request, response, nex
 })
 
 matrixPlatformDataRouter.post('/connector/heartbeat', async (request, response, next) => {
-  const parsed = z.object({ agentId: z.string().min(12).max(128), routerId: z.string().uuid().optional(), model: z.string().max(120).optional(), routerosVersion: z.string().max(80).optional(), cpuUsage: z.number().min(0).max(100).optional(), memoryUsagePercent: z.number().min(0).max(100).optional(), uptimeSeconds: z.number().int().min(0).optional(), activeUsers: z.number().int().min(0).optional() }).strict().safeParse(request.body)
+  const parsed = z.object({ agentId: z.string().min(12).max(128), routerId: z.string().uuid().optional(), model: z.string().max(120).optional(), routerosVersion: z.string().max(80).optional(), cpuUsage: z.number().min(0).max(100).optional(), memoryUsagePercent: z.number().min(0).max(100).optional(), uptimeSeconds: z.number().int().min(0).optional(), activeUsers: z.number().int().min(0).optional(), activeSessions: z.array(z.object({ username: z.string().max(160).optional(), ipAddress: z.string().max(64).optional(), macAddress: z.string().max(32).optional(), startedAt: z.string().max(80).optional() }).strict()).max(5000).optional().default([]) }).strict().safeParse(request.body)
   const token = readConnectorToken(request)
   if (!parsed.success || !token) return response.status(401).json({ error: { code: 'MATRIX_CONNECTOR_UNAUTHENTICATED', message: 'Valid connector identity and token are required.' } })
   if (!database) return
@@ -1078,8 +1081,22 @@ matrixPlatformDataRouter.post('/connector/heartbeat', async (request, response, 
     if (!agent) {
       const [activeAgent] = await database.select().from(matrixRouterAgents).where(and(eq(matrixRouterAgents.agentId, parsed.data.agentId), eq(matrixRouterAgents.tokenHash, tokenHash(token)), eq(matrixRouterAgents.status, 'active'))).limit(1)
       if (!activeAgent) return response.status(401).json({ error: { code: 'MATRIX_CONNECTOR_UNAUTHENTICATED', message: 'Connector enrollment is invalid or revoked.' } })
-      await database.update(matrixRouterAgents).set({ lastSeenAt: new Date(), updatedAt: new Date() }).where(eq(matrixRouterAgents.id, activeAgent.id))
-      await database.update(matrixPlatformRouters).set({ status: 'online', model: parsed.data.model ?? undefined, routerosVersion: parsed.data.routerosVersion ?? undefined, lastSeenAt: new Date(), lastError: null, updatedAt: new Date() }).where(and(eq(matrixPlatformRouters.id, activeAgent.routerId), eq(matrixPlatformRouters.businessId, activeAgent.businessId)))
+      const now = new Date()
+      await database.update(matrixRouterAgents).set({ lastSeenAt: now, updatedAt: now }).where(eq(matrixRouterAgents.id, activeAgent.id))
+      await database.update(matrixPlatformRouters).set({ status: 'online', model: parsed.data.model ?? undefined, routerosVersion: parsed.data.routerosVersion ?? undefined, lastSeenAt: now, lastError: null, updatedAt: now }).where(and(eq(matrixPlatformRouters.id, activeAgent.routerId), eq(matrixPlatformRouters.businessId, activeAgent.businessId)))
+      for (const activeSession of parsed.data.activeSessions) {
+        if (!activeSession.username) continue
+        const [activation] = await database.select({ id: matrixAccessActivations.id, paymentId: matrixAccessActivations.paymentId, customerId: matrixAccessActivations.customerId, packageId: matrixAccessActivations.packageId, deviceId: matrixAccessActivations.deviceId, expiresAt: matrixAccessActivations.expiresAt, activatedAt: matrixAccessActivations.activatedAt }).from(matrixAccessActivations).where(and(eq(matrixAccessActivations.businessId, activeAgent.businessId), eq(matrixAccessActivations.routerId, activeAgent.routerId), eq(matrixAccessActivations.username, activeSession.username), or(eq(matrixAccessActivations.status, 'provisioning'), eq(matrixAccessActivations.status, 'active')))).limit(1)
+        if (!activation) continue
+        await database.update(matrixAccessActivations).set({ status: 'active', activatedAt: activation.activatedAt ?? now, lastError: null, updatedAt: now }).where(eq(matrixAccessActivations.id, activation.id))
+        if (activation.paymentId) await database.update(matrixPlatformPayments).set({ provisioningStatus: 'activated', updatedAt: now }).where(eq(matrixPlatformPayments.id, activation.paymentId))
+        const [existingSession] = await database.select({ id: matrixPlatformHotspotSessions.id }).from(matrixPlatformHotspotSessions).where(and(eq(matrixPlatformHotspotSessions.businessId, activeAgent.businessId), eq(matrixPlatformHotspotSessions.activationId, activation.id), eq(matrixPlatformHotspotSessions.status, 'active'))).limit(1)
+        if (existingSession) {
+          await database.update(matrixPlatformHotspotSessions).set({ ipAddress: activeSession.ipAddress ?? null, macAddress: activeSession.macAddress ?? null, expiresAt: activation.expiresAt, status: 'active', endedAt: null }).where(eq(matrixPlatformHotspotSessions.id, existingSession.id))
+        } else {
+          await database.insert(matrixPlatformHotspotSessions).values({ businessId: activeAgent.businessId, routerId: activeAgent.routerId, customerId: activation.customerId, packageId: activation.packageId, activationId: activation.id, username: activeSession.username, ipAddress: activeSession.ipAddress ?? null, macAddress: activeSession.macAddress ?? null, startedAt: now, expiresAt: activation.expiresAt, status: 'active' })
+        }
+      }
       await database.insert(matrixRouterEvents).values({ businessId: activeAgent.businessId, routerId: activeAgent.routerId, agentId: activeAgent.id, eventType: 'connector.heartbeat', payload: parsed.data, severity: 'info' })
       return response.json({ data: { accepted: true, status: 'active' } })
     }

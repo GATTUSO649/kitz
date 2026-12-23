@@ -199,7 +199,7 @@ async function heartbeat() {
   const router = result.evidence.router
   await matrixRequest('/api/v1/matrix/connector/heartbeat', {
     method: 'POST',
-    body: JSON.stringify({ agentId, model: router.model, routerosVersion: router.routerosVersion, cpuUsage: router.cpuUsage, memoryUsagePercent: router.memoryUsagePercent, uptimeSeconds: router.uptimeSeconds, activeUsers: result.evidence.hotspotSessions.length }),
+    body: JSON.stringify({ agentId, model: router.model, routerosVersion: router.routerosVersion, cpuUsage: router.cpuUsage, memoryUsagePercent: router.memoryUsagePercent, uptimeSeconds: router.uptimeSeconds, activeUsers: result.evidence.hotspotSessions.length, activeSessions: result.evidence.hotspotSessions.map((session) => ({ username: typeof session.user === 'string' ? session.user : undefined, ipAddress: typeof session.address === 'string' ? session.address : undefined, macAddress: typeof session['mac-address'] === 'string' ? session['mac-address'] : undefined, startedAt: typeof session.uptime === 'string' ? session.uptime : undefined })) }),
   })
   process.stdout.write('MATRIX_CONNECTOR_READY\n')
   return result
@@ -225,25 +225,14 @@ async function executeCommand(command: { id: string; type: string; payload: Reco
       const profileName = String(command.payload.profileName ?? '')
       if (!profileName) throw new Error('Package sync command is missing profile name.')
       const existing = records(await routerGet<unknown>(`/rest/ip/hotspot/user/profile?name=${encodeURIComponent(profileName)}`))
-      const downloadSpeedKbps = numberValue(command.payload.downloadSpeedKbps)
-      const uploadSpeedKbps = numberValue(command.payload.uploadSpeedKbps)
-      const body = {
-        name: profileName,
-        'shared-users': String(Math.max(1, numberValue(command.payload.deviceLimit))),
-        'session-timeout': `${Math.max(60, numberValue(command.payload.durationSeconds))}s`,
-        ...(downloadSpeedKbps || uploadSpeedKbps ? { 'rate-limit': `${uploadSpeedKbps || 0}k/${downloadSpeedKbps || 0}k` } : {}),
-      }
-      if (existing[0]?.['.id']) await routerPatch(`/rest/ip/hotspot/user/profile/${encodeURIComponent(String(existing[0]['.id']))}`, body)
-      else await routerPost('/rest/ip/hotspot/user/profile', body)
-      await acknowledge(command.id, 'succeeded', { profileName, synchronized: true })
+      if (!existing[0]?.['.id']) throw new Error(`MikroTik profile ${profileName} was not found. Existing profile settings were preserved.`)
+      await acknowledge(command.id, 'succeeded', { profileName, synchronized: true, existingProfile: true, modified: false })
       return
     }
     if (command.type === 'hotspot.delete.package') {
       const profileName = String(command.payload.profileName ?? '')
       if (!profileName) throw new Error('Package delete command is missing profile name.')
-      const existing = records(await routerGet<unknown>(`/rest/ip/hotspot/user/profile?name=${encodeURIComponent(profileName)}`))
-      if (existing[0]?.['.id']) await routerDelete(`/rest/ip/hotspot/user/profile/${encodeURIComponent(String(existing[0]['.id']))}`)
-      await acknowledge(command.id, 'succeeded', { profileName, deleted: true })
+      await acknowledge(command.id, 'succeeded', { profileName, deleted: false, unlinked: true, existingProfilePreserved: true })
       return
     }
     if (command.type === 'hotspot.provision.user') {

@@ -41,11 +41,13 @@ test('Matrix migrations include connector worker and RLS tables', async () => {
   assert.match(gateway, /gateway_ip/)
 })
 
-test('Matrix billing exposes only successful payments and stores verified amount', async () => {
+test('Matrix billing exposes paying-customer states and stores the verified amount', async () => {
   const platform = await readFile(new URL('platform/server/src/modules/matrix-platform.ts', workspace), 'utf8')
   const payments = await readFile(new URL('platform/server/src/modules/payments/routes.ts', workspace), 'utf8')
-  assert.match(platform, /matrixPlatformPayments\.status, 'succeeded'/)
+  assert.match(platform, /deviceMacAddress: matrixCustomerDevices\.macAddress/)
+  assert.match(platform, /where\(eq\(matrixPlatformPayments\.businessId, session\.businessId\)\)/)
   assert.match(payments, /status: 'succeeded', amountKes: amount/)
+  assert.match(payments, /duplicate_receipt|callback_verification_failed/)
 })
 
 test('Matrix owner flow keeps captive portal setup and router management', async () => {
@@ -121,7 +123,7 @@ test('M-PESA payment provisioning is verified, retryable and reconciled', async 
   assert.match(platform, /provisioningStatus: 'succeeded'/)
   assert.match(connector, /verified: true/)
   assert.match(connector, /RouterOS API fallback/)
-  assert.match(source, /Payments & Internet Activation/)
+  assert.match(source, /Paying Customers & Internet Activation/)
   assert.match(source, /Retry/)
 })
 
