@@ -145,6 +145,12 @@ test('Matrix discovery modules navigate back to the owning portal route', async 
   assert.match(source, /export function MatrixNetworkDiscoveryPage/)
 })
 
+test('Fresh connector pairing codes are refreshed for reused pending agents', async () => {
+  const platform = await readFile(new URL('platform/server/src/modules/matrix-platform.ts', workspace), 'utf8')
+  assert.match(platform, /createdAt: now, updatedAt: now/)
+  assert.match(platform, /24 \* 60 \* 60_000/)
+})
+
 test('Connector installer encrypts credentials and verifies RouterOS before pairing', async () => {
   const main = await readFile(new URL('platform/connector-app/main.cjs', workspace), 'utf8')
   const connector = await readFile(new URL('platform/scripts/matrix-router-connector.ts', workspace), 'utf8')

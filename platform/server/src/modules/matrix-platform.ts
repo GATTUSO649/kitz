@@ -349,7 +349,7 @@ matrixPlatformDataRouter.post('/routers/pair', requireMatrixSession, requireMatr
       if (!router) throw new Error('MATRIX router pairing failed.')
       let agentIdForEvent = existingAgent?.id
       if (existingAgent) {
-        await transaction.update(matrixRouterAgents).set({ agentId, publicKey: tokenHash(pairingCode), tokenHash: null, status: 'pending', updatedAt: now }).where(eq(matrixRouterAgents.id, existingAgent.id))
+        await transaction.update(matrixRouterAgents).set({ agentId, publicKey: tokenHash(pairingCode), tokenHash: null, status: 'pending', createdAt: now, updatedAt: now }).where(eq(matrixRouterAgents.id, existingAgent.id))
       } else {
         const [insertedAgent] = await transaction.insert(matrixRouterAgents).values({ businessId: session.businessId, routerId: router.id, agentId, publicKey: tokenHash(pairingCode), tokenHash: null, status: 'pending', updatedAt: now }).returning({ id: matrixRouterAgents.id })
         agentIdForEvent = insertedAgent?.id
@@ -1045,8 +1045,8 @@ matrixPlatformDataRouter.post('/connector/bootstrap', async (request, response, 
     const now = new Date()
     const enrollmentToken = randomBytes(32).toString('base64url')
     const pairingFilter = shortCode
-      ? and(eq(matrixRouterAgents.publicKey, tokenHash(pairingCode)), eq(matrixRouterAgents.status, 'pending'), gt(matrixRouterAgents.createdAt, new Date(now.getTime() - 30 * 60_000)))
-      : and(eq(matrixRouterAgents.agentId, agentId ?? ''), eq(matrixRouterAgents.publicKey, tokenHash(pairingCode)), eq(matrixRouterAgents.status, 'pending'), gt(matrixRouterAgents.createdAt, new Date(now.getTime() - 30 * 60_000)))
+      ? and(eq(matrixRouterAgents.publicKey, tokenHash(pairingCode)), eq(matrixRouterAgents.status, 'pending'), gt(matrixRouterAgents.createdAt, new Date(now.getTime() - 24 * 60 * 60_000)))
+      : and(eq(matrixRouterAgents.agentId, agentId ?? ''), eq(matrixRouterAgents.publicKey, tokenHash(pairingCode)), eq(matrixRouterAgents.status, 'pending'), gt(matrixRouterAgents.createdAt, new Date(now.getTime() - 24 * 60 * 60_000)))
     const [agent] = await database.update(matrixRouterAgents).set({ tokenHash: tokenHash(enrollmentToken), publicKey: null, updatedAt: now }).where(pairingFilter).returning({ id: matrixRouterAgents.id, agentId: matrixRouterAgents.agentId, businessId: matrixRouterAgents.businessId, routerId: matrixRouterAgents.routerId })
     if (!agent) return response.status(401).json({ error: { code: 'MATRIX_PAIRING_INVALID', message: 'This setup code was already used, revoked or has expired. Generate a new code in Router Management.' } })
     await database.insert(matrixRouterEvents).values({ businessId: agent.businessId, routerId: agent.routerId, agentId: agent.id, eventType: 'connector.pairing_completed', payload: {}, severity: 'info' })
