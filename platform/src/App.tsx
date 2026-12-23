@@ -1598,8 +1598,10 @@ export function App() {
     <Route path="/matrix-portal/*" element={<MatrixOwnerPortal />} />
     <Route path="/matrix-staff/network-discovery" element={<MatrixNetworkDiscoveryPage mode="staff" />} />
     <Route path="/matrix-staff/router-detection" element={<MatrixNetworkDiscoveryPage mode="staff" />} />
+    <Route path="/matrix-staff/router/:subpage" element={<MatrixStaffPortal />} />
     <Route path="/matrix-staff" element={<MatrixStaffPortal />} />
     <Route path="/matrix-staff/*" element={<MatrixStaffPortal />} />
+    <Route path="/matrix-admin/router/:subpage" element={<MatrixAdminPortal />} />
     <Route path="/matrix-admin" element={<MatrixAdminPortal />} />
     <Route path="/matrix-admin/network-discovery" element={<MatrixNetworkDiscoveryPage mode="admin" />} />
     <Route path="/matrix-admin/router-detection" element={<MatrixNetworkDiscoveryPage mode="admin" />} />
