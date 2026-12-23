@@ -413,7 +413,7 @@ matrixPlatformDataRouter.get('/routers/:id/connector/download', requireMatrixSes
     if (!session.businessId) return response.status(404).json({ error: { code: 'MATRIX_BUSINESS_REQUIRED', message: 'A business profile is required.' } })
     const [router] = await database.select({ id: matrixPlatformRouters.id }).from(matrixPlatformRouters).where(and(eq(matrixPlatformRouters.id, String(request.params.id ?? '')), eq(matrixPlatformRouters.businessId, session.businessId))).limit(1)
     if (!router) return response.status(404).json({ error: { code: 'MATRIX_ROUTER_NOT_FOUND', message: 'Router not found.' } })
-    const file = platform.data === 'windows' ? 'MATRIX-Connector-Setup.exe' : 'MATRIX-Connector-1.0.5-linux-amd64.deb'
+    const file = platform.data === 'windows' ? 'MATRIX-Connector-Setup.exe' : 'MATRIX-Connector-1.0.6-linux-amd64.deb'
     response.setHeader('Cache-Control', 'no-store')
     response.json({ data: { platform: platform.data, filename: file, downloadUrl: `/${file}`, pairingRequired: true } })
   } catch (error) { next(error) }

@@ -258,15 +258,19 @@ function startConnector(config, { waitForReady = false } = {}) {
         resolveReady?.()
       } else if (line.startsWith('MATRIX_CONNECTOR_ERROR:')) {
         const message = line.slice('MATRIX_CONNECTOR_ERROR:'.length).trim()
-        sendStatus({ running: true, connected: false, lastError: message || 'Connector cannot reach MATRIX or the router.' })
+        clearTimeout(readyTimer)
+        sendStatus({ running: true, connected: false, lastError: message || 'Connector cannot reach MATRIX or the router.', stage: null })
+        rejectReady?.(new Error(message || 'Connector cannot reach MATRIX or the router.'))
       }
       mainWindow?.webContents.send('connector:log', line)
     }
   }
   connectorProcess.stdout?.on('data', handleOutput)
   connectorProcess.stderr?.on('data', handleOutput)
-  sendStatus({ running: true, connected: false, lastError: null, agentId: config.agentId })
-  if (waitForReady) readyTimer = setTimeout(() => rejectReady(new Error('Connector started but MATRIX did not confirm an authenticated heartbeat. Check internet access and retry.')), 45000)
+  sendStatus({ running: true, connected: false, lastError: null, agentId: config.agentId, stage: 'Starting connector and waiting for MATRIX heartbeat…' })
+  if (waitForReady) readyTimer = setTimeout(() => {
+    rejectReady(new Error('MATRIX did not confirm the RouterOS heartbeat within 15 seconds. Keep the connector open, verify internet access, then retry connection.'))
+  }, 15000)
   connectorProcess.on('exit', (code) => {
     clearTimeout(readyTimer)
     connectorProcess = undefined
@@ -291,7 +295,7 @@ ipcMain.handle('connector:connect', async (_event, credentials) => {
   const config = { agentId, routerApiUrl, routerUsername, routerPassword, allowSelfSigned }
   sendStatus({ running: false, connected: false, lastError: null, agentId, stage: 'Checking RouterOS credentials…' })
   await verifyRouter(config)
-  sendStatus({ stage: 'Pairing securely with MATRIX…' })
+  sendStatus({ stage: 'RouterOS verified. Pairing securely with MATRIX…' })
   const enrollment = await bootstrap({ agentId, pairingCode })
   Object.assign(config, { agentId: enrollment.agentId, enrollmentToken: enrollment.enrollmentToken })
   await saveConfiguration(config)

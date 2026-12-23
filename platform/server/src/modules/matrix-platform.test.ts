@@ -96,7 +96,7 @@ test('Matrix remote management queues confirmed commands and executes RouterOS a
   assert.match(platform, /\/routers\/\:id\/snapshot/)
   assert.match(platform, /\/routers\/\:id\/connector\/download/)
   assert.match(platform, /MATRIX-Connector-Setup\.exe/)
-  assert.match(platform, /MATRIX-Connector-1\.0\.5-linux-amd64\.deb/)
+  assert.match(platform, /MATRIX-Connector-1\.0\.6-linux-amd64\.deb/)
   assert.match(platform, /\/connector\/bootstrap/)
   assert.match(platform, /x-matrix-pairing-code/)
   assert.match(platform, /MATRIX_COMMAND_CONFIRMATION_REQUIRED/)
@@ -149,6 +149,12 @@ test('Fresh connector pairing codes are refreshed for reused pending agents', as
   const platform = await readFile(new URL('platform/server/src/modules/matrix-platform.ts', workspace), 'utf8')
   assert.match(platform, /createdAt: now, updatedAt: now/)
   assert.match(platform, /24 \* 60 \* 60_000/)
+})
+
+test('Connector pairing reports heartbeat failures instead of reconnecting forever', async () => {
+  const main = await readFile(new URL('platform/connector-app/main.cjs', workspace), 'utf8')
+  assert.match(main, /within 15 seconds/)
+  assert.match(main, /MATRIX_CONNECTOR_ERROR:/)
 })
 
 test('Connector installer encrypts credentials and verifies RouterOS before pairing', async () => {
