@@ -33,7 +33,7 @@ export function MatrixConnectorPage() {
             <b>MATRIX Connector</b>
             <span>Connect · Discover · Manage</span>
           </div>
-          <div className="matrix-connector-demo__top-actions"><span className="matrix-connector-demo__online"><i /> Status Preview</span><Settings size={19} /></div>
+          <div className="matrix-connector-demo__top-actions"><span className="matrix-connector-demo__online"><i /> Online</span><button type="button" aria-label="Settings"><Settings size={18} /></button><button type="button" aria-label="Minimize"><span className="matrix-connector-demo__window-min" /></button><button type="button" aria-label="Restore"><span className="matrix-connector-demo__window-square" /></button><button className="matrix-connector-demo__window-close" type="button" aria-label="Close">×</button></div>
         </header>
 
         <div className="matrix-connector-demo__content">
