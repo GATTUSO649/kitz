@@ -1,5 +1,4 @@
-node_modules/
-dist/
-connector-app/node_modules/
-connector-app/dist/
-*.log
+**/node_modules/
+**/dist/
+**/.cache/
+**/*.log
