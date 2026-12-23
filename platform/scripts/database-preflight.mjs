@@ -150,12 +150,15 @@ export function marketplaceTableName(name) {
   return String(name).split('.').at(-1)
 }
 
-function parseApplicationContracts(schemaSource, appSource, snapshot) {
+function parseApplicationContracts(schemaSource, appSource, snapshot, migrationSource) {
   const tables = [...schemaSource.matchAll(/marketplaceSchema\.table\(\s*['"]([^'"]+)['"]/g)].map((match) => match[1])
+  const migrationTables = [...migrationSource.matchAll(/CREATE TABLE IF NOT EXISTS marketplace\.(matrix_[a-z0-9_]+)/gi)].map((match) => match[1])
   const requiredBlock = appSource.match(/WITH required_tables\(name\) AS \(VALUES([\s\S]*?)\), required_privileges\(name, privilege\) AS \(VALUES([\s\S]*?)\)\s*SELECT EXISTS/)
   if (!requiredBlock) throw new Error('Could not read the MarketHub readiness table and privilege contracts.')
   const healthTables = [...requiredBlock[1].matchAll(/\('([^']+)'\)/g)].map((match) => match[1])
-  const privilegePairs = [...requiredBlock[2].matchAll(/\('([^']+)'\s*,\s*'([A-Z]+)'\)/g)].map((match) => ({ table: match[1], privilege: match[2] }))
+  const explicitPrivilegePairs = [...requiredBlock[2].matchAll(/\('([^']+)'\s*,\s*'([A-Z]+)'\)/g)].map((match) => ({ table: match[1], privilege: match[2] }))
+  const matrixPrivilegePairs = [...new Set(migrationTables)].flatMap((table) => ['SELECT', 'INSERT', 'UPDATE', 'DELETE'].map((privilege) => ({ table, privilege })))
+  const privilegePairs = [...explicitPrivilegePairs, ...matrixPrivilegePairs]
   const snapshotTables = Object.values(snapshot.tables ?? {})
   const columns = snapshotTables.flatMap((table) => Object.values(table.columns ?? {}).map((column) => ({
     table: marketplaceTableName(table.name),
@@ -193,7 +196,7 @@ function parseApplicationContracts(schemaSource, appSource, snapshot) {
     policies: Object.keys(table.policies ?? {}).sort(),
   }))
   return {
-    tables: [...new Set(tables)].sort(),
+    tables: [...new Set([...tables, ...migrationTables])].sort(),
     healthTables: [...new Set(healthTables)].sort(),
     privilegePairs,
     columns,
@@ -1647,7 +1650,10 @@ async function main() {
   const snapshotFiles = (await readdir(snapshotDirectory)).filter((filename) => /^\d+_snapshot\.json$/.test(filename)).sort()
   if (!snapshotFiles.length) throw new Error('No Drizzle Marketplace schema snapshots were found.')
   const latestSnapshot = JSON.parse(await readFile(path.join(snapshotDirectory, snapshotFiles.at(-1)), 'utf8'))
-  const contracts = parseApplicationContracts(schemaSource, appSource, latestSnapshot)
+  const supabaseMigrationDirectory = path.resolve(platformDir, '..', 'supabase', 'migrations')
+  const supabaseMigrationFiles = (await readdir(supabaseMigrationDirectory)).filter((filename) => filename.endsWith('.sql')).sort()
+  const migrationSource = (await Promise.all(supabaseMigrationFiles.map((filename) => readFile(path.join(supabaseMigrationDirectory, filename), 'utf8')))).join('\n')
+  const contracts = parseApplicationContracts(schemaSource, appSource, latestSnapshot, migrationSource)
   const supabaseConfig = await readFile(path.resolve(platformDir, '..', 'supabase', 'config.toml'), 'utf8')
   const apiSchemaSetting = supabaseConfig.match(/^schemas\s*=\s*\[([^\]]*)\]/m)?.[1]
   expected.apiSchemas = apiSchemaSetting ? [...apiSchemaSetting.matchAll(/['"]([^'"]+)['"]/g)].map((match) => match[1]).sort() : []

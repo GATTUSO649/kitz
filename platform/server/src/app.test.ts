@@ -386,6 +386,16 @@ test('server-side MATRIX connector requests reach connector authentication witho
   assert.equal((await response.json()).error.code, 'MATRIX_CONNECTOR_UNAUTHENTICATED')
 })
 
+test('short-code MATRIX bootstrap reaches authentication without an Origin header', async () => {
+  const response = await fetch(`${origin}/api/v1/matrix/connector/bootstrap`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-matrix-pairing-code': 'BAD' },
+    body: JSON.stringify({}),
+  })
+  assert.equal(response.status, 401)
+  assert.equal((await response.json()).error.code, 'MATRIX_PAIRING_INVALID')
+})
+
 test('Daraja callbacks reject requests without the configured secret path', async () => {
   const response = await fetch(`${origin}/api/v1/marketplace/payments/callback/not-a-secret`, {
     method: 'POST',
@@ -656,6 +666,17 @@ test('production database configuration requires verified TLS and its CA', () =>
     NODE_ENV: 'production',
   })
   assert.deepEqual(config?.ssl, { ca: certificate, rejectUnauthorized: true })
+  const poolerConfig = getMarketplaceDatabaseConfig({
+    MARKETPLACE_DATABASE_URL: 'postgresql://markethub_runtime.project:secret@aws-0-eu-west-1.pooler.supabase.com:5432/postgres',
+    MARKETPLACE_DATABASE_NAME: 'postgres',
+    MARKETPLACE_DATABASE_HOST: 'aws-0-eu-west-1.pooler.supabase.com',
+    MARKETPLACE_DATABASE_USER: 'markethub_runtime.project',
+    MARKETPLACE_DATABASE_ROLE: 'markethub_runtime',
+    MARKETPLACE_DATABASE_SCHEMA: 'marketplace',
+    MARKETPLACE_DATABASE_CA: certificate,
+    NODE_ENV: 'production',
+  })
+  assert.equal(new URL(poolerConfig?.connectionString ?? '').port, '6543')
   assert.throws(() => getMarketplaceDatabaseConfig({ NODE_ENV: 'production' }), /DATABASE_URL/)
   assert.throws(() => getMarketplaceDatabaseConfig({
     DATABASE_URL: 'postgresql://postgres:secret@db.example.supabase.co:5432/postgres',

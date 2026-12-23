@@ -62,7 +62,23 @@ export function marketplacePostgresSslOptions(env: NodeJS.ProcessEnv = process.e
 export function getMarketplaceDatabaseConfig(env: NodeJS.ProcessEnv = process.env) {
   const sharedCustomerUrl = env.DATABASE_URL?.trim()
   const dedicatedMarketplaceUrl = env.MARKETPLACE_DATABASE_URL?.trim()
-  const connectionString = dedicatedMarketplaceUrl ?? sharedCustomerUrl
+  if (sharedCustomerUrl && dedicatedMarketplaceUrl) {
+    let sharedUrl: URL
+    let dedicatedUrl: URL
+    try {
+      sharedUrl = new URL(sharedCustomerUrl)
+      dedicatedUrl = new URL(dedicatedMarketplaceUrl)
+    } catch {
+      throw new Error('DATABASE_URL and MARKETPLACE_DATABASE_URL must be valid PostgreSQL connection URLs.')
+    }
+    if (marketplaceUrlTarget(sharedCustomerUrl) !== marketplaceUrlTarget(dedicatedMarketplaceUrl)) {
+      throw new Error('DATABASE_URL and MARKETPLACE_DATABASE_URL must target the same customer database.')
+    }
+    if (decodeURIComponent(sharedUrl.username) !== decodeURIComponent(dedicatedUrl.username)) {
+      throw new Error('DATABASE_URL and MARKETPLACE_DATABASE_URL must use the same approved runtime database login.')
+    }
+  }
+  let connectionString = sharedCustomerUrl ?? dedicatedMarketplaceUrl
   if (!connectionString) {
     if (env.NODE_ENV === 'production') throw new Error('DATABASE_URL is required in production (MARKETPLACE_DATABASE_URL is a transition fallback).')
     return null
@@ -73,6 +89,10 @@ export function getMarketplaceDatabaseConfig(env: NodeJS.ProcessEnv = process.en
     connectionUrl = new URL(connectionString)
   } catch {
     throw new Error('MARKETPLACE_DATABASE_URL must be a valid PostgreSQL connection URL.')
+  }
+  if (env.NODE_ENV === 'production' && connectionUrl.hostname.toLowerCase().endsWith('.pooler.supabase.com') && connectionUrl.port === '5432') {
+    connectionUrl.port = '6543'
+    connectionString = connectionUrl.toString()
   }
   const actualDatabaseName = decodeURIComponent(connectionUrl.pathname.replace(/^\/+/, ''))
   const expectedDatabaseName = env.MARKETPLACE_DATABASE_NAME || actualDatabaseName

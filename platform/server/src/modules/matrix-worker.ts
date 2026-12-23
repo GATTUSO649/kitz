@@ -16,7 +16,7 @@ export async function runMatrixWorkerJobs(): Promise<number> {
 
   const expiredActivations = await database.update(matrixAccessActivations)
     .set({ status: 'expired', updatedAt: now })
-    .where(and(eq(matrixAccessActivations.status, 'active'), lte(matrixAccessActivations.expiresAt, now)))
+    .where(and(or(eq(matrixAccessActivations.status, 'active'), eq(matrixAccessActivations.status, 'provisioning')), lte(matrixAccessActivations.expiresAt, now)))
     .returning({ id: matrixAccessActivations.id, businessId: matrixAccessActivations.businessId, routerId: matrixAccessActivations.routerId, username: matrixAccessActivations.username })
   processed += expiredActivations.length
 
@@ -29,6 +29,27 @@ export async function runMatrixWorkerJobs(): Promise<number> {
       status: 'queued',
       expiresAt: new Date(now.getTime() + 10 * 60_000),
     })))
+  }
+
+  const failedProvisioning = await database.select({ id: matrixRouterCommands.id, payload: matrixRouterCommands.payload, updatedAt: matrixRouterCommands.updatedAt }).from(matrixRouterCommands)
+    .where(and(eq(matrixRouterCommands.commandType, 'hotspot.provision.user'), eq(matrixRouterCommands.status, 'failed'), lt(matrixRouterCommands.updatedAt, new Date(now.getTime() - 60_000))))
+    .limit(50)
+  for (const command of failedProvisioning) {
+    const activationId = command.payload && typeof command.payload === 'object' && typeof command.payload.activationId === 'string' ? command.payload.activationId : null
+    if (!activationId) continue
+    const [activation] = await database.select({ id: matrixAccessActivations.id, businessId: matrixAccessActivations.businessId, routerId: matrixAccessActivations.routerId, paymentId: matrixAccessActivations.paymentId, provisionAttempts: matrixAccessActivations.provisionAttempts }).from(matrixAccessActivations).where(eq(matrixAccessActivations.id, activationId)).limit(1)
+    if (!activation || activation.provisionAttempts >= 3) {
+      if (activation) {
+        await database.update(matrixAccessActivations).set({ status: 'failed', lastError: 'Automatic provisioning retry limit reached.', updatedAt: now }).where(eq(matrixAccessActivations.id, activation.id))
+        if (activation.paymentId) await database.update(matrixPlatformPayments).set({ provisioningStatus: 'failed', provisioningError: 'Automatic provisioning retry limit reached.', updatedAt: now }).where(eq(matrixPlatformPayments.id, activation.paymentId))
+        await database.insert(matrixPlatformNotifications).values({ businessId: activation.businessId, recipientAccountId: null, type: 'provisioning.failed', title: 'Internet activation requires attention', body: 'M-PESA payment was successful, but the router could not create the HotSpot user after automatic retries.', readAt: null })
+      }
+      continue
+    }
+    await database.update(matrixRouterCommands).set({ status: 'queued', error: null, result: null, startedAt: null, completedAt: null, expiresAt: new Date(now.getTime() + 10 * 60_000), updatedAt: now }).where(eq(matrixRouterCommands.id, command.id))
+    await database.update(matrixAccessActivations).set({ status: 'queued', provisionAttempts: activation.provisionAttempts + 1, lastError: null, updatedAt: now }).where(eq(matrixAccessActivations.id, activation.id))
+    if (activation.paymentId) await database.update(matrixPlatformPayments).set({ provisioningStatus: 'queued', provisioningError: null, updatedAt: now }).where(eq(matrixPlatformPayments.id, activation.paymentId))
+    processed += 1
   }
 
   const expiredVouchers = await database.update(matrixPlatformVouchers)
@@ -58,6 +79,12 @@ export async function runMatrixWorkerJobs(): Promise<number> {
       body: 'A registered router has not reported a heartbeat within five minutes.',
     })))
   }
+
+  const timedOutCommands = await database.update(matrixRouterCommands)
+    .set({ status: 'failed', error: 'Connector stopped before the command acknowledgment was received.', completedAt: now, updatedAt: now })
+    .where(and(eq(matrixRouterCommands.status, 'running'), lt(matrixRouterCommands.startedAt, new Date(now.getTime() - 10 * 60_000))))
+    .returning({ id: matrixRouterCommands.id })
+  processed += timedOutCommands.length
 
   const stalePayments = await database.update(matrixPlatformPayments)
     .set({ status: 'failed', callbackPayload: { reason: 'Pending payment reconciliation timeout' }, updatedAt: now })

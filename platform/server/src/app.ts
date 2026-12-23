@@ -40,9 +40,13 @@ const publicPlatformOrigin = (() => {
   const deploymentOrigin = process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL.replace(/^https?:\/\//, '')}` : 'https://matrixx.co.ke'
   try { return new URL(process.env.PLATFORM_ORIGIN || deploymentOrigin).origin } catch { return 'https://matrixx.co.ke' }
 })()
+const marketHubControlPlaneOrigin = (() => {
+  try { return process.env.KITCULTURE_MARKETPLACE_AUTH_URL ? new URL(process.env.KITCULTURE_MARKETPLACE_AUTH_URL).origin : null } catch { return null }
+})()
+const contentSecurityOrigins = [...new Set([publicPlatformOrigin, marketHubControlPlaneOrigin].filter((origin): origin is string => Boolean(origin)))]
 app.use(helmet({ contentSecurityPolicy: { directives: {
-  connectSrc: ["'self'", publicPlatformOrigin],
-  frameAncestors: ["'self'", publicPlatformOrigin],
+  connectSrc: ["'self'", ...contentSecurityOrigins],
+  frameAncestors: ["'self'", ...contentSecurityOrigins],
   imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
 } }, frameguard: false, crossOriginResourcePolicy: { policy: 'cross-origin' } }))
 app.use((_request, response, next) => {
@@ -95,10 +99,12 @@ app.use(express.json({ limit: '100kb', strict: true }))
 app.use((request, response, next) => {
   if (!['POST', 'PATCH', 'DELETE'].includes(request.method)) return next()
   if (request.path.startsWith('/api/v1/marketplace/payments/callback/')) return next()
+  const connectorBootstrap = request.path === '/api/v1/matrix/connector/bootstrap'
+    && Boolean(request.get('x-matrix-pairing-code'))
   const connectorRequest = request.path.startsWith('/api/v1/matrix/connector/')
     && Boolean(request.get('x-matrix-agent-id'))
-    && Boolean(request.get('x-matrix-agent-token'))
-  if (connectorRequest) return next()
+    && (Boolean(request.get('x-matrix-agent-token')) || Boolean(request.get('x-matrix-pairing-code')))
+  if (connectorBootstrap || connectorRequest) return next()
   const origin = request.get('Origin')?.trim() ?? ''
   const sameHostOrigin = `${request.protocol}://${request.get('Host')}`
   if (!allowedOrigins.has(origin) && origin !== sameHostOrigin) {
@@ -175,7 +181,16 @@ app.get('/health/ready', async (request, response) => {
         ('marketplace_shop_rental_application'), ('marketplace_shop_rental_application_history'), ('marketplace_shops'),
         ('marketplace_shop_subscriptions'), ('marketplace_shop_activation_tokens'), ('marketplace_shop_categories'), ('marketplace_settings'),
         ('marketplace_shop_subscription_payments'),
-        ('marketplace_subcategories')
+        ('marketplace_subcategories'),
+        ('matrix_platform_accounts'), ('matrix_platform_sessions'), ('matrix_platform_businesses'),
+        ('matrix_platform_memberships'), ('matrix_platform_locations'), ('matrix_platform_routers'),
+        ('matrix_platform_hotspot_packages'), ('matrix_platform_customers'), ('matrix_platform_hotspot_sessions'),
+        ('matrix_platform_vouchers'), ('matrix_platform_payments'), ('matrix_platform_subscription_plans'),
+        ('matrix_platform_subscriptions'), ('matrix_platform_notifications'), ('matrix_platform_audit_logs'),
+        ('matrix_router_agents'), ('matrix_router_commands'), ('matrix_router_events'),
+        ('matrix_worker_jobs'), ('matrix_worker_locks'), ('matrix_platform_admin_assignments'),
+        ('matrix_captive_portals'), ('matrix_customer_devices'), ('matrix_access_activations'),
+        ('matrix_detection_scans'), ('matrix_detection_findings'), ('matrix_router_snapshots')
       ), required_privileges(name, privilege) AS (VALUES
         ('marketplace_admin_invitations', 'SELECT'), ('marketplace_admin_invitations', 'INSERT'), ('marketplace_admin_invitations', 'UPDATE'),
         ('marketplace_admin_users', 'SELECT'), ('marketplace_admin_users', 'INSERT'), ('marketplace_admin_users', 'UPDATE'),
@@ -218,6 +233,11 @@ app.get('/health/ready', async (request, response) => {
         ('marketplace_shop_categories', 'SELECT'), ('marketplace_shop_categories', 'INSERT'), ('marketplace_shop_categories', 'UPDATE'),
         ('marketplace_shop_subscription_payments', 'SELECT'), ('marketplace_shop_subscription_payments', 'INSERT'), ('marketplace_shop_subscription_payments', 'UPDATE'),
         ('marketplace_settings', 'SELECT'), ('marketplace_settings', 'INSERT'), ('marketplace_settings', 'UPDATE')
+        UNION ALL
+        SELECT name, privilege
+        FROM required_tables
+        CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE')) AS matrix_privileges(privilege)
+        WHERE name LIKE 'matrix_%'
       )
       SELECT EXISTS (
         SELECT 1
