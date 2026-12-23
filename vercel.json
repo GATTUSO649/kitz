@@ -145,6 +145,10 @@
       "destination": { "service": "app" }
     },
     {
+      "source": "/MATRIX-Connector-1.0.0.msi",
+      "destination": { "service": "marketplace_api" }
+    },
+    {
       "source": "/(.*)",
       "destination": { "service": "platform" }
     }

@@ -295,6 +295,17 @@ app.use('/api/v1/admin/marketplace/matrix', matrixPlatformDataRouter)
 app.use('/api/v1/marketplace', rentalApplicationRouter)
 app.use('/api/v1/admin/marketplace', rentalAdminRouter)
 app.use(publicSeoRouter)
+app.get('/MATRIX-Connector-1.0.0.msi', (_request, response, next) => {
+  const installer = fileURLToPath(new URL('../../dist/MATRIX-Connector-1.0.0.msi', import.meta.url))
+  if (!existsSync(installer)) {
+    response.status(404).json({ error: { code: 'CONNECTOR_INSTALLER_NOT_FOUND', message: 'The MATRIX Connector installer is not available in this deployment.' } })
+    return
+  }
+  response.setHeader('Content-Type', 'application/octet-stream')
+  response.setHeader('Content-Disposition', 'attachment; filename="MATRIX-Connector-1.0.0.msi"')
+  response.setHeader('Cache-Control', 'public, max-age=300')
+  response.sendFile(installer)
+})
 app.use('/api', (_request, response) => response.status(404).json({ error: { code: 'NOT_FOUND', message: 'The requested API resource was not found.' } }))
 const clientDist = fileURLToPath(new URL('../../dist', import.meta.url))
 if (existsSync(clientDist)) {
