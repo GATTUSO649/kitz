@@ -5,7 +5,6 @@ import { marketplaceFetch } from './api'
 import { routerosChapResponse } from './routeros-chap'
 import { SiteImage } from './SiteImages'
 import './network-discovery.css'
-import './matrix-router-onboarding.css'
 
 type MatrixSession = { accountId: string; name: string; email: string; role: string; businessId: string | null; businessName: string | null; businessStatus: string | null }
 
@@ -70,64 +69,12 @@ function EmptyState({ title, text }: { title: string; text: string }) {
   return <div className="matrix-empty-state"><div><Wifi size={26} /></div><h3>{title}</h3><p>{text}</p></div>
 }
 
-type RouterRecord = {
-  id: string
-  name: string
-  gatewayIp?: string | null
-  status: string
-  model?: string | null
-  routerosVersion?: string | null
-  managementAddress?: string | null
-  lastSeenAt?: string | null
-  lastError?: string | null
-}
-
-type RouterCandidate = {
-  routerId: string
-  candidateId: string
-  name: string
-  ipAddress?: string | null
-  model?: string | null
-  routerosVersion?: string | null
-  managementAddress?: string | null
-  registrationEligible?: boolean
-  connectionStatus?: string
-}
-
-type RouterCommand = {
-  id: string
-  commandType: string
-  status: string
-  queuedAt: string
-  result?: Record<string, unknown> | null
-  error?: string | null
-}
-
-type RouterSnapshot = {
-  payload?: {
-    router?: {
-      cpuUsage?: number
-      memoryUsagePercent?: number
-      uptimeSeconds?: number
-    }
-  }
-}
-
-type PackageRecord = {
-  id: string
-  name: string
-  priceKes: number
-  routerId?: string | null
-}
-
-function formatRouterUptime(seconds?: number) {
-  if (!seconds) return 'Pending'
-  const days = Math.floor(seconds / 86400)
-  const hours = Math.floor((seconds % 86400) / 3600)
-  return days ? `${days}d ${hours}h` : `${hours}h`
-}
 
 function MatrixRouterOnboarding() {
+  return null
+}
+
+/*
   const [routers, setRouters] = useState<RouterRecord[]>([])
   const [packages, setPackages] = useState<PackageRecord[]>([])
   const [candidates, setCandidates] = useState<RouterCandidate[]>([])
@@ -267,6 +214,7 @@ function MatrixRouterOnboarding() {
     {packages.length > 0 && <section className="matrix-router-command-card"><header className="matrix-router-command-card__header"><h3>Assign packages to routers</h3></header><div className="matrix-router-command-card__list">{packages.map((item) => <div className="matrix-router-command-row" key={item.id}><strong>{item.name}</strong><span>KSh {item.priceKes.toLocaleString('en-KE')}</span><select aria-label={`Assign ${item.name}`} value={item.routerId ?? ''} disabled={busy} onChange={(event) => void assignPackage(item.id, event.target.value)}><option value="">Unassigned</option>{routers.map((router) => <option key={router.id} value={router.id}>{router.name}</option>)}</select></div>)}</div></section>}
   </section>
 }
+*/
 
 type PortalConfig = {
   enabled: boolean
