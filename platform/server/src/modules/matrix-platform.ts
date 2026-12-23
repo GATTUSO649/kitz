@@ -316,7 +316,7 @@ matrixPlatformDataRouter.post('/locations', requireMatrixSession, requireMatrixP
   } catch (error) { next(error) }
 })
 
-const routerSchema = z.object({ name: z.string().trim().min(2).max(160), model: z.string().trim().max(120).optional(), routerosVersion: z.string().trim().max(80).optional(), locationId: z.string().uuid().optional(), managementAddress: z.string().trim().max(240).optional(), connectionMethod: z.enum(['agent', 'api', 'vpn']).default('agent') }).strict()
+const routerSchema = z.object({ name: z.string().trim().min(2).max(160), gateway: z.string().trim().refine(isIPv4, 'Enter a valid IPv4 gateway address.').optional(), model: z.string().trim().max(120).optional(), routerosVersion: z.string().trim().max(80).optional(), locationId: z.string().uuid().optional(), managementAddress: z.string().trim().max(240).optional(), connectionMethod: z.enum(['agent', 'api', 'vpn']).default('agent') }).strict()
 matrixPlatformDataRouter.get('/routers', requireMatrixSession, async (_request, response, next) => {
   if (!database) return
   try {
@@ -342,7 +342,7 @@ matrixPlatformDataRouter.post('/routers', requireMatrixSession, requireMatrixPer
   try {
     const session = currentMatrixSession(response)
     if (!session.businessId) return response.status(404).json({ error: { code: 'MATRIX_BUSINESS_REQUIRED', message: 'A business profile is required.' } })
-    const [router] = await database.insert(matrixPlatformRouters).values({ businessId: session.businessId, name: parsed.data.name, model: parsed.data.model, routerosVersion: parsed.data.routerosVersion, locationId: parsed.data.locationId, managementAddress: parsed.data.managementAddress, connectionMethod: parsed.data.connectionMethod }).returning()
+    const [router] = await database.insert(matrixPlatformRouters).values({ businessId: session.businessId, name: parsed.data.name, gatewayIp: parsed.data.gateway, model: parsed.data.model, routerosVersion: parsed.data.routerosVersion, locationId: parsed.data.locationId, managementAddress: parsed.data.managementAddress ?? (parsed.data.gateway ? `https://${parsed.data.gateway}` : undefined), connectionMethod: parsed.data.connectionMethod }).returning()
     response.status(201).json({ data: { ...router, credentialsEncrypted: undefined } })
   } catch (error) { next(error) }
 })

@@ -134,7 +134,8 @@ test('MikroTik profiles are discovered without overwriting RouterOS settings', a
 
 test('Matrix discovery modules navigate back to the owning portal route', async () => {
   const source = await readFile(new URL('platform/src/MatrixPortals.tsx', workspace), 'utf8')
-  assert.match(source, /admin \? '\/matrix-admin\/network-discovery' : staff \? '\/matrix-staff\/network-discovery' : '\/matrix-portal\/network-discovery'/)
+  assert.match(source, /const base = admin \? '\/matrix-admin' : staff \? '\/matrix-staff' : '\/matrix-portal'/)
+  assert.match(source, /navigate\(`\$\{base\}\/router\/\$\{subId\}`\)/)
   assert.match(source, /export function MatrixNetworkDiscoveryPage/)
 })
 

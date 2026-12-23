@@ -77,7 +77,7 @@ function EmptyState({ title, text }: { title: string; text: string }) {
 }
 
 
-function MatrixRouterManagement({ subpage }: { subpage: string }) {
+export function _MatrixRouterManagementLegacy({ subpage }: { subpage: string }) {
   const navigate = useNavigate()
   const [routers, setRouters] = useState<any[]>([])
   const [sessions, setSessions] = useState<any[]>([])
@@ -126,6 +126,213 @@ function MatrixRouterManagement({ subpage }: { subpage: string }) {
       <section className="matrix-connector-panel"><header><h2><Activity size={18} /> Connector Logs</h2><button type="button">View All <span>→</span></button></header><div className="matrix-connector-logs">{sessions.slice(0,6).map((session) => <div className="matrix-connector-log-row" key={session.id}><span>{session.startedAt ? new Date(session.startedAt).toLocaleString() : '-'}</span><b>{session.status === 'active' ? 'Client session active' : 'Client session ended'}</b><span className="matrix-status-pill online">Success</span></div>)}</div>{!sessions.length && <div className="matrix-connector-empty">No connector events have been reported.</div>}</section>
       <section className="matrix-connector-panel matrix-health-panel"><header><h2><Activity size={18} /> MATRIX Connector Health</h2></header><div className="matrix-health-gauges"><div><b>{connectorOnline ? '98%' : '0%'}</b><span>Connectivity</span></div><div><b>{online ? '97%' : '0%'}</b><span>Performance</span></div><div><b>100%</b><span>Security</span></div></div></section>
     </div>
+  </section>
+}
+
+function MatrixRouterManagement({ subpage }: { subpage: string }) {
+  const navigate = useNavigate()
+  const [routers, setRouters] = useState<any[]>([])
+  const [sessions, setSessions] = useState<any[]>([])
+  const [packages, setPackages] = useState<any[]>([])
+  const [candidates, setCandidates] = useState<any[]>([])
+  const [overview, setOverview] = useState<any>(null)
+  const [selectedRouterId, setSelectedRouterId] = useState('')
+  const [snapshot, setSnapshot] = useState<any>(null)
+  const [commands, setCommands] = useState<any[]>([])
+  const [scans, setScans] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [regName, setRegName] = useState('')
+  const [regGateway, setRegGateway] = useState('')
+  const [pairGateway, setPairGateway] = useState('')
+  const [refreshNonce, setRefreshNonce] = useState(0)
+
+  async function refresh() {
+    setLoading(true)
+    setError('')
+    try {
+      const [overviewData, routerData, sessionData, packageData, candidateData] = await Promise.all([
+        matrixFetch<any>('/api/v1/matrix/router-overview'),
+        matrixFetch<any[]>('/api/v1/matrix/routers'),
+        matrixFetch<any[]>('/api/v1/matrix/sessions'),
+        matrixFetch<any[]>('/api/v1/matrix/packages'),
+        matrixFetch<any[]>('/api/v1/matrix/routers/discovered'),
+      ])
+      setOverview(overviewData)
+      setRouters(routerData)
+      setSessions(sessionData)
+      setPackages(packageData)
+      setCandidates(candidateData)
+      setSelectedRouterId((current) => current && routerData.some((router) => router.id === current) ? current : routerData[0]?.id ?? '')
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Router data unavailable.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => { void refresh() }, [subpage, refreshNonce])
+
+  useEffect(() => {
+    if (!selectedRouterId) { setSnapshot(null); setCommands([]); setScans([]); return }
+    let active = true
+    Promise.all([
+      matrixFetch<any>(`/api/v1/matrix/routers/${encodeURIComponent(selectedRouterId)}/snapshot`).catch(() => null),
+      matrixFetch<any[]>(`/api/v1/matrix/routers/${encodeURIComponent(selectedRouterId)}/commands`).catch(() => []),
+      matrixFetch<any[]>(`/api/v1/matrix/detections/${encodeURIComponent(selectedRouterId)}/scans`).catch(() => []),
+    ]).then(([snapshotData, commandData, scanData]) => {
+      if (!active) return
+      setSnapshot(snapshotData)
+      setCommands(commandData)
+      setScans(scanData)
+    })
+    return () => { active = false }
+  }, [selectedRouterId, refreshNonce])
+
+  useEffect(() => { setSearch(''); setStatusFilter('all'); setNotice('') }, [subpage])
+
+  async function registerRouter() {
+    if (!regName.trim() || !regGateway.trim()) return
+    setBusy(true); setNotice('')
+    try {
+      await matrixFetch('/api/v1/matrix/routers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: regName.trim(), gateway: regGateway.trim(), connectionMethod: 'agent' }) })
+      setRegName(''); setRegGateway(''); setNotice('Router registration submitted.')
+      await refresh()
+    } catch (reason) { setNotice(reason instanceof Error ? reason.message : 'Router registration failed.') } finally { setBusy(false) }
+  }
+
+  async function pairRouter() {
+    if (!pairGateway.trim()) return
+    setBusy(true); setNotice('')
+    try {
+      const result = await matrixFetch<{ setupCode: string; router: any }>('/api/v1/matrix/routers/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gatewayIp: pairGateway.trim(), connectionMethod: 'agent' }) })
+      setSelectedRouterId(result.router.id)
+      setNotice(`Pairing created. Setup code: ${result.setupCode}`)
+      await refresh()
+    } catch (reason) { setNotice(reason instanceof Error ? reason.message : 'Router pairing failed.') } finally { setBusy(false) }
+  }
+
+  async function confirmCandidate(candidate: any) {
+    if (!candidate.registrationEligible) { setNotice('This candidate is not eligible until authenticated RouterOS evidence is available.'); return }
+    setBusy(true); setNotice('')
+    try {
+      await matrixFetch(`/api/v1/matrix/routers/${encodeURIComponent(candidate.routerId)}/confirm-discovery`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: candidate.name, model: candidate.model, routerosVersion: candidate.routerosVersion, managementAddress: candidate.managementAddress, locationId: null }) })
+      setNotice('Discovered router confirmed.')
+      await refresh()
+    } catch (reason) { setNotice(reason instanceof Error ? reason.message : 'Router confirmation failed.') } finally { setBusy(false) }
+  }
+
+  async function queueCommand(commandType: 'detection.full' | 'system.restart') {
+    if (!selectedRouterId) return
+    if (commandType === 'system.restart' && !window.confirm('Restart this physical router now? It will temporarily disconnect.')) return
+    setBusy(true); setNotice('')
+    try {
+      if (commandType === 'detection.full') {
+        await matrixFetch(`/api/v1/matrix/detections/${encodeURIComponent(selectedRouterId)}/scans`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scanType: 'full' }) })
+        setNotice('Full detection scan queued.')
+      } else {
+        await matrixFetch(`/api/v1/matrix/routers/${encodeURIComponent(selectedRouterId)}/commands`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ commandType: 'system.restart', payload: {}, confirmed: true }) })
+        setNotice('Router restart command queued.')
+      }
+      setRefreshNonce((value) => value + 1)
+    } catch (reason) { setNotice(reason instanceof Error ? reason.message : 'Command could not be queued.') } finally { setBusy(false) }
+  }
+
+  async function syncPackage(packageId: string) {
+    setBusy(true); setNotice('')
+    try { await matrixFetch(`/api/v1/matrix/packages/${encodeURIComponent(packageId)}/sync`, { method: 'POST' }); setNotice('Package synchronization queued.'); await refresh() }
+    catch (reason) { setNotice(reason instanceof Error ? reason.message : 'Package synchronization failed.') } finally { setBusy(false) }
+  }
+
+  async function disconnectSession(sessionId: string) {
+    if (!window.confirm('Disconnect this active client session?')) return
+    setBusy(true); setNotice('')
+    try { await matrixFetch(`/api/v1/matrix/sessions/${encodeURIComponent(sessionId)}/disconnect`, { method: 'POST' }); setNotice('Session disconnect requested.'); await refresh() }
+    catch (reason) { setNotice(reason instanceof Error ? reason.message : 'Session disconnect failed.') } finally { setBusy(false) }
+  }
+
+  const titleMap: Record<string, string> = { 'router-overview': 'Router Overview', 'router-registration': 'Router Registration', 'network-discovery': 'Network Discovery', 'router-details': 'Router Details', 'hotspot-management': 'Hotspot Management', 'client-management': 'Client Management', 'connector-management': 'Connector Management', 'router-configuration': 'Router Configuration', 'traffic-monitoring': 'Traffic Monitoring', 'security-access': 'Security & Access', 'logs-events': 'Logs & Events' }
+  const matchesSearch = (value: any) => String(value ?? '').toLowerCase().includes(search.toLowerCase())
+  const filteredRouters = routers.filter((router) => (statusFilter === 'all' || router.status === statusFilter) && (!search || matchesSearch(`${router.name} ${router.gatewayIp} ${router.managementAddress} ${router.model}`)))
+  const filteredSessions = sessions.filter((session) => (statusFilter === 'all' || session.status === statusFilter) && (!search || matchesSearch(`${session.username} ${session.macAddress} ${session.ipAddress} ${session.routerId}`)))
+  const filteredPackages = packages.filter((item) => (!search || matchesSearch(`${item.name} ${item.routerProfileName} ${item.syncStatus}`)) && (statusFilter === 'all' || item.status === statusFilter))
+  const filteredCandidates = candidates.filter((candidate) => (!search || matchesSearch(`${candidate.name} ${candidate.ipAddress} ${candidate.macAddress} ${candidate.model}`)) && (statusFilter === 'all' || (statusFilter === 'eligible' ? candidate.registrationEligible : candidate.status === statusFilter)))
+  const selectedRouter = routers.find((router) => router.id === selectedRouterId) ?? null
+  const snapshotPayload = snapshot?.payload ?? {}
+  const payloadRouter = snapshotPayload.router ?? snapshotPayload.resource ?? snapshotPayload
+
+  if (loading) return <div className="matrix-connector-loading">Loading router management data...</div>
+  if (error) return <div className="matrix-connector-error" role="alert"><div><b>Router data unavailable</b><p>{error}</p><button type="button" onClick={() => setRefreshNonce((value) => value + 1)}>Retry</button></div></div>
+
+  const toolbar = <div className="matrix-subpage-toolbar"><label><span>Search</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search records" /></label><label><span>Filter</span><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="all">All statuses</option><option value="online">Online</option><option value="offline">Offline</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="eligible">Eligible</option></select></label><button type="button" onClick={() => setRefreshNonce((value) => value + 1)}><RefreshCw size={15} /> Refresh</button></div>
+
+  return <section className="matrix-connector-page">
+    <header className="matrix-connector-header"><div className="matrix-connector-title"><div className="matrix-connector-router-icon"><Router size={30} /></div><div><span>MATRIX ROUTER MANAGEMENT</span><h1>{titleMap[subpage] ?? 'Router Management'}</h1><p>Live business-isolated MikroTik and connector data.</p></div></div>{subpage === 'connector-management' && <button className="matrix-download-button" type="button" onClick={() => window.open('/MATRIX-Connector-1.0.0.msi', '_blank')}><Download size={16} /> Download Connector</button>}</header>
+    {notice && <div className="matrix-subpage-notice" role="status">{notice}</div>}
+
+    {subpage === 'router-overview' && <>
+      <div className="matrix-subpage-kpis"><article><span>Registered Routers</span><b>{overview?.registeredRouters ?? routers.length}</b></article><article><span>Online</span><b>{overview?.onlineRouters ?? routers.filter((router) => router.status === 'online').length}</b></article><article><span>Offline</span><b>{overview?.offlineRouters ?? routers.filter((router) => router.status !== 'online').length}</b></article><article><span>Active Clients</span><b>{overview?.connectedClients ?? sessions.filter((session) => session.status === 'active').length}</b></article></div>
+      {toolbar}
+      <div className="matrix-subpage-grid"><section className="matrix-connector-panel"><header><h2>Routers</h2><span>{filteredRouters.length}</span></header><div className="matrix-detected-table"><table><thead><tr><th>Name</th><th>Gateway</th><th>Status</th><th>Action</th></tr></thead><tbody>{filteredRouters.map((router) => <tr key={router.id}><td>{router.name}</td><td>{router.gatewayIp || router.managementAddress || '-'}</td><td><span className={`matrix-status-pill ${router.status === 'online' ? 'online' : 'offline'}`}>{router.status}</span></td><td><button type="button" onClick={() => { setSelectedRouterId(router.id); navigate(`../router-details`) }}><Eye size={14} /></button></td></tr>)}</tbody></table></div>{!filteredRouters.length && <EmptyState title="No routers found" text="Adjust the search or register a router." />}</section><section className="matrix-connector-panel"><header><h2>Active Sessions</h2><span>{filteredSessions.length}</span></header><div className="matrix-detected-table"><table><thead><tr><th>Username</th><th>IP Address</th><th>Status</th></tr></thead><tbody>{filteredSessions.filter((session) => session.status === 'active').map((session) => <tr key={session.id}><td>{session.username || '-'}</td><td>{session.ipAddress || '-'}</td><td><span className="matrix-status-pill online">active</span></td></tr>)}</tbody></table></div>{!filteredSessions.filter((session) => session.status === 'active').length && <EmptyState title="No active sessions" text="No live hotspot sessions are reported." />}</section></div>
+    </>}
+
+    {subpage === 'router-registration' && <>
+      {toolbar}
+      <div className="matrix-subpage-grid"><section className="matrix-connector-panel"><header><h2>Register Router</h2></header><form className="matrix-form-grid" onSubmit={(event) => { event.preventDefault(); void registerRouter() }}><label>Router name<input value={regName} onChange={(event) => setRegName(event.target.value)} required minLength={2} placeholder="Branch router" /></label><label>Gateway address<input value={regGateway} onChange={(event) => setRegGateway(event.target.value)} required placeholder="192.168.88.1" /></label><button type="submit" disabled={busy || !regName.trim() || !regGateway.trim()}>{busy ? 'Submitting...' : 'Register Router'}</button></form></section><section className="matrix-connector-panel"><header><h2>Pair Connector</h2></header><div className="matrix-form-grid"><label>Gateway address<input value={pairGateway} onChange={(event) => setPairGateway(event.target.value)} placeholder="192.168.88.1" /></label><button type="button" disabled={busy || !pairGateway.trim()} onClick={() => void pairRouter()}>{busy ? 'Pairing...' : 'Generate Pairing Code'}</button></div></section></div>
+      <section className="matrix-connector-panel"><header><h2>Registered Routers</h2><span>{filteredRouters.length}</span></header><div className="matrix-detected-table"><table><thead><tr><th>Name</th><th>Gateway</th><th>Status</th></tr></thead><tbody>{filteredRouters.map((router) => <tr key={router.id}><td>{router.name}</td><td>{router.gatewayIp || router.managementAddress || '-'}</td><td>{router.status}</td></tr>)}</tbody></table></div>{!filteredRouters.length && <EmptyState title="No registered routers" text="Create the first router registration above." />}</section>
+    </>}
+
+    {subpage === 'network-discovery' && <>
+      {toolbar}
+      <section className="matrix-connector-panel"><header><h2>Discovered Routers</h2><span>{filteredCandidates.length}</span></header><div className="matrix-detected-table"><table><thead><tr><th>Identity</th><th>IP / MAC</th><th>Model</th><th>Evidence</th><th>Action</th></tr></thead><tbody>{filteredCandidates.map((candidate) => <tr key={candidate.candidateId}><td><b>{candidate.name}</b></td><td>{candidate.ipAddress || '-'}<br /><small>{candidate.macAddress || '-'}</small></td><td>{candidate.model || '-'}</td><td>{candidate.source || '-'} / {candidate.registrationEligible ? 'eligible' : 'pending evidence'}</td><td><button type="button" disabled={busy || !candidate.registrationEligible} onClick={() => void confirmCandidate(candidate)}>Confirm</button></td></tr>)}</tbody></table></div>{!filteredCandidates.length && <EmptyState title="No discovered devices" text="No authenticated discovery evidence is currently available." />}</section>
+    </>}
+
+    {subpage === 'router-details' && <>
+      {toolbar}
+      <div className="matrix-subpage-grid"><section className="matrix-connector-panel"><header><h2>Router Selection</h2></header><div className="matrix-form-grid"><label>Registered router<select value={selectedRouterId} onChange={(event) => setSelectedRouterId(event.target.value)}><option value="">Select router</option>{routers.map((router) => <option key={router.id} value={router.id}>{router.name}</option>)}</select></label></div>{selectedRouter && <dl className="matrix-detail-list"><div><dt>Status</dt><dd>{selectedRouter.status}</dd></div><div><dt>Gateway</dt><dd>{selectedRouter.gatewayIp || '-'}</dd></div><div><dt>Management</dt><dd>{selectedRouter.managementAddress || '-'}</dd></div><div><dt>Model</dt><dd>{selectedRouter.model || '-'}</dd></div><div><dt>RouterOS</dt><dd>{selectedRouter.routerosVersion || '-'}</dd></div><div><dt>Last seen</dt><dd>{selectedRouter.lastSeenAt ? new Date(selectedRouter.lastSeenAt).toLocaleString() : 'Not reported'}</dd></div></dl>}</section><section className="matrix-connector-panel"><header><h2>Commands</h2></header><div className="matrix-action-row"><button type="button" disabled={busy || !selectedRouterId || selectedRouter?.status !== 'online'} onClick={() => void queueCommand('detection.full')}>Run Full Detection</button><button className="danger" type="button" disabled={busy || !selectedRouterId || selectedRouter?.status !== 'online'} onClick={() => void queueCommand('system.restart')}>Restart Router</button></div><div className="matrix-detected-table"><table><thead><tr><th>Command</th><th>Status</th><th>Queued</th></tr></thead><tbody>{commands.map((command) => <tr key={command.id}><td>{command.commandType}</td><td>{command.status}</td><td>{command.queuedAt ? new Date(command.queuedAt).toLocaleString() : '-'}</td></tr>)}</tbody></table></div>{!commands.length && <EmptyState title="No commands" text="No commands have been queued for this router." />}</section></div>
+      <section className="matrix-connector-panel"><header><h2>Latest Snapshot</h2><span>{snapshot?.collectedAt ? new Date(snapshot.collectedAt).toLocaleString() : 'Not reported'}</span></header>{snapshot ? <pre className="matrix-json-view">{JSON.stringify(payloadRouter, null, 2)}</pre> : <EmptyState title="No snapshot" text="The connector has not reported a router snapshot." />}</section>
+    </>}
+
+    {subpage === 'hotspot-management' && <>
+      {toolbar}
+      <section className="matrix-connector-panel"><header><h2>Hotspot Packages</h2><span>{filteredPackages.length}</span></header><div className="matrix-detected-table"><table><thead><tr><th>Name</th><th>Price</th><th>Duration</th><th>Profile</th><th>Status</th><th>Action</th></tr></thead><tbody>{filteredPackages.map((item) => <tr key={item.id}><td>{item.name}</td><td>{item.priceKes != null ? `KES ${item.priceKes}` : '-'}</td><td>{item.durationSeconds != null ? `${item.durationSeconds}s` : '-'}</td><td>{item.routerProfileName || '-'}</td><td>{item.syncStatus || item.status}</td><td><button type="button" disabled={busy || !item.routerId} onClick={() => void syncPackage(item.id)}>Sync</button></td></tr>)}</tbody></table></div>{!filteredPackages.length && <EmptyState title="No hotspot packages" text="No hotspot packages are available for this business." />}</section>
+    </>}
+
+    {subpage === 'client-management' && <>
+      {toolbar}
+      <section className="matrix-connector-panel"><header><h2>Client Sessions</h2><span>{filteredSessions.length}</span></header><div className="matrix-detected-table"><table><thead><tr><th>Username</th><th>IP / MAC</th><th>Started</th><th>Status</th><th>Action</th></tr></thead><tbody>{filteredSessions.map((session) => <tr key={session.id}><td>{session.username || '-'}</td><td>{session.ipAddress || '-'}<br /><small>{session.macAddress || '-'}</small></td><td>{session.startedAt ? new Date(session.startedAt).toLocaleString() : '-'}</td><td>{session.status}</td><td><button type="button" disabled={busy || !['active','disconnect_pending'].includes(session.status) || session.status === 'disconnect_pending'} onClick={() => void disconnectSession(session.id)}>Disconnect</button></td></tr>)}</tbody></table></div>{!filteredSessions.length && <EmptyState title="No client sessions" text="No HotSpot client sessions have been reported." />}</section>
+    </>}
+
+    {subpage === 'connector-management' && <>
+      <div className="matrix-subpage-kpis"><article><span>Connector</span><b>{overview?.connectorAvailable ? 'Available' : 'Unavailable'}</b></article><article><span>Connected Routers</span><b>{overview?.onlineRouters ?? 0}</b></article><article><span>Registered Routers</span><b>{overview?.registeredRouters ?? routers.length}</b></article><article><span>Latest Snapshot</span><b>{overview?.latestSnapshots?.[0]?.collectedAt ? new Date(overview.latestSnapshots[0].collectedAt).toLocaleString() : 'Never'}</b></article></div>
+      {toolbar}
+      <section className="matrix-connector-panel"><header><h2>Connector Records</h2></header><div className="matrix-detected-table"><table><thead><tr><th>Agent / Router</th><th>Status</th><th>Last Seen</th><th>Action</th></tr></thead><tbody>{filteredRouters.map((router) => { const agent = overview?.agents?.find((item: any) => item.routerId === router.id); return <tr key={router.id}><td>{router.name}</td><td>{agent?.status || 'not reported'}</td><td>{agent?.lastSeenAt ? new Date(agent.lastSeenAt).toLocaleString() : 'Never'}</td><td><button type="button" onClick={() => { setSelectedRouterId(router.id); navigate(`../router-details`) }}>Details</button></td></tr> })}</tbody></table></div>{!filteredRouters.length && <EmptyState title="No connector records" text="Pair and register a connector to see router records." />}</section>
+    </>}
+
+    {subpage === 'router-configuration' && <>
+      {toolbar}
+      <div className="matrix-subpage-grid"><section className="matrix-connector-panel"><header><h2>Router Configuration</h2></header><div className="matrix-form-grid"><label>Router<select value={selectedRouterId} onChange={(event) => setSelectedRouterId(event.target.value)}><option value="">Select router</option>{routers.map((router) => <option key={router.id} value={router.id}>{router.name}</option>)}</select></label></div>{snapshot ? <pre className="matrix-json-view">{JSON.stringify(payloadRouter, null, 2)}</pre> : <EmptyState title="No configuration snapshot" text="A connector snapshot is required before configuration data can be shown." />}</section><section className="matrix-connector-panel"><header><h2>Supported Actions</h2></header><div className="matrix-action-row"><button type="button" disabled={busy || !selectedRouterId || selectedRouter?.status !== 'online'} onClick={() => void queueCommand('detection.full')}>Run Detection</button><button className="danger" type="button" disabled={busy || !selectedRouterId || selectedRouter?.status !== 'online'} onClick={() => void queueCommand('system.restart')}>Restart</button></div></section></div>
+    </>}
+
+    {subpage === 'traffic-monitoring' && <>
+      {toolbar}
+      <section className="matrix-connector-panel"><header><h2><Activity size={18} /> Traffic and Sessions</h2><span>{filteredSessions.length} sessions</span></header><div className="matrix-detected-table"><table><thead><tr><th>Username</th><th>IP Address</th><th>Bytes In</th><th>Bytes Out</th><th>Status</th></tr></thead><tbody>{filteredSessions.map((session) => <tr key={session.id}><td>{session.username || '-'}</td><td>{session.ipAddress || '-'}</td><td>{session.bytesIn != null ? String(session.bytesIn) : '-'}</td><td>{session.bytesOut != null ? String(session.bytesOut) : '-'}</td><td>{session.status}</td></tr>)}</tbody></table></div>{!filteredSessions.length && <EmptyState title="No traffic records" text="No session traffic is reported by the connector." />}</section>
+      <section className="matrix-connector-panel"><header><h2>Snapshot Traffic Fields</h2></header>{snapshot ? <pre className="matrix-json-view">{JSON.stringify(snapshotPayload.interfaces ?? snapshotPayload.traffic ?? snapshotPayload, null, 2)}</pre> : <EmptyState title="No traffic snapshot" text="Select a router and wait for a snapshot." />}</section>
+    </>}
+
+    {subpage === 'security-access' && <>
+      {toolbar}
+      <div className="matrix-subpage-grid"><section className="matrix-connector-panel"><header><h2>Router Security</h2></header>{snapshot ? <pre className="matrix-json-view">{JSON.stringify(snapshotPayload.security ?? snapshotPayload.firewall ?? payloadRouter, null, 2)}</pre> : <EmptyState title="No security snapshot" text="No authenticated security data is available." />}</section><section className="matrix-connector-panel"><header><h2>Session Access</h2></header><div className="matrix-detected-table"><table><thead><tr><th>Username</th><th>Status</th><th>Action</th></tr></thead><tbody>{filteredSessions.filter((session) => session.status === 'active').map((session) => <tr key={session.id}><td>{session.username || '-'}</td><td>{session.status}</td><td><button type="button" onClick={() => void disconnectSession(session.id)}>Disconnect</button></td></tr>)}</tbody></table></div>{!filteredSessions.some((session) => session.status === 'active') && <EmptyState title="No active access" text="No active client sessions require access action." />}</section></div>
+    </>}
+
+    {subpage === 'logs-events' && <>
+      {toolbar}
+      <div className="matrix-subpage-grid"><section className="matrix-connector-panel"><header><h2>Commands and Detection Events</h2><span>{commands.length + scans.length}</span></header><div className="matrix-detected-table"><table><thead><tr><th>Type</th><th>Status</th><th>Time</th></tr></thead><tbody>{[...commands.map((command) => ({ id: command.id, type: command.commandType, status: command.status, time: command.queuedAt })), ...scans.map((scan) => ({ id: scan.id, type: `detection.${scan.scanType}`, status: scan.status, time: scan.createdAt }))].sort((a,b) => new Date(b.time || 0).getTime() - new Date(a.time || 0).getTime()).map((event) => <tr key={event.id}><td>{event.type}</td><td>{event.status}</td><td>{event.time ? new Date(event.time).toLocaleString() : '-'}</td></tr>)}</tbody></table></div>{!commands.length && !scans.length && <EmptyState title="No command or detection events" text="No router events have been recorded." />}</section><section className="matrix-connector-panel"><header><h2>Session Events</h2><span>{filteredSessions.length}</span></header><div className="matrix-detected-table"><table><thead><tr><th>Username</th><th>Status</th><th>Started</th><th>Ended</th></tr></thead><tbody>{filteredSessions.map((session) => <tr key={session.id}><td>{session.username || '-'}</td><td>{session.status}</td><td>{session.startedAt ? new Date(session.startedAt).toLocaleString() : '-'}</td><td>{session.endedAt ? new Date(session.endedAt).toLocaleString() : '-'}</td></tr>)}</tbody></table></div>{!filteredSessions.length && <EmptyState title="No session events" text="No session history is available." />}</section></div>
+    </>}
   </section>
 }
 

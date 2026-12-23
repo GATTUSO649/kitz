@@ -13,4 +13,8 @@
     <UseWindowsForms>true</UseWindowsForms>
   </PropertyGroup>
 
+  <ItemGroup>
+    <Resource Include="Assets\matrix-full-logo.png" />
+  </ItemGroup>
+
 </Project>
