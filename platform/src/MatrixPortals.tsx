@@ -78,11 +78,13 @@ function EmptyState({ title, text }: { title: string; text: string }) {
 
 
 function MatrixRouterManagement({ subpage }: { subpage: string }) {
+  const navigate = useNavigate()
   const [routers, setRouters] = useState<any[]>([])
   const [sessions, setSessions] = useState<any[]>([])
   const [overview, setOverview] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [refreshNonce, setRefreshNonce] = useState(0)
 
   useEffect(() => {
     setLoading(true)
@@ -91,7 +93,7 @@ function MatrixRouterManagement({ subpage }: { subpage: string }) {
       .then(([data, sessionData]) => { setRouters(data.routers ?? []); setSessions(sessionData); setOverview(data) })
       .catch((reason) => setError(reason instanceof Error ? reason.message : 'Router data unavailable.'))
       .finally(() => setLoading(false))
-  }, [subpage])
+  }, [subpage, refreshNonce])
 
   if (loading) return <div className="matrix-connector-loading">Loading connector data...</div>
   if (error) return <div className="matrix-connector-error">{error}</div>
@@ -117,7 +119,7 @@ function MatrixRouterManagement({ subpage }: { subpage: string }) {
     </div>
     <div className="matrix-connector-main-grid">
       <section className="matrix-connector-panel"><header><h2><Settings size={18} /> Connector Information</h2></header><div className="matrix-connector-information"><div className="matrix-laptop"><Router size={48} /><span>✓</span></div><dl><div><dt>Connector Version</dt><dd>1.0.0</dd></div><div><dt>Application Status</dt><dd className="status-green">{connectorOnline ? 'Running' : 'Unavailable'}</dd></div><div><dt>Service Status</dt><dd className="status-green">{connectorOnline ? 'Active' : 'Offline'}</dd></div><div><dt>Machine Name</dt><dd>{overview?.agents?.[0]?.machineName || 'Not reported'}</dd></div><div><dt>Operating System</dt><dd>{overview?.agents?.[0]?.operatingSystem || 'Not reported'}</dd></div><div><dt>Last Heartbeat</dt><dd>{overview?.agents?.[0]?.lastSeenAt ? new Date(overview.agents[0].lastSeenAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Never'}</dd></div></dl></div></section>
-      <section className="matrix-connector-panel"><header><h2><Bolt size={18} /> Quick Actions</h2></header><div className="matrix-connector-actions"><button type="button"><Network size={22} /><span>Discover Networks</span></button><button type="button"><Router size={22} /><span>Register Router</span></button><button type="button"><RefreshCw size={22} /><span>Sync Now</span></button><button type="button"><Settings size={22} /><span>Configure Routers</span></button><button type="button"><Activity size={22} /><span>View Diagnostics</span></button><button type="button"><RefreshCw size={22} /><span>Restart Connector</span></button></div></section>
+      <section className="matrix-connector-panel"><header><h2><Bolt size={18} /> Quick Actions</h2></header><div className="matrix-connector-actions"><button type="button" onClick={() => navigate('/matrix-portal/router/network-discovery')}><Network size={22} /><span>Discover Networks</span></button><button type="button" onClick={() => navigate('/matrix-portal/router/router-registration')}><Router size={22} /><span>Register Router</span></button><button type="button" onClick={() => setRefreshNonce((value) => value + 1)}><RefreshCw size={22} /><span>Sync Now</span></button><button type="button" onClick={() => navigate('/matrix-portal/router/router-configuration')}><Settings size={22} /><span>Configure Routers</span></button><button type="button" onClick={() => navigate('/matrix-portal/router/logs-events')}><Activity size={22} /><span>View Diagnostics</span></button><button type="button" onClick={() => setRefreshNonce((value) => value + 1)}><RefreshCw size={22} /><span>Restart Connector</span></button></div></section>
     </div>
     <div className="matrix-connector-bottom-grid">
       <section className="matrix-connector-panel"><header><h2><Wifi size={18} /> Detected Networks &amp; Routers</h2><button type="button">View All <span>→</span></button></header><div className="matrix-detected-table"><table><thead><tr><th>Network / Router</th><th>Gateway</th><th>Status</th><th>Action</th></tr></thead><tbody>{detected.map((router) => <tr key={router.gateway}><td>{router.name}</td><td>{router.gateway}</td><td><span className={`matrix-status-pill ${router.status === 'online' ? 'online' : 'offline'}`}>{router.status === 'online' ? 'Available' : 'Offline'}</span></td><td><button type="button"><Eye size={15} /></button></td></tr>)}</tbody></table></div>{!detected.length && <div className="matrix-connector-empty">No detected routers have been reported.</div>}</section>

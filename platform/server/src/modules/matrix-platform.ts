@@ -325,6 +325,8 @@ matrixPlatformDataRouter.get('/routers', requireMatrixSession, async (_request, 
     const routers = await database.select().from(matrixPlatformRouters).where(eq(matrixPlatformRouters.businessId, session.businessId)).orderBy(desc(matrixPlatformRouters.createdAt))
     const seenPendingGateways = new Set<string>()
     const uniqueRouters = routers.filter((router) => {
+      const isVerifiedHardware = router.status === 'online' || Boolean(router.lastSeenAt) || Boolean(router.model) || Boolean(router.routerosVersion)
+      if (!isVerifiedHardware) return false
       if (!router.gatewayIp) return true
       if (seenPendingGateways.has(router.gatewayIp)) return false
       seenPendingGateways.add(router.gatewayIp)

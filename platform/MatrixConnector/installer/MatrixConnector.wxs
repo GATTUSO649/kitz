@@ -7,7 +7,8 @@
       <Directory Id="INSTALLFOLDER" Name="MATRIX Router Connector">
         <Component Id="WpfApplication" Guid="2B4A0E53-EA9F-4E6F-9BF8-3C1484F3A3B1">
           <File Id="ConnectorExe" Source="dist\windows\MatrixConnector.Wpf.exe" KeyPath="yes" />
-          <Shortcut Id="DesktopShortcut" Directory="DesktopFolder" Name="MATRIX Router Connector" WorkingDirectory="INSTALLFOLDER" Advertise="no" />
+          <Shortcut Id="DesktopShortcut" Directory="DesktopFolder" Name="MATRIX Router Connector" WorkingDirectory="INSTALLFOLDER" Target="[!ConnectorExe]" Advertise="no" />
+          <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="MATRIX Router Connector" WorkingDirectory="INSTALLFOLDER" Target="[!ConnectorExe]" Advertise="no" />
         </Component>
         <Component Id="WorkerService" Guid="DD477E6A-8E5C-4A74-B7D8-15AD9A9D1F01">
           <File Id="WorkerExe" Source="dist\service\MatrixConnector.Worker.exe" KeyPath="yes" />

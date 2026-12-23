@@ -134,6 +134,17 @@ public partial class MainWindow : Window
         AddActivity("Connector restart requested.");
     }
 
+    private void Hotspot_Click(object sender, RoutedEventArgs e)
+    {
+        var config = new SecureStorage().Load();
+        if (config is null) { AddActivity("Pair the connector before managing Hotspot users."); return; }
+        AddActivity("Hotspot management is available after the configured RouterOS connection reports active users.");
+    }
+
+    private void Logs_Click(object sender, RoutedEventArgs e) => AddActivity("Diagnostics log is active. Window-close events remain in the system tray.");
+    private void Settings_Click(object sender, RoutedEventArgs e) => AddActivity("Settings are configured through the pairing fields and secure local credentials.");
+    private void About_Click(object sender, RoutedEventArgs e) => System.Windows.MessageBox.Show("MATRIX Router Connector 1.0.0\nWindows .NET 8 connector", "MATRIX Connector", MessageBoxButton.OK, MessageBoxImage.Information);
+
     private void ShowDashboard_Click(object sender, RoutedEventArgs e) { Show(); WindowState = WindowState.Normal; Activate(); }
     private void Minimize_Click(object sender, RoutedEventArgs e) { Hide(); }
 
