@@ -7,7 +7,6 @@
     "dev": "vite",
     "dev:server": "tsx watch scripts/dev-server.ts",
     "dev:all": "concurrently -k \"npm:dev\" \"npm:dev:server\"",
-    "matrix:connector": "tsx scripts/matrix-router-connector.ts",
     "typecheck": "tsc -b --pretty false && tsc -p server/tsconfig.json --noEmit",
     "build": "npm run typecheck && vite build",
     "build:server": "tsc -p server/tsconfig.json",

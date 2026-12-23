@@ -59,11 +59,9 @@ test('Matrix owner flow keeps captive portal setup and router management', async
 
 test('Matrix package synchronization and captive portal wiring are implemented', async () => {
   const platform = await readFile(new URL('platform/server/src/modules/matrix-platform.ts', workspace), 'utf8')
-  const connector = await readFile(new URL('platform/scripts/matrix-router-connector.ts', workspace), 'utf8')
   const payments = await readFile(new URL('platform/server/src/modules/payments/routes.ts', workspace), 'utf8')
   assert.match(platform, /hotspot\.sync\.package/)
   assert.match(platform, /hotspot\.delete\.package/)
-  assert.match(connector, /\/rest\/ip\/hotspot\/user\/profile/)
   assert.match(payments, /packageRow\.routerId/)
   assert.match(platform, /https:\/\/matrixx\.co\.ke\/wifi-portal/)
 })
@@ -90,23 +88,15 @@ test('Matrix router management uses gateway discovery and selected registration'
 
 test('Matrix remote management queues confirmed commands and executes RouterOS actions', async () => {
   const platform = await readFile(new URL('platform/server/src/modules/matrix-platform.ts', workspace), 'utf8')
-  const connector = await readFile(new URL('platform/scripts/matrix-router-connector.ts', workspace), 'utf8')
   const source = await readFile(new URL('platform/src/MatrixPortals.tsx', workspace), 'utf8')
   assert.match(platform, /\/routers\/\:id\/commands/)
   assert.match(platform, /\/routers\/\:id\/snapshot/)
-  assert.match(platform, /\/routers\/\:id\/connector\/download/)
-  assert.match(platform, /MATRIX-Connector-Setup\.exe/)
-  assert.match(platform, /MATRIX-Connector-1\.0\.6-linux-amd64\.deb/)
   assert.match(platform, /\/connector\/bootstrap/)
   assert.match(platform, /x-matrix-pairing-code/)
   assert.match(platform, /MATRIX_COMMAND_CONFIRMATION_REQUIRED/)
   assert.match(platform, /status: 'running'/)
   assert.match(platform, /commands\/\:commandId\/retry/)
   assert.match(platform, /Connector stopped before the command acknowledgment was received/)
-  assert.match(connector, /hotspot\.disconnect\.user/)
-  assert.match(connector, /hotspot\.list\.profiles/)
-  assert.match(connector, /system\.restart/)
-  assert.match(connector, /\/rest\/system\/reboot/)
   assert.match(source, /Remote management and live health/)
   assert.match(source, /Remote command audit trail/)
   assert.match(source, /Restart router/)
@@ -114,27 +104,22 @@ test('Matrix remote management queues confirmed commands and executes RouterOS a
 
 test('M-PESA payment provisioning is verified, retryable and reconciled', async () => {
   const platform = await readFile(new URL('platform/server/src/modules/matrix-platform.ts', workspace), 'utf8')
-  const connector = await readFile(new URL('platform/scripts/matrix-router-connector.ts', workspace), 'utf8')
   const source = await readFile(new URL('platform/src/MatrixPortals.tsx', workspace), 'utf8')
   assert.match(platform, /\/payments\/\:id\/retry-provisioning/)
   assert.match(platform, /\/payments\/\:id\/check-router/)
   assert.match(platform, /\/payments\/\:id\/reconcile/)
   assert.match(platform, /status: parsed\.data\.status === 'succeeded' \? 'provisioning' : 'failed'/)
   assert.match(platform, /provisioningStatus: 'succeeded'/)
-  assert.match(connector, /verified: true/)
-  assert.match(connector, /RouterOS API fallback/)
   assert.match(source, /Paying Customers & Internet Activation/)
   assert.match(source, /Retry/)
 })
 
 test('MikroTik profiles are discovered without overwriting RouterOS settings', async () => {
   const platform = await readFile(new URL('platform/server/src/modules/matrix-platform.ts', workspace), 'utf8')
-  const connector = await readFile(new URL('platform/scripts/matrix-router-connector.ts', workspace), 'utf8')
   const source = await readFile(new URL('platform/src/MatrixPortals.tsx', workspace), 'utf8')
   assert.match(platform, /hotspot\.list\.profiles/)
   assert.match(platform, /routerProfileName: profileName/)
   assert.match(platform, /status: 'inactive'/)
-  assert.match(connector, /\/rest\/ip\/hotspot\/user\/profile/)
   assert.match(source, /Discover RouterOS profiles/)
   assert.match(source, /existing MikroTik profile was not changed/)
 })
@@ -149,37 +134,6 @@ test('Fresh connector pairing codes are refreshed for reused pending agents', as
   const platform = await readFile(new URL('platform/server/src/modules/matrix-platform.ts', workspace), 'utf8')
   assert.match(platform, /createdAt: now, updatedAt: now/)
   assert.match(platform, /24 \* 60 \* 60_000/)
-})
-
-test('Connector pairing reports heartbeat failures instead of reconnecting forever', async () => {
-  const main = await readFile(new URL('platform/connector-app/main.cjs', workspace), 'utf8')
-  assert.match(main, /within 15 seconds/)
-  assert.match(main, /MATRIX_CONNECTOR_ERROR:/)
-})
-
-test('Connector installer encrypts credentials and verifies RouterOS before pairing', async () => {
-  const main = await readFile(new URL('platform/connector-app/main.cjs', workspace), 'utf8')
-  const connector = await readFile(new URL('platform/scripts/matrix-router-connector.ts', workspace), 'utf8')
-  assert.match(main, /safeStorage\.encryptString/)
-  assert.match(main, /safeStorage\.decryptString/)
-  assert.match(main, /await verifyRouter\(config\)[\s\S]*await bootstrap/)
-  assert.match(main, /waitForReady: true/)
-  assert.match(main, /setLoginItemSettings/)
-  assert.match(main, /\.config.*autostart/)
-  assert.match(connector, /MATRIX_CONNECTOR_READY/)
-  assert.match(main, /connector\/revoke/)
-})
-
-test('Connector discovery and Linux installer builds are configured', async () => {
-  const main = await readFile(new URL('platform/connector-app/main.cjs', workspace), 'utf8')
-  const renderer = await readFile(new URL('platform/connector-app/renderer/app.js', workspace), 'utf8')
-  const packageJson = JSON.parse(await readFile(new URL('platform/connector-app/package.json', workspace), 'utf8'))
-  assert.match(main, /discoverLocalRouters/)
-  assert.match(main, /hostCount > 254/)
-  assert.match(renderer, /restAvailable/)
-  assert.match(renderer, /unverified/)
-  assert.match(packageJson.scripts['package:linux'], /scripts\/package-connector\.mjs deb/)
-  assert.match(packageJson.scripts['package:linux:appimage'], /scripts\/package-connector\.mjs appimage/)
 })
 
 test('Connector revocation is bound to the authenticated tenant agent', async () => {

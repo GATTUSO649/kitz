@@ -358,7 +358,7 @@ matrixPlatformDataRouter.post('/routers/pair', requireMatrixSession, requireMatr
       await transaction.insert(matrixRouterEvents).values({ businessId: session.businessId, routerId: router.id, agentId: agentIdForEvent, eventType: 'connector.pairing_created', payload: { connectionMethod: parsed.data.connectionMethod, reusedPendingRouter: Boolean(existing) }, severity: 'info' })
       return router
     })
-    response.status(201).json({ data: { router: { ...created, credentialsEncrypted: undefined }, agentId, setupCode: pairingCode, downloadUrl: '/MATRIX-Connector-Setup.exe' } })
+    response.status(201).json({ data: { router: { ...created, credentialsEncrypted: undefined }, agentId, setupCode: pairingCode } })
   } catch (error) { next(error) }
 })
 
@@ -401,21 +401,6 @@ matrixPlatformDataRouter.patch('/routers/:id/confirm-discovery', requireMatrixSe
     const [updated] = await database.update(matrixPlatformRouters).set({ name: parsed.data.name, locationId: parsed.data.locationId ?? undefined, model: parsed.data.model ?? undefined, routerosVersion: parsed.data.routerosVersion ?? undefined, managementAddress: parsed.data.managementAddress ?? undefined, lastError: null, updatedAt: new Date() }).where(and(eq(matrixPlatformRouters.id, router.id), eq(matrixPlatformRouters.businessId, session.businessId))).returning()
     await database.insert(matrixRouterEvents).values({ businessId: session.businessId, routerId: router.id, eventType: 'router.registration_confirmed', payload: { source: 'discovery', name: parsed.data.name }, severity: 'info' })
     response.json({ data: { ...updated, credentialsEncrypted: undefined } })
-  } catch (error) { next(error) }
-})
-
-matrixPlatformDataRouter.get('/routers/:id/connector/download', requireMatrixSession, requireMatrixPermission('view'), async (request, response, next) => {
-  const platform = z.enum(['windows', 'linux']).safeParse(request.query.platform ?? 'windows')
-  if (!platform.success) return response.status(400).json({ error: { code: 'INVALID_CONNECTOR_PLATFORM', message: 'Select Windows or Linux.' } })
-  if (!database) return
-  try {
-    const session = currentMatrixSession(response)
-    if (!session.businessId) return response.status(404).json({ error: { code: 'MATRIX_BUSINESS_REQUIRED', message: 'A business profile is required.' } })
-    const [router] = await database.select({ id: matrixPlatformRouters.id }).from(matrixPlatformRouters).where(and(eq(matrixPlatformRouters.id, String(request.params.id ?? '')), eq(matrixPlatformRouters.businessId, session.businessId))).limit(1)
-    if (!router) return response.status(404).json({ error: { code: 'MATRIX_ROUTER_NOT_FOUND', message: 'Router not found.' } })
-    const file = platform.data === 'windows' ? 'MATRIX-Connector-Setup.exe' : 'MATRIX-Connector-1.0.6-linux-amd64.deb'
-    response.setHeader('Cache-Control', 'no-store')
-    response.json({ data: { platform: platform.data, filename: file, downloadUrl: `/${file}`, pairingRequired: true } })
   } catch (error) { next(error) }
 })
 

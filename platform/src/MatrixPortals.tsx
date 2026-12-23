@@ -135,7 +135,6 @@ function MatrixRouterOnboarding() {
   const [selectedCandidateId, setSelectedCandidateId] = useState('')
   const [gatewayIp, setGatewayIp] = useState('')
   const [setupCode, setSetupCode] = useState('')
-  const [downloadUrl, setDownloadUrl] = useState('/MATRIX-Connector-Setup.exe')
   const [snapshot, setSnapshot] = useState<RouterSnapshot | null>(null)
   const [commands, setCommands] = useState<RouterCommand[]>([])
   const [busy, setBusy] = useState(false)
@@ -182,16 +181,15 @@ function MatrixRouterOnboarding() {
     setBusy(true)
     setNotice('')
     try {
-      const result = await matrixFetch<{ router: RouterRecord; setupCode: string; downloadUrl: string }>('/api/v1/matrix/routers/pair', {
+      const result = await matrixFetch<{ router: RouterRecord; setupCode: string }>('/api/v1/matrix/routers/pair', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ gatewayIp, connectionMethod: 'agent' }),
       })
       setSetupCode(result.setupCode)
-      setDownloadUrl(result.downloadUrl)
       setSelectedRouterId(result.router.id)
       await navigator.clipboard?.writeText(result.setupCode).catch(() => undefined)
-      setNotice('Setup code generated and copied. Install the connector, paste the code, and enter your RouterOS HTTPS details.')
+      setNotice('Setup code generated and copied. The connector download is not installed; pairing APIs are retained for the replacement connector.')
       await refresh()
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Router pairing failed.') } finally { setBusy(false) }
   }
@@ -211,23 +209,6 @@ function MatrixRouterOnboarding() {
       setNotice('Router registered. The connector is now authorized for live management.')
       await refresh()
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Router registration failed.') } finally { setBusy(false) }
-  }
-
-  async function downloadConnector(platform: 'windows' | 'linux') {
-    setNotice('')
-    try {
-      let url = downloadUrl
-      if (selectedRouterId) {
-        const result = await matrixFetch<{ downloadUrl: string }>(`/api/v1/matrix/routers/${encodeURIComponent(selectedRouterId)}/connector/download?platform=${platform}`)
-        url = result.downloadUrl
-      }
-      const anchor = document.createElement('a')
-      anchor.href = url
-      anchor.download = ''
-      document.body.append(anchor)
-      anchor.click()
-      anchor.remove()
-    } catch (error) { setNotice(error instanceof Error ? error.message : 'Connector download failed.') }
   }
 
   async function queueCommand(commandType: 'detection.full' | 'system.restart') {
@@ -261,11 +242,11 @@ function MatrixRouterOnboarding() {
   const directCandidates = candidates.filter((candidate) => candidate.registrationEligible)
 
   return <section className="matrix-router-onboarding">
-    <section className="matrix-router-onboarding__hero"><div><span>MATRIX ROUTER CONNECTOR</span><h2>Connect your MikroTik in three simple steps</h2><p>Generate a setup code, install the connector, then confirm the router identity discovered by your own hardware.</p></div><span className="matrix-router-onboarding__hero-badge"><ShieldCheck size={17} /> Authorized hardware only</span></section>
+    <section className="matrix-router-onboarding__hero"><div><span>MATRIX ROUTER PAIRING</span><h2>Prepare MikroTik router pairing</h2><p>Generate a secure setup code for the replacement connector, then confirm the router identity from authenticated hardware evidence.</p></div><span className="matrix-router-onboarding__hero-badge"><ShieldCheck size={17} /> Authorized hardware only</span></section>
     {notice && <div className="rental-note" role="status">{notice}</div>}
     <div className="matrix-router-steps">
       <article className="matrix-router-step"><span className="matrix-router-step__number">1</span><div><strong>Pair your gateway</strong><span>Enter the private gateway IP shown in your RouterOS network.</span></div></article>
-      <article className="matrix-router-step"><span className="matrix-router-step__number">2</span><div><strong>Install the connector</strong><span>Download the Windows installer or Linux package and paste the setup code.</span></div></article>
+      <article className="matrix-router-step"><span className="matrix-router-step__number">2</span><div><strong>Build the replacement</strong><span>The old connector has been removed and will be rebuilt from scratch.</span></div></article>
       <article className="matrix-router-step"><span className="matrix-router-step__number">3</span><div><strong>Confirm the router</strong><span>When the connector reports the RouterOS identity, confirm it here.</span></div></article>
     </div>
     <div className="matrix-router-connect">
@@ -275,11 +256,10 @@ function MatrixRouterOnboarding() {
         <button className="matrix-router-connect__submit" type="button" disabled={busy || !gatewayIp.trim()} onClick={() => void pairRouter()}>{busy ? 'Preparing…' : 'Generate setup code'}</button>
         {setupCode && <div className="rental-note"><strong>Setup code</strong><code>{setupCode}</code><button type="button" onClick={() => void navigator.clipboard?.writeText(setupCode)}>Copy code</button></div>}
         <div className="matrix-router-connect__platforms">
-          <button className="matrix-router-platform active" type="button" onClick={() => void downloadConnector('windows')}><Router size={20} /><span><strong>Windows connector</strong><small>Install the secure desktop package</small></span></button>
-          <button className="matrix-router-platform" type="button" onClick={() => void downloadConnector('linux')}><Wifi size={20} /><span><strong>Linux connector</strong><small>Install the DEB package</small></span></button>
+          <div className="matrix-router-platform"><Router size={20} /><span><strong>Replacement connector</strong><small>Not installed. Awaiting the new implementation.</small></span></div>
         </div>
       </section>
-      <aside className="matrix-router-connect__guide"><h3>2. Install and connect</h3><ol><li>Install the connector package on the computer connected to the router network.</li><li>Paste the setup code shown above.</li><li>Enter your RouterOS HTTPS URL, username and password.</li><li>Keep the connector running so MATRIX receives authenticated heartbeats.</li></ol></aside>
+      <aside className="matrix-router-connect__guide"><h3>2. Replacement status</h3><ol><li>The previous connector was removed.</li><li>Router pairing credentials remain protected by the server.</li><li>A new connector implementation will be added separately.</li></ol></aside>
     </div>
     <section className="matrix-router-command-card"><header className="matrix-router-command-card__header"><h3>3. Confirm discovered RouterOS hardware</h3><span>{directCandidates.length} direct candidate{directCandidates.length === 1 ? '' : 's'}</span></header><div className="matrix-router-command-card__list">{directCandidates.length ? directCandidates.map((candidate) => <button type="button" key={candidate.candidateId} className={`matrix-router-command-row${selectedCandidateId === candidate.candidateId ? ' active' : ''}`} onClick={() => setSelectedCandidateId(candidate.candidateId)}><strong>{candidate.name}</strong><span>{candidate.ipAddress ?? candidate.managementAddress ?? 'RouterOS identity pending'}</span><span>{candidate.model ?? 'MikroTik'}</span></button>) : <p>No directly authenticated router identity is available yet. Complete the connector setup and return here.</p>}</div>{directCandidates.length > 0 && <button type="button" disabled={busy || !selectedCandidateId} onClick={() => void confirmCandidate()}>{busy ? 'Registering…' : 'Register Selected Routers'}</button>}</section>
     <section className="matrix-router-command-card"><header className="matrix-router-command-card__header"><h3>Remote management and live health</h3></header><div className="matrix-router-health-grid">{routers.map((router) => <article className="matrix-router-health-card" key={router.id}><header className="matrix-router-health-card__header"><div><h3>{router.name}</h3><p>{router.gatewayIp ?? router.managementAddress ?? 'Gateway pending'}</p></div><span className={`matrix-router-status ${router.status === 'online' ? 'online' : ''}`}>{router.status}</span></header><div className="matrix-router-health-card__metrics"><div className="matrix-router-health-card__metric"><span>Last communication</span><strong>{router.lastSeenAt ? new Date(router.lastSeenAt).toLocaleString() : 'Never'}</strong></div><div className="matrix-router-health-card__metric"><span>Uptime</span><strong>{formatRouterUptime(routerMetrics?.uptimeSeconds)}</strong></div><div className="matrix-router-health-card__metric"><span>CPU / Memory</span><strong>{routerMetrics?.cpuUsage ?? '-'}% / {routerMetrics?.memoryUsagePercent?.toFixed(0) ?? '-'}%</strong></div></div><div className="matrix-router-health-card__actions"><button type="button" onClick={() => setSelectedRouterId(router.id)}>View details</button><button type="button" disabled={busy || router.status !== 'online'} onClick={() => void queueCommand('detection.full')}>Run detection</button><button type="button" disabled={busy || router.status !== 'online'} onClick={() => void queueCommand('system.restart')}>Restart router</button></div></article>)}</div></section>
