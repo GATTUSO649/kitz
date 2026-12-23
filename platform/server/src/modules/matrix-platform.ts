@@ -325,7 +325,7 @@ matrixPlatformDataRouter.get('/routers', requireMatrixSession, async (_request, 
     const routers = await database.select().from(matrixPlatformRouters).where(eq(matrixPlatformRouters.businessId, session.businessId)).orderBy(desc(matrixPlatformRouters.createdAt))
     const seenPendingGateways = new Set<string>()
     const uniqueRouters = routers.filter((router) => {
-      if (router.name !== 'Pending router discovery' || !router.gatewayIp) return true
+      if (!router.gatewayIp) return true
       if (seenPendingGateways.has(router.gatewayIp)) return false
       seenPendingGateways.add(router.gatewayIp)
       return true
@@ -353,7 +353,7 @@ matrixPlatformDataRouter.post('/routers/pair', requireMatrixSession, requireMatr
   try {
     const session = currentMatrixSession(response)
     if (!session.businessId) return response.status(404).json({ error: { code: 'MATRIX_BUSINESS_REQUIRED', message: 'A business profile is required.' } })
-    const [existing] = await database.select().from(matrixPlatformRouters).where(and(eq(matrixPlatformRouters.businessId, session.businessId), eq(matrixPlatformRouters.gatewayIp, parsed.data.gatewayIp), eq(matrixPlatformRouters.name, 'Pending router discovery'))).limit(1)
+    const [existing] = await database.select().from(matrixPlatformRouters).where(and(eq(matrixPlatformRouters.businessId, session.businessId), eq(matrixPlatformRouters.gatewayIp, parsed.data.gatewayIp), eq(matrixPlatformRouters.status, 'offline'))).limit(1)
     const [existingAgent] = existing ? await database.select({ id: matrixRouterAgents.id, status: matrixRouterAgents.status }).from(matrixRouterAgents).where(and(eq(matrixRouterAgents.routerId, existing.id), eq(matrixRouterAgents.businessId, session.businessId))).limit(1) : []
     if (existing && (existing.status === 'online' || existingAgent?.status === 'active')) return response.status(409).json({ error: { code: 'MATRIX_ROUTER_ALREADY_CONNECTED', message: 'This gateway is already connected. Open the router details to manage it.' } })
     const agentId = `MXA-${randomBytes(12).toString('hex').toUpperCase()}`
@@ -362,7 +362,7 @@ matrixPlatformDataRouter.post('/routers/pair', requireMatrixSession, requireMatr
     const created = await database.transaction(async (transaction) => {
       let router = existing
       if (!router) {
-        const [inserted] = await transaction.insert(matrixPlatformRouters).values({ businessId: session.businessId, name: 'Pending router discovery', gatewayIp: parsed.data.gatewayIp, connectionMethod: parsed.data.connectionMethod, managementAddress: `https://${parsed.data.gatewayIp}`, status: 'offline' }).returning()
+        const [inserted] = await transaction.insert(matrixPlatformRouters).values({ businessId: session.businessId, name: `Router ${parsed.data.gatewayIp}`, gatewayIp: parsed.data.gatewayIp, connectionMethod: parsed.data.connectionMethod, managementAddress: `https://${parsed.data.gatewayIp}`, status: 'offline' }).returning()
         router = inserted
       }
       if (!router) throw new Error('MATRIX router pairing failed.')
@@ -386,7 +386,7 @@ matrixPlatformDataRouter.get('/routers/discovered', requireMatrixSession, async 
   try {
     const session = currentMatrixSession(response)
     if (!session.businessId) return response.status(404).json({ error: { code: 'MATRIX_BUSINESS_REQUIRED', message: 'A business profile is required.' } })
-    const pending = await database.select().from(matrixPlatformRouters).where(and(eq(matrixPlatformRouters.businessId, session.businessId), eq(matrixPlatformRouters.name, 'Pending router discovery')))
+    const pending = await database.select().from(matrixPlatformRouters).where(and(eq(matrixPlatformRouters.businessId, session.businessId), eq(matrixPlatformRouters.status, 'offline')))
     const candidates: Array<Record<string, unknown>> = []
     for (const router of pending) {
       const [snapshot] = await database.select({ payload: matrixRouterSnapshots.payload, collectedAt: matrixRouterSnapshots.collectedAt }).from(matrixRouterSnapshots).where(and(eq(matrixRouterSnapshots.businessId, session.businessId), eq(matrixRouterSnapshots.routerId, router.id), eq(matrixRouterSnapshots.snapshotType, 'router'))).orderBy(desc(matrixRouterSnapshots.collectedAt)).limit(1)
@@ -409,7 +409,7 @@ matrixPlatformDataRouter.patch('/routers/:id/confirm-discovery', requireMatrixSe
   try {
     const session = currentMatrixSession(response)
     if (!session.businessId) return response.status(404).json({ error: { code: 'MATRIX_BUSINESS_REQUIRED', message: 'A business profile is required.' } })
-    const [router] = await database.select().from(matrixPlatformRouters).where(and(eq(matrixPlatformRouters.id, String(request.params.id ?? '')), eq(matrixPlatformRouters.businessId, session.businessId), eq(matrixPlatformRouters.name, 'Pending router discovery'))).limit(1)
+    const [router] = await database.select().from(matrixPlatformRouters).where(and(eq(matrixPlatformRouters.id, String(request.params.id ?? '')), eq(matrixPlatformRouters.businessId, session.businessId), eq(matrixPlatformRouters.status, 'offline'))).limit(1)
     if (!router) return response.status(404).json({ error: { code: 'MATRIX_DISCOVERED_ROUTER_NOT_FOUND', message: 'Discovered router not found.' } })
     const [agent] = await database.select({ status: matrixRouterAgents.status }).from(matrixRouterAgents).where(and(eq(matrixRouterAgents.routerId, router.id), eq(matrixRouterAgents.businessId, session.businessId))).limit(1)
     if (router.status !== 'online' || agent?.status !== 'active') return response.status(409).json({ error: { code: 'MATRIX_ROUTER_NOT_CONNECTED', message: 'Wait for authenticated RouterOS communication and a MATRIX heartbeat before confirming this router.' } })
