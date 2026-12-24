@@ -1555,7 +1555,7 @@ public static class PageFactory
         var testWarning = Text("DISCONNECTED · No RouterOS session is currently authenticated.");
         testWarning.Foreground = new SolidColorBrush(Color.FromRgb(176, 93, 12));
         card.Children.Add(testWarning);
-        var fields = FieldRow("Router address", "192.168.88.1", "API port", "8729");
+        var fields = FieldRow("Router address", "192.168.56.2", "API port", "8729");
         card.Children.Add(fields.Panel);
         var user = new TextBox { Text = "admin", Width = 180, Height = 32, Margin = new Thickness(0, 8, 8, 0), Padding = new Thickness(8, 6, 8, 6) };
         var secret = new PasswordBox { Width = 180, Height = 32, Margin = new Thickness(0, 8, 8, 0), Padding = new Thickness(8, 6, 8, 6) };

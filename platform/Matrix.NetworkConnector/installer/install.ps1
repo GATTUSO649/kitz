@@ -3,7 +3,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$source = Join-Path $PSScriptRoot '..\artifacts\publish-v9'
+$source = Join-Path $PSScriptRoot '..\artifacts\publish-v10'
 if (-not (Test-Path $source)) {
     throw "Release files were not found at '$source'. Run dotnet publish before installing."
 }

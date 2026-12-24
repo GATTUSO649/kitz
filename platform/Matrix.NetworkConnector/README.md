@@ -62,7 +62,7 @@ The MSI installs under the current user's LocalAppData and adds a Start Menu sho
 
 ## Tests and delivery status
 
-The repository currently has 108 automated tests. Run `dotnet test MATRIX.NetworkConnector.sln -c Release` before release. Local builds and unit tests do not represent RouterOS hardware, Safaricom sandbox/production, MATRIX server, or production verification. See [docs/IMPLEMENTATION-INVENTORY.md](docs/IMPLEMENTATION-INVENTORY.md) for per-route scope and remaining work.
+The repository currently has 110 automated tests, including opt-in live CHR connection probes. Run `dotnet test MATRIX.NetworkConnector.sln -c Release` before release. Local builds and unit tests do not represent RouterOS hardware, Safaricom sandbox/production, MATRIX server, or production verification. See [docs/IMPLEMENTATION-INVENTORY.md](docs/IMPLEMENTATION-INVENTORY.md) for per-route scope and remaining work.
 
 ## Local data and security
 

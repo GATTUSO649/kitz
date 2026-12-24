@@ -48,6 +48,7 @@ Audit baseline: current repository state, .NET 8 WPF route factory, linked Core/
 
 ## Release verification status
 
+- CHR 192.168.56.2 ping and TCP 8728/8729 verified. Plain API credential rejection and API-SSL TLS HandshakeFailure are recorded; no live RouterOS read/write is claimed. See [CHR-INTEGRATION-VERIFICATION-2026-12-25.md](CHR-INTEGRATION-VERIFICATION-2026-12-25.md).
 - MSI 1.0.3: automated fresh install, upgrade from 1.0.2, upgraded startup, uninstall and database-preservation checks completed on one controlled Windows environment.
 - MSI 1.0.3: interrupted-upgrade, clean-VM login/logout and reinstallation after uninstall require further controlled Windows runs.
 - Owner Portal production login and connector lifecycle: externally blocked by authorized production credentials and tenant setup.

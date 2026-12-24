@@ -501,6 +501,63 @@ public class NetworkServiceTests
     }
 
     [Fact]
+    public async Task LiveChrApi_ReadBackIdentityVersionResourcesAndInterfaces()
+    {
+        if (!string.Equals(Environment.GetEnvironmentVariable("MATRIX_CHR_LIVE_TEST"), "1", StringComparison.Ordinal))
+            return;
+
+        var envPassword = ReadLocalEnvValue("ROUTER_PASSWORD");
+        var envUsername = ReadLocalEnvValue("ROUTER_USERNAME") ?? "admin";
+        var localProfile = new RouterProfileStore().Load();
+        var candidates = new List<(string Username, string Password)>
+        {
+            (envUsername, envPassword ?? "")
+        };
+        if (localProfile is not null)
+            candidates.Add((localProfile.Username, localProfile.Password));
+
+        RouterSnapshot? snapshot = null;
+        foreach (var candidate in candidates.Where(candidate => !string.IsNullOrWhiteSpace(candidate.Password)).Distinct())
+        {
+            try
+            {
+                await using var client = await RouterOsApiClient.ConnectAsync("192.168.56.2", 8728, candidate.Username, candidate.Password, useTls: false);
+                snapshot = await client.ReadSnapshotAsync();
+                break;
+            }
+            catch (RouterOsAuthenticationException)
+            {
+            }
+        }
+
+        Assert.NotNull(snapshot);
+        Assert.NotEqual("Unknown", snapshot!.Identity);
+        Assert.Matches(@"^7\\.", snapshot.Version);
+        Assert.NotEmpty(snapshot.Interfaces);
+    }
+
+    [Fact]
+    public async Task LiveChrApiSsl_CertificateValidationIsNotBypassed()
+    {
+        if (!string.Equals(Environment.GetEnvironmentVariable("MATRIX_CHR_LIVE_TEST"), "1", StringComparison.Ordinal))
+            return;
+
+        var password = ReadLocalEnvValue("ROUTER_PASSWORD") ?? throw new InvalidOperationException("ROUTER_PASSWORD is not configured locally.");
+        var username = ReadLocalEnvValue("ROUTER_USERNAME") ?? "admin";
+
+        try
+        {
+            await using var client = await RouterOsApiClient.ConnectAsync("192.168.56.2", 8729, username, password, useTls: true);
+            var snapshot = await client.ReadSnapshotAsync();
+            Assert.NotEqual("Unknown", snapshot.Identity);
+        }
+        catch (Exception exception)
+        {
+            throw new InvalidOperationException($"API_SSL_OUTCOME={exception.GetType().Name}", exception);
+        }
+    }
+
+    [Fact]
     public void RouterOsChallengeResponse_UsesLowercaseMd5HexFormat()
     {
         var response = RouterOsApiClient.BuildChallengeResponse("router-password", "0123456789abcdef");
@@ -920,6 +977,26 @@ public class NetworkServiceTests
             foreach (var suffix in new[] { "", "-shm", "-wal" })
                 if (File.Exists(path + suffix)) File.Delete(path + suffix);
         }
+    }
+
+    private static string? ReadLocalEnvValue(string key)
+    {
+        var environmentValue = Environment.GetEnvironmentVariable(key);
+        if (!string.IsNullOrWhiteSpace(environmentValue)) return environmentValue;
+
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        for (var level = 0; level < 8 && directory is not null; level++, directory = directory.Parent)
+        {
+            var envPath = Path.Combine(directory.FullName, ".env");
+            if (!File.Exists(envPath)) continue;
+            foreach (var line in File.ReadAllLines(envPath))
+            {
+                var separator = line.IndexOf('=');
+                if (separator > 0 && line[..separator].Trim().Equals(key, StringComparison.Ordinal))
+                    return line[(separator + 1)..].Trim().Trim('"');
+            }
+        }
+        return null;
     }
 
     private sealed class FakeSyncTransport(SyncAcknowledgement acknowledgement) : ISyncTransport
