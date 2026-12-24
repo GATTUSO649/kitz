@@ -1,0 +1,50 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{82C643FF-3A53-4904-B282-3AA7A5C78786}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MATRIX.Desktop", "src\MATRIX.Desktop\MATRIX.Desktop.csproj", "{FCAF7EB9-26DF-4A6C-B06D-1C9E11E1C632}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{5992B496-CB16-4B79-A670-389F1C4FDDB8}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MATRIX.Network.Tests", "tests\MATRIX.Network.Tests\MATRIX.Network.Tests.csproj", "{59F31E86-7A9B-4295-AD6C-668CAEB9B986}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MATRIX.Core", "src\MATRIX.Core\MATRIX.Core.csproj", "{103B72ED-41BF-43F3-A234-D598F687D86C}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MATRIX.NetworkEngine", "src\MATRIX.NetworkEngine\MATRIX.NetworkEngine.csproj", "{C209FFF0-B63B-428F-B671-81CD4A97AED9}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{FCAF7EB9-26DF-4A6C-B06D-1C9E11E1C632}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{FCAF7EB9-26DF-4A6C-B06D-1C9E11E1C632}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{FCAF7EB9-26DF-4A6C-B06D-1C9E11E1C632}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{FCAF7EB9-26DF-4A6C-B06D-1C9E11E1C632}.Release|Any CPU.Build.0 = Release|Any CPU
+		{59F31E86-7A9B-4295-AD6C-668CAEB9B986}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{59F31E86-7A9B-4295-AD6C-668CAEB9B986}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{59F31E86-7A9B-4295-AD6C-668CAEB9B986}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{59F31E86-7A9B-4295-AD6C-668CAEB9B986}.Release|Any CPU.Build.0 = Release|Any CPU
+		{103B72ED-41BF-43F3-A234-D598F687D86C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{103B72ED-41BF-43F3-A234-D598F687D86C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{103B72ED-41BF-43F3-A234-D598F687D86C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{103B72ED-41BF-43F3-A234-D598F687D86C}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C209FFF0-B63B-428F-B671-81CD4A97AED9}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C209FFF0-B63B-428F-B671-81CD4A97AED9}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C209FFF0-B63B-428F-B671-81CD4A97AED9}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C209FFF0-B63B-428F-B671-81CD4A97AED9}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{FCAF7EB9-26DF-4A6C-B06D-1C9E11E1C632} = {82C643FF-3A53-4904-B282-3AA7A5C78786}
+		{59F31E86-7A9B-4295-AD6C-668CAEB9B986} = {5992B496-CB16-4B79-A670-389F1C4FDDB8}
+		{103B72ED-41BF-43F3-A234-D598F687D86C} = {82C643FF-3A53-4904-B282-3AA7A5C78786}
+		{C209FFF0-B63B-428F-B671-81CD4A97AED9} = {82C643FF-3A53-4904-B282-3AA7A5C78786}
+	EndGlobalSection
+EndGlobal

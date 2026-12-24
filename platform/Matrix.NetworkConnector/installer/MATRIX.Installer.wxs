@@ -1,0 +1,50 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="MATRIX Network Connector"
+           Manufacturer="MATRIX"
+           Version="1.0.4"
+           UpgradeCode="6A08311D-76DB-4935-9D8F-E6B36A1DE1B5"
+           Scope="perUser"
+           InstallerVersion="500"
+           Compressed="yes">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of MATRIX Network Connector is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsFolder" Name="Programs">
+        <Directory Id="InstallFolder" Name="MATRIX Network Connector" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="MATRIXMenuFolder" Name="MATRIX" />
+    </StandardDirectory>
+    <Feature Id="MainFeature" Title="MATRIX Network Connector" Level="1">
+      <ComponentRef Id="ApplicationFiles" />
+      <ComponentRef Id="InstallDirectoryMarker" />
+      <ComponentRef Id="ProgramsDirectoryMarker" />
+      <ComponentRef Id="MenuDirectoryMarker" />
+    </Feature>
+    <Component Id="ApplicationFiles" Directory="InstallFolder" Guid="A29D3179-223C-4F62-BE43-4DA8C56126C0">
+      <File Id="ApplicationExe" Source="$(var.PublishDir)\MATRIX.Desktop.exe">
+        <Shortcut Id="StartMenuShortcut" Directory="MATRIXMenuFolder" Name="MATRIX Network Connector" Description="Local network management and diagnostics" WorkingDirectory="InstallFolder" />
+      </File>
+      <File Id="D3DCompilerRuntime" Source="$(var.PublishDir)\D3DCompiler_47_cor3.dll" />
+      <File Id="SqliteRuntime" Source="$(var.PublishDir)\e_sqlite3.dll" />
+      <File Id="PenImcRuntime" Source="$(var.PublishDir)\PenImc_cor3.dll" />
+      <File Id="PresentationNativeRuntime" Source="$(var.PublishDir)\PresentationNative_cor3.dll" />
+      <File Id="Vcruntime" Source="$(var.PublishDir)\vcruntime140_cor3.dll" />
+      <File Id="WpfGraphicsRuntime" Source="$(var.PublishDir)\wpfgfx_cor3.dll" />
+      <RegistryValue Root="HKCU" Key="Software\MATRIX\NetworkConnector" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+    <Component Id="InstallDirectoryMarker" Directory="InstallFolder" Guid="E833C88A-7B7B-4A99-95C8-1E7C3A8E7A8F">
+      <RemoveFolder Id="RemoveInstallFolder" Directory="InstallFolder" On="uninstall" />
+      <RegistryValue Root="HKCU" Key="Software\MATRIX\NetworkConnector" Name="InstallDirectory" Type="string" Value="[InstallFolder]" KeyPath="yes" />
+    </Component>
+    <Component Id="ProgramsDirectoryMarker" Directory="ProgramsFolder" Guid="B5A2E48A-6733-4AAC-9C36-6C1047B1F8A1">
+      <RemoveFolder Id="RemoveProgramsFolder" Directory="ProgramsFolder" On="uninstall" />
+      <RegistryValue Root="HKCU" Key="Software\MATRIX\NetworkConnector" Name="ProgramsDirectory" Type="string" Value="[ProgramsFolder]" KeyPath="yes" />
+    </Component>
+    <Component Id="MenuDirectoryMarker" Directory="MATRIXMenuFolder" Guid="10914A3B-530A-4C44-9CF5-56A39859C99D">
+      <RemoveFolder Id="RemoveMenuFolder" Directory="MATRIXMenuFolder" On="uninstall" />
+      <RegistryValue Root="HKCU" Key="Software\MATRIX\NetworkConnector" Name="MenuDirectory" Type="string" Value="[MATRIXMenuFolder]" KeyPath="yes" />
+    </Component>
+  </Package>
+</Wix>

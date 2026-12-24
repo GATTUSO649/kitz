@@ -16,6 +16,25 @@ test('Matrix registration UI has no business address field and no action arrows'
   assert.doesNotMatch(source, /ArrowRight/)
 })
 
+test('MATRIX app login authenticates credentials separately from business authorization', async () => {
+  const source = await readFile(new URL('platform/server/src/modules/matrix-platform.ts', workspace), 'utf8')
+  const loginStart = source.indexOf("matrixPlatformAuthRouter.post('/login'")
+  const loginEnd = source.indexOf("matrixPlatformAuthRouter.get('/me'")
+  const sessionStart = source.indexOf('async function loadMatrixSession')
+  const sessionEnd = source.indexOf('export async function requireMatrixSession')
+  const loginRoute = source.slice(loginStart, loginEnd)
+  const sessionLoader = source.slice(sessionStart, sessionEnd)
+
+  assert.ok(loginStart >= 0 && loginEnd > loginStart)
+  assert.ok(sessionStart >= 0 && sessionEnd > sessionStart)
+  assert.match(loginRoute, /bcrypt\.compare\(parsed\.data\.password, account\.passwordHash\)/)
+  assert.doesNotMatch(loginRoute, /account\.status|MATRIX_ACCOUNT_NOT_ACTIVE/)
+  assert.match(sessionLoader, /eq\(matrixPlatformAccounts\.status, 'active'\)/)
+  assert.match(sessionLoader, /matrixPlatformMemberships\.status, 'active'/)
+  assert.match(sessionLoader, /eq\(matrixPlatformBusinesses\.ownerAccountId, matrixPlatformAccounts\.id\)/)
+  assert.match(sessionLoader, /businessId: ''/)
+})
+
 test('Matrix banner asset is served from the Vite public directory', async () => {
   const source = await readFile(new URL('platform/src/MatrixPlatformLanding.tsx', workspace), 'utf8')
   assert.match(source, /\/matrix-wifi-network\.png/)
@@ -143,6 +162,21 @@ test('Fresh connector pairing codes are refreshed for reused pending agents', as
   const platform = await readFile(new URL('platform/server/src/modules/matrix-platform.ts', workspace), 'utf8')
   assert.match(platform, /createdAt: now, updatedAt: now/)
   assert.match(platform, /24 \* 60 \* 60_000/)
+})
+
+test('Connector provisioning acknowledgements never return generated hotspot passwords', async () => {
+  const desktopSource = await readFile(new URL('platform/Matrix.NetworkConnector/src/MATRIX.Desktop/Services/MatrixConnectorWorker.cs', workspace), 'utf8')
+  assert.doesNotMatch(desktopSource, /\["password"\]\s*=\s*password/)
+  assert.match(desktopSource, /hotspot\.provision\.user/)
+  assert.match(desktopSource, /\["verified"\]\s*=\s*true/)
+})
+
+test('Connector acknowledgements reject mismatched replay and do not reprocess terminal commands', async () => {
+  const source = await readFile(new URL('platform/server/src/modules/matrix-platform.ts', workspace), 'utf8')
+  assert.match(source, /MATRIX_COMMAND_ACK_CONFLICT/)
+  assert.match(source, /replay: true/)
+  assert.match(source, /existing\.status === 'succeeded' \|\| existing\.status === 'failed'/)
+  assert.match(source, /or\(eq\(matrixRouterCommands\.status, 'queued'\), eq\(matrixRouterCommands\.status, 'running'\)\)/)
 })
 
 test('Connector revocation is bound to the authenticated tenant agent', async () => {

@@ -1,0 +1,50 @@
+<Window x:Class="MATRIX.Desktop.OwnerLoginWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="MATRIX Network Connector sign in" Height="620" Width="500"
+        MinHeight="560" MinWidth="460" MaxWidth="500"
+        WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
+        Background="#F1F4F5" FontFamily="Segoe UI" UseLayoutRounding="True">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="136" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <Border Grid.Row="0">
+            <Border.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                    <GradientStop Color="#0A2340" Offset="0" />
+                    <GradientStop Color="#0B6260" Offset="1" />
+                </LinearGradientBrush>
+            </Border.Background>
+        </Border>
+        <Border Grid.Row="0" Height="3" VerticalAlignment="Bottom" Background="#F4B51D" />
+        <StackPanel Grid.Row="0" VerticalAlignment="Center" HorizontalAlignment="Center" Orientation="Horizontal">
+            <Image Source="/MATRIX.Desktop;component/Assets/Logo/matrix-logo copy.png" Width="126" Height="48" Stretch="Uniform" Margin="0,0,14,0" />
+            <TextBlock Text="NETWORK CONNECTOR" Foreground="#F4B51D" FontSize="12" FontWeight="Bold" VerticalAlignment="Center" />
+        </StackPanel>
+        <Border Grid.Row="1" Margin="34,18,34,18" Background="White" BorderBrush="#DDE5E6" BorderThickness="1" CornerRadius="7" Padding="24">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False" Focusable="False">
+            <StackPanel VerticalAlignment="Top">
+                <TextBlock Text="MATRIX OWNER PORTAL" Foreground="#0B6260" FontSize="10" FontWeight="Bold" Margin="0,0,0,9" />
+                <TextBlock Text="Sign in to continue" Foreground="#182238" FontSize="23" FontWeight="SemiBold" />
+                <TextBlock Text="Use your existing MATRIX account." Foreground="#6F7C85" FontSize="13" Margin="0,5,0,16" />
+                <TextBlock Text="Email" Foreground="#263B48" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,5" />
+                <TextBox x:Name="EmailInput" Height="38" Padding="10,8" FontSize="14" AutomationProperties.Name="MATRIX account email" />
+                <TextBlock Text="Password" Foreground="#263B48" FontSize="12" FontWeight="SemiBold" Margin="0,15,0,5" />
+                <Grid Height="38">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="58" />
+                    </Grid.ColumnDefinitions>
+                    <PasswordBox x:Name="PasswordInput" Grid.Column="0" Height="38" Padding="10,8" FontSize="14" AutomationProperties.Name="MATRIX account password" />
+                    <TextBox x:Name="VisiblePasswordInput" Grid.Column="0" Height="38" Padding="10,8" FontSize="14" Visibility="Collapsed" AutomationProperties.Name="MATRIX account password" />
+                    <Button x:Name="PasswordVisibilityButton" Grid.Column="1" Content="Show" Height="38" Margin="6,0,0,0" Padding="4,0" Background="#F4F7F7" Foreground="#0B6260" BorderBrush="#DDE5E6" FontSize="11" ToolTip="Show password" AutomationProperties.Name="Show password" Click="TogglePasswordVisibility_Click" />
+                </Grid>
+                <TextBlock x:Name="StatusText" Text="" Foreground="#B33A32" FontSize="12" TextWrapping="Wrap" Margin="0,12,0,0" AutomationProperties.LiveSetting="Polite" />
+                <Button x:Name="SignInButton" Content="Sign in" Height="42" Margin="0,18,0,0" Background="#F4B51D" Foreground="#10243D" BorderThickness="0" FontSize="14" FontWeight="SemiBold" IsDefault="True" Click="SignIn_Click" />
+            </StackPanel>
+            </ScrollViewer>
+        </Border>
+    </Grid>
+</Window>

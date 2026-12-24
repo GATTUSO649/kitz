@@ -53,35 +53,84 @@ async function loadMatrixSession(request: Request): Promise<MatrixSession | null
   if (!database) return null
   const token = readSessionToken(request)
   if (!token) return null
-  const [session] = await database.select({
+  const sessionFilter = and(eq(matrixPlatformSessions.tokenHash, tokenHash(token)), gt(matrixPlatformSessions.expiresAt, new Date()))
+  const [membershipSession] = await database.select({
     accountId: matrixPlatformAccounts.id,
     email: matrixPlatformAccounts.email,
     name: matrixPlatformAccounts.name,
     phone: matrixPlatformAccounts.phone,
-    status: matrixPlatformAccounts.status,
     membershipRole: matrixPlatformMemberships.role,
     membershipPermissions: matrixPlatformMemberships.permissions,
-    membershipStatus: matrixPlatformMemberships.status,
     businessId: matrixPlatformBusinesses.id,
     businessName: matrixPlatformBusinesses.name,
     businessStatus: matrixPlatformBusinesses.status,
   }).from(matrixPlatformSessions)
     .innerJoin(matrixPlatformAccounts, eq(matrixPlatformSessions.accountId, matrixPlatformAccounts.id))
-    .leftJoin(matrixPlatformMemberships, eq(matrixPlatformMemberships.accountId, matrixPlatformAccounts.id))
-    .leftJoin(matrixPlatformBusinesses, eq(matrixPlatformMemberships.businessId, matrixPlatformBusinesses.id))
-    .where(and(eq(matrixPlatformSessions.tokenHash, tokenHash(token)), gt(matrixPlatformSessions.expiresAt, new Date()), eq(matrixPlatformAccounts.status, 'active'), eq(matrixPlatformMemberships.status, 'active')))
+    .innerJoin(matrixPlatformMemberships, eq(matrixPlatformMemberships.accountId, matrixPlatformAccounts.id))
+    .innerJoin(matrixPlatformBusinesses, eq(matrixPlatformMemberships.businessId, matrixPlatformBusinesses.id))
+    .where(and(sessionFilter, eq(matrixPlatformAccounts.status, 'active'), eq(matrixPlatformMemberships.status, 'active')))
     .orderBy(desc(matrixPlatformMemberships.role), desc(matrixPlatformSessions.createdAt)).limit(1)
-  if (!session) return null
+  if (membershipSession) {
+    return {
+      accountId: membershipSession.accountId,
+      email: membershipSession.email,
+      name: membershipSession.name,
+      phone: membershipSession.phone,
+      role: membershipSession.membershipRole as MatrixSession['role'],
+      businessId: membershipSession.businessId,
+      businessName: membershipSession.businessName,
+      businessStatus: membershipSession.businessStatus,
+      permissions: membershipSession.membershipPermissions ?? [],
+    }
+  }
+
+  const [ownerSession] = await database.select({
+    accountId: matrixPlatformAccounts.id,
+    email: matrixPlatformAccounts.email,
+    name: matrixPlatformAccounts.name,
+    phone: matrixPlatformAccounts.phone,
+    businessId: matrixPlatformBusinesses.id,
+    businessName: matrixPlatformBusinesses.name,
+    businessStatus: matrixPlatformBusinesses.status,
+  }).from(matrixPlatformSessions)
+    .innerJoin(matrixPlatformAccounts, eq(matrixPlatformSessions.accountId, matrixPlatformAccounts.id))
+    .innerJoin(matrixPlatformBusinesses, eq(matrixPlatformBusinesses.ownerAccountId, matrixPlatformAccounts.id))
+    .where(sessionFilter)
+    .orderBy(desc(matrixPlatformSessions.createdAt)).limit(1)
+  if (ownerSession) {
+    return {
+      accountId: ownerSession.accountId,
+      email: ownerSession.email,
+      name: ownerSession.name,
+      phone: ownerSession.phone,
+      role: 'owner',
+      businessId: ownerSession.businessId,
+      businessName: ownerSession.businessName,
+      businessStatus: ownerSession.businessStatus,
+      permissions: ['view', 'create', 'edit', 'delete', 'approve', 'export', 'manage'],
+    }
+  }
+
+  const [accountSession] = await database.select({
+    accountId: matrixPlatformAccounts.id,
+    email: matrixPlatformAccounts.email,
+    name: matrixPlatformAccounts.name,
+    phone: matrixPlatformAccounts.phone,
+  }).from(matrixPlatformSessions)
+    .innerJoin(matrixPlatformAccounts, eq(matrixPlatformSessions.accountId, matrixPlatformAccounts.id))
+    .where(sessionFilter)
+    .orderBy(desc(matrixPlatformSessions.createdAt)).limit(1)
+  if (!accountSession) return null
   return {
-    accountId: session.accountId,
-    email: session.email,
-    name: session.name,
-    phone: session.phone,
-    role: (session.membershipRole as MatrixSession['role']) ?? 'staff',
-    businessId: session.businessId ?? '',
-    businessName: session.businessName,
-    businessStatus: session.businessStatus,
-    permissions: session.membershipPermissions ?? [],
+    accountId: accountSession.accountId,
+    email: accountSession.email,
+    name: accountSession.name,
+    phone: accountSession.phone,
+    role: 'staff',
+    businessId: '',
+    businessName: null,
+    businessStatus: null,
+    permissions: [],
   }
 }
 
@@ -201,14 +250,10 @@ matrixPlatformAuthRouter.post('/login', loginLimiter, async (request, response, 
     return
   }
   try {
-    const [account] = await database.select({ id: matrixPlatformAccounts.id, passwordHash: matrixPlatformAccounts.passwordHash, status: matrixPlatformAccounts.status, name: matrixPlatformAccounts.name }).from(matrixPlatformAccounts).where(eq(matrixPlatformAccounts.email, parsed.data.email)).limit(1)
+    const [account] = await database.select({ id: matrixPlatformAccounts.id, passwordHash: matrixPlatformAccounts.passwordHash, name: matrixPlatformAccounts.name }).from(matrixPlatformAccounts).where(eq(matrixPlatformAccounts.email, parsed.data.email)).limit(1)
     const validPassword = account ? await bcrypt.compare(parsed.data.password, account.passwordHash) : false
     if (!account || !validPassword) {
       response.status(401).json({ error: { code: 'MATRIX_INVALID_CREDENTIALS', message: 'Email or password is incorrect.' } })
-      return
-    }
-    if (account.status !== 'active') {
-      response.status(403).json({ error: { code: 'MATRIX_ACCOUNT_NOT_ACTIVE', message: 'This account is not active.' } })
       return
     }
     await database.update(matrixPlatformAccounts).set({ lastLoginAt: new Date(), updatedAt: new Date() }).where(eq(matrixPlatformAccounts.id, account.id))
@@ -1220,7 +1265,14 @@ matrixPlatformDataRouter.post('/connector/commands/:id/ack', async (request, res
     const [agent] = await database.select().from(matrixRouterAgents).where(and(eq(matrixRouterAgents.agentId, agentId), eq(matrixRouterAgents.tokenHash, tokenHash(token)), eq(matrixRouterAgents.status, 'active'))).limit(1)
     if (!agent) return response.status(401).json({ error: { code: 'MATRIX_CONNECTOR_UNAUTHENTICATED', message: 'Connector is not active.' } })
     const now = new Date()
-    const [updated] = await database.update(matrixRouterCommands).set({ status: parsed.data.status, result: parsed.data.result ?? null, error: parsed.data.error ?? null, completedAt: now, updatedAt: now }).where(and(eq(matrixRouterCommands.id, String(request.params.id ?? '')), eq(matrixRouterCommands.businessId, agent.businessId), eq(matrixRouterCommands.routerId, agent.routerId))).returning({ id: matrixRouterCommands.id, commandType: matrixRouterCommands.commandType, payload: matrixRouterCommands.payload })
+    const commandId = String(request.params.id ?? '')
+    const [existing] = await database.select({ id: matrixRouterCommands.id, status: matrixRouterCommands.status, commandType: matrixRouterCommands.commandType, payload: matrixRouterCommands.payload }).from(matrixRouterCommands).where(and(eq(matrixRouterCommands.id, commandId), eq(matrixRouterCommands.businessId, agent.businessId), eq(matrixRouterCommands.routerId, agent.routerId))).limit(1)
+    if (!existing) return response.status(404).json({ error: { code: 'MATRIX_COMMAND_NOT_FOUND', message: 'Command not found.' } })
+    if (existing.status === 'succeeded' || existing.status === 'failed') {
+      if (existing.status !== parsed.data.status) return response.status(409).json({ error: { code: 'MATRIX_COMMAND_ACK_CONFLICT', message: 'The command has already been acknowledged with a different terminal status.' } })
+      return response.json({ data: { acknowledged: true, replay: true, id: existing.id, status: existing.status } })
+    }
+    const [updated] = await database.update(matrixRouterCommands).set({ status: parsed.data.status, result: parsed.data.result ?? null, error: parsed.data.error ?? null, completedAt: now, updatedAt: now }).where(and(eq(matrixRouterCommands.id, commandId), eq(matrixRouterCommands.businessId, agent.businessId), eq(matrixRouterCommands.routerId, agent.routerId), or(eq(matrixRouterCommands.status, 'queued'), eq(matrixRouterCommands.status, 'running')))).returning({ id: matrixRouterCommands.id, commandType: matrixRouterCommands.commandType, payload: matrixRouterCommands.payload })
     if (!updated) return response.status(404).json({ error: { code: 'MATRIX_COMMAND_NOT_FOUND', message: 'Command not found.' } })
     if (updated.commandType.startsWith('detection.') && updated.payload && typeof updated.payload === 'object') {
       const scanId = 'scanId' in updated.payload && typeof updated.payload.scanId === 'string' ? updated.payload.scanId : null
