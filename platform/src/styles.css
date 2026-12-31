@@ -1620,7 +1620,14 @@ details.faq-card {
 .shop-product-actions a { min-height: 36px; border-radius: 7px; font-size: 10px; }
 .shop-product-primary { background: #08733e; }
 .shop-product-primary.is-book { background: #08733e; }
-.shop-product-secondary { border: 1px solid #cbd9e9; background: #1769aa; color: #fff; }
+.shop-product-card .kits-add-cart { background: #0d4da2; color: #fff; }
+.shop-product-card .kits-buy-now { background: #08733e; color: #fff; }
+.shop-product-card .kits-buy-now,
+.shop-product-card .kits-add-cart { min-width: 0; min-height: 36px; border: 0; border-radius: 8px; font-size: 11px; }
+.shop-product-card .shop-product-actions { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 6px; }
+.shop-product-card .kits-whatsapp { border-color: #a7edc4; background: #e1faec; color: #087c3d; }
+.shop-product-card .kits-whatsapp svg { color: #087c3d; }
+.shop-product-secondary { border: 1px solid #08733e; background: #08733e; color: #fff; }
 .shop-product-whatsapp { display: inline-flex; width: 100%; min-height: 36px; align-items: center; justify-content: center; gap: 7px; margin-top: 0; border: 1px solid #1769aa; border-radius: 7px; background: #1769aa; color: #fff; font-size: 10px; font-weight: 800; text-decoration: none; }
 .shop-product-whatsapp svg { color: #fff; }
 .shop-product-whatsapp:disabled { color: #fff; border-color: #7a8da1; background: #7a8da1; cursor: not-allowed; }
@@ -1859,6 +1866,8 @@ details.faq-card {
 .rental-application-page { flex-direction: column; align-items: center; justify-content: center; }
 .rental-application-page .seller-auth-legal { position: relative; bottom: auto; left: auto; width: 100%; margin: 12px 0 0; display: flex; justify-content: center; gap: 16px; color: #edf5ff; font-size: 10px; }
 @media (max-width: 700px) {
+  .shop-product-grid.kits-card-grid { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 12px; }
+  .shop-product-card { width: min(100%, 340px); }
   .shop-product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); justify-content: stretch; gap: 8px; }
   .shop-product-card { border-radius: 8px; }
   .shop-product-body { padding: 8px; gap: 5px; }
@@ -1892,6 +1901,7 @@ details.faq-card {
 }
 
 @media (max-width: 380px) {
+  .shop-product-grid.kits-card-grid { grid-template-columns: minmax(0, 1fr); }
   .shop-product-grid { grid-template-columns: 1fr; }
   .shop-product-media { aspect-ratio: 1.58 / 1; }
   .shop-product-actions a, .shop-product-actions button { min-height: 38px; font-size: 10px; }
@@ -5459,7 +5469,7 @@ details.faq-card {
   .rental-shopfront .rental-shop-list { width: 100%; max-width: 100%; box-sizing: border-box; }
   .rental-shopfront .listing-grid,
   .rental-shopfront .rental-home-page .listing-grid { grid-template-columns: 1fr !important; width: 100%; max-width: 100%; }
-  .rental-shopfront .shop-product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px; width: 100%; max-width: 100%; }
+  .rental-shopfront .shop-product-grid.kits-card-grid { grid-template-columns: minmax(0, 1fr) !important; justify-items: center; gap: 12px; width: 100%; max-width: 100%; }
   .rental-shopfront .shop-product-card { width: 100%; max-width: 100%; }
   .admin-kpis article,
   .admin-kpis .admin-metric-card { min-height: 82px; padding: 8px; gap: 6px; }

@@ -69,7 +69,6 @@ function ShopProductCard({ product, shopSlug }: { product: ShopProduct; shopSlug
   const whatsappHref = whatsappNumber ? `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(`Hello, I am interested in ${product.title}${product.rentalAvailable ? ' for rental' : ''}.`)}` : null
 
   function addRentalToCart() {
-    if (!product.rentalAvailable) return
     const key = 'matrix-rental-cart'
     let cart: string[] = []
     try { cart = JSON.parse(localStorage.getItem(key) ?? '[]') as string[] } catch { cart = [] }
@@ -79,30 +78,32 @@ function ShopProductCard({ product, shopSlug }: { product: ShopProduct; shopSlug
     setAdded(true)
   }
 
-  return <article className="listing-card shop-product-card">
-    <div className="shop-product-media">
-      <Link to={productPath} aria-label={`View ${product.title}`}>
-        {imageUrl && !imageError ? <img src={imageUrl} alt={product.title} loading="lazy" onError={() => setImageError(true)} /> : <div className="shop-product-image-empty"><Store size={32} /><span>Image unavailable</span></div>}
+  return <article className="kits-product-card shop-product-card">
+    <div className="kits-product-media shop-product-media">
+      <Link className="kits-product-image-link" to={productPath} aria-label={`View ${product.title}`}>
+        {imageUrl && !imageError ? <img src={imageUrl} alt={product.title} loading="lazy" onError={() => setImageError(true)} /> : <div className="kits-product-image-empty"><Store size={32} /><span>Image unavailable</span></div>}
       </Link>
-      {product.featured ? <span className="shop-product-featured">Featured</span> : <span className="shop-product-status">{product.rentalAvailable ? 'Rental' : 'Shop'}</span>}
-      <Link className="shop-product-wishlist" to={`/shops/${encodeURIComponent(shopSlug ?? product.shopSlug ?? '')}/products/${encodeURIComponent(product.slug)}`} aria-label={`View ${product.title}`} title="View rental"><Heart size={19} /></Link>
-      {imageUrls.length > 1 && <><button className="shop-product-gallery-prev" type="button" aria-label="Previous product image" onClick={(event) => { event.preventDefault(); setImageError(false); setImageIndex((index) => (index - 1 + imageUrls.length) % imageUrls.length) }}><ArrowLeft size={16} /></button><button className="shop-product-gallery-next" type="button" aria-label="Next product image" onClick={(event) => { event.preventDefault(); setImageError(false); setImageIndex((index) => (index + 1) % imageUrls.length) }}><ArrowRight size={16} /></button></>}
-      <span className="shop-product-image-count"><ImageIcon size={14} /> {imageUrls.length ? imageIndex + 1 : 0} / {imageUrls.length}</span>
+      <span className="kits-condition-badge">{product.rentalAvailable ? 'Rental' : product.category || 'Shop'}</span>
+      <Link className="kits-wishlist-button" to={productPath} aria-label={`View ${product.title}`} title="View product"><Heart size={19} /></Link>
+      {imageUrls.length > 1 && <><button className="kits-gallery-previous" type="button" aria-label="Previous product image" onClick={(event) => { event.preventDefault(); setImageError(false); setImageIndex((index) => (index - 1 + imageUrls.length) % imageUrls.length) }}><ArrowLeft size={16} /></button><button className="kits-gallery-next" type="button" aria-label="Next product image" onClick={(event) => { event.preventDefault(); setImageError(false); setImageIndex((index) => (index + 1) % imageUrls.length) }}><ArrowRight size={16} /></button></>}
+      <span className="kits-image-count"><ImageIcon size={14} /> {imageUrls.length ? imageIndex + 1 : 0} / {imageUrls.length}</span>
     </div>
-    <div className="shop-product-body">
+    <div className="kits-product-body shop-product-body">
       <h3><Link to={productPath}>{product.title}</Link></h3>
-      <div className="shop-product-location"><Store size={12} /> {product.shopName ?? 'MATRIX shop'} · {product.town}, {product.county}</div>
-      <div className="shop-product-category">{product.category}{product.subcategory ? ` · ${product.subcategory}` : ''}</div>
-      <div className="shop-product-price"><strong>KSh {new Intl.NumberFormat('en-KE').format(price)}</strong>{product.rentalAvailable && <span>/ day</span>}</div>
-      {clothing && <div className="shop-product-sizes"><strong>Sizes:</strong>{sizes.map((size) => <span key={size}>{size}</span>)}</div>}
-      <div className="shop-product-condition"><span className="shop-product-in-stock"><Check size={14} /> In Stock</span><i /><span><Tag size={13} /> {product.condition.replaceAll('_', ' ')}</span></div>
-      <div className="shop-product-actions">
+      <div className="kits-product-club shop-product-location"><Store size={16} /><span>{product.shopName ?? 'MATRIX shop'} · {product.town}, {product.county}</span></div>
+      <div className="kits-product-prices shop-product-price"><strong>KSh {new Intl.NumberFormat('en-KE').format(price)}</strong>{product.rentalAvailable && <span>/ day</span>}</div>
+      {clothing ? <div className="kits-sizes shop-product-sizes"><strong>Sizes:</strong>{sizes.map((size) => <span key={size}>{size}</span>)}</div> : <div className="kits-sizes shop-product-sizes"><strong>Condition:</strong><span>{product.condition.replaceAll('_', ' ')}</span></div>}
+      <div className="kits-product-condition shop-product-condition"><span className="kits-stock is-available shop-product-in-stock"><Check size={14} /> In Stock</span><i /><span className="kits-condition-label"><Tag size={13} /> {product.subcategory || product.category}</span></div>
+      <div className="kits-product-actions shop-product-actions">
         {product.rentalAvailable ? <>
-          <button className="shop-product-primary shop-product-add" type="button" onClick={addRentalToCart}><ShoppingCart size={16} />{added ? 'Added' : 'Add to Cart'}</button>
-          <Link className="shop-product-secondary is-buy" to={productPath} state={{ openRentalPayment: true }}><Zap size={16} fill="currentColor" />Buy Now</Link>
-        </> : <Link className="shop-product-primary" to={productPath}><Store size={16} />View product</Link>}
+          <button className="kits-add-cart shop-product-primary shop-product-add" type="button" onClick={addRentalToCart}><ShoppingCart size={16} />{added ? 'Added' : 'Add to Cart'}</button>
+          <Link className="kits-buy-now shop-product-secondary is-buy" to={productPath} state={{ openRentalPayment: true }}><Zap size={16} fill="currentColor" />Buy Now</Link>
+        </> : <>
+          <button className="kits-add-cart shop-product-primary shop-product-add" type="button" onClick={addRentalToCart}><ShoppingCart size={16} />{added ? 'Added' : 'Add to Cart'}</button>
+          <Link className="kits-buy-now shop-product-secondary is-buy" to={productPath} state={{ openRentalPayment: true }}><Zap size={16} fill="currentColor" />Buy Now</Link>
+        </>}
       </div>
-      {whatsappHref ? <a className="shop-product-whatsapp" href={whatsappHref} target="_blank" rel="noreferrer"><FaWhatsapp size={18} /> Chat on WhatsApp</a> : <button className="shop-product-whatsapp" type="button" disabled><FaWhatsapp size={18} /> Chat on WhatsApp</button>}
+      {whatsappHref ? <a className="kits-whatsapp shop-product-whatsapp" href={whatsappHref} target="_blank" rel="noreferrer"><FaWhatsapp size={18} /> Chat on WhatsApp</a> : <button className="kits-whatsapp shop-product-whatsapp" type="button" disabled><FaWhatsapp size={18} /> Chat on WhatsApp</button>}
     </div>
   </article>
 }
@@ -209,7 +210,7 @@ export function RentalShopHomePage({ rentalOnly = false }: { rentalOnly?: boolea
       {error ? <div className="catalogue-message" role="alert"><CircleAlert /><strong>Rental products are unavailable</strong><span>{error}</span></div>
         : loading ? <div className="listing-grid" role="status" aria-label="Loading rental products">{Array.from({ length: 6 }, (_, index) => <div className="listing-skeleton" key={index} />)}</div>
           : !products.length ? <div className="catalogue-message"><Store /><strong>{rentalOnly ? 'No rental products found' : 'No shop products found'}</strong><span>Try another search or category.</span></div>
-            : <div className="listing-grid shop-product-grid">{products.map((product) => <ShopProductCard key={product.reference} product={product} shopSlug={product.shopSlug} />)}</div>}
+            : <div className="kits-card-grid shop-product-grid">{products.map((product) => <ShopProductCard key={product.reference} product={product} shopSlug={product.shopSlug} />)}</div>}
       {pagination && pagination.total > pagination.limit && <nav className="catalogue-pagination" aria-label="Rental product pages"><button type="button" disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>Previous</button><span>Page {page} · {pagination.total} products</span><button type="button" disabled={!pagination.hasMore} onClick={() => setPage((current) => current + 1)}>Next</button></nav>}
     </section>
     <RentalShopFooter />
@@ -279,7 +280,7 @@ export function RentalPublicShopPage() {
     <section className="rental-shop-list"><Link className="rental-shop-back" to="/shops"><ArrowLeft size={15} /> All shops</Link><div className="section-title"><span /><h2>{shop?.name ? `${shop.name} Products` : 'Shop Products'}</h2></div>
       {error ? <div className="catalogue-message" role="alert"><CircleAlert /><strong>Shop unavailable</strong><span>{error}</span></div>
         : !visible.length ? <div className="catalogue-message"><strong>No products found</strong><span>This shop has no matching published products.</span></div>
-          : <div className="listing-grid shop-product-grid">{visible.map((product) => <ShopProductCard key={product.reference} product={product} shopSlug={shop?.slug} />)}</div>}
+          : <div className="kits-card-grid shop-product-grid">{visible.map((product) => <ShopProductCard key={product.reference} product={product} shopSlug={shop?.slug} />)}</div>}
     </section>
     <RentalShopFooter />
   </main>
