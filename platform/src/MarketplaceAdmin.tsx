@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { Activity, ArrowRight, BadgeCheck, BadgeDollarSign, Box, Check, ChevronDown, CircleAlert, Clock3, CreditCard, Eye, EyeOff, LayoutDashboard, LockKeyhole, LogOut, Mail, MapPin, MessageSquareText, Package, Plus, Settings, ShieldCheck, ShoppingBag, Store, Tag, Tags, Trash2, UserRound } from 'lucide-react'
+import { Activity, ArrowRight, BadgeCheck, BadgeDollarSign, Box, Check, ChevronDown, CircleAlert, Clock3, Crown, CreditCard, Eye, EyeOff, LayoutDashboard, LockKeyhole, LogOut, LogIn, Mail, MapPin, MessageSquareText, Package, Plus, Settings, ShieldCheck, ShoppingBag, Store, Tag, Tags, Trash2, UserRound } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { marketplaceFetch } from './api'
 import { SiteImage } from './SiteImages'
@@ -54,9 +54,7 @@ type RentalRequest = { id: string; reference: string; customerName: string; cust
 type MarketplaceReview = { id: string; productId: string; title: string; reference: string; customerName: string; rating: number; body: string; status: string; createdAt: string }
 const adminApi = '/api/v1/admin/marketplace'
 const sectionTitles: Record<string, string> = { dashboard: 'Dashboard', listings: 'Listings', payments: 'All Transactions', buyers: 'Buyers', reports: 'Reports', sellers: 'Sellers', shops: 'Shop Accounts', 'rental-applications': 'Rental Applications', 'physical-shops': 'Physical Shops', tenancies: 'Tenancies', 'rental-invoices': 'Rental Invoices', 'rental-payments': 'Rental Payments', 'rental-maintenance': 'Maintenance', 'rental-plans': 'Rental Plans', 'subscription-management': 'Subscription Management', 'rental-subscriptions': 'Rental Subscriptions', 'rental-subscription-payments': 'Subscription Payments', 'rental-owners': 'Shop Owners', 'rental-products': 'Rental Products', 'rental-requests': 'Rental Requests', 'rental-orders': 'Shop Orders', 'rental-analytics': 'Rental Analytics', reviews: 'Product Reviews', categories: 'Categories', admins: 'Admin Users', settings: 'Settings', revenue: 'Revenue Overview', 'publication-fees': 'Publication Fees', 'contact-unlock-fees': 'Contact Unlock Fees', analytics: 'Marketplace Analytics', 'listing-performance': 'Listing Performance', 'payment-reports': 'Payment Reports', reconciliation: 'M-Pesa Reconciliation', activity: 'Activity Logs', notifications: 'Notifications', 'email-dashboard': 'Email Dashboard', 'email-compose': 'Compose Email', 'email-sent': 'Sent Emails', 'email-failed': 'Failed Emails', 'email-queue': 'Email Queue' }
-const kitzAdminOrigin = (import.meta.env.VITE_KITZ_ORIGIN || window.location.origin).replace(/\/+$/, '')
-const kitzAdminBasePath = import.meta.env.VITE_KITZ_ORIGIN ? '' : '/kitz'
-const kitzAdminUrl = (path: string) => `${kitzAdminOrigin}${kitzAdminBasePath}${path}`
+const matrixAdminUrl = (path: string) => `${window.location.origin}${path}`
 const kes = (value: number) => `KSh ${new Intl.NumberFormat('en-KE').format(value)}`
 const formatShopNumber = (value: string) => {
   const digits = value.trim().match(/^(?:SHOP-)?(\d+)$/i)?.[1]
@@ -172,7 +170,7 @@ function MarketplaceAdminSidebar({ section, permissions, role, onLogout }: { sec
       ])}
       </>}
     </nav>
-    <div className="admin-sidebar-bottom"><span><ShieldCheck /><span><b>{isRentalAdmin ? 'Rental operations only' : 'Marketplace only'}</b><small>Kitz access is separate</small></span></span><button type="button" onClick={onLogout}><LogOut />Sign out</button></div>
+    <div className="admin-sidebar-bottom"><span><ShieldCheck /><span><b>{isRentalAdmin ? 'Rental operations only' : 'Marketplace only'}</b><small>MATRIX marketplace access</small></span></span><button type="button" onClick={onLogout}><LogOut />Sign out</button></div>
   </aside>
 }
 
@@ -208,6 +206,14 @@ function SubscriptionManagementView({ overview, plans, subscriptions, payments, 
     {tab === 'renewals' && <div className="subscription-admin-panel"><header><div><span>RENEWAL CONTROL</span><h3>Expiring and overdue subscriptions</h3></div></header><div className="admin-table-wrap"><table><thead><tr><th>Seller / Shop</th><th>Plan</th><th>Status</th><th>Expiry</th><th>Renewal</th><th>Actions</th></tr></thead><tbody>{[...expiringSoon, ...expired].filter((item, index, array) => array.findIndex((other) => other.id === item.id) === index).map((item) => <tr key={item.id}><td><b>{item.shopName}</b><small>{item.sellerEmail}</small></td><td>{item.planName}</td><td><span className={`status-pill status-${item.status}`}>{item.status}</span></td><td>{formatEAT(item.expiresAt)}</td><td>{formatEAT(item.nextRenewalAt)}</td><td><button type="button" className="admin-reconcile" disabled={busy} onClick={() => void onAction(item, 'extend', undefined, 30)}>Extend 30 days</button><button type="button" className="admin-reconcile" disabled={busy} onClick={() => void onAction(item, 'renew')}>Renew</button><button type="button" className="admin-reconcile" disabled={busy} onClick={() => void onAction(item, 'remind')}>Send reminder</button></td></tr>)}</tbody></table></div></div>}
     {tab === 'settings' && <div className="subscription-admin-panel"><header><div><span>BILLING CONFIGURATION</span><h3>Subscription settings</h3></div></header><form className="subscription-settings-form" onSubmit={(event) => { event.preventDefault(); void onSaveSettings(new FormData(event.currentTarget)) }}><label>Default free plan<select name="defaultPlan"><option value="standard">Standard</option>{plans.map((plan) => plan.freePlan && <option key={plan.id} value={plan.code}>{plan.name}</option>)}</select></label><label>Grace period (days)<input name="gracePeriodDays" type="number" min="0" max="365" defaultValue="7" /></label><label>Renewal reminder (days)<input name="reminderDays" type="number" min="0" max="90" defaultValue="7" /></label><label>Automatic renewal<select name="automaticRenewal"><option value="true">Enabled</option><option value="false">Disabled</option></select></label><label>Expiration behaviour<select name="expirationBehaviour"><option value="suspend_paid_privileges">Suspend paid privileges</option><option value="retain_readonly">Retain read-only access</option><option value="cancel">Cancel subscription</option></select></label><label>Payment verification<select name="paymentVerification"><option value="server_verified">Server verified M-Pesa only</option><option value="manual_review">Manual review</option></select></label><label>Currency<input name="currency" value="KES" readOnly /></label><label>Billing mode<select name="billing"><option value="monthly_or_annual">Monthly and annual</option><option value="monthly">Monthly only</option><option value="annual">Annual only</option></select></label><label className="subscription-settings-toggle"><input name="notifications" type="checkbox" defaultChecked /> Seller renewal and payment notifications</label><button type="submit" className="admin-primary-action" disabled={busy}>Save subscription settings</button></form></div>}
   </div>
+}
+
+export function MarketplaceAdminAccessPage() {
+  const portals = [
+    { title: 'Marketplace Admin', detail: 'Listings, sellers, payments and marketplace operations', href: '/admin/marketplace/login', icon: ShoppingBag },
+    { title: 'Rental Shop Admin', detail: 'Rental applications, shops, tenancy and rental operations', href: '/admin/marketplace/rental/login', icon: Store },
+  ]
+  return <main className="admin-access-page"><section className="admin-access-frame"><header className="admin-access-hero"><div><span className="access-eyebrow">MATRIX MARKETPLACE</span><h1>Administrator Portals</h1><p>Choose the Marketplace or Rental Shop administration portal.</p></div><Crown size={48} /></header><div className="access-grid">{portals.map((portal) => { const Icon = portal.icon; return <article className="access-card" key={portal.title}><div className="access-card-heading"><span className="access-card-icon"><Icon size={24} /></span><div><h2>{portal.title}</h2><p>{portal.detail}</p></div></div><Link className="access-card-button" to={portal.href}><LogIn size={16} /> Login</Link></article> })}</div><p className="access-footer">Administrator activation links open through /admin/activate.</p></section></main>
 }
 
 export function MarketplaceAdminPage() {
@@ -743,7 +749,7 @@ export function MarketplaceAdminPage() {
       const result = await response.json() as { data?: { activationRequired?: boolean; activationToken?: string; roleNumber?: string; role?: string }; error?: { message?: string } }
       if (!response.ok) throw new Error(result.error?.message ?? 'Sign in failed.')
       if (result.data?.activationRequired && result.data.activationToken && result.data.roleNumber) {
-        const activationUrl = new URL(kitzAdminUrl('/admin/activate'))
+        const activationUrl = new URL(matrixAdminUrl('/admin/activate'))
         activationUrl.searchParams.set('token', result.data.activationToken)
         activationUrl.searchParams.set('roleNumber', result.data.roleNumber)
         window.location.assign(activationUrl.toString())
@@ -1106,7 +1112,7 @@ export function MarketplaceAdminPage() {
 
   if (isActivate || isVerify) return <div className="admin-login-page admin-invitation-page">
     <Link to="/" className="admin-login-brand"><Tag size={56} strokeWidth={2.2} /><span><strong>MARKET HUB</strong><small>Buy · Sell · Reuse · Save</small></span></Link>
-    <main><span className="admin-eyebrow">KITCULTURE ADMINISTRATOR ACCESS</span><h1>Continue through Kitz</h1><p>Marketplace administrator invitations and verification are managed by KitCulture Super Admin.</p><a className="admin-login-submit" href={kitzAdminUrl('/admin/access')}>Open administrator access</a></main>
+    <main><span className="admin-eyebrow">MATRIX MARKETPLACE ACCESS</span><h1>Marketplace Administrator Sign in</h1><p>Use the portal assigned to your Marketplace or Rental Shop role.</p><div className="rental-data-grid"><a className="admin-login-submit" href="/admin/marketplace/login">Second-Hand Marketplace Admin</a><a className="admin-login-submit" href="/admin/marketplace/rental/login">Rental Shop Admin</a></div></main>
   </div>
 
   if (isLogin) return <div className="admin-login-page matrix-admin-login-page">
@@ -1147,7 +1153,7 @@ export function MarketplaceAdminPage() {
     </main>
   </div>
 
-  if (section === 'admins') return <div className="admin-app"><main className="admin-main"><section className="admin-workspace"><div className="admin-page-title"><div><span>PEOPLE &amp; ACCESS</span><h1>Second-hand administrators</h1></div></div><div className="admin-panel"><p>Administrator invitations, approvals, roles and permissions are managed by KitCulture Super Admin.</p><a className="admin-login-submit" href={kitzAdminUrl('/super-admin/dashboard')}>Open Kitz Super Admin</a></div></section></main></div>
+    if (section === 'admins') return <div className="admin-app"><main className="admin-main"><section className="admin-workspace"><div className="admin-page-title"><div><span>PEOPLE &amp; ACCESS</span><h1>Marketplace administrators</h1></div></div><div className="admin-panel"><p>Second-Hand and Rental administrator access is managed from this Marketplace control portal.</p><a className="admin-login-submit" href="/admin/access">Open administrator access</a></div></section></main></div>
 
   if (section === 'rental-plans') return <div className="admin-app">
     <MarketplaceAdminSidebar section={section} permissions={admin?.permissions ?? []} role={admin?.role} onLogout={() => void logout()} />

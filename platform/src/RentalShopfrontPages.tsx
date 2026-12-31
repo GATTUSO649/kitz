@@ -316,14 +316,22 @@ export function RentalShopProductPage() {
   const [rentalBusy, setRentalBusy] = useState(false)
   const [rentalError, setRentalError] = useState('')
   const [rentalPaymentStatus, setRentalPaymentStatus] = useState<'idle' | 'pending' | 'succeeded' | 'failed' | 'ambiguous'>('idle')
+  const [rentalCheckoutOpen, setRentalCheckoutOpen] = useState(false)
   const [rentalResult, setRentalResult] = useState<{ reference: string; status: string; estimatedTotalKes: number } | null>(null)
   const location = useLocation()
 
   useEffect(() => {
     if ((location.state as { openRentalPayment?: boolean } | null)?.openRentalPayment) {
-      window.setTimeout(() => document.querySelector('.rental-product-request-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150)
+      setRentalCheckoutOpen(true)
     }
   }, [location.state])
+
+  useEffect(() => {
+    if (!rentalCheckoutOpen) return
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') setRentalCheckoutOpen(false) }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [rentalCheckoutOpen])
 
   async function submitRentalRequest(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -392,13 +400,13 @@ export function RentalShopProductPage() {
       {error ? <div className="catalogue-message" role="alert"><CircleAlert /><strong>Product unavailable</strong><span>{error}</span></div>
         : !product ? <div className="catalogue-message"><strong>Loading product</strong></div>
           : <article className="rental-product-detail-content"><div className="rental-product-detail-image">{product.imageUrl && <img src={product.imageUrl} alt={product.title} />}</div><div><span className="hero-eyebrow">{shop?.name ?? 'MATRIX RENTAL SHOP'}</span><h1>{product.title}</h1><p className="rental-product-price">{product.rentalAvailable ? `KSh ${new Intl.NumberFormat('en-KE').format(product.rentalDailyRateKes ?? product.priceKes)} / day` : `KSh ${new Intl.NumberFormat('en-KE').format(product.priceKes)}`}</p><p>{product.description || (product.rentalAvailable ? 'Request this product from the shop for your preferred rental period.' : 'This product is listed by the shop.')}</p><dl><div><dt>Category</dt><dd>{product.category}</dd></div><div><dt>Condition</dt><dd>{product.condition.replaceAll('_', ' ')}</dd></div><div><dt>Location</dt><dd>{[product.town, product.county].filter(Boolean).join(', ') || 'Kenya'}</dd></div><div><dt>Pricing</dt><dd>{product.negotiable ? 'Negotiable price' : product.rentalAvailable ? 'Fixed rental rate' : 'Fixed price'}</dd></div></dl>
-            {product.rentalAvailable && <form className="rental-product-request-form" onSubmit={submitRentalRequest}>
+            {product.rentalAvailable && rentalCheckoutOpen && <div className="rental-checkout-overlay" role="dialog" aria-modal="true" aria-label="Rental M-Pesa checkout" onMouseDown={(event) => { if (event.target === event.currentTarget) setRentalCheckoutOpen(false) }}><div className="rental-checkout-modal"><button className="rental-checkout-close" type="button" aria-label="Close rental checkout" onClick={() => setRentalCheckoutOpen(false)}>×</button><div className="rental-checkout-heading"><span>SECURE RENTAL CHECKOUT</span><h2>{product.title}</h2><p>{`KSh ${new Intl.NumberFormat('en-KE').format(product.rentalDailyRateKes ?? product.priceKes)} / day`}</p></div><form className="rental-product-request-form" onSubmit={submitRentalRequest}>
               <h2>Request this product</h2>
               <div className="rental-request-fields"><label>Start date<input type="date" required min={today} value={rentalStart} onChange={(event) => setRentalStart(event.target.value)} /></label><label>End date<input type="date" required min={rentalStart} value={rentalEnd} onChange={(event) => setRentalEnd(event.target.value)} /></label><label>Quantity<input type="number" required min="1" max="5" value={rentalQuantity} onChange={(event) => setRentalQuantity(Math.max(1, Math.min(5, Number(event.target.value))))} /></label></div>
               <label>Full name<input required minLength={2} maxLength={160} value={customerName} onChange={(event) => setCustomerName(event.target.value)} /></label><label>Phone number<input required type="tel" minLength={7} maxLength={16} value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} placeholder="0712 345 678" /></label><label>Email address (optional)<input type="email" maxLength={254} value={customerEmail} onChange={(event) => setCustomerEmail(event.target.value)} /></label><label>Delivery or collection area<input maxLength={160} value={rentalArea} onChange={(event) => setRentalArea(event.target.value)} placeholder="Town, estate or pickup point" /></label><label>Rental notes<textarea maxLength={2000} rows={4} value={rentalNotes} onChange={(event) => setRentalNotes(event.target.value)} placeholder="Purpose, delivery details or special conditions" /></label>
               {rentalError && <p className="rental-request-error" role="alert">{rentalError}</p>}<button className="seller-primary-button" type="submit" disabled={rentalBusy}>{rentalBusy ? 'Submitting payment…' : 'Pay with M-Pesa'} <ArrowRight size={16} /></button>
               {rentalResult && <div className="rental-request-success" role="status"><Check size={18} /><div><strong>{rentalPaymentStatus === 'succeeded' ? 'Payment succeeded' : rentalPaymentStatus === 'pending' ? 'Approve the M-Pesa prompt' : rentalPaymentStatus === 'failed' ? 'M-Pesa payment failed' : 'Rental request submitted'}</strong><span>Reference {rentalResult.reference} · Estimate KSh {new Intl.NumberFormat('en-KE').format(rentalResult.estimatedTotalKes)}{rentalPaymentStatus === 'pending' ? ' · Enter your M-Pesa PIN on your phone' : ''}</span></div></div>}
-            </form>}
+            </form></div></div>}
             <Link className="seller-primary-button rental-more-products" to={`/shops/${encodeURIComponent(shop?.slug ?? '')}`}>View more from this shop <ArrowRight size={16} /></Link></div></article>}
     </section>
     <RentalShopFooter />

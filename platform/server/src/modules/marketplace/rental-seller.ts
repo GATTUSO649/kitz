@@ -462,7 +462,7 @@ rentalSellerRouter.get('/shop', requireRentalSeller, async (_request, response, 
     response.setHeader('Cache-Control', 'no-store')
     response.json({ data: {
       physicalShop: { id: context.unitId, number: context.unitNumber, name: context.unitName, building: context.building, market: context.market, town: context.town, location: context.exactLocation, floor: context.floor, sizeSqm: context.sizeSqm, photographs: context.photographs },
-      profile: profile ?? null,
+      profile: profile ? { ...profile, whatsapp: seller.whatsapp } : null,
       tenancy: { reference: context.tenancyReference, status: context.tenancyStatus, startsAt: context.startsAt, endsAt: context.endsAt, monthlyRentKes: context.monthlyRentKes, securityDepositKes: context.securityDepositKes },
     } })
   } catch (error) { next(error) }
@@ -476,6 +476,7 @@ const profileSchema = z.object({
   logoUrl: profileImageSchema,
   coverUrl: profileImageSchema,
   mpesaTillNumber: z.string().trim().nullable().refine((value) => value === null || /^\d{5,20}$/.test(value), { message: 'Enter a valid 5 to 20 digit M-Pesa Till number.' }),
+  whatsapp: z.string().trim().max(24).optional().or(z.literal('')).nullable(),
 }).strict()
 
 rentalSellerRouter.patch('/shop/profile', requireRentalSeller, async (request, response, next) => {
@@ -484,8 +485,16 @@ rentalSellerRouter.patch('/shop/profile', requireRentalSeller, async (request, r
   if (!database) return unavailable(response)
   try {
     const seller = currentSeller(response)
-    const [profile] = await database.update(marketplaceShops).set({ ...parsed.data, updatedAt: new Date() })
-      .where(eq(marketplaceShops.sellerAccountId, seller.id)).returning({ id: marketplaceShops.id })
+    const { mpesaTillNumber, whatsapp, ...shopProfile } = parsed.data
+    const [profile] = await database.transaction(async (transaction) => {
+      const updated = await transaction.update(marketplaceShops).set({ ...shopProfile, mpesaTillNumber: mpesaTillNumber || null, updatedAt: new Date() })
+        .where(eq(marketplaceShops.sellerAccountId, seller.id)).returning({ id: marketplaceShops.id })
+      if (updated[0] && whatsapp !== undefined) {
+        await transaction.update(marketplaceSellers).set({ whatsapp: whatsapp ? normalizeKenyanPhone(whatsapp) : null })
+          .where(and(eq(marketplaceSellers.accountId, seller.id), eq(marketplaceSellers.id, seller.sellerId)))
+      }
+      return updated
+    })
     if (!profile) return response.status(404).json({ error: { code: 'RENTAL_SHOP_PROFILE_NOT_FOUND', message: 'The assigned public shop profile is unavailable.' } })
     await database.insert(marketplaceAuditLogs).values({ action: 'rental_seller.shop_profile_updated', resourceType: 'marketplace_shop', resourceId: profile.id, metadata: { sellerAccountId: seller.id } })
     response.json({ data: { updated: true } })

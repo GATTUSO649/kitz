@@ -1766,7 +1766,14 @@ details.faq-card {
 .rental-product-detail-content dl div { display: flex; justify-content: space-between; gap: 12px; padding-bottom: 8px; border-bottom: 1px solid #dce5df; font-size: 11px; }
 .rental-product-detail-content dt { color: #64746a; }
 .rental-product-detail-content dd { margin: 0; color: #183527; font-weight: 700; text-align: right; }
-.rental-product-request-form { display: grid; gap: 10px; margin-top: 18px; padding: 15px; border: 1px solid #dce5eb; border-radius: 8px; background: #f8fafc; }
+.rental-checkout-overlay { position: fixed; z-index: 1000; inset: 0; display: grid; place-items: center; padding: 16px; background: rgba(5, 21, 39, .72); backdrop-filter: blur(5px); }
+.rental-checkout-modal { position: relative; width: min(620px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; border: 1px solid #dce5eb; border-radius: 10px; background: #fff; box-shadow: 0 24px 70px rgba(3, 18, 35, .32); }
+.rental-checkout-close { position: absolute; z-index: 2; top: 10px; right: 10px; width: 34px; height: 34px; border: 1px solid #d8e2ec; border-radius: 50%; background: #fff; color: #183958; font-size: 22px; line-height: 1; cursor: pointer; }
+.rental-checkout-heading { padding: 18px 20px 12px; border-bottom: 1px solid #e4ebf1; background: linear-gradient(135deg, #071f3d, #0c4a68); color: #fff; }
+.rental-checkout-heading span { color: #f7c74d; font-size: 9px; font-weight: 900; }
+.rental-checkout-heading h2 { margin: 5px 0 3px; max-width: calc(100% - 40px); font-size: 20px; }
+.rental-checkout-heading p { margin: 0; color: #dbe8f2; font-size: 13px; font-weight: 800; }
+.rental-product-request-form { display: grid; gap: 10px; margin: 0; padding: 15px; border: 0; border-radius: 0; background: #f8fafc; }
 .rental-product-request-form h2 { margin: 0 0 4px; color: #183527; font: 700 17px 'Space Grotesk', sans-serif; }
 .rental-product-request-form label { display: grid; gap: 5px; color: #466078; font-size: 10px; font-weight: 800; }
 .rental-product-request-form input, .rental-product-request-form textarea { width: 100%; min-height: 40px; padding: 9px 10px; border: 1px solid #cbd6df; border-radius: 5px; background: #fff; color: #183527; font: inherit; }
@@ -1787,7 +1794,7 @@ details.faq-card {
 .rental-request-card dd { margin: 0; color: #203a52; font-size: 10px; }
 .rental-request-notes { padding: 9px; border-left: 3px solid #d49a12; background: #fff9e8; color: #5d6c7a; font-size: 10px; }
 .rental-request-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-@media (max-width: 760px) { .rental-request-fields { grid-template-columns: 1fr; } .rental-request-card dl { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .rental-request-fields { grid-template-columns: 1fr; } .rental-checkout-overlay { align-items: end; padding: 0; } .rental-checkout-modal { width: 100%; max-height: calc(100vh - 24px); border-radius: 10px 10px 0 0; } .rental-request-card dl { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .rental-shop-footer { margin-top: 24px; }
 .rental-shop-footer .market-footer-links { margin-inline: auto; }
 .rental-shop-footer .market-footer-social a,
