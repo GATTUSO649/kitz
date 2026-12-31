@@ -149,6 +149,12 @@ export function MatrixRouterManagementLegacy({ subpage }: { subpage: string }) {
       .finally(() => setLoading(false))
   }, [subpage, refreshNonce])
 
+  useEffect(() => {
+    const refresh = () => setRefreshNonce((value) => value + 1)
+    window.addEventListener('matrix-routers-updated', refresh)
+    return () => window.removeEventListener('matrix-routers-updated', refresh)
+  }, [])
+
   if (loading) return <div className="matrix-connector-loading">Loading connector data...</div>
   if (error) return <div className="matrix-connector-error">{error}</div>
 
@@ -189,7 +195,7 @@ function MatrixRouterLinkPage() {
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [copied, setCopied] = useState(false)
-  const [form, setForm] = useState({ name:'', managementMethod:'outbound' })
+  const [form, setForm] = useState({ name:'' })
   const [router, setRouter] = useState<{ id:string; name:string } | null>(null)
   const [setup, setSetup] = useState<{ setupCommand:string; provisionUrl:string; expiresAt:string } | null>(null)
   const [status, setStatus] = useState<any>(null)
@@ -214,8 +220,9 @@ function MatrixRouterLinkPage() {
     event.preventDefault()
     setBusy(true); setNotice('')
     try {
-      const created = await matrixFetch<{ id:string; name:string }>('/api/router/register', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ name: form.name, managementMethod: form.managementMethod }) })
+      const created = await matrixFetch<{ id:string; name:string }>('/api/v1/matrix/routers', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ name: form.name, connectionMethod:'agent' }) })
       setRouter(created)
+      window.dispatchEvent(new Event('matrix-routers-updated'))
       const generated = await matrixFetch<{ setupCommand:string; provisionUrl:string; expiresAt:string }>('/api/router/provision/generate', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ routerId:created.id, expiresInHours:24 }) })
       setSetup(generated); setStep(2); setNotice('Router registered and provisioning command generated.')
     } catch (error) {
@@ -254,10 +261,10 @@ function MatrixRouterLinkPage() {
     ['Router registered','router registered'], ['Token generated','provisioning command'], ['Configuration downloaded','router script downloaded'], ['Configuration imported','router script imported'], ['Router authenticated','authenticated handshake'], ['Router connected','online heartbeat'], ['Router synchronized','configuration synchronized'],
   ]
 
-  return <section className="matrix-router-onboarding"><header className="matrix-router-create-banner"><div><span>MATRIX PLATFORM</span><h1>Router provisioning</h1></div><div><span>NAS / ROUTERS</span><h2>Register a MikroTik router</h2><p>Create the router record, generate a unique MATRIX command, and verify its real connection.</p></div></header>
+  return <section className="matrix-router-onboarding"><header className="matrix-router-create-banner"><div><span>MATRIX PLATFORM</span><h1>Router provisioning</h1></div><div><span>NAS / ROUTERS</span><h2>Register a MikroTik router</h2><p>Create the router record and continue with its setup.</p></div></header>
     <div className="matrix-link-steps"><article className={step===1?'active':''}><span>1</span><b>Identity</b></article><i /><article className={step===2?'active':''}><span>2</span><b>Provision</b></article><i /><article className={step===3?'active':''}><span>3</span><b>Services</b></article><i /><article className={step===4?'active':''}><span>4</span><b>Done</b></article></div>
     {notice && <div className="rental-note" role="status">{notice}</div>}
-    {step===1 && <section className="matrix-router-register-wrap"><section className="matrix-link-card matrix-router-register-card"><header><h2>Router identity</h2><p>Enter the name shown in WinBox for this MikroTik router.</p></header><form className="matrix-router-register-form" onSubmit={(event)=>void register(event)}><label>Router name<input required minLength={2} maxLength={160} value={form.name} onChange={(event)=>setForm({...form,name:event.target.value})} placeholder="MikroTik Main" /></label><label>Management method<select value={form.managementMethod} onChange={(event)=>setForm({...form,managementMethod:event.target.value})}><option value="outbound">Outbound secure connection</option><option value="api">RouterOS API / API-SSL</option><option value="vpn">VPN</option></select></label><footer><button type="button" onClick={()=>navigate('/nas')}>Cancel</button><button type="submit" disabled={busy || form.name.trim().length<2}>{busy?'Registering…':'Continue'}</button></footer></form></section></section>}
+    {step===1 && <section className="matrix-router-register-wrap"><section className="matrix-link-card matrix-router-register-card"><header><h2>Router identity</h2><p>Enter only the name you want for this MikroTik router.</p></header><form className="matrix-router-register-form" onSubmit={(event)=>void register(event)}><label>Router name<input required minLength={2} maxLength={160} value={form.name} onChange={(event)=>setForm({...form,name:event.target.value})} placeholder="MikroTik Main" /></label><footer><button type="button" onClick={()=>navigate('/nas')}>Cancel</button><button type="submit" disabled={busy || form.name.trim().length<2}>{busy?'Registering…':'Continue'}</button></footer></form></section></section>}
     {step===2 && setup && <section className="matrix-link-grid"><section className="matrix-link-card"><header><h2>Connect your MikroTik router</h2><p>Open WinBox, connect to the router, open New Terminal, then paste this command.</p></header><div className="matrix-link-command"><code>{setup.setupCommand}</code><button type="button" onClick={()=>void copyCommand()}>{copied?'Copied':'Copy command'}</button></div><div className="matrix-link-status"><span>{status?.stages?.authenticated?'Router authenticated':'Waiting for the router'}</span><p>{status?.stages?.authenticated?'Connection verified. Continue to services.':'Run the command and return here for authenticated verification.'}</p></div><footer><button type="button" onClick={()=>void regenerate()} disabled={busy}>Regenerate command</button><button type="button" onClick={()=>void verifyConnection()} disabled={busy}>{busy?'Checking…':'Verify connection'}</button></footer></section><aside className="matrix-link-card"><header><h2>Connection stages</h2></header>{stages.map(([label,key])=><div className="matrix-link-status" key={key}><span>{label}</span><p>{key==='router registered'?'Complete':status?.stages?.authenticated?'Verified':'Waiting'}</p></div>)}</aside></section>}
     {step===3 && <section className="matrix-link-grid"><section className="matrix-link-card"><header><h2>Configure services</h2><p>Assign and synchronize Hotspot or PPPoE services after the router is authenticated.</p></header><footer><button type="button" onClick={()=>navigate('/nas/router-details')}>Router details</button><button type="button" onClick={()=>navigate('/matrix-portal?section=packages')}>Configure packages</button><button type="button" onClick={()=>setStep(4)}>Finish setup</button></footer></section></section>}
     {step===4 && <section className="matrix-link-grid"><section className="matrix-link-card"><header><h2>Router setup complete</h2><p>{router?.name} is registered. Its live status is controlled only by authenticated heartbeat verification.</p></header><footer><button type="button" onClick={()=>navigate('/nas')}>View routers</button><button type="button" onClick={()=>router && navigate(`/nas/router-details?router=${router.id}`)}>Manage router</button></footer></section></section>}
