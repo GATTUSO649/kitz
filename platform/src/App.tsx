@@ -8,6 +8,7 @@ import { marketplaceEmptyState } from './marketplace-landing-content'
 import { SellListingPage, SubmissionStatusPage } from './SellListingPage'
 import { MarketplaceAdminPage } from './MarketplaceAdmin'
 import { AdminAccessPage, AdminActivationPage } from './AdminAccessPage'
+import { AdminLoginPage, AdminPortalPage } from './AdminLoginPage'
 import { SellerForgotPasswordPage, SellerPortalPage, SellerResetPasswordPage, SellerSignupPage, SellerVerifyPage } from './SellerPortal'
 import { RentalSellerLoginPage, RentalShopActivationPage, SecondHandSellerLoginPage } from './SellerAuthPages'
 import { RentalSellerPortalPage } from './RentalSellerPortal'
@@ -1697,6 +1698,16 @@ export function App() {
     <Route path="/error-503" element={<ServiceUnavailablePage />} />
     <Route path="/admin/access" element={<AdminAccessPage />} />
     <Route path="/admin/activate" element={<AdminActivationPage />} />
+    <Route path="/admin/login/:role" element={<AdminLoginPage />} />
+    <Route path="/super-admin/dashboard" element={<AdminPortalPage />} />
+    <Route path="/operations" element={<AdminPortalPage />} />
+    <Route path="/sales-admin/dashboard" element={<AdminPortalPage />} />
+    <Route path="/kits-admin/dashboard" element={<AdminPortalPage />} />
+    <Route path="/finance-admin/dashboard" element={<AdminPortalPage />} />
+    <Route path="/inventory-admin/dashboard" element={<AdminPortalPage />} />
+    <Route path="/marketing-admin/dashboard" element={<AdminPortalPage />} />
+    <Route path="/content-admin/dashboard" element={<AdminPortalPage />} />
+    <Route path="/laundry-admin/dashboard" element={<AdminPortalPage />} />
     <Route path="/admin/marketplace/login" element={<MarketplaceAdminPage />} />
     <Route path="/admin/marketplace/rental/login" element={<MarketplaceAdminPage />} />
     <Route path="/admin/marketplace/activate" element={<MarketplaceAdminPage />} />
