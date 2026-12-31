@@ -8,7 +8,6 @@ import { marketplaceEmptyState } from './marketplace-landing-content'
 import { SellListingPage, SubmissionStatusPage } from './SellListingPage'
 import { MarketplaceAdminPage } from './MarketplaceAdmin'
 import { AdminRoute } from '../../src/pages/AdminPages'
-import { KitsAdminPortal } from '../../src/pages/KitsAdminPortal'
 import { OperationsRoute } from '../../src/pages/OperationsPages'
 import { RolePortalRoute } from '../../src/pages/RolePortalPages'
 import { SuperAdminRoute } from '../../src/pages/SuperAdminPages'
@@ -1709,9 +1708,9 @@ export function App() {
     <Route path="/super-admin/fingerprint-enrollment" element={<SuperAdminRoute />} />
     <Route path="/super-admin/*" element={<SuperAdminConsole />} />
     <Route path="/operations" element={<OperationsRoute />} />
-    <Route path="/kits-admin/login" element={<KitsAdminPortal />} />
-    <Route path="/kits-admin/dashboard" element={<KitsAdminPortal />} />
-    <Route path="/kits-admin/*" element={<KitsAdminPortal />} />
+    <Route path="/kits-admin/login" element={<RolePortalRoute />} />
+    <Route path="/kits-admin/dashboard" element={<RolePortalRoute />} />
+    <Route path="/kits-admin/*" element={<RolePortalRoute />} />
     <Route path="/sales-admin/:subpage" element={<AdminRoute />} />
     <Route path="/sales-admin" element={<AdminRoute />} />
     <Route path="/finance-admin/:subpage" element={<RolePortalRoute />} />
