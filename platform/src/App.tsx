@@ -1708,6 +1708,11 @@ export function App() {
     <Route path="/marketing-admin/dashboard" element={<AdminPortalPage />} />
     <Route path="/content-admin/dashboard" element={<AdminPortalPage />} />
     <Route path="/laundry-admin/dashboard" element={<AdminPortalPage />} />
+    <Route path="/marketplace-admin/dashboard" element={<AdminPortalPage />} />
+    <Route path="/marketplace-admin/rental-applications" element={<AdminPortalPage />} />
+    <Route path="/marketplace-admin/support" element={<AdminPortalPage />} />
+    <Route path="/marketplace-admin/finance" element={<AdminPortalPage />} />
+    <Route path="/marketplace-admin/moderation" element={<AdminPortalPage />} />
     <Route path="/admin/marketplace/login" element={<MarketplaceAdminPage />} />
     <Route path="/admin/marketplace/rental/login" element={<MarketplaceAdminPage />} />
     <Route path="/admin/marketplace/activate" element={<MarketplaceAdminPage />} />
