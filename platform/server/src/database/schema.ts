@@ -152,6 +152,7 @@ export const marketplaceShops = marketplaceSchema.table('marketplace_shops', {
   coverUrl: varchar('cover_url', { length: 2048 }),
   categoryId: uuid('category_id').references(() => marketplaceShopCategories.id, { onDelete: 'set null' }),
   category: varchar('category', { length: 120 }),
+  mpesaTillNumber: varchar('mpesa_till_number', { length: 20 }),
   status: varchar('status', { length: 24 }).notNull().default('active'),
   createdAt: createdAt(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -160,6 +161,7 @@ export const marketplaceShops = marketplaceSchema.table('marketplace_shops', {
   uniqueIndex('marketplace_shops_seller_account_uq').on(table.sellerAccountId),
   index('marketplace_shops_status_idx').on(table.status),
   index('marketplace_shops_category_idx').on(table.categoryId),
+  check('marketplace_shops_mpesa_till_ck', sql`${table.mpesaTillNumber} IS NULL OR ${table.mpesaTillNumber} ~ '^[0-9]{5,20}$'`),
 ])
 
 export const marketplaceShopSubscriptions = marketplaceSchema.table('marketplace_shop_subscriptions', {

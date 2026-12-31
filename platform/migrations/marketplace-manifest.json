@@ -392,6 +392,34 @@
       "approvalReference": null,
       "dependencies": [],
       "description": "Allow the existing Daraja payment table to record RENTAL_REQUEST booking payments."
+    },
+    {
+      "id": "20261231010000",
+      "owner": "marketplace",
+      "file": "supabase/migrations/20261231010000_rental_shop_mpesa_till.sql",
+      "sha256": "b4add25bc0b92a267e7a0a899683803b8c507b541345a0f122e0b194c47310a5",
+      "targetSchema": "marketplace",
+      "reviewStatus": "pending",
+      "approvalStatus": "pending",
+      "executionStatus": "applied",
+      "executionEvidence": "VSCODE-LIVE-EXECUTION-20261231",
+      "approvalReference": null,
+      "dependencies": ["20261231000000"],
+      "description": "Store one business M-Pesa Till number per rental shop for customer rental STK Push payments."
+    },
+    {
+      "id": "20261231020000",
+      "owner": "marketplace",
+      "file": "supabase/migrations/20261231020000_rental_shop_mpesa_till_grants.sql",
+      "sha256": "aba90497689e4aba7a6969f08b7b6a15e500a1cb60452f7f786377978b7b1d53",
+      "targetSchema": "marketplace",
+      "reviewStatus": "pending",
+      "approvalStatus": "pending",
+      "executionStatus": "applied",
+      "executionEvidence": "VSCODE-LIVE-EXECUTION-20261231",
+      "approvalReference": null,
+      "dependencies": ["20261231010000"],
+      "description": "Grant the MarketHub runtime least-privilege read/update access to the rental shop M-Pesa Till column."
     }
   ]
 }

@@ -26,7 +26,7 @@ type RentalDashboard = {
 }
 type RentalShop = {
   physicalShop: { id: string; number: string; name: string; building: string; market: string; town: string; location: string; floor: string | null; sizeSqm: number | null; photographs: string[] }
-  profile: { id: string; name: string; slug: string; description: string | null; status: string; logoUrl: string | null; coverUrl: string | null; category: string | null } | null
+  profile: { id: string; name: string; slug: string; description: string | null; status: string; logoUrl: string | null; coverUrl: string | null; category: string | null; mpesaTillNumber: string | null } | null
   tenancy: RentalDashboard['tenancy']
 }
 type Agreement = { tenancyReference: string; assignmentReference: string; shopNumber: string; shopName: string; startsAt: string; endsAt: string; monthlyRentKes: number; securityDepositKes: number; status: string; documentUrl: string | null }
@@ -338,6 +338,7 @@ export function RentalSellerPortalPage() {
           category: values.get('category') || null,
           logoUrl,
           coverUrl,
+          mpesaTillNumber: values.get('mpesaTillNumber') ? String(values.get('mpesaTillNumber')).replace(/\D/g, '') : null,
         }),
       })
       setNotice('Shop profile saved.')
@@ -591,6 +592,7 @@ export function RentalSellerPortalPage() {
             {shop.profile ? <><p>Update the name and details customers see when they visit your MATRIX shop. You can upload images from your device or use an existing hosted image URL.</p><form key={`${shop.profile.id}:${shop.profile.logoUrl ?? ''}:${shop.profile.coverUrl ?? ''}`} className="rental-seller-form" onSubmit={(event) => void saveShopProfile(event)}>
               <label>Display name<input name="name" defaultValue={shop.profile.name} required minLength={2} maxLength={160} /></label>
               <label>Business category<input name="category" defaultValue={shop.profile.category ?? ''} maxLength={120} /></label>
+              <label>M-Pesa business Till<input name="mpesaTillNumber" inputMode="numeric" pattern="[0-9]{5,20}" maxLength={20} defaultValue={shop.profile.mpesaTillNumber ?? ''} placeholder="Example: 174379" /></label>
               <label className="wide">Description<textarea name="description" defaultValue={shop.profile.description ?? ''} maxLength={4000} rows={4} /></label>
               <div className="rental-profile-image-grid wide">
                 <div className="rental-profile-image-card"><div className="rental-profile-image-preview logo">{shopProfilePreviews.logo || shop.profile.logoUrl ? <img src={shopProfilePreviews.logo ?? shop.profile.logoUrl ?? undefined} alt="Shop logo preview" /> : <span>Logo preview</span>}</div><div className="rental-profile-image-controls"><strong>Shop logo</strong><label className="rental-profile-image-picker"><span>{shopProfileFiles.logo ? 'Choose a different logo' : 'Upload logo from device'}</span><input key={shopProfileFiles.logo?.name ?? 'logo'} type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => selectShopProfileImage('logo', event.currentTarget.files?.[0], event.currentTarget)} /></label>{shopProfileFiles.logo && <button type="button" className="rental-profile-image-clear" onClick={() => { setShopProfileFiles((current) => ({ ...current, logo: null })); setShopProfilePreviews((current) => ({ ...current, logo: null })) }}>Clear local file</button>}<small>JPG, PNG or WebP · up to 8 MB</small></div></div>

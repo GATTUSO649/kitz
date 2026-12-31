@@ -37,6 +37,22 @@ test('STK push authenticates, formats bounded reference fields, and stores provi
   assert.deepEqual(result, { ResponseCode: '0', CheckoutRequestID: 'ws_CO_123', MerchantRequestID: 'merchant_123' })
 })
 
+test('rental shop Till overrides Daraja PartyB and uses Buy Goods', async () => {
+  let submittedBody: Record<string, unknown> = {}
+  await initiateStkPush({ phone: '254712345678', amountKes: 240, paymentReference: 'RR-1234567890ABCD', description: 'MATRIX rental booking', tillNumber: '174379' }, {
+    env: configuration,
+    fetcher: async (input, init) => {
+      const url = String(input)
+      if (url.includes('/oauth/')) return new Response(JSON.stringify({ access_token: 'unit-test-token', expires_in: '3600' }), { status: 200 })
+      submittedBody = JSON.parse(String(init?.body)) as Record<string, unknown>
+      return new Response(JSON.stringify({ ResponseCode: '0', CheckoutRequestID: 'ws_CO_RENTAL', MerchantRequestID: 'merchant_rental' }), { status: 200 })
+    },
+  })
+  assert.equal(submittedBody.TransactionType, 'CustomerBuyGoodsOnline')
+  assert.equal(submittedBody.PartyB, '174379')
+  assert.equal(submittedBody.BusinessShortCode, configuration.MARKETPLACE_DARAJA_SHORTCODE)
+})
+
 test('production mode uses the Safaricom production API and reports readiness without secrets', async () => {
   const productionConfig = { ...configuration, MARKETPLACE_DARAJA_ENVIRONMENT: 'production' } as NodeJS.ProcessEnv
   const urls: string[] = []

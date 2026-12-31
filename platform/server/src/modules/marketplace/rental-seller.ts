@@ -457,7 +457,7 @@ rentalSellerRouter.get('/shop', requireRentalSeller, async (_request, response, 
   try {
     const context = rentalContext(response)
     const seller = currentSeller(response)
-    const [profile] = await database.select({ id: marketplaceShops.id, name: marketplaceShops.name, slug: marketplaceShops.slug, description: marketplaceShops.description, status: marketplaceShops.status, logoUrl: marketplaceShops.logoUrl, coverUrl: marketplaceShops.coverUrl, category: marketplaceShops.category })
+    const [profile] = await database.select({ id: marketplaceShops.id, name: marketplaceShops.name, slug: marketplaceShops.slug, description: marketplaceShops.description, status: marketplaceShops.status, logoUrl: marketplaceShops.logoUrl, coverUrl: marketplaceShops.coverUrl, category: marketplaceShops.category, mpesaTillNumber: marketplaceShops.mpesaTillNumber })
       .from(marketplaceShops).where(eq(marketplaceShops.sellerAccountId, seller.id)).limit(1)
     response.setHeader('Cache-Control', 'no-store')
     response.json({ data: {
@@ -475,6 +475,7 @@ const profileSchema = z.object({
   category: z.string().trim().max(120).nullable(),
   logoUrl: profileImageSchema,
   coverUrl: profileImageSchema,
+  mpesaTillNumber: z.string().trim().nullable().refine((value) => value === null || /^\d{5,20}$/.test(value), { message: 'Enter a valid 5 to 20 digit M-Pesa Till number.' }),
 }).strict()
 
 rentalSellerRouter.patch('/shop/profile', requireRentalSeller, async (request, response, next) => {

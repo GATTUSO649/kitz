@@ -110,6 +110,12 @@ marketplaceRouter.post('/rental-requests/:reference/payment', rentalRequestLimit
       status: marketplaceProductRentalRequests.status,
     }).from(marketplaceProductRentalRequests).where(eq(marketplaceProductRentalRequests.reference, reference.data)).limit(1)
     if (!rentalRequest) return response.status(404).json({ error: { code: 'RENTAL_REQUEST_NOT_FOUND', message: 'Rental request not found.' } })
+    const [rentalShop] = await database.select({ mpesaTillNumber: marketplaceShops.mpesaTillNumber })
+      .from(marketplaceProductRentalRequests)
+      .innerJoin(marketplaceProducts, eq(marketplaceProducts.id, marketplaceProductRentalRequests.productId))
+      .innerJoin(marketplaceShops, eq(marketplaceShops.id, marketplaceProducts.shopId))
+      .where(eq(marketplaceProductRentalRequests.id, rentalRequest.id)).limit(1)
+    if (!rentalShop?.mpesaTillNumber) return response.status(409).json({ error: { code: 'RENTAL_PAYMENT_TILL_NOT_CONFIGURED', message: 'This shop has not configured its M-Pesa Till number yet.' } })
 
     const digits = input.data.phone.replace(/\D/g, '')
     const phone = digits.startsWith('254') && digits.length === 12
@@ -151,7 +157,7 @@ marketplaceRouter.post('/rental-requests/:reference/payment', rentalRequestLimit
     if (!payment) throw new Error('Rental payment record could not be created.')
 
     try {
-      const stk = await initiateStkPush({ phone, amountKes: rentalRequest.estimatedTotalKes, paymentReference, description: 'MATRIX rental booking' })
+      const stk = await initiateStkPush({ phone, amountKes: rentalRequest.estimatedTotalKes, paymentReference, description: 'MATRIX rental booking', tillNumber: rentalShop.mpesaTillNumber })
       await database.update(marketplacePayments).set({
         checkoutRequestId: stk.CheckoutRequestID,
         merchantRequestId: stk.MerchantRequestID,

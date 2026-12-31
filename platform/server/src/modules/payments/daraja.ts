@@ -223,11 +223,17 @@ export async function initiateStkPush(input: {
   amountKes: number
   paymentReference: string
   description: string
+  tillNumber?: string
 }, dependencies: DarajaDependencies = {}): Promise<StkResult> {
   if (!/^254[17]\d{8}$/.test(input.phone) || !Number.isSafeInteger(input.amountKes) || input.amountKes < 1) {
     throw new DarajaUnavailableError('M-Pesa payment details are invalid.')
   }
   const config = getConfig(dependencies.env)
+  if (input.tillNumber) {
+    if (!/^\d{5,20}$/.test(input.tillNumber)) throw new DarajaUnavailableError('The business M-Pesa Till number is invalid.')
+    config.transactionType = 'CustomerBuyGoodsOnline'
+    config.partyB = input.tillNumber
+  }
   const fetcher = dependencies.fetcher ?? fetch
   const now = dependencies.now ?? Date.now
   const accessToken = await getAccessToken(config, fetcher, now)
