@@ -84,7 +84,6 @@ function ShopProductCard({ product, shopSlug }: { product: ShopProduct; shopSlug
         {imageUrl && !imageError ? <img src={imageUrl} alt={product.title} loading="lazy" onError={() => setImageError(true)} /> : <div className="kits-product-image-empty"><Store size={32} /><span>Image unavailable</span></div>}
       </Link>
       <span className="kits-condition-badge">{product.rentalAvailable ? 'Rental' : product.category || 'Shop'}</span>
-      <Link className="kits-wishlist-button" to={productPath} aria-label={`View ${product.title}`} title="View product"><Heart size={19} /></Link>
       {imageUrls.length > 1 && <><button className="kits-gallery-previous" type="button" aria-label="Previous product image" onClick={(event) => { event.preventDefault(); setImageError(false); setImageIndex((index) => (index - 1 + imageUrls.length) % imageUrls.length) }}><ArrowLeft size={16} /></button><button className="kits-gallery-next" type="button" aria-label="Next product image" onClick={(event) => { event.preventDefault(); setImageError(false); setImageIndex((index) => (index + 1) % imageUrls.length) }}><ArrowRight size={16} /></button></>}
       <span className="kits-image-count"><ImageIcon size={14} /> {imageUrls.length ? imageIndex + 1 : 0} / {imageUrls.length}</span>
     </div>
@@ -116,10 +115,24 @@ async function load<T>(path: string): Promise<T> {
 }
 
 function RentalShopHeader() {
+  const [cartCount, setCartCount] = useState(0)
+
+  useEffect(() => {
+    const update = () => {
+      try {
+        const cart = JSON.parse(localStorage.getItem('matrix-rental-cart') ?? '[]') as unknown
+        setCartCount(Array.isArray(cart) ? cart.length : 0)
+      } catch { setCartCount(0) }
+    }
+    update()
+    window.addEventListener('matrix-rental-cart-updated', update)
+    return () => window.removeEventListener('matrix-rental-cart-updated', update)
+  }, [])
+
   return <header className="marketplace-header rental-shop-header">
     <Link to="/rental-shop" className="market-brand" aria-label="MATRIX Rental Shop home"><SiteImage slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" /></Link>
     <nav aria-label="Rental shop navigation"><Link className="market-home" to="/rental-shop">All Products</Link><Link to="/rental-shop/rental-products">Rental Products</Link><Link to="/shops">Browse Shops</Link></nav>
-    <div className="market-actions"><Link className="rent-shop-link" to="/rental-shop/signin">Rent a Shop</Link><Link className="rental-login-link" to="/rental-shop/signin">Login Shop</Link></div>
+    <div className="market-actions"><Link className="rental-cart-link" to="/rental-shop" aria-label={`Rental cart, ${cartCount} items`}><ShoppingCart size={20} /><b>{cartCount}</b></Link><Link className="rent-shop-link" to="/rental-shop/signin">Rent a Shop</Link><Link className="rental-login-link" to="/rental-shop/signin">Login Shop</Link></div>
   </header>
 }
 

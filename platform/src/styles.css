@@ -1887,7 +1887,9 @@ details.faq-card {
   .shop-product-media { aspect-ratio: 1.58 / 1; }
   .rental-shopfront .marketplace-header { height: auto; min-height: 62px; flex-wrap: wrap; gap: 8px; padding: 8px 14px; }
   .rental-shopfront .marketplace-header nav { order: 3; width: 100%; height: auto; justify-content: center; }
-  .rental-shopfront .market-actions { margin-left: auto; gap: 5px; }
+  .rental-shopfront .market-actions { margin-left: auto; gap: 8px; }
+.rental-cart-link { position: relative; width: 36px; height: 36px; display: inline-grid; flex: 0 0 36px; place-items: center; border: 1px solid rgba(255,255,255,.5); border-radius: 50%; color: #fff; background: rgba(255,255,255,.12); text-decoration: none; }
+.rental-cart-link b { position: absolute; top: -7px; right: -7px; min-width: 18px; height: 18px; display: grid; place-items: center; border: 2px solid #071f3d; border-radius: 50%; color: #fff; background: #ef3340; font-size: 10px; line-height: 1; }
   .rental-shop-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .rental-shop-card-cover { aspect-ratio: 4 / 3; }
   .rental-shop-card-content { padding: 8px; gap: 4px; }
