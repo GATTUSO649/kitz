@@ -6,7 +6,8 @@ import { marketplaceFetch, marketplaceUnavailableEvent } from './api'
 import { SiteContentParagraphs, SiteContentValue, SiteImage, usePlatformSiteContent, type SiteContentOverrides } from './SiteImages'
 import { marketplaceEmptyState } from './marketplace-landing-content'
 import { SellListingPage, SubmissionStatusPage } from './SellListingPage'
-import { MarketplaceAdminAccessPage, MarketplaceAdminPage } from './MarketplaceAdmin'
+import { MarketplaceAdminPage } from './MarketplaceAdmin'
+import { AdminAccessPage, AdminActivationPage } from './AdminAccessPage'
 import { SellerForgotPasswordPage, SellerPortalPage, SellerResetPasswordPage, SellerSignupPage, SellerVerifyPage } from './SellerPortal'
 import { RentalSellerLoginPage, RentalShopActivationPage, SecondHandSellerLoginPage } from './SellerAuthPages'
 import { RentalSellerPortalPage } from './RentalSellerPortal'
@@ -1694,8 +1695,8 @@ export function App() {
     <Route path="/terms" element={<LegalPage kind="terms" />} />
     <Route path="/privacy" element={<LegalPage kind="privacy" />} />
     <Route path="/error-503" element={<ServiceUnavailablePage />} />
-    <Route path="/admin/access" element={<MarketplaceAdminAccessPage />} />
-    <Route path="/admin/activate" element={<MarketplaceAdminPage />} />
+    <Route path="/admin/access" element={<AdminAccessPage />} />
+    <Route path="/admin/activate" element={<AdminActivationPage />} />
     <Route path="/admin/marketplace/login" element={<MarketplaceAdminPage />} />
     <Route path="/admin/marketplace/rental/login" element={<MarketplaceAdminPage />} />
     <Route path="/admin/marketplace/activate" element={<MarketplaceAdminPage />} />
