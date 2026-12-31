@@ -378,6 +378,20 @@
       "approvalReference": null,
       "dependencies": ["20261221000000", "20261221010000"],
       "description": "Add router provisioning tokens, sessions, heartbeat and sync history with least-privilege runtime grants."
+    },
+    {
+      "id": "20261231000000",
+      "owner": "marketplace",
+      "file": "supabase/migrations/20261231000000_rental_request_mpesa_payment.sql",
+      "sha256": "0ec4aa64f5c3dfd29ce95de74950a9b88c651c776a9a4705836388accc13678c",
+      "targetSchema": "marketplace",
+      "reviewStatus": "pending",
+      "approvalStatus": "pending",
+      "executionStatus": "applied",
+      "executionEvidence": "VSCODE-LIVE-EXECUTION-20261231",
+      "approvalReference": null,
+      "dependencies": [],
+      "description": "Allow the existing Daraja payment table to record RENTAL_REQUEST booking payments."
     }
   ]
 }

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useState, type FormEvent } from 'react'
 import { ArrowLeft, ArrowRight, Check, ChevronDown, CircleAlert, Heart, Image as ImageIcon, Search, ShoppingCart, Store, Tag, Zap } from 'lucide-react'
 import { FaFacebookF, FaInstagram, FaTelegram, FaTiktok, FaWhatsapp, FaXTwitter, FaYoutube } from 'react-icons/fa6'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { marketplaceFetch } from './api'
 import { SiteImage } from './SiteImages'
 import { refreshKitsCartPrices } from './KitsCartPriceRefresh'
@@ -63,29 +63,45 @@ function ShopProductCard({ product, shopSlug }: { product: ShopProduct; shopSlug
   const imageUrls = gallery.length ? gallery.map((image) => image.imageUrl) : product.imageUrl ? [product.imageUrl] : []
   const [imageIndex, setImageIndex] = useState(0)
   const [imageError, setImageError] = useState(false)
+  const [added, setAdded] = useState(false)
   const imageUrl = imageUrls[imageIndex] ?? null
   const whatsappNumber = normalizeWhatsAppNumber(product.sellerWhatsapp ?? '')
   const whatsappHref = whatsappNumber ? `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(`Hello, I am interested in ${product.title}${product.rentalAvailable ? ' for rental' : ''}.`)}` : null
+
+  function addRentalToCart() {
+    if (!product.rentalAvailable) return
+    const key = 'matrix-rental-cart'
+    let cart: string[] = []
+    try { cart = JSON.parse(localStorage.getItem(key) ?? '[]') as string[] } catch { cart = [] }
+    const next = cart.includes(product.reference) ? cart : [...cart, product.reference]
+    localStorage.setItem(key, JSON.stringify(next))
+    window.dispatchEvent(new Event('matrix-rental-cart-updated'))
+    setAdded(true)
+  }
 
   return <article className="listing-card shop-product-card">
     <div className="shop-product-media">
       <Link to={productPath} aria-label={`View ${product.title}`}>
         {imageUrl && !imageError ? <img src={imageUrl} alt={product.title} loading="lazy" onError={() => setImageError(true)} /> : <div className="shop-product-image-empty"><Store size={32} /><span>Image unavailable</span></div>}
       </Link>
-      {product.featured && <span className="shop-product-featured">Featured</span>}
+      {product.featured ? <span className="shop-product-featured">Featured</span> : <span className="shop-product-status">{product.rentalAvailable ? 'Rental' : 'Shop'}</span>}
+      <Link className="shop-product-wishlist" to={`/shops/${encodeURIComponent(shopSlug ?? product.shopSlug ?? '')}/products/${encodeURIComponent(product.slug)}`} aria-label={`View ${product.title}`} title="View rental"><Heart size={19} /></Link>
       {imageUrls.length > 1 && <><button className="shop-product-gallery-prev" type="button" aria-label="Previous product image" onClick={(event) => { event.preventDefault(); setImageError(false); setImageIndex((index) => (index - 1 + imageUrls.length) % imageUrls.length) }}><ArrowLeft size={16} /></button><button className="shop-product-gallery-next" type="button" aria-label="Next product image" onClick={(event) => { event.preventDefault(); setImageError(false); setImageIndex((index) => (index + 1) % imageUrls.length) }}><ArrowRight size={16} /></button></>}
       <span className="shop-product-image-count"><ImageIcon size={14} /> {imageUrls.length ? imageIndex + 1 : 0} / {imageUrls.length}</span>
     </div>
     <div className="shop-product-body">
-      <div className="shop-product-location">{product.town}, {product.county}</div>
       <h3><Link to={productPath}>{product.title}</Link></h3>
+      <div className="shop-product-location"><Store size={12} /> {product.shopName ?? 'MATRIX shop'} · {product.town}, {product.county}</div>
       <div className="shop-product-category">{product.category}{product.subcategory ? ` · ${product.subcategory}` : ''}</div>
       <div className="shop-product-price"><strong>KSh {new Intl.NumberFormat('en-KE').format(price)}</strong>{product.rentalAvailable && <span>/ day</span>}</div>
       {clothing && <div className="shop-product-sizes"><strong>Sizes:</strong>{sizes.map((size) => <span key={size}>{size}</span>)}</div>}
-      <div className="shop-product-condition"><span className="shop-product-in-stock"><Check size={14} /> In Stock</span><i /><span>{product.condition.replaceAll('_', ' ')}</span></div>
-      {product.rentalAvailable && <div className="shop-product-actions">
-        <Link className="shop-product-primary is-book" to={productPath}><Zap size={16} />Book now</Link>
-      </div>}
+      <div className="shop-product-condition"><span className="shop-product-in-stock"><Check size={14} /> In Stock</span><i /><span><Tag size={13} /> {product.condition.replaceAll('_', ' ')}</span></div>
+      <div className="shop-product-actions">
+        {product.rentalAvailable ? <>
+          <button className="shop-product-primary shop-product-add" type="button" onClick={addRentalToCart}><ShoppingCart size={16} />{added ? 'Added' : 'Add to Cart'}</button>
+          <Link className="shop-product-secondary is-buy" to={productPath} state={{ openRentalPayment: true }}><Zap size={16} fill="currentColor" />Buy Now</Link>
+        </> : <Link className="shop-product-primary" to={productPath}><Store size={16} />View product</Link>}
+      </div>
       {whatsappHref ? <a className="shop-product-whatsapp" href={whatsappHref} target="_blank" rel="noreferrer"><FaWhatsapp size={18} /> Chat on WhatsApp</a> : <button className="shop-product-whatsapp" type="button" disabled><FaWhatsapp size={18} /> Chat on WhatsApp</button>}
     </div>
   </article>
@@ -285,7 +301,15 @@ export function RentalShopProductPage() {
   const [rentalNotes, setRentalNotes] = useState('')
   const [rentalBusy, setRentalBusy] = useState(false)
   const [rentalError, setRentalError] = useState('')
+  const [rentalPaymentStatus, setRentalPaymentStatus] = useState<'idle' | 'pending' | 'succeeded' | 'failed' | 'ambiguous'>('idle')
   const [rentalResult, setRentalResult] = useState<{ reference: string; status: string; estimatedTotalKes: number } | null>(null)
+  const location = useLocation()
+
+  useEffect(() => {
+    if ((location.state as { openRentalPayment?: boolean } | null)?.openRentalPayment) {
+      window.setTimeout(() => document.querySelector('.rental-product-request-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150)
+    }
+  }, [location.state])
 
   async function submitRentalRequest(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -314,12 +338,39 @@ export function RentalShopProductPage() {
       const payload = await response.json().catch(() => ({})) as { data?: { reference: string; status: string; estimatedTotalKes: number }; error?: { message?: string } }
       if (!response.ok || !payload.data) throw new Error(payload.error?.message ?? 'The rental request could not be submitted.')
       setRentalResult(payload.data)
+      const paymentResponse = await marketplaceFetch(`/api/v1/marketplace/rental-requests/${encodeURIComponent(payload.data.reference)}/payment`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: customerPhone }),
+      })
+      const paymentPayload = await paymentResponse.json().catch(() => ({})) as { data?: { status?: string }; error?: { message?: string } }
+      if (!paymentResponse.ok || !paymentPayload.data) throw new Error(paymentPayload.error?.message ?? 'M-Pesa payment could not be initiated.')
+      setRentalPaymentStatus(paymentPayload.data.status === 'pending' ? 'pending' : paymentPayload.data.status === 'succeeded' ? 'succeeded' : 'ambiguous')
     } catch (issue) {
       setRentalError(issue instanceof Error ? issue.message : 'The rental request could not be submitted.')
     } finally {
       setRentalBusy(false)
     }
   }
+
+  useEffect(() => {
+    if (!rentalResult?.reference || !['pending', 'ambiguous'].includes(rentalPaymentStatus)) return
+    const controller = new AbortController()
+    const timer = window.setInterval(async () => {
+      try {
+        const response = await marketplaceFetch(`/api/v1/marketplace/rental-requests/${encodeURIComponent(rentalResult.reference)}/status`, { signal: controller.signal })
+        const payload = await response.json().catch(() => ({})) as { data?: { payment?: { status?: string } | null } }
+        const status = payload.data?.payment?.status
+        if (status === 'succeeded') setRentalPaymentStatus('succeeded')
+        else if (status === 'failed' || status === 'cancelled' || status === 'expired') setRentalPaymentStatus('failed')
+        else if (status === 'ambiguous') setRentalPaymentStatus('ambiguous')
+      } catch {
+        // Keep the payment prompt visible while temporary status checks recover.
+      }
+    }, 3000)
+    return () => { controller.abort(); window.clearInterval(timer) }
+  }, [rentalResult?.reference, rentalPaymentStatus])
+
   return <main className="marketplace-shell matrix-marketplace matrix-marketplace-shops rental-shopfront">
     <RentalShopHeader />
     <section className="rental-product-detail">
@@ -331,8 +382,8 @@ export function RentalShopProductPage() {
               <h2>Request this product</h2>
               <div className="rental-request-fields"><label>Start date<input type="date" required min={today} value={rentalStart} onChange={(event) => setRentalStart(event.target.value)} /></label><label>End date<input type="date" required min={rentalStart} value={rentalEnd} onChange={(event) => setRentalEnd(event.target.value)} /></label><label>Quantity<input type="number" required min="1" max="5" value={rentalQuantity} onChange={(event) => setRentalQuantity(Math.max(1, Math.min(5, Number(event.target.value))))} /></label></div>
               <label>Full name<input required minLength={2} maxLength={160} value={customerName} onChange={(event) => setCustomerName(event.target.value)} /></label><label>Phone number<input required type="tel" minLength={7} maxLength={16} value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} placeholder="0712 345 678" /></label><label>Email address (optional)<input type="email" maxLength={254} value={customerEmail} onChange={(event) => setCustomerEmail(event.target.value)} /></label><label>Delivery or collection area<input maxLength={160} value={rentalArea} onChange={(event) => setRentalArea(event.target.value)} placeholder="Town, estate or pickup point" /></label><label>Rental notes<textarea maxLength={2000} rows={4} value={rentalNotes} onChange={(event) => setRentalNotes(event.target.value)} placeholder="Purpose, delivery details or special conditions" /></label>
-              {rentalError && <p className="rental-request-error" role="alert">{rentalError}</p>}<button className="seller-primary-button" type="submit" disabled={rentalBusy}>{rentalBusy ? 'Submitting request…' : 'Request rental'} <ArrowRight size={16} /></button>
-              {rentalResult && <div className="rental-request-success" role="status"><Check size={18} /><div><strong>Request submitted</strong><span>Reference {rentalResult.reference} · {rentalResult.status} · Estimate KSh {new Intl.NumberFormat('en-KE').format(rentalResult.estimatedTotalKes)}</span></div></div>}
+              {rentalError && <p className="rental-request-error" role="alert">{rentalError}</p>}<button className="seller-primary-button" type="submit" disabled={rentalBusy}>{rentalBusy ? 'Submitting payment…' : 'Pay with M-Pesa'} <ArrowRight size={16} /></button>
+              {rentalResult && <div className="rental-request-success" role="status"><Check size={18} /><div><strong>{rentalPaymentStatus === 'succeeded' ? 'Payment succeeded' : rentalPaymentStatus === 'pending' ? 'Approve the M-Pesa prompt' : rentalPaymentStatus === 'failed' ? 'M-Pesa payment failed' : 'Rental request submitted'}</strong><span>Reference {rentalResult.reference} · Estimate KSh {new Intl.NumberFormat('en-KE').format(rentalResult.estimatedTotalKes)}{rentalPaymentStatus === 'pending' ? ' · Enter your M-Pesa PIN on your phone' : ''}</span></div></div>}
             </form>}
             <Link className="seller-primary-button rental-more-products" to={`/shops/${encodeURIComponent(shop?.slug ?? '')}`}>View more from this shop <ArrowRight size={16} /></Link></div></article>}
     </section>

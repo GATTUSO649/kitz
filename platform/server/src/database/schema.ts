@@ -513,7 +513,7 @@ export const marketplacePayments = marketplaceSchema.table('marketplace_payments
   uniqueIndex('marketplace_payments_merchant_uq').on(table.merchantRequestId),
   uniqueIndex('marketplace_payments_checkout_uq').on(table.checkoutRequestId),
   index('marketplace_payments_status_created_idx').on(table.status, table.createdAt),
-  check('marketplace_payments_purpose_ck', sql`${table.purpose} IN ('PRODUCT_PUBLICATION', 'CONTACT_UNLOCK')`),
+  check('marketplace_payments_purpose_ck', sql`${table.purpose} IN ('PRODUCT_PUBLICATION', 'CONTACT_UNLOCK', 'RENTAL_REQUEST')`),
   check('marketplace_payments_application_id_ck', sql`${table.applicationId} = 'MARKETHUB'`),
   check('marketplace_payments_status_ck', sql`${table.status} IN ('initiated', 'pending', 'processing', 'succeeded', 'failed', 'cancelled', 'expired', 'ambiguous', 'reversed', 'refunded')`),
   check('marketplace_payments_amount_positive_ck', sql`${table.amountKes} > 0`),

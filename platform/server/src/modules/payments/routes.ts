@@ -3,7 +3,7 @@ import { and, desc, eq, gt, inArray, ne, sql } from 'drizzle-orm'
 import { Router } from 'express'
 import { z } from 'zod'
 import { database } from '../../database/connection.js'
-import { marketplaceAdminUsers, marketplaceContactUnlocks, marketplaceCounties, marketplacePaymentCallbacks, marketplacePayments, marketplaceProductAccess, marketplaceProducts, marketplaceRentalInvoices, marketplaceRentalPayments, marketplaceRentalPlans, marketplaceSellers, marketplaceSettings, marketplaceShopSubscriptionPayments, marketplaceShopSubscriptions, matrixPlatformPayments, matrixAccessActivations, matrixRouterCommands, matrixPlatformHotspotPackages, matrixPlatformRouters, matrixPlatformSubscriptions, matrixPlatformAuditLogs, matrixPlatformPaymentConfigs, matrixPlatformInvoices, matrixPlatformLedgerEntries } from '../../database/schema.js'
+import { marketplaceAdminUsers, marketplaceContactUnlocks, marketplaceCounties, marketplacePaymentCallbacks, marketplacePayments, marketplaceProductAccess, marketplaceProducts, marketplaceProductRentalRequests, marketplaceRentalInvoices, marketplaceRentalPayments, marketplaceRentalPlans, marketplaceSellers, marketplaceSettings, marketplaceShopSubscriptionPayments, marketplaceShopSubscriptions, matrixPlatformPayments, matrixAccessActivations, matrixRouterCommands, matrixPlatformHotspotPackages, matrixPlatformRouters, matrixPlatformSubscriptions, matrixPlatformAuditLogs, matrixPlatformPaymentConfigs, matrixPlatformInvoices, matrixPlatformLedgerEntries } from '../../database/schema.js'
 import { optionalMarketplaceSeller, type MarketplaceSellerSession } from '../marketplace/seller-portal.js'
 import { createListingReference, createSecret, hashSecret, normalizeKenyanPhone, parseMarketplaceFeeRanges, resolveFeeForPrice } from '../marketplace/security.js'
 import { enqueueMarketplaceEmail } from '../email/outbox.js'
@@ -63,7 +63,7 @@ function safeCallbackDescription(value: string | undefined): string | null {
 }
 
 type PaymentReservationInput = {
-  purpose: 'PRODUCT_PUBLICATION' | 'CONTACT_UNLOCK'
+  purpose: 'PRODUCT_PUBLICATION' | 'CONTACT_UNLOCK' | 'RENTAL_REQUEST'
   productId: string
   phone: string
   amountKes: number
@@ -134,7 +134,7 @@ async function startPayment(input: PaymentReservationInput & { id: string; payme
       phone: input.phone,
       amountKes: input.amountKes,
       paymentReference: input.paymentReference,
-      description: input.purpose === 'PRODUCT_PUBLICATION' ? 'Marketplace listing fee' : 'Marketplace contact fee',
+      description: input.purpose === 'PRODUCT_PUBLICATION' ? 'Marketplace listing fee' : input.purpose === 'RENTAL_REQUEST' ? 'MATRIX rental booking' : 'Marketplace contact fee',
     }, {
       onStkPushSubmitted: (at) => { stkPushSubmittedAt = at },
       onStkPushResponse: (at, result) => {
@@ -732,6 +732,11 @@ paymentRouter.post('/callback/:token', async (request, response) => {
           const admins = await transaction.select({ email: marketplaceAdminUsers.email }).from(marketplaceAdminUsers)
             .where(and(eq(marketplaceAdminUsers.active, true), inArray(marketplaceAdminUsers.role, ['super_admin', 'marketplace_finance_admin'])))
           for (const admin of admins) await enqueueMarketplaceEmail(transaction, { eventKey: `payment:${payment.reference}:admin-success:${admin.email}`, to: admin.email, kind: 'admin_publication_success', data: { title: payment.productTitle, reference: payment.reference, amountKes: payment.amountKes } })
+        } else if (payment.purpose === 'RENTAL_REQUEST') {
+          const rentalReference = typeof payment.providerDetails?.rentalRequestReference === 'string' ? payment.providerDetails.rentalRequestReference : ''
+          if (rentalReference) {
+            await transaction.update(marketplaceProductRentalRequests).set({ status: 'accepted', acceptedAt: now, updatedAt: now }).where(and(eq(marketplaceProductRentalRequests.reference, rentalReference), eq(marketplaceProductRentalRequests.status, 'pending')))
+          }
         } else if (payment.purpose === 'CONTACT_UNLOCK' && payment.accessTokenHash) {
           await transaction.insert(marketplaceContactUnlocks).values({ productId: payment.productId, paymentId: payment.id, tokenHash: payment.accessTokenHash, expiresAt: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000) }).onConflictDoNothing()
           if (payment.customerEmail) {

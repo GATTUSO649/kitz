@@ -10,6 +10,7 @@ import { hashSecret, parseMarketplaceFeeRanges, resolveFeeForPrice } from './sec
 import { parseMarketplaceSocialLinks } from './social-links.js'
 import { enqueueMarketplaceEmail } from '../email/outbox.js'
 import { downloadMarketplaceShareImage, marketplaceImageDeliveryUrl } from './images.js'
+import { DarajaRequestError, DarajaUnavailableError, initiateStkPush } from '../payments/daraja.js'
 
 export const marketplaceRouter = Router()
 const productViewLimiter = createSecurityRateLimiter('marketplace.product-view', { windowMs: 60_000, limit: 30 })
@@ -93,6 +94,88 @@ marketplaceRouter.post('/rental-requests', rentalRequestLimiter, async (request,
   }
 })
 
+marketplaceRouter.post('/rental-requests/:reference/payment', rentalRequestLimiter, async (request, response, next) => {
+  if (!database) return response.status(503).json({ error: { code: 'RENTAL_PAYMENT_UNAVAILABLE', message: 'Rental payments are temporarily unavailable.' } })
+  const reference = z.string().regex(/^RR-[A-F0-9]{14}$/).safeParse(request.params.reference)
+  const input = z.object({ phone: z.string().trim().min(7).max(16) }).safeParse(request.body)
+  if (!reference.success || !input.success) return response.status(400).json({ error: { code: 'INVALID_RENTAL_PAYMENT', message: 'Choose a valid rental request and phone number.' } })
+  try {
+    const [rentalRequest] = await database.select({
+      id: marketplaceProductRentalRequests.id,
+      reference: marketplaceProductRentalRequests.reference,
+      productId: marketplaceProductRentalRequests.productId,
+      estimatedTotalKes: marketplaceProductRentalRequests.estimatedTotalKes,
+      customerPhone: marketplaceProductRentalRequests.customerPhone,
+      customerEmail: marketplaceProductRentalRequests.customerEmail,
+      status: marketplaceProductRentalRequests.status,
+    }).from(marketplaceProductRentalRequests).where(eq(marketplaceProductRentalRequests.reference, reference.data)).limit(1)
+    if (!rentalRequest) return response.status(404).json({ error: { code: 'RENTAL_REQUEST_NOT_FOUND', message: 'Rental request not found.' } })
+
+    const digits = input.data.phone.replace(/\D/g, '')
+    const phone = digits.startsWith('254') && digits.length === 12
+      ? digits
+      : digits.startsWith('0') && digits.length === 10
+        ? `254${digits.slice(1)}`
+        : digits.length === 9 && /^[17]/.test(digits)
+          ? `254${digits}`
+          : ''
+    if (!phone) return response.status(400).json({ error: { code: 'INVALID_PHONE', message: 'Enter a valid Kenyan M-Pesa phone number.' } })
+
+    const [existing] = await database.select({
+      id: marketplacePayments.id,
+      paymentReference: marketplacePayments.paymentReference,
+      status: marketplacePayments.status,
+      amountKes: marketplacePayments.amountKes,
+    }).from(marketplacePayments).where(and(
+      eq(marketplacePayments.productId, rentalRequest.productId),
+      eq(marketplacePayments.purpose, 'RENTAL_REQUEST'),
+      sql`COALESCE(${marketplacePayments.providerDetails}->>'rentalRequestReference', '') = ${reference.data}`,
+      inArray(marketplacePayments.status, ['initiated', 'pending', 'processing', 'ambiguous']),
+    )).orderBy(desc(marketplacePayments.createdAt)).limit(1)
+    if (existing) return response.status(202).json({ data: { paymentReference: existing.paymentReference, status: existing.status, amountKes: existing.amountKes, currency: 'KES', paymentPurpose: 'RENTAL_REQUEST' } })
+
+    const paymentReference = `RRP-${randomBytes(7).toString('hex').toUpperCase()}`
+    const merchantRequestId = `RRM-${randomBytes(7).toString('hex').toUpperCase()}`
+    const [payment] = await database.insert(marketplacePayments).values({
+      applicationId: 'MARKETHUB',
+      paymentReference,
+      merchantRequestId,
+      purpose: 'RENTAL_REQUEST',
+      productId: rentalRequest.productId,
+      amountKes: rentalRequest.estimatedTotalKes,
+      phone,
+      customerEmail: rentalRequest.customerEmail,
+      providerDetails: { rentalRequestReference: reference.data },
+      status: 'initiated',
+    }).returning({ id: marketplacePayments.id })
+    if (!payment) throw new Error('Rental payment record could not be created.')
+
+    try {
+      const stk = await initiateStkPush({ phone, amountKes: rentalRequest.estimatedTotalKes, paymentReference, description: 'MATRIX rental booking' })
+      await database.update(marketplacePayments).set({
+        checkoutRequestId: stk.CheckoutRequestID,
+        merchantRequestId: stk.MerchantRequestID,
+        status: 'pending',
+        stkPushSubmittedAt: new Date(),
+        stkPushResponseAt: new Date(),
+        updatedAt: new Date(),
+      }).where(eq(marketplacePayments.id, payment.id))
+      response.status(202).json({ data: { paymentReference, status: 'pending', amountKes: rentalRequest.estimatedTotalKes, currency: 'KES', paymentPurpose: 'RENTAL_REQUEST' } })
+    } catch (issue) {
+      const failedStatus = issue instanceof DarajaRequestError && issue.outcome === 'rejected' ? 'failed' : 'ambiguous'
+      await database.update(marketplacePayments).set({
+        status: failedStatus,
+        failureCategory: issue instanceof DarajaRequestError ? `${issue.stage}_${issue.outcome}` : 'local_persistence_error',
+        failureReason: issue instanceof DarajaRequestError ? issue.providerDescription ?? 'Safaricom did not confirm the STK request.' : 'Rental payment initiation could not be fully recorded.',
+        finalizedAt: failedStatus === 'failed' ? new Date() : null,
+        updatedAt: new Date(),
+      }).where(eq(marketplacePayments.id, payment.id))
+      if (issue instanceof DarajaUnavailableError) return response.status(503).json({ error: { code: 'RENTAL_PAYMENT_PROVIDER_UNAVAILABLE', message: 'M-Pesa payment is temporarily unavailable.' } })
+      return response.status(502).json({ error: { code: 'RENTAL_PAYMENT_PROVIDER_FAILED', message: 'M-Pesa could not initiate this rental payment.' } })
+    }
+  } catch (error) { next(error) }
+})
+
 marketplaceRouter.get('/rental-requests/:reference/status', async (request, response, next) => {
   const reference = z.string().regex(/^RR-[A-F0-9]{14}$/).safeParse(request.params.reference)
   if (!reference.success) return response.status(404).json({ error: { code: 'RENTAL_REQUEST_NOT_FOUND', message: 'Rental request not found.' } })
@@ -100,7 +183,8 @@ marketplaceRouter.get('/rental-requests/:reference/status', async (request, resp
   try {
     const [row] = await database.select({ reference: marketplaceProductRentalRequests.reference, status: marketplaceProductRentalRequests.status, startAt: marketplaceProductRentalRequests.startAt, endAt: marketplaceProductRentalRequests.endAt, estimatedTotalKes: marketplaceProductRentalRequests.estimatedTotalKes, sellerResponse: marketplaceProductRentalRequests.sellerResponse }).from(marketplaceProductRentalRequests).where(eq(marketplaceProductRentalRequests.reference, reference.data)).limit(1)
     if (!row) return response.status(404).json({ error: { code: 'RENTAL_REQUEST_NOT_FOUND', message: 'Rental request not found.' } })
-    response.json({ data: row })
+    const [payment] = await database.select({ status: marketplacePayments.status, paymentReference: marketplacePayments.paymentReference, amountKes: marketplacePayments.amountKes }).from(marketplacePayments).where(sql`COALESCE(${marketplacePayments.providerDetails}->>'rentalRequestReference', '') = ${reference.data}`).orderBy(desc(marketplacePayments.createdAt)).limit(1)
+    response.json({ data: { ...row, payment: payment ? { status: payment.status, reference: payment.paymentReference, amountKes: payment.amountKes } : null } })
   } catch (error) { next(error) }
 })
 
