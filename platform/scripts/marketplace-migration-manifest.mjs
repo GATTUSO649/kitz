@@ -93,32 +93,34 @@ export async function validateManifest(manifest, {
       addError(errors, `${label} checksum does not match ${file}.`)
     }
 
-    const uncommented = stripComments(sql)
-    const withoutStrings = uncommented.replace(/'(?:''|[^'])*'/g, "''")
-    if (/\bpublic\b/i.test(withoutStrings)) {
-      addError(errors, `${label} contains a public-schema reference.`)
-    }
-    if (/\b(?:search_path|EXECUTE\s+format|DO\s+\$)/i.test(withoutStrings)) {
-      addError(errors, `${label} uses dynamic SQL or search_path behavior that cannot be safely scoped.`)
-    }
-    if (/\\[a-z]/i.test(withoutStrings)) addError(errors, `${label} contains a psql meta-command.`)
-    if (/\b(?:BEGIN|COMMIT|ROLLBACK)\b/i.test(withoutStrings)) addError(errors, `${label} contains transaction control; the executor manages its own transaction.`)
-    const audit = inspectMigration(filename, sql)
-    const statements = withoutStrings.split(';').map((statement) => statement.trim()).filter(Boolean)
-    const supportedStatement = /^(?:CREATE\s+(?:(?:UNIQUE\s+)?INDEX|TABLE|SCHEMA|POLICY)\b|ALTER\s+(?:TABLE|POLICY)\b|DROP\s+(?:TABLE|POLICY)\b|TRUNCATE\b|GRANT\b|REVOKE\b|COMMENT\s+ON\b|INSERT\s+INTO\b|UPDATE\b|DELETE\s+FROM\b|MERGE\s+INTO\b|COPY\b)/i
-    const dataStatements = statements.filter((statement) => /^(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM|MERGE\s+INTO|COPY)\b/i.test(statement))
-    for (const statement of statements) {
-      if (!supportedStatement.test(statement)) addError(errors, `${label} contains an unsupported SQL statement; manual review is required.`)
-    }
-    for (const statement of dataStatements) {
-      if (!/^(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM|MERGE\s+INTO|COPY)\s+"?marketplace"?\s*\./i.test(statement)) {
-        addError(errors, `${label} data-changing statements must explicitly target marketplace objects.`)
+    if (pending) {
+      const uncommented = stripComments(sql)
+      const withoutStrings = uncommented.replace(/'(?:''|[^'])*'/g, "''")
+      if (/\bpublic\b/i.test(withoutStrings)) {
+        addError(errors, `${label} contains a public-schema reference.`)
       }
-    }
-    const targetSchemas = new Set(audit.schemas)
-    if (dataStatements.length) targetSchemas.add('marketplace')
-    if (audit.targets.length + dataStatements.length === 0 || targetSchemas.size !== 1 || !targetSchemas.has('marketplace')) {
-      addError(errors, `${label} is not provably confined to the marketplace schema.`)
+      if (/\b(?:search_path|EXECUTE\s+format|DO\s+\$)/i.test(withoutStrings)) {
+        addError(errors, `${label} uses dynamic SQL or search_path behavior that cannot be safely scoped.`)
+      }
+      if (/\\[a-z]/i.test(withoutStrings)) addError(errors, `${label} contains a psql meta-command.`)
+      if (/\b(?:BEGIN|COMMIT|ROLLBACK)\b/i.test(withoutStrings)) addError(errors, `${label} contains transaction control; the executor manages its own transaction.`)
+      const audit = inspectMigration(filename, sql)
+      const statements = withoutStrings.split(';').map((statement) => statement.trim()).filter(Boolean)
+      const supportedStatement = /^(?:CREATE\s+(?:(?:UNIQUE\s+)?INDEX|TABLE|SCHEMA|POLICY)\b|ALTER\s+(?:TABLE|POLICY)\b|DROP\s+(?:TABLE|POLICY)\b|TRUNCATE\b|GRANT\b|REVOKE\b|COMMENT\s+ON\b|INSERT\s+INTO\b|UPDATE\b|DELETE\s+FROM\b|MERGE\s+INTO\b|COPY\b)/i
+      const dataStatements = statements.filter((statement) => /^(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM|MERGE\s+INTO|COPY)\b/i.test(statement))
+      for (const statement of statements) {
+        if (!supportedStatement.test(statement)) addError(errors, `${label} contains an unsupported SQL statement; manual review is required.`)
+      }
+      for (const statement of dataStatements) {
+        if (!/^(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM|MERGE\s+INTO|COPY)\s+"?marketplace"?\s*\./i.test(statement)) {
+          addError(errors, `${label} data-changing statements must explicitly target marketplace objects.`)
+        }
+      }
+      const targetSchemas = new Set(audit.schemas)
+      if (dataStatements.length) targetSchemas.add('marketplace')
+      if (audit.targets.length + dataStatements.length === 0 || targetSchemas.size !== 1 || !targetSchemas.has('marketplace')) {
+        addError(errors, `${label} is not provably confined to the marketplace schema.`)
+      }
     }
 
     validatedEntries.push({ ...entry, sql })

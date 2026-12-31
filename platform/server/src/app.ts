@@ -18,7 +18,7 @@ import { marketplaceSellerAuthRouter, marketplaceSellerDataRouter } from './modu
 import { rentalSellerRouter } from './modules/marketplace/rental-seller.js'
 import { submissionRouter } from './modules/marketplace/submission.js'
 import { marketplaceRouter } from './modules/marketplace/routes.js'
-import { matrixPlatformAuthRouter, matrixPlatformDataRouter } from './modules/matrix-platform.js'
+import { matrixPlatformAuthRouter, matrixPlatformDataRouter, matrixRouterProvisionRouter } from './modules/matrix-platform.js'
 import { paymentRouter } from './modules/payments/routes.js'
 import { rentalAdminRouter, rentalApplicationRouter } from './modules/marketplace/rental-applications.js'
 import { safeWorkerError, workerHealthSnapshot } from './workers/health.js'
@@ -104,7 +104,9 @@ app.use((request, response, next) => {
   const connectorRequest = request.path.startsWith('/api/v1/matrix/connector/')
     && Boolean(request.get('x-matrix-agent-id'))
     && (Boolean(request.get('x-matrix-agent-token')) || Boolean(request.get('x-matrix-pairing-code')))
-  if (connectorBootstrap || connectorRequest) return next()
+  const matrixDesktopAuth = request.path.startsWith('/api/v1/matrix/auth/')
+    && request.get('x-matrix-client') === 'matrix-network-connector'
+  if (connectorBootstrap || connectorRequest || matrixDesktopAuth) return next()
   const origin = request.get('Origin')?.trim() ?? ''
   const sameHostOrigin = `${request.protocol}://${request.get('Host')}`
   if (!allowedOrigins.has(origin) && origin !== sameHostOrigin) {
@@ -190,7 +192,17 @@ app.get('/health/ready', async (request, response) => {
         ('matrix_router_agents'), ('matrix_router_commands'), ('matrix_router_events'),
         ('matrix_worker_jobs'), ('matrix_worker_locks'), ('matrix_platform_admin_assignments'),
         ('matrix_captive_portals'), ('matrix_customer_devices'), ('matrix_access_activations'),
-        ('matrix_detection_scans'), ('matrix_detection_findings'), ('matrix_router_snapshots')
+        ('matrix_detection_scans'), ('matrix_detection_findings'), ('matrix_router_snapshots'),
+        ('matrix_account_2fa'), ('matrix_login_attempts'), ('matrix_password_reset_tokens'),
+        ('matrix_platform_expenses'), ('matrix_platform_invoices'), ('matrix_platform_leads'),
+        ('matrix_platform_ledger_entries'), ('matrix_platform_messages'), ('matrix_platform_payment_configs'),
+        ('matrix_platform_pppoe_accounts'), ('matrix_platform_referral_codes'),
+        ('matrix_platform_referral_rewards'), ('matrix_platform_referrals'),
+        ('matrix_platform_support_comments'), ('matrix_platform_support_tickets'),
+        ('matrix_platform_voucher_batches'), ('matrix_pppoe_events'), ('matrix_radius_nas'),
+        ('matrix_radius_sessions'), ('matrix_router_connection_sessions'), ('matrix_router_heartbeats'),
+        ('matrix_router_provisioning_attempts'), ('matrix_router_provisioning_tokens'),
+        ('matrix_router_sync_history'), ('radcheck'), ('radreply'), ('radusergroup')
       ), required_privileges(name, privilege) AS (VALUES
         ('marketplace_admin_invitations', 'SELECT'), ('marketplace_admin_invitations', 'INSERT'), ('marketplace_admin_invitations', 'UPDATE'),
         ('marketplace_admin_users', 'SELECT'), ('marketplace_admin_users', 'INSERT'), ('marketplace_admin_users', 'UPDATE'),
@@ -232,12 +244,44 @@ app.get('/health/ready', async (request, response) => {
         ('marketplace_shop_activation_tokens', 'SELECT'), ('marketplace_shop_activation_tokens', 'INSERT'), ('marketplace_shop_activation_tokens', 'UPDATE'),
         ('marketplace_shop_categories', 'SELECT'), ('marketplace_shop_categories', 'INSERT'), ('marketplace_shop_categories', 'UPDATE'),
         ('marketplace_shop_subscription_payments', 'SELECT'), ('marketplace_shop_subscription_payments', 'INSERT'), ('marketplace_shop_subscription_payments', 'UPDATE'),
-        ('marketplace_settings', 'SELECT'), ('marketplace_settings', 'INSERT'), ('marketplace_settings', 'UPDATE')
+        ('marketplace_settings', 'SELECT'), ('marketplace_settings', 'INSERT'), ('marketplace_settings', 'UPDATE'),
+        ('radcheck', 'SELECT'), ('radreply', 'SELECT'), ('radusergroup', 'SELECT')
         UNION ALL
-        SELECT name, privilege
-        FROM required_tables
-        CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE')) AS matrix_privileges(privilege)
-        WHERE name LIKE 'matrix_%'
+        SELECT table_name, privilege
+        FROM (VALUES
+          ('matrix_platform_accounts'), ('matrix_platform_sessions'), ('matrix_platform_businesses'),
+          ('matrix_platform_memberships'), ('matrix_platform_locations'), ('matrix_platform_routers'),
+          ('matrix_platform_hotspot_packages'), ('matrix_platform_customers'), ('matrix_platform_hotspot_sessions'),
+          ('matrix_platform_vouchers'), ('matrix_platform_payments'), ('matrix_platform_subscription_plans'),
+          ('matrix_platform_subscriptions'), ('matrix_platform_notifications'), ('matrix_platform_audit_logs'),
+          ('matrix_router_agents'), ('matrix_router_commands'), ('matrix_router_events'),
+          ('matrix_worker_jobs'), ('matrix_worker_locks'), ('matrix_platform_admin_assignments'),
+          ('matrix_captive_portals'), ('matrix_customer_devices'), ('matrix_access_activations'),
+          ('matrix_detection_scans'), ('matrix_detection_findings'), ('matrix_router_snapshots'),
+          ('matrix_platform_payment_configs'), ('matrix_platform_pppoe_accounts'),
+          ('matrix_account_2fa'), ('matrix_password_reset_tokens'), ('matrix_platform_leads'),
+          ('matrix_platform_expenses'), ('radcheck'), ('radreply'), ('radusergroup')
+        ) AS full_matrix_access(table_name)
+        CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE')) AS full_matrix_privileges(privilege)
+        UNION ALL
+        SELECT table_name, privilege
+        FROM (VALUES
+          ('matrix_platform_support_tickets'), ('matrix_platform_referral_codes'),
+          ('matrix_platform_referrals'), ('matrix_platform_referral_rewards'),
+          ('matrix_platform_messages'), ('matrix_radius_nas'), ('matrix_radius_sessions'),
+          ('matrix_router_connection_sessions'), ('matrix_router_provisioning_tokens')
+        ) AS matrix_update_access(table_name)
+        CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE')) AS matrix_update_privileges(privilege)
+        UNION ALL
+        SELECT table_name, privilege
+        FROM (VALUES
+          ('matrix_platform_support_comments'), ('matrix_platform_invoices'),
+          ('matrix_platform_ledger_entries'), ('matrix_platform_voucher_batches'),
+          ('matrix_pppoe_events'), ('matrix_login_attempts'),
+          ('matrix_router_provisioning_attempts'), ('matrix_router_heartbeats'),
+          ('matrix_router_sync_history')
+        ) AS matrix_append_access(table_name)
+        CROSS JOIN (VALUES ('SELECT'), ('INSERT')) AS matrix_append_privileges(privilege)
       )
       SELECT EXISTS (
         SELECT 1
@@ -279,6 +323,12 @@ app.get('/health/ready', async (request, response) => {
   }
 })
 
+app.use('/api/v1/store', (_request, response) => response.status(503).json({ data: {}, error: { code: 'STORE_SERVICE_UNAVAILABLE', message: 'The separate store service is not available in this MATRIX API process.' } }))
+app.use('/api/v1/products', (_request, response) => response.status(503).json({ data: [], error: { code: 'CATALOGUE_SERVICE_UNAVAILABLE', message: 'The separate catalogue service is not available in this MATRIX API process.' } }))
+app.use('/api/v1/marketplace', (request, response, next) => {
+  if (request.path === '' || request.path === '/') return response.status(503).json({ data: {}, error: { code: 'CATALOGUE_SERVICE_UNAVAILABLE', message: 'The separate catalogue service is not available in this MATRIX API process.' } })
+  return next()
+})
 app.use('/api/v1/marketplace', marketplaceRouter)
 app.use(marketplaceSecurityFeedRouter)
 app.use('/api/v1/marketplace', marketplaceSellerAuthRouter)
@@ -292,20 +342,10 @@ app.use('/api/v1/marketplace/payments', paymentRouter)
 app.use('/api/v1/admin/marketplace', marketplaceAdminRouter)
 app.use('/api/v1/admin/marketplace', marketplaceAdminDataRouter)
 app.use('/api/v1/admin/marketplace/matrix', matrixPlatformDataRouter)
+app.use('/api/router', matrixRouterProvisionRouter)
 app.use('/api/v1/marketplace', rentalApplicationRouter)
 app.use('/api/v1/admin/marketplace', rentalAdminRouter)
 app.use(publicSeoRouter)
-app.get('/MATRIX-Connector-1.0.0.msi', (_request, response, next) => {
-  const installer = fileURLToPath(new URL('../../dist/MATRIX-Connector-1.0.0.msi', import.meta.url))
-  if (!existsSync(installer)) {
-    response.status(404).json({ error: { code: 'CONNECTOR_INSTALLER_NOT_FOUND', message: 'The MATRIX Connector installer is not available in this deployment.' } })
-    return
-  }
-  response.setHeader('Content-Type', 'application/octet-stream')
-  response.setHeader('Content-Disposition', 'attachment; filename="MATRIX-Connector-1.0.0.msi"')
-  response.setHeader('Cache-Control', 'public, max-age=300')
-  response.sendFile(installer)
-})
 app.use('/api', (_request, response) => response.status(404).json({ error: { code: 'NOT_FOUND', message: 'The requested API resource was not found.' } }))
 const clientDist = fileURLToPath(new URL('../../dist', import.meta.url))
 if (existsSync(clientDist)) {
@@ -333,6 +373,10 @@ const errorHandler: ErrorRequestHandler = (error, request, response, _next) => {
   if (isRateLimitStorageUnavailable(error)) {
     console.error('MarketHub request rejected because shared rate-limit storage is unavailable.', { requestId: response.locals.requestId, routeGroup: request.path.startsWith('/api/v1/admin/') ? 'admin' : 'api' })
     response.status(503).json({ error: { code: 'RATE_LIMIT_UNAVAILABLE', message: 'Request protection is temporarily unavailable.' } })
+    return
+  }
+  if (error && typeof error === 'object' && 'type' in error && error.type === 'entity.parse.failed') {
+    response.status(400).json({ error: { code: 'INVALID_JSON', message: 'The request body must contain valid JSON.' } })
     return
   }
   if (error && typeof error === 'object' && 'type' in error && error.type === 'entity.too.large') {

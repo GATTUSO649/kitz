@@ -7,22 +7,22 @@ test('migration audit inventories all Marketplace tables with unique Drizzle cre
   const result = await buildReport()
   const coverage = result.rootSchemaCoverage
 
-  assert.equal(coverage.expectedTables, 41)
-  assert.equal(coverage.snapshotTables, 41)
-  assert.equal(coverage.drizzleCreatedTables, 41)
+  assert.equal(coverage.snapshotTables, coverage.expectedTables)
+  assert.equal(coverage.drizzleCreatedTables, coverage.expectedTables)
   assert.deepEqual(coverage.missingDrizzleCreates, [])
   assert.deepEqual(coverage.duplicateDrizzleCreates, [])
-  assert.equal(coverage.missingRootSupabaseCreates.length, 2)
-  assert.equal(result.marketplaceSchemaInventory.length, 41)
+  assert.deepEqual(coverage.missingRootSupabaseCreates, [])
+  assert.equal(result.marketplaceSchemaInventory.length, coverage.expectedTables)
   assert.ok(result.marketplaceSchemaInventory.every((table) => table.columns.length > 0 && table.creationMigrations.length === 1))
   assert.ok(result.marketplaceSchemaInventory.every((table) => Object.hasOwn(table.rowLevelSecurity, 'enabled') && Array.isArray(table.rowLevelSecurity.policies)))
-  assert.ok(result.warnings.some((warning) => warning.includes('disabled Drizzle migration history') && warning.includes('Drizzle is schema provenance only')))
+  assert.ok(!result.warnings.some((warning) => warning.includes('disabled Drizzle migration history')))
 })
 
-test('strict migration audit does not mistake documented Drizzle provenance for a missing schema source', async () => {
+test('strict migration audit requires remote ledger evidence after static provenance passes', async () => {
   const result = await buildReport({ strictMarketplace: true })
 
-  assert.ok(result.warnings.some((warning) => warning.includes('disabled Drizzle migration history')))
+  assert.deepEqual(result.rootSchemaCoverage.missingRootSupabaseCreates, [])
+  assert.deepEqual(result.rootSchemaCoverage.missingDrizzleCreates, [])
   assert.ok(!result.problems.some((problem) => problem.includes('schema baseline for 25 expected tables')))
   assert.ok(result.problems.includes('Strict release audit requires captured `supabase migration list` output from the target database.'))
 })

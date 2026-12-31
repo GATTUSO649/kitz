@@ -45,6 +45,7 @@ public sealed class MatrixOwnerAuthClient : IDisposable
             Timeout = TimeSpan.FromSeconds(15)
         };
         _httpClient.DefaultRequestHeaders.Add("x-matrix-client", "matrix-network-connector");
+        _httpClient.DefaultRequestHeaders.Add("Origin", "https://matrixx.co.ke");
     }
 
     public async Task<MatrixOwnerSession> LoginAsync(string email, string password, CancellationToken cancellationToken = default)

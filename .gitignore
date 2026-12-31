@@ -30,3 +30,8 @@ coverage
 
 .vercel
 .env*
+infra/freeradius/clients.conf
+infra/freeradius/sql.conf
+platform/scripts/probe-matrix-login.mjs
+platform/scripts/set-owner-password-test.mjs
+platform/marketplace-preflight-diagnostics/backups/

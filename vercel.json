@@ -121,6 +121,14 @@
       "destination": { "service": "marketplace_api" }
     },
     {
+      "source": "/api/v1/store",
+      "destination": { "service": "kitz_api" }
+    },
+    {
+      "source": "/api/v1/store/(.*)",
+      "destination": { "service": "kitz_api" }
+    },
+    {
       "source": "/api/(.*)",
       "destination": { "service": "kitz_api" }
     },

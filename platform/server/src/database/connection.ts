@@ -74,11 +74,8 @@ export function getMarketplaceDatabaseConfig(env: NodeJS.ProcessEnv = process.en
     if (marketplaceUrlTarget(sharedCustomerUrl) !== marketplaceUrlTarget(dedicatedMarketplaceUrl)) {
       throw new Error('DATABASE_URL and MARKETPLACE_DATABASE_URL must target the same customer database.')
     }
-    if (decodeURIComponent(sharedUrl.username) !== decodeURIComponent(dedicatedUrl.username)) {
-      throw new Error('DATABASE_URL and MARKETPLACE_DATABASE_URL must use the same approved runtime database login.')
-    }
   }
-  let connectionString = sharedCustomerUrl ?? dedicatedMarketplaceUrl
+  let connectionString = dedicatedMarketplaceUrl ?? sharedCustomerUrl
   if (!connectionString) {
     if (env.NODE_ENV === 'production') throw new Error('DATABASE_URL is required in production (MARKETPLACE_DATABASE_URL is a transition fallback).')
     return null

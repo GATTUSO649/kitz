@@ -255,6 +255,46 @@ public static class RouterOsCommands
         return new[] { "/system/backup/load", $"=name={name}" };
     }
 
+    public static string[] AddSelfSignedCertificate(string name, string commonName, string ipAddress, int daysValid)
+    {
+        ValidateText(name, nameof(name), 64, required: true);
+        ValidateText(commonName, nameof(commonName), 128, required: true);
+        if (!IPAddress.TryParse(ipAddress, out var address) || address.AddressFamily != AddressFamily.InterNetwork)
+            throw new ArgumentException("Certificate IP SAN must be a valid IPv4 address.", nameof(ipAddress));
+        if (daysValid is < 1 or > 3650) throw new ArgumentOutOfRangeException(nameof(daysValid));
+        return new[]
+        {
+            "/certificate/add",
+            $"=name={name}",
+            $"=common-name={commonName}",
+            $"=subject-alt-name=IP:{address}",
+            "=key-usage=tls-server",
+            "=key-size=2048",
+            $"=days-valid={daysValid}"
+        };
+    }
+
+    public static string[] SignCertificate(string name)
+    {
+        ValidateText(name, nameof(name), 64, required: true);
+        return new[] { "/certificate/sign", $"=name={name}" };
+    }
+
+    public static string[] SetApiSslService(string routerItemId, string certificateName, string allowedAddress, bool disabled)
+    {
+        ValidateRouterItemId(routerItemId);
+        ValidateText(certificateName, nameof(certificateName), 64, required: true);
+        ValidateText(allowedAddress, nameof(allowedAddress), 128, required: true);
+        return new[]
+        {
+            "/ip/service/set",
+            $"=.id={routerItemId}",
+            $"=certificate={certificateName}",
+            $"=allowed-address={allowedAddress}",
+            disabled ? "=disabled=yes" : "=disabled=no"
+        };
+    }
+
     public static string[] RebootRouter()
     {
         return new[] { "/system/reboot" };

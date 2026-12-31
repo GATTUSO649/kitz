@@ -141,6 +141,27 @@
       "when": 1797760548220,
       "tag": "0019_daffy_bucky",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798727520762,
+      "tag": "0020_gray_hiroim",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798730839478,
+      "tag": "0021_stormy_marvel_boy",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798730910089,
+      "tag": "0022_slippery_swarm",
+      "breakpoints": true
     }
   ]
 }

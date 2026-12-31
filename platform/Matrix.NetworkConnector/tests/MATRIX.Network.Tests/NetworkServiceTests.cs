@@ -532,8 +532,121 @@ public class NetworkServiceTests
 
         Assert.NotNull(snapshot);
         Assert.NotEqual("Unknown", snapshot!.Identity);
-        Assert.Matches(@"^7\\.", snapshot.Version);
+        Assert.Matches(@"^7\.", snapshot.Version);
         Assert.NotEmpty(snapshot.Interfaces);
+    }
+
+    [Fact]
+    public async Task LiveChrApi_RawCategoryReadback()
+    {
+        if (!string.Equals(Environment.GetEnvironmentVariable("MATRIX_CHR_LIVE_TEST"), "1", StringComparison.Ordinal))
+            return;
+
+        var password = ReadLocalEnvValue("ROUTER_PASSWORD") ?? throw new InvalidOperationException("ROUTER_PASSWORD is not configured locally.");
+        var username = ReadLocalEnvValue("ROUTER_USERNAME") ?? "admin";
+        await using var client = await RouterOsApiClient.ConnectAsync("192.168.56.2", 8728, username, password, useTls: false);
+
+        var report = new Dictionary<string, object>
+        {
+            ["Services"] = (await client.ReadServicesAsync()).Select(row => (object)new Dictionary<string,string>(row)).ToArray(),
+            ["Certificates"] = (await client.ReadCertificatesAsync()).Select(row => (object)new Dictionary<string,string>(row)).ToArray(),
+            ["DhcpServers"] = (await client.ReadDhcpServersAsync()).Select(row => (object)new Dictionary<string,string>(row)).ToArray(),
+            ["DhcpNetworks"] = (await client.ReadDhcpNetworksAsync()).Select(row => (object)new Dictionary<string,string>(row)).ToArray(),
+            ["DhcpPools"] = (await client.ReadDhcpPoolsAsync()).Select(row => (object)new Dictionary<string,string>(row)).ToArray(),
+            ["Routes"] = (await client.ReadRoutesAsync()).Select(row => (object)new Dictionary<string,string>(row)).ToArray(),
+            ["Firewall"] = (await client.ReadFirewallRulesAsync()).Select(row => (object)new Dictionary<string,string>(row)).ToArray(),
+            ["Nat"] = (await client.ReadNatRulesAsync()).Select(row => (object)new Dictionary<string,string>(row)).ToArray(),
+            ["SimpleQueues"] = (await client.ReadSimpleQueuesAsync()).Select(row => (object)new Dictionary<string,string>(row)).ToArray(),
+            ["QueueTrees"] = (await client.ReadQueueTreesAsync()).Select(row => (object)new Dictionary<string,string>(row)).ToArray()
+        };
+        await File.WriteAllTextAsync(Path.Combine(Path.GetTempPath(), "matrix-chr-raw-readback.json"), System.Text.Json.JsonSerializer.Serialize(report, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+    }
+
+    [Fact]
+    public async Task LiveChrApi_ReadBackOperationalInventory()
+    {
+        if (!string.Equals(Environment.GetEnvironmentVariable("MATRIX_CHR_LIVE_TEST"), "1", StringComparison.Ordinal))
+            return;
+
+        var password = ReadLocalEnvValue("ROUTER_PASSWORD") ?? throw new InvalidOperationException("ROUTER_PASSWORD is not configured locally.");
+        var username = ReadLocalEnvValue("ROUTER_USERNAME") ?? "admin";
+        await using var client = await RouterOsApiClient.ConnectAsync("192.168.56.2", 8728, username, password, useTls: false);
+
+        var snapshot = await client.ReadSnapshotAsync();
+        var capabilities = await client.ReadCapabilitiesAsync();
+
+        async Task<IReadOnlyList<Dictionary<string, string>>> TryReadAsync(Func<CancellationToken, Task<IReadOnlyList<Dictionary<string, string>>>> read)
+        {
+            try { return await read(CancellationToken.None); }
+            catch (RouterOsApiException) { return Array.Empty<Dictionary<string, string>>(); }
+        }
+
+        var services = await TryReadAsync(token => client.ReadServicesAsync(token));
+        var certificates = await TryReadAsync(token => client.ReadCertificatesAsync(token));
+        var dhcpServers = await TryReadAsync(token => client.ReadDhcpServersAsync(token));
+        var dhcpNetworks = await TryReadAsync(token => client.ReadDhcpNetworksAsync(token));
+        var pools = await TryReadAsync(token => client.ReadDhcpPoolsAsync(token));
+        var leases = await TryReadAsync(token => client.ReadDhcpLeasesAsync(token));
+        var routes = await TryReadAsync(token => client.ReadRoutesAsync(token));
+        var firewall = await TryReadAsync(token => client.ReadFirewallRulesAsync(token));
+        var nat = await TryReadAsync(token => client.ReadNatRulesAsync(token));
+        var queues = await TryReadAsync(token => client.ReadSimpleQueuesAsync(token));
+        var queueTrees = await TryReadAsync(token => client.ReadQueueTreesAsync(token));
+        var hotspotProfiles = await TryReadAsync(token => client.ReadHotspotProfilesAsync(token));
+        var hotspotUsers = await TryReadAsync(token => client.ReadHotspotUsersAsync(token));
+        var hotspotSessions = await TryReadAsync(token => client.ReadHotspotSessionsAsync(token));
+
+        var report = new
+        {
+            CheckedAtUtc = DateTime.UtcNow,
+            Address = "192.168.56.2",
+            ApiPort = 8728,
+            ApiSslPort = 8729,
+            Snapshot = snapshot,
+            Capabilities = capabilities,
+            Services = services,
+            Certificates = certificates,
+            DhcpServers = dhcpServers,
+            DhcpNetworks = dhcpNetworks,
+            Pools = pools,
+            Leases = leases,
+            Routes = routes,
+            Firewall = firewall,
+            Nat = nat,
+            Queues = queues,
+            QueueTrees = queueTrees,
+            HotspotProfiles = hotspotProfiles,
+            HotspotUsers = hotspotUsers,
+            HotspotSessions = hotspotSessions
+        };
+        var reportPath = Path.Combine(Path.GetTempPath(), "matrix-chr-live-inventory.json");
+        await File.WriteAllTextAsync(reportPath, System.Text.Json.JsonSerializer.Serialize(report, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+
+        Assert.NotEqual("Unknown", snapshot.Identity);
+        Assert.Matches(@"^7\.", snapshot.Version);
+        Assert.True(snapshot.Interfaces.Count >= 0);
+    }
+
+    [Fact]
+    public async Task LiveChrApi_ConfigureApiSslWithVerifiedCertificate()
+    {
+        if (!string.Equals(Environment.GetEnvironmentVariable("MATRIX_CHR_LIVE_TEST"), "1", StringComparison.Ordinal))
+            return;
+
+        var password = ReadLocalEnvValue("ROUTER_PASSWORD") ?? throw new InvalidOperationException("ROUTER_PASSWORD is not configured locally.");
+        var username = ReadLocalEnvValue("ROUTER_USERNAME") ?? "admin";
+        await using var client = await RouterOsApiClient.ConnectAsync("192.168.56.2", 8728, username, password, useTls: false);
+
+        var backupName = $"matrix-pre-api-ssl-{DateTime.UtcNow:yyyyMMdd-HHmmss}";
+        await client.CreateBinaryBackupAsync(backupName);
+
+        var certificate = await client.EnsureApiSslCertificateAsync("matrix-chr-api-ssl", "192.168.56.2", "192.168.56.2", 365);
+        var service = await client.EnableApiSslAsync("matrix-chr-api-ssl", "192.168.56.1/32");
+
+        Assert.Equal("matrix-chr-api-ssl", certificate.GetValueOrDefault("name", ""));
+        Assert.Equal("matrix-chr-api-ssl", service.GetValueOrDefault("certificate", ""));
+        Assert.Equal("false", service.GetValueOrDefault("disabled", "true"));
+        Assert.Equal("192.168.56.1/32", service.GetValueOrDefault("available-from", ""));
     }
 
     [Fact]

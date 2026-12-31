@@ -2,6 +2,8 @@
 
 KitCulture is a React/TypeScript storefront with an Express API and a Drizzle/PostgreSQL runtime. The current implementation is an early foundation, not a production-ready commerce platform.
 
+The native Windows MATRIX Network Connector is maintained in [platform/Matrix.NetworkConnector](./platform/Matrix.NetworkConnector). It is a separate .NET 8 WPF application and is not part of the Vite/Vercel web build.
+
 > **Production status:** The active server runtime uses Supabase PostgreSQL. Read-only verification on 2026-11-05 found 62 public tables, rows in customer/order/payment tables, and 11 applied Supabase migrations. Data provenance and source reconciliation are unverified; do not assume these records are production-imported or demo data, and do not clean them up. See [the production-readiness report](./docs/production-readiness-report-2026-11-05.md) and [Supabase status](./docs/supabase-postgresql.md) before deployment or database operations.
 
 ## Implemented

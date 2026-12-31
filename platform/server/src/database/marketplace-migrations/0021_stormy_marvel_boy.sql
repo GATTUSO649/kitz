@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "matrix_platform_referrals_business_id_uq" ON "marketplace"."matrix_platform_referrals" USING btree ("business_id","id");

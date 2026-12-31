@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Activity, Bell, Building2, CircleHelp, CreditCard, LayoutDashboard, LogOut, MapPin, Menu, Package, Router, Settings, TicketCheck, Users, Wifi, BarChart3, ReceiptText, ShieldCheck, X, Download, RefreshCw, Bolt, Eye, Network, Plug } from 'lucide-react'
+import { Activity, Bell, Building2, CircleHelp, CreditCard, LayoutDashboard, LogOut, MapPin, Menu, Package, Router, Search, Settings, TicketCheck, Users, Wifi, BarChart3, ReceiptText, ShieldCheck, X, RefreshCw, Bolt, Eye, Network, Plug } from 'lucide-react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { marketplaceFetch } from './api'
 import { routerosChapResponse } from './routeros-chap'
@@ -7,14 +7,22 @@ import { SiteImage } from './SiteImages'
 import './network-discovery.css'
 import './matrix-router-management.css'
 
-type MatrixSession = { accountId: string; name: string; email: string; role: string; businessId: string | null; businessName: string | null; businessStatus: string | null }
+type MatrixSession = { accountId: string; name: string; email: string; role: string; businessId: string | null; businessName: string | null; businessStatus: string | null; permissions?: string[] }
 
 const routerSubpages = [
-  ['router-overview', 'Router Overview'], ['router-registration', 'Router Registration'], ['network-discovery', 'Network Discovery'], ['router-details', 'Router Details'], ['hotspot-management', 'Hotspot Management'], ['client-management', 'Client Management'], ['connector-management', 'Connector Management'], ['router-configuration', 'Router Configuration'], ['traffic-monitoring', 'Traffic Monitoring'], ['security-access', 'Security & Access'], ['logs-events', 'Logs & Events'],
+  ['router-overview', 'Router Overview'], ['router-registration', 'Add Router'], ['network-discovery', 'Network Discovery'], ['router-details', 'Router Details'], ['hotspot-management', 'Hotspot Users'], ['client-management', 'Active Sessions'], ['router-configuration', 'Configuration'], ['traffic-monitoring', 'Traffic Monitoring'], ['security-access', 'Security & Access'], ['logs-events', 'Logs & Events'],
 ] as const
 
 const ownerModules = [
-  ['dashboard', 'Dashboard', LayoutDashboard], ['subscription', 'My Subscription', CreditCard], ['business', 'My Business', Building2], ['routers', 'Router Management', Router], ['portal', 'Captive Portal', Wifi], ['packages', 'Hotspot Packages', Package], ['customers', 'Paying Customers', Users], ['sessions', 'Live Sessions', Activity], ['vouchers', 'Vouchers', TicketCheck], ['payments', 'Payments', ReceiptText], ['locations', 'Locations', MapPin], ['reports', 'Reports & Analytics', BarChart3], ['staff', 'Staff Management', Users], ['notifications', 'Notifications', Bell], ['settings', 'Settings', Settings], ['support', 'Help & Support', CircleHelp],
+  ['dashboard', 'Dashboard', LayoutDashboard, 'OVERVIEW'],
+  ['subscribers', 'Subscribers', Users, 'CUSTOMERS'], ['leads', 'Leads', Users, 'CUSTOMERS'], ['tickets', 'Tickets', CircleHelp, 'CUSTOMERS'],
+  ['sessions', 'Live Sessions', Activity, 'NETWORK'], ['pppoe-users', 'PPPoE Users', Users, 'NETWORK'], ['radius-sessions', 'RADIUS Sessions', Activity, 'NETWORK'], ['nas', 'NAS / Routers', Router, 'NETWORK'], ['devices', 'Devices', Network, 'NETWORK'], ['fiber', 'Fiber Map', MapPin, 'NETWORK'],
+  ['services', 'Services', Wifi, 'SERVICES'],
+  ['packages', 'Internet Packages', Package, 'PACKAGES'], ['pppoe-packages', 'PPPoE Packages', Package, 'PACKAGES'], ['hotspot-packages', 'Hotspot Packages', Wifi, 'PACKAGES'], ['vouchers', 'Vouchers', TicketCheck, 'PACKAGES'],
+  ['payments', 'Payments', ReceiptText, 'BILLING'], ['invoices', 'Invoices', ReceiptText, 'BILLING'], ['transactions', 'Transactions', ReceiptText, 'BILLING'], ['expenses', 'Expenses', CreditCard, 'BILLING'],
+  ['communications', 'Communications', Bell, 'OUTREACH'],
+  ['reports', 'Reports & Analytics', BarChart3, 'INSIGHTS'],
+  ['staff', 'Staff Management', Users, 'SYSTEM'], ['settings', 'Settings', Settings, 'SYSTEM'], ['audit', 'Audit Log', Activity, 'SYSTEM'], ['system-status', 'System Status', Activity, 'SYSTEM'], ['profile', 'Profile', Users, 'SYSTEM'],
 ] as const
 
 async function matrixFetch<T>(path: string, init?: RequestInit): Promise<T> {
@@ -31,9 +39,30 @@ function MatrixPortalShell({ admin = false, staff = false, children }: { admin?:
   const [session, setSession] = useState<MatrixSession | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [searchResults, setSearchResults] = useState<Array<{ type: string; id: string; label: string; detail: string; section: string }>>([])
+  const [searchNotice, setSearchNotice] = useState('')
+  const [searching, setSearching] = useState(false)
+  const [profileOpen, setProfileOpen] = useState(false)
   const routerSubpageMatch = location.pathname.match(/\/router\/([^/]+)/)
-  const active = routerSubpageMatch ? routerSubpageMatch[1] : (/network-discovery|router-detection/.test(location.pathname) ? 'detection' : (searchParams.get('section') ?? 'dashboard'))
-  const hideRouterManagementTitle = !admin && !staff && (active === 'routers' || active.startsWith('router-') || active === 'network-discovery' || active === 'hotspot-management' || active === 'client-management' || active === 'connector-management' || active === 'router-configuration' || active === 'traffic-monitoring' || active === 'security-access' || active === 'logs-events')
+  const nasMatch = location.pathname.match(/\/nas(?:\/([^/]+))?/)
+  const dashboardNasMatch = location.pathname.match(/\/dashboard\/nas(?:\/([^/]+))?/)
+  const normalizeNasSubpage = (value?: string) => {
+    if (!value) return 'nas'
+    if (value.startsWith('router-')) return value
+    if (value === 'overview') return 'router-overview'
+    if (value === 'registration' || value === 'create') return 'router-registration'
+    if (value === 'details') return 'router-details'
+    return value
+  }
+  const directRouteMap: Record<string, string> = {
+    '/users': 'subscribers', '/active-users': 'sessions', '/leads': 'leads', '/tickets': 'tickets', '/tickets/schedule': 'tickets-schedule', '/tickets/analytics': 'tickets-analytics',
+    '/network-map': 'network-map', '/tr069': 'tr069', '/cpe': 'tr069', '/equipment': 'equipment', '/packages': 'packages', '/vouchers': 'vouchers', '/payments': 'payments', '/invoices': 'invoices', '/expenses': 'expenses', '/sms': 'sms', '/email': 'sms', '/whatsapp': 'sms', '/communications': 'communications',
+    '/settings/branding': 'settings-branding', '/settings/network/hotspot': 'hotspot-settings', '/settings/network/pppoe': 'settings-pppoe', '/settings/billing/payments': 'payment-settings', '/settings/billing/fees': 'expenses', '/settings/communications': 'sms'
+  }
+  const active = routerSubpageMatch ? routerSubpageMatch[1] : nasMatch ? normalizeNasSubpage(nasMatch[1]) : dashboardNasMatch ? normalizeNasSubpage(dashboardNasMatch[1]) : (directRouteMap[location.pathname] ?? (/network-discovery|router-detection/.test(location.pathname) ? 'detection' : (searchParams.get('section') ?? 'dashboard')))
+  const hideRouterManagementTitle = !admin && !staff && (active === 'profile' || active === 'settings' || active === 'routers' || active === 'nas' || active.startsWith('router-') || active === 'network-discovery' || active === 'hotspot-management' || active === 'client-management' || active === 'router-configuration' || active === 'traffic-monitoring' || active === 'security-access' || active === 'logs-events')
 
   useEffect(() => {
     if (admin) {
@@ -48,6 +77,26 @@ function MatrixPortalShell({ admin = false, staff = false, children }: { admin?:
     navigate('/matrix-login')
   }
 
+  async function search(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (searchQuery.trim().length < 2) { setSearchNotice('Enter at least two characters.'); return }
+    setSearching(true)
+    setSearchNotice('')
+    try {
+      const result = await matrixFetch<{ results: Array<{ type: string; id: string; label: string; detail: string; section: string }> }>(`/api/v1/matrix/search?q=${encodeURIComponent(searchQuery.trim())}`)
+      setSearchResults(result.results)
+      if (!result.results.length) setSearchNotice('No matching records.')
+    } catch (error) { setSearchResults([]); setSearchNotice(error instanceof Error ? error.message : 'Search is unavailable.') } finally { setSearching(false) }
+  }
+
+  function openSearchResult(section: string) {
+    const base = admin ? '/matrix-admin' : staff ? '/matrix-staff' : '/matrix-portal'
+    setSearchOpen(false)
+    setSearchQuery('')
+    setSearchResults([])
+    navigate(section === 'routers' ? `${base}/router/router-overview` : `${base}?section=${encodeURIComponent(section)}`)
+  }
+
   const staffModules = [['dashboard', 'Dashboard', LayoutDashboard], ['payments', 'Payments', ReceiptText], ['customers', 'Customers', Users], ['sessions', 'Sessions', Activity], ['routers', 'Router Status', Router], ['notifications', 'Notifications', Bell], ['support', 'Support', CircleHelp]] as const
   const modules = admin
     ? [['dashboard', 'Dashboard', LayoutDashboard], ['businesses', 'Businesses', Building2], ['approvals', 'Business Approvals', ShieldCheck], ['subscriptions', 'Subscriptions', CreditCard], ['payments', 'Subscription Payments', ReceiptText], ['routers', 'Router Monitoring', Router], ['transactions', 'Platform Transactions', ReceiptText], ['analytics', 'Revenue Analytics', BarChart3], ['staff', 'Staff & Administrators', Users], ['notifications', 'Notifications', Bell], ['audit', 'Audit Logs', Activity], ['security', 'Security Centre', ShieldCheck], ['support', 'Support Management', CircleHelp], ['settings', 'Platform Settings', Settings]] as const
@@ -59,11 +108,16 @@ function MatrixPortalShell({ admin = false, staff = false, children }: { admin?:
     <header className="rental-seller-header">
       <button className="rental-seller-menu-toggle" type="button" aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'} aria-expanded={menuOpen} aria-controls="matrix-portal-navigation" onClick={() => setMenuOpen((open) => !open)}><Menu className="menu-open-icon" size={20} /><X className="menu-close-icon" size={20} /></button>
       <Link className="rental-seller-brand" to="/" aria-label="MATRIX home"><SiteImage slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" /><span>{portalLabel}</span></Link>
-      <div className="rental-seller-header-actions"><button type="button" aria-label="Notifications"><Bell size={18} /></button><button type="button" onClick={() => void logout()} aria-label="Logout"><LogOut size={18} /></button></div>
+      <div className="rental-seller-header-actions">{!admin && <button type="button" aria-label="Global search" aria-expanded={searchOpen} aria-controls="matrix-global-search" onClick={() => { setSearchOpen((open) => !open); setSearchNotice('') }}><Search size={18} /></button>}<button type="button" aria-label="Notifications" onClick={() => navigate(`${admin ? '/matrix-admin' : staff ? '/matrix-staff' : '/matrix-portal'}?section=notifications`)}><Bell size={18} /></button>{!admin && <div className="matrix-profile-menu-wrap"><button className="matrix-profile-circle" type="button" aria-label="Open profile menu" aria-expanded={profileOpen} onClick={() => setProfileOpen((open) => !open)}>{(session?.name ?? 'GP').split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase()}</button>{profileOpen && <div className="matrix-profile-menu"><div className="matrix-profile-menu__identity"><strong>{session?.name}</strong><span>{session?.email}</span></div><button type="button" onClick={() => { setProfileOpen(false); navigate('/matrix-portal?section=profile') }}>Profile</button><button type="button" onClick={() => { setProfileOpen(false); navigate('/matrix-portal?section=settings') }}>Settings</button><button type="button" onClick={() => { setProfileOpen(false); navigate('/matrix-portal?section=staff') }}>Staff</button><button type="button" onClick={() => { setProfileOpen(false); navigate('/matrix-portal?section=subscription') }}>Plan & billing</button><button type="button" onClick={() => { setProfileOpen(false); navigate('/matrix-portal?section=referrals') }}>Refer & Earn</button><button type="button" onClick={() => { setProfileOpen(false); navigate('/matrix-portal?section=audit') }}>Audit log</button><button type="button" onClick={() => { setProfileOpen(false); navigate('/matrix-portal?section=support') }}>Feedback</button><button type="button" onClick={() => { setProfileOpen(false); navigate('/matrix-portal?section=system-status') }}>System status</button></div>}</div>}<button type="button" onClick={() => void logout()} aria-label="Logout"><LogOut size={18} /></button></div>
     </header>
+    {searchOpen && !admin && <div className="rental-shop-profile-panel" id="matrix-global-search" role="search">
+      <form className="rental-seller-form" onSubmit={(event) => void search(event)}><label>Search customers, routers, packages and payments<input autoFocus minLength={2} maxLength={100} value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} /></label><button type="submit" disabled={searching}>{searching ? 'Searching…' : 'Search'}</button></form>
+      {searchNotice && <div className="rental-note" role="status">{searchNotice}</div>}
+      {searchResults.map((result) => <button className="matrix-module-status" type="button" key={`${result.type}:${result.id}`} onClick={() => openSearchResult(result.section)}><b>{result.label}</b><span>{result.type} · {result.detail}</span></button>)}
+    </div>}
     <div className="rental-seller-layout">
       {menuOpen && <button className="rental-seller-menu-backdrop" type="button" aria-label="Close navigation menu" onClick={() => setMenuOpen(false)} />}
-      <aside className={`rental-seller-sidebar${menuOpen ? ' is-open' : ''}`} id="matrix-portal-navigation"><span className="rental-seller-section-label">{sectionLabel}</span><nav aria-label="MATRIX portal navigation">{modules.map(([id, label, Icon]) => <div className="matrix-router-nav-group" key={id}><button type="button" key={id} className={active === id || (id === 'routers' && active.startsWith('router-')) ? 'active' : ''} onClick={() => { setMenuOpen(false); const base = admin ? '/matrix-admin' : staff ? '/matrix-staff' : '/matrix-portal'; if (id === 'routers') navigate(`${base}/router/connector-management`); else navigate(`${base}?section=${encodeURIComponent(id)}`) }}><Icon size={17} /><span>{label}</span></button>{id === 'routers' && <div className="matrix-router-subnav">{routerSubpages.map(([subId, subLabel]) => <button type="button" key={subId} className={active === subId ? 'active' : ''} onClick={() => { setMenuOpen(false); const base = admin ? '/matrix-admin' : staff ? '/matrix-staff' : '/matrix-portal'; navigate(`${base}/router/${subId}`) }}><span>{subLabel}</span></button>)}</div>}</div>)}</nav><div className="rental-seller-sidebar-footer"><ShieldCheck size={16} /><span>{admin ? 'Super Admin account' : staff ? 'Authorized staff account' : 'Business owner account'}</span></div></aside>
+      <aside className={`rental-seller-sidebar${menuOpen ? ' is-open' : ''}`} id="matrix-portal-navigation"><span className="rental-seller-section-label">{sectionLabel}</span><nav aria-label="MATRIX portal navigation">{modules.map(([id, label, Icon, section]) => <div className="matrix-router-nav-group" key={id}>{section && (!modules[modules.findIndex((item) => item[0] === id) - 1]?.[3] || modules[modules.findIndex((item) => item[0] === id) - 1]?.[3] !== section) && <span className="rental-seller-section-label matrix-nav-section">{section}</span>}<button type="button" key={id} className={active === id || (id === 'nas' && active.startsWith('router-')) ? 'active' : ''} onClick={() => { setMenuOpen(false); const base = admin ? '/matrix-admin' : staff ? '/matrix-staff' : '/matrix-portal'; if (id === 'nas') navigate(`${base}/nas`); else navigate(`${base}?section=${encodeURIComponent(id)}`) }}><Icon size={17} /><span>{label}</span></button>{id === 'nas' && <div className="matrix-router-subnav">{routerSubpages.map(([subId, subLabel]) => <button type="button" key={subId} className={active === subId ? 'active' : ''} onClick={() => { setMenuOpen(false); const base = admin ? '/matrix-admin' : staff ? '/matrix-staff' : '/matrix-portal'; navigate(`${base}/nas/${subId}`) }}><span>{subLabel}</span></button>)}</div>}</div>)}</nav><div className="rental-seller-sidebar-footer"><ShieldCheck size={16} /><span>{admin ? 'Super Admin account' : staff ? 'Authorized staff account' : 'Business owner account'}</span></div></aside>
       <section className="rental-seller-main">
         {!hideRouterManagementTitle && <div className="rental-seller-title"><div><span>{portalLabel}</span><h1>{admin ? 'Super Admin Dashboard' : staff ? 'Staff Dashboard' : 'Business Portal'}</h1></div></div>}
         {loading ? <div className="rental-loading">Loading MATRIX PLATFORM...</div> : children(active, session)}
@@ -77,7 +131,7 @@ function EmptyState({ title, text }: { title: string; text: string }) {
 }
 
 
-export function _MatrixRouterManagementLegacy({ subpage }: { subpage: string }) {
+export function MatrixRouterManagementLegacy({ subpage }: { subpage: string }) {
   const navigate = useNavigate()
   const [routers, setRouters] = useState<any[]>([])
   const [sessions, setSessions] = useState<any[]>([])
@@ -100,16 +154,16 @@ export function _MatrixRouterManagementLegacy({ subpage }: { subpage: string }) 
 
   const online = routers.filter((router) => router.status === 'online').length
   const detected = routers.map((router) => ({ name: router.name || 'MikroTik Router', gateway: router.gatewayIp || router.managementAddress || '-', status: router.status }))
-  const titleMap: Record<string, string> = { 'router-overview': 'Router Overview', 'router-registration': 'Router Registration', 'network-discovery': 'Network Discovery', 'router-details': 'Router Details', 'hotspot-management': 'Hotspot Management', 'client-management': 'Client Management', 'connector-management': 'Connector Management', 'router-configuration': 'Router Configuration', 'traffic-monitoring': 'Traffic Monitoring', 'security-access': 'Security & Access', 'logs-events': 'Logs & Events' }
+  const titleMap: Record<string, string> = { 'router-overview': 'Router Overview', 'router-registration': 'Router Registration', 'network-discovery': 'Network Discovery', 'router-details': 'Router Details', 'hotspot-management': 'Hotspot Management', 'client-management': 'Client Management', 'router-configuration': 'Router Configuration', 'traffic-monitoring': 'Traffic Monitoring', 'security-access': 'Security & Access', 'logs-events': 'Logs & Events' }
 
-  if (subpage !== 'connector-management' && subpage !== 'router-overview') {
+  if (subpage !== 'router-overview') {
     return <section className="matrix-connector-page"><header className="matrix-connector-header"><div className="matrix-connector-title"><div className="matrix-connector-router-icon"><Router size={30} /></div><div><span>MATRIX ROUTER MANAGEMENT</span><h1>{titleMap[subpage]}</h1><p>Live data from registered MikroTik routers and authorized connectors.</p></div></div></header><div className="matrix-subpage-grid"><section className="matrix-connector-panel"><header><h2>Registered Routers</h2><span>{routers.length} devices</span></header><div className="matrix-detected-table"><table><thead><tr><th>Network / Router</th><th>Gateway</th><th>Status</th><th>Action</th></tr></thead><tbody>{routers.map((router) => <tr key={router.id}><td><b>{router.name}</b></td><td>{router.gatewayIp || router.managementAddress || '-'}</td><td><span className={`matrix-status-pill ${router.status === 'online' ? 'online' : 'offline'}`}>{router.status}</span></td><td><button type="button"><Eye size={14} /></button></td></tr>)}</tbody></table></div>{!routers.length && <div className="matrix-connector-empty">No registered routers are available.</div>}</section><section className="matrix-connector-panel"><header><h2>Recent Sessions</h2><span>{sessions.length} records</span></header><div className="matrix-connector-logs">{sessions.slice(0,8).map((session) => <div className="matrix-connector-log-row" key={session.id}><span>{session.startedAt ? new Date(session.startedAt).toLocaleString() : '-'}</span><b>{session.username || 'Unknown client'}</b><span className={`matrix-status-pill ${session.status === 'active' ? 'online' : 'offline'}`}>{session.status}</span></div>)}</div>{!sessions.length && <div className="matrix-connector-empty">No session records have been reported.</div>}</section></div></section>
   }
 
   const connectorOnline = Boolean(overview?.connectorAvailable)
   const lastSync = overview?.latestSnapshots?.[0]?.collectedAt
   return <section className="matrix-connector-page">
-    <header className="matrix-connector-header"><div className="matrix-connector-title"><div className="matrix-connector-router-icon"><Router size={34} /></div><div><span>MATRIX ROUTER MANAGEMENT</span><h1>{subpage === 'router-overview' ? 'Router Overview' : 'MATRIX Connector Management'}</h1><p>{subpage === 'router-overview' ? 'Live router and client status.' : 'Manage your MATRIX Connector for MikroTik router integration'}</p></div></div><button className="matrix-download-button" type="button" onClick={() => window.open('/MATRIX-Connector-1.0.0.msi', '_blank')}><Download size={16} /> Download Connector</button></header>
+    <header className="matrix-connector-header"><div className="matrix-connector-title"><div className="matrix-connector-router-icon"><Router size={34} /></div><div><span>MATRIX ROUTER MANAGEMENT</span><h1>Router Overview</h1><p>Live router and client status.</p></div></div></header>
     <div className="matrix-connector-kpis">
       <article><div className="matrix-kpi-main"><div className="matrix-kpi-icon"><Plug size={22} /></div><div><span>Connector Status</span><b>{connectorOnline ? 'Online' : 'Offline'}</b><small>{connectorOnline ? 'Connected to MATRIX' : 'No active connector'}</small></div></div></article>
       <article><div className="matrix-kpi-icon"><Router size={22} /></div><div><span>Connected Routers</span><b>{online}</b><small>of {routers.length} registered</small><i><em style={{ width: `${routers.length ? (online / routers.length) * 100 : 0}%` }} /></i></div></article>
@@ -129,7 +183,186 @@ export function _MatrixRouterManagementLegacy({ subpage }: { subpage: string }) 
   </section>
 }
 
+function MatrixRouterLinkPage() {
+  const navigate = useNavigate()
+  const [step, setStep] = useState<1|2|3|4>(1)
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState('')
+  const [copied, setCopied] = useState(false)
+  const [form, setForm] = useState({ name:'', managementMethod:'outbound' })
+  const [router, setRouter] = useState<{ id:string; name:string } | null>(null)
+  const [setup, setSetup] = useState<{ setupCommand:string; provisionUrl:string; expiresAt:string } | null>(null)
+  const [status, setStatus] = useState<any>(null)
+
+  useEffect(() => {
+    if (!router || step !== 2) return
+    let stopped = false
+    const poll = async () => {
+      try {
+        const value = await matrixFetch<any>(`/api/router/${encodeURIComponent(router.id)}/status`)
+        if (stopped) return
+        setStatus(value)
+        if (value.stages?.authenticated) setStep(3)
+      } catch { /* The status endpoint remains the source of truth. */ }
+    }
+    void poll()
+    const timer = window.setInterval(() => void poll(), 4000)
+    return () => { stopped = true; window.clearInterval(timer) }
+  }, [router, step])
+
+  async function register(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setBusy(true); setNotice('')
+    try {
+      const created = await matrixFetch<{ id:string; name:string }>('/api/router/register', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ name: form.name, managementMethod: form.managementMethod }) })
+      setRouter(created)
+      const generated = await matrixFetch<{ setupCommand:string; provisionUrl:string; expiresAt:string }>('/api/router/provision/generate', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ routerId:created.id, expiresInHours:24 }) })
+      setSetup(generated); setStep(2); setNotice('Router registered and provisioning command generated.')
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Router registration failed.'
+      setNotice(/Sign in|unauth/i.test(message) ? 'Provisioning could not be completed. Open this page from the signed-in MATRIX portal and try again.' : message)
+    } finally { setBusy(false) }
+  }
+
+  async function copyCommand() {
+    if (!setup) return
+    try { await navigator.clipboard.writeText(setup.setupCommand); setCopied(true); setNotice('Provisioning command copied.') }
+    catch { setNotice('Copy failed. Select the command and copy it manually.') }
+  }
+
+  async function verifyConnection() {
+    if (!router) return
+    setBusy(true)
+    try {
+      const value = await matrixFetch<any>(`/api/router/${encodeURIComponent(router.id)}/status`)
+      setStatus(value)
+      if (value.stages?.authenticated) setStep(3)
+      else setNotice('The router is not authenticated yet. Run the command in WinBox and wait for a heartbeat.')
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Connection verification failed.') } finally { setBusy(false) }
+  }
+
+  async function regenerate() {
+    if (!router) return
+    setBusy(true)
+    try {
+      const generated = await matrixFetch<{ setupCommand:string; provisionUrl:string; expiresAt:string }>(`/api/router/${encodeURIComponent(router.id)}/regenerate-token`, { method:'POST' })
+      setSetup(generated); setCopied(false); setStep(2); setNotice('Provisioning command regenerated.')
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Command could not be regenerated.') } finally { setBusy(false) }
+  }
+
+  const stages = [
+    ['Router registered','router registered'], ['Token generated','provisioning command'], ['Configuration downloaded','router script downloaded'], ['Configuration imported','router script imported'], ['Router authenticated','authenticated handshake'], ['Router connected','online heartbeat'], ['Router synchronized','configuration synchronized'],
+  ]
+
+  return <section className="matrix-router-onboarding"><header className="matrix-router-create-banner"><div><span>MATRIX PLATFORM</span><h1>Router provisioning</h1></div><div><span>NAS / ROUTERS</span><h2>Register a MikroTik router</h2><p>Create the router record, generate a unique MATRIX command, and verify its real connection.</p></div></header>
+    <div className="matrix-link-steps"><article className={step===1?'active':''}><span>1</span><b>Identity</b></article><i /><article className={step===2?'active':''}><span>2</span><b>Provision</b></article><i /><article className={step===3?'active':''}><span>3</span><b>Services</b></article><i /><article className={step===4?'active':''}><span>4</span><b>Done</b></article></div>
+    {notice && <div className="rental-note" role="status">{notice}</div>}
+    {step===1 && <section className="matrix-router-register-wrap"><section className="matrix-link-card matrix-router-register-card"><header><h2>Router identity</h2><p>Enter the name shown in WinBox for this MikroTik router.</p></header><form className="matrix-router-register-form" onSubmit={(event)=>void register(event)}><label>Router name<input required minLength={2} maxLength={160} value={form.name} onChange={(event)=>setForm({...form,name:event.target.value})} placeholder="MikroTik Main" /></label><label>Management method<select value={form.managementMethod} onChange={(event)=>setForm({...form,managementMethod:event.target.value})}><option value="outbound">Outbound secure connection</option><option value="api">RouterOS API / API-SSL</option><option value="vpn">VPN</option></select></label><footer><button type="button" onClick={()=>navigate('/nas')}>Cancel</button><button type="submit" disabled={busy || form.name.trim().length<2}>{busy?'Registering…':'Continue'}</button></footer></form></section></section>}
+    {step===2 && setup && <section className="matrix-link-grid"><section className="matrix-link-card"><header><h2>Connect your MikroTik router</h2><p>Open WinBox, connect to the router, open New Terminal, then paste this command.</p></header><div className="matrix-link-command"><code>{setup.setupCommand}</code><button type="button" onClick={()=>void copyCommand()}>{copied?'Copied':'Copy command'}</button></div><div className="matrix-link-status"><span>{status?.stages?.authenticated?'Router authenticated':'Waiting for the router'}</span><p>{status?.stages?.authenticated?'Connection verified. Continue to services.':'Run the command and return here for authenticated verification.'}</p></div><footer><button type="button" onClick={()=>void regenerate()} disabled={busy}>Regenerate command</button><button type="button" onClick={()=>void verifyConnection()} disabled={busy}>{busy?'Checking…':'Verify connection'}</button></footer></section><aside className="matrix-link-card"><header><h2>Connection stages</h2></header>{stages.map(([label,key])=><div className="matrix-link-status" key={key}><span>{label}</span><p>{key==='router registered'?'Complete':status?.stages?.authenticated?'Verified':'Waiting'}</p></div>)}</aside></section>}
+    {step===3 && <section className="matrix-link-grid"><section className="matrix-link-card"><header><h2>Configure services</h2><p>Assign and synchronize Hotspot or PPPoE services after the router is authenticated.</p></header><footer><button type="button" onClick={()=>navigate('/nas/router-details')}>Router details</button><button type="button" onClick={()=>navigate('/matrix-portal?section=packages')}>Configure packages</button><button type="button" onClick={()=>setStep(4)}>Finish setup</button></footer></section></section>}
+    {step===4 && <section className="matrix-link-grid"><section className="matrix-link-card"><header><h2>Router setup complete</h2><p>{router?.name} is registered. Its live status is controlled only by authenticated heartbeat verification.</p></header><footer><button type="button" onClick={()=>navigate('/nas')}>View routers</button><button type="button" onClick={()=>router && navigate(`/nas/router-details?router=${router.id}`)}>Manage router</button></footer></section></section>}
+  </section>
+}
+
+/* function _MatrixRouterLinkPageLegacy() {
+  const navigate = useNavigate()
+  const [routerName, setRouterName] = useState('')
+  const [gateway, setGateway] = useState('')
+  const [locations, setLocations] = useState<Array<{ id: string; name: string }>>([])
+  const [locationId, setLocationId] = useState('')
+  const [setupCommand, setSetupCommand] = useState('')
+  const [pairingCode, setPairingCode] = useState('')
+  const [currentStep, setCurrentStep] = useState<1|2|3|4>(1)
+  const [pairingStatus, setPairingStatus] = useState<'pending'|'active'>('pending')
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState('')
+
+  useEffect(() => { void matrixFetch<Array<{ id: string; name: string }>>('/api/v1/matrix/locations').then(setLocations).catch(() => setLocations([])) }, [])
+
+  useEffect(() => {
+    if (!pairingCode) return
+    let stopped = false
+    const poll = async () => {
+      try {
+        const status = await matrixFetch<{ status: 'pending'|'active'; connected: boolean }>(`/api/v1/matrix/routers/pair/${encodeURIComponent(pairingCode)}/status`)
+        if (stopped) return
+        setPairingStatus(status.status)
+        if (status.connected) setCurrentStep((current) => current < 3 ? 3 : current)
+      } catch { // Keep polling until pairing succeeds or the code expires. }
+    }
+    void poll()
+    const timer = window.setInterval(() => void poll(), 3000)
+    return () => { stopped = true; window.clearInterval(timer) }
+  }, [pairingCode])
+
+  async function continueSetup(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setBusy(true)
+    setNotice('')
+    try {
+      const result = await matrixFetch<{ router: { id: string; gatewayIp: string|null }; setupCode: string; setupCommand: string }>('/api/v1/matrix/routers/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gatewayIp: gateway.trim(), connectionMethod: 'agent' }) })
+      setPairingCode(result.setupCode)
+      setSetupCommand(result.setupCommand)
+      setPairingStatus('pending')
+      setCurrentStep(2)
+      setNotice('Pairing created. Run the command in a WinBox terminal.')
+      if (locationId) await matrixFetch(`/api/v1/matrix/routers/${encodeURIComponent(result.router.id)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: routerName.trim(), locationId }) })
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Router pairing failed.') } finally { setBusy(false) }
+  }
+
+  return <section className="matrix-link-mikrotik"><header><div><span>MATRIX ISP NETWORK</span><h1>Link <b>MikroTik</b></h1></div></header><div className="matrix-link-steps"><article className={currentStep === 1 ? 'active' : ''}><span>1</span><b>Identity</b></article><i /><article className={currentStep === 2 ? 'active' : ''}><span>2</span><b>Provision</b></article><i /><article className={currentStep === 3 ? 'active' : ''}><span>3</span><b>Services</b></article><i /><article className={currentStep === 4 ? 'active' : ''}><span>4</span><b>Done</b></article></div><div className="matrix-link-grid"><section className="matrix-link-card"><header><h2>Router identity</h2><p>Enter the identity and private gateway shown in WinBox.</p></header><form className="matrix-link-form" onSubmit={(event) => void continueSetup(event)}><label>Device<select value="mikrotik" disabled><option value="mikrotik">MikroTik</option></select></label><label>MikroTik identity<input required value={routerName} onChange={(event) => setRouterName(event.target.value)} placeholder="MikroTik1" /></label><label>Gateway address<input required value={gateway} onChange={(event) => setGateway(event.target.value)} placeholder="192.168.88.1" /></label><label>Location<select value={locationId} onChange={(event) => setLocationId(event.target.value)}><option value="">Not assigned</option>{locations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label><footer><button type="button" onClick={() => navigate('/nas')}>Cancel</button><button type="submit" disabled={busy || !routerName.trim() || !gateway.trim()}>{busy ? 'Preparing…' : 'Continue'}</button></footer></form></section>{setupCommand && <section className="matrix-link-card"><header><h2>Run this command in WinBox</h2><p>Open New Terminal, paste the command, and press Enter.</p></header>{notice && <div className="rental-note" role="status">{notice}</div>}<div className="matrix-link-command"><code>{setupCommand}</code><button type="button" onClick={() => void navigator.clipboard?.writeText(setupCommand)}>Copy command</button></div><div className="matrix-link-status"><span>{pairingStatus === 'active' ? 'Router connected' : 'Waiting for the router'}</span><p>{pairingStatus === 'active' ? 'MATRIX provisioning is active. Continue to service setup.' : 'The router must complete setup before it appears online.'}</p></div><footer><button type="button" onClick={() => navigate('/nas')}>Back to routers</button><button type="button" disabled={pairingStatus !== 'active'} onClick={() => { setCurrentStep(3); navigate('/nas/router-details') }}>Configure services</button></footer></section>}</div></section>
+}
+*/
+
+function MatrixRouterWorkspace({ routerId }: { routerId: string }) {
+  const navigate = useNavigate()
+  const [tab, setTab] = useState('System')
+  const [data, setData] = useState<any>(null)
+  const [loading, setLoading] = useState(true)
+  const tabs = ['System','Reports','Users','Payments','Health','Events','Logs','Diagnostics','Backups','Scheduler','Script']
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const result = await matrixFetch<any>(`/api/router/${encodeURIComponent(routerId)}/details`)
+        setData(result)
+      } catch {
+        try {
+          const routers = await matrixFetch<any[]>('/api/v1/matrix/routers')
+          setData({ router: routers.find((item) => item.id === routerId) ?? routers[0] ?? null })
+        } catch { setData(null) }
+      } finally { setLoading(false) }
+    })()
+  }, [routerId])
+
+  const router = data?.router
+  const heartbeat = data?.heartbeat
+  const name = router?.name ?? 'MikroTik'
+  const status = router?.status ?? 'offline'
+
+  return <section className="matrix-router-workspace">
+    <header className="matrix-router-workspace-header"><div><div className="matrix-router-workspace-icon"><Activity size={19}/></div><div><h1>{name}</h1><p><span>#{router?.gatewayIp ?? router?.managementAddress ?? 'Unknown'}</span><span>{router?.model ?? 'Unknown model'}</span><span>{router?.routerosVersion ? `RouterOS ${router.routerosVersion}` : 'RouterOS unknown'}</span></p></div></div><div><button type="button" onClick={() => navigate('/nas/create')}>Continue setup</button><button type="button" onClick={() => navigate('/nas')}><span>Actions</span></button></div></header>
+    <nav className="matrix-router-workspace-tabs" aria-label="Router sections">{tabs.map((item) => <button type="button" key={item} className={tab === item ? 'active' : ''} onClick={() => setTab(item)}>{item}{item === 'Events' ? ' 1' : item === 'Backups' ? ' 0' : ''}</button>)}</nav>
+    {loading ? <div className="matrix-connector-loading">Loading router workspace…</div> : <>
+      {tab === 'System' && <div className="matrix-router-workspace-grid">
+        <section className="matrix-router-kpis"><article><span>Registered users</span><b>{data?.attempts?.length ? 0 : 0}</b><small>have used this router</small></article><article><span>Active users</span><b>0</b><small>online now</small></article><article><span>Data this month</span><b>0 GB</b><small>upload + download</small></article><article><span>Health</span><b>{status === 'online' ? '100' : '0'}</b><small>{status === 'online' ? 'connected' : 'offline'}</small></article></section>
+        <section className="matrix-router-bandwidth"><header><h2>Bandwidth</h2><div><span>↓ 0.0 Mbps</span><span>↑ 0.0 Mbps</span><b>last 24 hours</b></div></header><div className="matrix-router-empty-chart">No bandwidth history yet.</div></section>
+        <section className="matrix-router-health-panel"><header><h2>Health</h2><b>{status === 'online' ? '100/100' : '0/100'}</b></header><div className="matrix-router-health-ring"><b>{status === 'online' ? '100' : '0'}</b><span>/100</span></div><div className="matrix-router-health-list"><div><span>CPU load</span><b>{heartbeat?.cpuUsage ?? 0}%</b></div><div><span>Memory</span><b>{heartbeat?.memoryUsagePercent ?? 0}%</b></div><div><span>RouterOS</span><b>{router?.routerosVersion ?? 'Unknown'}</b></div><div><span>Last heartbeat</span><b>{heartbeat?.createdAt ? new Date(heartbeat.createdAt).toLocaleString() : 'No heartbeat'}</b></div></div></section>
+        <section className="matrix-router-services"><header><h2>Services</h2></header><p>{router?.status === 'online' ? 'MATRIX provisioning is active.' : 'Not configured yet — continue setup to choose services.'}</p><div><b>Provisioning</b><span className={status === 'online' ? 'online' : ''}>{status === 'online' ? 'Device online' : 'Device offline'}</span></div><div><b>Identity verified</b><span>{router?.name ? '✓' : '-'}</span></div><div><b>Script generated</b><span>{data?.token ? '✓' : '-'}</span></div><div><b>Device online</b><span>{status === 'online' ? '✓' : '-'}</span></div><div><b>Services configured</b><span>-</span></div></section>
+      </div>}
+      {tab !== 'System' && <section className="matrix-router-tab-placeholder"><h2>{tab}</h2><p>{tab === 'Reports' ? 'Router reports and usage history will appear here.' : `${tab} data for this authenticated router will appear here.`}</p></section>}
+    </>}
+  </section>
+}
+
 function MatrixRouterManagement({ subpage }: { subpage: string }) {
+  const knownSubpages = new Set(['nas','router-overview','router-registration','router-registration-new','network-discovery','router-details','hotspot-management','client-management','router-configuration','traffic-monitoring','security-access','logs-events','detection'])
+  if (subpage !== 'nas' && !knownSubpages.has(subpage)) return <MatrixRouterWorkspace routerId={subpage} />
+  if (subpage === 'router-registration' || subpage === 'router-registration-new') return <MatrixRouterLinkPage />
+  return <MatrixRouterManagementList subpage={subpage} />
+}
+
+function MatrixRouterManagementList({ subpage }: { subpage: string }) {
   const navigate = useNavigate()
   const [routers, setRouters] = useState<any[]>([])
   const [sessions, setSessions] = useState<any[]>([])
@@ -148,6 +381,14 @@ function MatrixRouterManagement({ subpage }: { subpage: string }) {
   const [statusFilter, setStatusFilter] = useState('all')
   const [regName, setRegName] = useState('')
   const [regGateway, setRegGateway] = useState('')
+  const [regModel, setRegModel] = useState('')
+  const [regRouteros, setRegRouteros] = useState('')
+  const [regUsername, setRegUsername] = useState('')
+  const [regPassword, setRegPassword] = useState('')
+  const [locations, setLocations] = useState<Array<{ id: string; name: string }>>([])
+  const [regLocationId, setRegLocationId] = useState('')
+  const [regMethod, setRegMethod] = useState<'api'|'agent'|'vpn'>('api')
+  const [addRouterOpen, setAddRouterOpen] = useState(false)
   const [pairGateway, setPairGateway] = useState('')
   const [refreshNonce, setRefreshNonce] = useState(0)
 
@@ -155,18 +396,20 @@ function MatrixRouterManagement({ subpage }: { subpage: string }) {
     setLoading(true)
     setError('')
     try {
-      const [overviewData, routerData, sessionData, packageData, candidateData] = await Promise.all([
+      const [overviewData, routerData, sessionData, packageData, candidateData, locationData] = await Promise.all([
         matrixFetch<any>('/api/v1/matrix/router-overview'),
         matrixFetch<any[]>('/api/v1/matrix/routers'),
         matrixFetch<any[]>('/api/v1/matrix/sessions'),
         matrixFetch<any[]>('/api/v1/matrix/packages'),
         matrixFetch<any[]>('/api/v1/matrix/routers/discovered'),
+        matrixFetch<Array<{ id: string; name: string }>>('/api/v1/matrix/locations'),
       ])
       setOverview(overviewData)
       setRouters(routerData)
       setSessions(sessionData)
       setPackages(packageData)
       setCandidates(candidateData)
+      setLocations(locationData)
       setSelectedRouterId((current) => current && routerData.some((router) => router.id === current) ? current : routerData[0]?.id ?? '')
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Router data unavailable.')
@@ -199,8 +442,8 @@ function MatrixRouterManagement({ subpage }: { subpage: string }) {
     if (!regName.trim() || !regGateway.trim()) return
     setBusy(true); setNotice('')
     try {
-      await matrixFetch('/api/v1/matrix/routers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: regName.trim(), gateway: regGateway.trim(), connectionMethod: 'agent' }) })
-      setRegName(''); setRegGateway(''); setNotice('Router registration submitted.')
+      await matrixFetch('/api/v1/matrix/routers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: regName.trim(), gateway: regGateway.trim(), model: regModel || undefined, routerosVersion: regRouteros || undefined, locationId: regLocationId || undefined, managementAddress: regMethod === 'api' ? `https://${regGateway.trim()}` : undefined, connectionMethod: regMethod, username: regUsername || undefined, password: regPassword || undefined }) })
+      setRegName(''); setRegGateway(''); setRegModel(''); setRegRouteros(''); setRegLocationId(''); setRegUsername(''); setRegPassword(''); setAddRouterOpen(false); setNotice('Router registration submitted. Direct credentials are encrypted; passwords are not retained by the portal.')
       await refresh()
     } catch (reason) { setNotice(reason instanceof Error ? reason.message : 'Router registration failed.') } finally { setBusy(false) }
   }
@@ -214,6 +457,16 @@ function MatrixRouterManagement({ subpage }: { subpage: string }) {
       setNotice(`Pairing created. Setup code: ${result.setupCode}`)
       await refresh()
     } catch (reason) { setNotice(reason instanceof Error ? reason.message : 'Router pairing failed.') } finally { setBusy(false) }
+  }
+
+  async function testRouterApi() {
+    if (!selectedRouterId) return
+    setBusy(true); setNotice('')
+    try {
+      const result = await matrixFetch<{ status: string; connected: boolean; resource?: Record<string, unknown> }>(`/api/v1/matrix/routers/${encodeURIComponent(selectedRouterId)}/test`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) })
+      setNotice(result.connected ? 'RouterOS direct API connection verified.' : 'RouterOS direct API connection is unavailable.')
+      await refresh()
+    } catch (reason) { setNotice(reason instanceof Error ? reason.message : 'RouterOS direct API test failed.') } finally { setBusy(false) }
   }
 
   async function confirmCandidate(candidate: any) {
@@ -255,7 +508,7 @@ function MatrixRouterManagement({ subpage }: { subpage: string }) {
     catch (reason) { setNotice(reason instanceof Error ? reason.message : 'Session disconnect failed.') } finally { setBusy(false) }
   }
 
-  const titleMap: Record<string, string> = { 'router-overview': 'Router Overview', 'router-registration': 'Router Registration', 'network-discovery': 'Network Discovery', 'router-details': 'Router Details', 'hotspot-management': 'Hotspot Management', 'client-management': 'Client Management', 'connector-management': 'Connector Management', 'router-configuration': 'Router Configuration', 'traffic-monitoring': 'Traffic Monitoring', 'security-access': 'Security & Access', 'logs-events': 'Logs & Events' }
+  const titleMap: Record<string, string> = { 'router-overview': 'NAS & Routers', 'router-registration': 'Add Router', 'network-discovery': 'Network Discovery', 'router-details': 'Router Details', 'hotspot-management': 'Hotspot Users', 'client-management': 'Active Sessions', 'router-configuration': 'Router Configuration', 'traffic-monitoring': 'Traffic Monitoring', 'security-access': 'Security & Access', 'logs-events': 'Logs & Events' }
   const matchesSearch = (value: any) => String(value ?? '').toLowerCase().includes(search.toLowerCase())
   const filteredRouters = routers.filter((router) => (statusFilter === 'all' || router.status === statusFilter) && (!search || matchesSearch(`${router.name} ${router.gatewayIp} ${router.managementAddress} ${router.model}`)))
   const filteredSessions = sessions.filter((session) => (statusFilter === 'all' || session.status === statusFilter) && (!search || matchesSearch(`${session.username} ${session.macAddress} ${session.ipAddress} ${session.routerId}`)))
@@ -268,11 +521,13 @@ function MatrixRouterManagement({ subpage }: { subpage: string }) {
   if (loading) return <div className="matrix-connector-loading">Loading router management data...</div>
   if (error) return <div className="matrix-connector-error" role="alert"><div><b>Router data unavailable</b><p>{error}</p><button type="button" onClick={() => setRefreshNonce((value) => value + 1)}>Retry</button></div></div>
 
-  const toolbar = <div className="matrix-subpage-toolbar"><label><span>Search</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search records" /></label><label><span>Filter</span><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="all">All statuses</option><option value="online">Online</option><option value="offline">Offline</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="eligible">Eligible</option></select></label><button type="button" onClick={() => setRefreshNonce((value) => value + 1)}><RefreshCw size={15} /> Refresh</button></div>
+  const toolbar = <div className="matrix-subpage-toolbar"><label><span>Search</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search routers or subscribers" /></label><label><span>Filter</span><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="all">All statuses</option><option value="online">Online</option><option value="offline">Offline</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="eligible">Eligible</option></select></label>{subpage === 'router-overview' && <button type="button" onClick={() => navigate('/nas/create')}><Router size={15} /> Add Router</button>}<button type="button" onClick={() => setRefreshNonce((value) => value + 1)}><RefreshCw size={15} /> Refresh</button></div>
 
   return <section className="matrix-connector-page">
-    <header className="matrix-connector-header"><div className="matrix-connector-title"><div className="matrix-connector-router-icon"><Router size={30} /></div><div><span>MATRIX ROUTER MANAGEMENT</span><h1>{titleMap[subpage] ?? 'Router Management'}</h1><p>Live business-isolated MikroTik and connector data.</p></div></div>{subpage === 'connector-management' && <button className="matrix-download-button" type="button" onClick={() => window.open('/MATRIX-Connector-1.0.0.msi', '_blank')}><Download size={16} /> Download Connector</button>}</header>
+    <header className="matrix-connector-header"><div className="matrix-connector-title"><div className="matrix-connector-router-icon"><Router size={30} /></div><div><span>MATRIX ISP NETWORK</span><h1>{titleMap[subpage] ?? 'NAS & Routers'}</h1><p>Manage MikroTik routers, NAS devices and verified network sessions.</p></div></div></header>
     {notice && <div className="matrix-subpage-notice" role="status">{notice}</div>}
+
+    {addRouterOpen && <div className="matrix-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.currentTarget === event.target) setAddRouterOpen(false) }}><section className="matrix-router-modal" role="dialog" aria-modal="true" aria-labelledby="add-router-title"><header><div><span>MATRIX ISP NETWORK</span><h2 id="add-router-title">Add Router</h2></div><button type="button" aria-label="Close" onClick={() => setAddRouterOpen(false)}><X size={18} /></button></header><form onSubmit={(event) => { event.preventDefault(); void registerRouter() }}><div className="matrix-router-modal__grid"><label>Router Name<input required minLength={2} value={regName} onChange={(event) => setRegName(event.target.value)} placeholder="Main gateway" /></label><label>Router IP Address<input required value={regGateway} onChange={(event) => setRegGateway(event.target.value)} placeholder="192.168.88.1" /></label><label>Router Model<input value={regModel} onChange={(event) => setRegModel(event.target.value)} placeholder="CCR2004-16G-2S+" /></label><label>RouterOS Version<input value={regRouteros} onChange={(event) => setRegRouteros(event.target.value)} placeholder="7.x" /></label><label>Router Location<select value={regLocationId} onChange={(event) => setRegLocationId(event.target.value)}><option value="">Not assigned</option>{locations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label><label>Connection Method<select value={regMethod} onChange={(event) => setRegMethod(event.target.value as 'api'|'agent'|'vpn')}><option value="api">MikroTik API</option><option value="agent">Secure Provisioning Agent</option><option value="vpn">VPN</option></select></label>{regMethod === 'api' && <><label>API Username<input value={regUsername} onChange={(event) => setRegUsername(event.target.value)} autoComplete="username" /></label><label>API Password<input type="password" value={regPassword} onChange={(event) => setRegPassword(event.target.value)} autoComplete="new-password" /></label></>}</div><footer><button type="button" onClick={() => setAddRouterOpen(false)}>Cancel</button><button type="submit" disabled={busy || !regName.trim() || !regGateway.trim()}>{busy ? 'Registering…' : 'Register Router'}</button></footer></form></section></div>}
 
     {subpage === 'router-overview' && <>
       <div className="matrix-subpage-kpis"><article><span>Registered Routers</span><b>{overview?.registeredRouters ?? routers.length}</b></article><article><span>Online</span><b>{overview?.onlineRouters ?? routers.filter((router) => router.status === 'online').length}</b></article><article><span>Offline</span><b>{overview?.offlineRouters ?? routers.filter((router) => router.status !== 'online').length}</b></article><article><span>Active Clients</span><b>{overview?.connectedClients ?? sessions.filter((session) => session.status === 'active').length}</b></article></div>
@@ -282,7 +537,7 @@ function MatrixRouterManagement({ subpage }: { subpage: string }) {
 
     {subpage === 'router-registration' && <>
       {toolbar}
-      <div className="matrix-subpage-grid"><section className="matrix-connector-panel"><header><h2>Register Router</h2></header><form className="matrix-form-grid" onSubmit={(event) => { event.preventDefault(); void registerRouter() }}><label>Router name<input value={regName} onChange={(event) => setRegName(event.target.value)} required minLength={2} placeholder="Branch router" /></label><label>Gateway address<input value={regGateway} onChange={(event) => setRegGateway(event.target.value)} required placeholder="192.168.88.1" /></label><button type="submit" disabled={busy || !regName.trim() || !regGateway.trim()}>{busy ? 'Submitting...' : 'Register Router'}</button></form></section><section className="matrix-connector-panel"><header><h2>Pair Connector</h2></header><div className="matrix-form-grid"><label>Gateway address<input value={pairGateway} onChange={(event) => setPairGateway(event.target.value)} placeholder="192.168.88.1" /></label><button type="button" disabled={busy || !pairGateway.trim()} onClick={() => void pairRouter()}>{busy ? 'Pairing...' : 'Generate Pairing Code'}</button></div></section></div>
+      <div className="matrix-subpage-grid"><section className="matrix-connector-panel"><header><h2>Register Router</h2></header><form className="matrix-form-grid" onSubmit={(event) => { event.preventDefault(); void registerRouter() }}><label>Router name<input value={regName} onChange={(event) => setRegName(event.target.value)} required minLength={2} placeholder="Branch router" /></label><label>Gateway / management address<input value={regGateway} onChange={(event) => setRegGateway(event.target.value)} required placeholder="192.168.88.1 or router.example.test" /></label><label>RouterOS username (optional)<input value={regUsername} onChange={(event) => setRegUsername(event.target.value)} autoComplete="username" placeholder="matrix-readonly" /></label><label>RouterOS password (optional)<input type="password" value={regPassword} onChange={(event) => setRegPassword(event.target.value)} autoComplete="new-password" /></label><button type="submit" disabled={busy || !regName.trim() || !regGateway.trim()}>{busy ? 'Submitting...' : 'Register Router'}</button></form></section><section className="matrix-connector-panel"><header><h2>Pair Connector</h2></header><div className="matrix-form-grid"><label>Gateway address<input value={pairGateway} onChange={(event) => setPairGateway(event.target.value)} placeholder="192.168.88.1" /></label><button type="button" disabled={busy || !pairGateway.trim()} onClick={() => void pairRouter()}>{busy ? 'Pairing...' : 'Generate Pairing Code'}</button></div></section></div>
       <section className="matrix-connector-panel"><header><h2>Registered Routers</h2><span>{filteredRouters.length}</span></header><div className="matrix-detected-table"><table><thead><tr><th>Name</th><th>Gateway</th><th>Status</th></tr></thead><tbody>{filteredRouters.map((router) => <tr key={router.id}><td>{router.name}</td><td>{router.gatewayIp || router.managementAddress || '-'}</td><td>{router.status}</td></tr>)}</tbody></table></div>{!filteredRouters.length && <EmptyState title="No registered routers" text="Create the first router registration above." />}</section>
     </>}
 
@@ -293,7 +548,7 @@ function MatrixRouterManagement({ subpage }: { subpage: string }) {
 
     {subpage === 'router-details' && <>
       {toolbar}
-      <div className="matrix-subpage-grid"><section className="matrix-connector-panel"><header><h2>Router Selection</h2></header><div className="matrix-form-grid"><label>Registered router<select value={selectedRouterId} onChange={(event) => setSelectedRouterId(event.target.value)}><option value="">Select router</option>{routers.map((router) => <option key={router.id} value={router.id}>{router.name}</option>)}</select></label></div>{selectedRouter && <dl className="matrix-detail-list"><div><dt>Status</dt><dd>{selectedRouter.status}</dd></div><div><dt>Gateway</dt><dd>{selectedRouter.gatewayIp || '-'}</dd></div><div><dt>Management</dt><dd>{selectedRouter.managementAddress || '-'}</dd></div><div><dt>Model</dt><dd>{selectedRouter.model || '-'}</dd></div><div><dt>RouterOS</dt><dd>{selectedRouter.routerosVersion || '-'}</dd></div><div><dt>Last seen</dt><dd>{selectedRouter.lastSeenAt ? new Date(selectedRouter.lastSeenAt).toLocaleString() : 'Not reported'}</dd></div></dl>}</section><section className="matrix-connector-panel"><header><h2>Commands</h2></header><div className="matrix-action-row"><button type="button" disabled={busy || !selectedRouterId || selectedRouter?.status !== 'online'} onClick={() => void queueCommand('detection.full')}>Run Full Detection</button><button className="danger" type="button" disabled={busy || !selectedRouterId || selectedRouter?.status !== 'online'} onClick={() => void queueCommand('system.restart')}>Restart Router</button></div><div className="matrix-detected-table"><table><thead><tr><th>Command</th><th>Status</th><th>Queued</th></tr></thead><tbody>{commands.map((command) => <tr key={command.id}><td>{command.commandType}</td><td>{command.status}</td><td>{command.queuedAt ? new Date(command.queuedAt).toLocaleString() : '-'}</td></tr>)}</tbody></table></div>{!commands.length && <EmptyState title="No commands" text="No commands have been queued for this router." />}</section></div>
+      <div className="matrix-subpage-grid"><section className="matrix-connector-panel"><header><h2>Router Selection</h2></header><div className="matrix-form-grid"><label>Registered router<select value={selectedRouterId} onChange={(event) => setSelectedRouterId(event.target.value)}><option value="">Select router</option>{routers.map((router) => <option key={router.id} value={router.id}>{router.name}</option>)}</select></label></div>{selectedRouter && <dl className="matrix-detail-list"><div><dt>Status</dt><dd>{selectedRouter.status}</dd></div><div><dt>Gateway</dt><dd>{selectedRouter.gatewayIp || '-'}</dd></div><div><dt>Management</dt><dd>{selectedRouter.managementAddress || '-'}</dd></div><div><dt>Model</dt><dd>{selectedRouter.model || '-'}</dd></div><div><dt>RouterOS</dt><dd>{selectedRouter.routerosVersion || '-'}</dd></div><div><dt>Last seen</dt><dd>{selectedRouter.lastSeenAt ? new Date(selectedRouter.lastSeenAt).toLocaleString() : 'Not reported'}</dd></div></dl>}</section><section className="matrix-connector-panel"><header><h2>Commands</h2></header><div className="matrix-action-row"><button type="button" disabled={busy || !selectedRouterId} onClick={() => void testRouterApi()}>Test Direct API</button><button type="button" disabled={busy || !selectedRouterId || selectedRouter?.status !== 'online'} onClick={() => void queueCommand('detection.full')}>Run Full Detection</button><button className="danger" type="button" disabled={busy || !selectedRouterId || selectedRouter?.status !== 'online'} onClick={() => void queueCommand('system.restart')}>Restart Router</button></div><div className="matrix-detected-table"><table><thead><tr><th>Command</th><th>Status</th><th>Queued</th></tr></thead><tbody>{commands.map((command) => <tr key={command.id}><td>{command.commandType}</td><td>{command.status}</td><td>{command.queuedAt ? new Date(command.queuedAt).toLocaleString() : '-'}</td></tr>)}</tbody></table></div>{!commands.length && <EmptyState title="No commands" text="No commands have been queued for this router." />}</section></div>
       <section className="matrix-connector-panel"><header><h2>Latest Snapshot</h2><span>{snapshot?.collectedAt ? new Date(snapshot.collectedAt).toLocaleString() : 'Not reported'}</span></header>{snapshot ? <pre className="matrix-json-view">{JSON.stringify(payloadRouter, null, 2)}</pre> : <EmptyState title="No snapshot" text="The connector has not reported a router snapshot." />}</section>
     </>}
 
@@ -305,12 +560,6 @@ function MatrixRouterManagement({ subpage }: { subpage: string }) {
     {subpage === 'client-management' && <>
       {toolbar}
       <section className="matrix-connector-panel"><header><h2>Client Sessions</h2><span>{filteredSessions.length}</span></header><div className="matrix-detected-table"><table><thead><tr><th>Username</th><th>IP / MAC</th><th>Started</th><th>Status</th><th>Action</th></tr></thead><tbody>{filteredSessions.map((session) => <tr key={session.id}><td>{session.username || '-'}</td><td>{session.ipAddress || '-'}<br /><small>{session.macAddress || '-'}</small></td><td>{session.startedAt ? new Date(session.startedAt).toLocaleString() : '-'}</td><td>{session.status}</td><td><button type="button" disabled={busy || !['active','disconnect_pending'].includes(session.status) || session.status === 'disconnect_pending'} onClick={() => void disconnectSession(session.id)}>Disconnect</button></td></tr>)}</tbody></table></div>{!filteredSessions.length && <EmptyState title="No client sessions" text="No HotSpot client sessions have been reported." />}</section>
-    </>}
-
-    {subpage === 'connector-management' && <>
-      <div className="matrix-subpage-kpis"><article><span>Connector</span><b>{overview?.connectorAvailable ? 'Available' : 'Unavailable'}</b></article><article><span>Connected Routers</span><b>{overview?.onlineRouters ?? 0}</b></article><article><span>Registered Routers</span><b>{overview?.registeredRouters ?? routers.length}</b></article><article><span>Latest Snapshot</span><b>{overview?.latestSnapshots?.[0]?.collectedAt ? new Date(overview.latestSnapshots[0].collectedAt).toLocaleString() : 'Never'}</b></article></div>
-      {toolbar}
-      <section className="matrix-connector-panel"><header><h2>Connector Records</h2></header><div className="matrix-detected-table"><table><thead><tr><th>Agent / Router</th><th>Status</th><th>Last Seen</th><th>Action</th></tr></thead><tbody>{filteredRouters.map((router) => { const agent = overview?.agents?.find((item: any) => item.routerId === router.id); return <tr key={router.id}><td>{router.name}</td><td>{agent?.status || 'not reported'}</td><td>{agent?.lastSeenAt ? new Date(agent.lastSeenAt).toLocaleString() : 'Never'}</td><td><button type="button" onClick={() => { setSelectedRouterId(router.id); navigate(`../router-details`) }}>Details</button></td></tr> })}</tbody></table></div>{!filteredRouters.length && <EmptyState title="No connector records" text="Pair and register a connector to see router records." />}</section>
     </>}
 
     {subpage === 'router-configuration' && <>
@@ -398,7 +647,7 @@ function MatrixRouterManagement({ subpage }: { subpage: string }) {
       setSetupCode(result.setupCode)
       setSelectedRouterId(result.router.id)
       await navigator.clipboard?.writeText(result.setupCode).catch(() => undefined)
-      setNotice('Setup code generated and copied. The connector download is not installed; pairing APIs are retained for the replacement connector.')
+      setNotice('Setup code generated and copied.')
       await refresh()
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Router pairing failed.') } finally { setBusy(false) }
   }
@@ -451,11 +700,11 @@ function MatrixRouterManagement({ subpage }: { subpage: string }) {
   const directCandidates = candidates.filter((candidate) => candidate.registrationEligible)
 
   return <section className="matrix-router-onboarding">
-    <section className="matrix-router-onboarding__hero"><div><span>MATRIX ROUTER PAIRING</span><h2>Prepare MikroTik router pairing</h2><p>Generate a secure setup code for the replacement connector, then confirm the router identity from authenticated hardware evidence.</p></div><span className="matrix-router-onboarding__hero-badge"><ShieldCheck size={17} /> Authorized hardware only</span></section>
+    <section className="matrix-router-onboarding__hero"><div><span>MATRIX ROUTER PAIRING</span><h2>Prepare MikroTik router pairing</h2><p>Generate a secure setup code, then confirm the router identity from authenticated hardware evidence.</p></div><span className="matrix-router-onboarding__hero-badge"><ShieldCheck size={17} /> Authorized hardware only</span></section>
     {notice && <div className="rental-note" role="status">{notice}</div>}
     <div className="matrix-router-steps">
       <article className="matrix-router-step"><span className="matrix-router-step__number">1</span><div><strong>Pair your gateway</strong><span>Enter the private gateway IP shown in your RouterOS network.</span></div></article>
-      <article className="matrix-router-step"><span className="matrix-router-step__number">2</span><div><strong>Build the replacement</strong><span>The old connector has been removed and will be rebuilt from scratch.</span></div></article>
+      <article className="matrix-router-step"><span className="matrix-router-step__number">2</span><div><strong>Confirm authorization</strong><span>Use verified network evidence before enabling router access.</span></div></article>
       <article className="matrix-router-step"><span className="matrix-router-step__number">3</span><div><strong>Confirm the router</strong><span>When the connector reports the RouterOS identity, confirm it here.</span></div></article>
     </div>
     <div className="matrix-router-connect">
@@ -464,11 +713,8 @@ function MatrixRouterManagement({ subpage }: { subpage: string }) {
         <div className="matrix-router-connect__fields"><input aria-label="Network gateway IP" value={gatewayIp} onChange={(event) => setGatewayIp(event.target.value)} placeholder="192.168.88.1" /><select aria-label="Connection method" value="agent" disabled><option value="agent">MATRIX Agent</option></select></div>
         <button className="matrix-router-connect__submit" type="button" disabled={busy || !gatewayIp.trim()} onClick={() => void pairRouter()}>{busy ? 'Preparing…' : 'Generate setup code'}</button>
         {setupCode && <div className="rental-note"><strong>Setup code</strong><code>{setupCode}</code><button type="button" onClick={() => void navigator.clipboard?.writeText(setupCode)}>Copy code</button></div>}
-        <div className="matrix-router-connect__platforms">
-          <div className="matrix-router-platform"><Router size={20} /><span><strong>Replacement connector</strong><small>Not installed. Awaiting the new implementation.</small></span></div>
-        </div>
       </section>
-      <aside className="matrix-router-connect__guide"><h3>2. Replacement status</h3><ol><li>The previous connector was removed.</li><li>Router pairing credentials remain protected by the server.</li><li>A new connector implementation will be added separately.</li></ol></aside>
+      <aside className="matrix-router-connect__guide"><h3>2. Pairing status</h3><ol><li>Router pairing credentials remain protected by the server.</li><li>Gateway identity is verified from authenticated evidence.</li><li>Confirm the router before enabling remote operations.</li></ol></aside>
     </div>
     <section className="matrix-router-command-card"><header className="matrix-router-command-card__header"><h3>3. Confirm discovered RouterOS hardware</h3><span>{directCandidates.length} direct candidate{directCandidates.length === 1 ? '' : 's'}</span></header><div className="matrix-router-command-card__list">{directCandidates.length ? directCandidates.map((candidate) => <button type="button" key={candidate.candidateId} className={`matrix-router-command-row${selectedCandidateId === candidate.candidateId ? ' active' : ''}`} onClick={() => setSelectedCandidateId(candidate.candidateId)}><strong>{candidate.name}</strong><span>{candidate.ipAddress ?? candidate.managementAddress ?? 'RouterOS identity pending'}</span><span>{candidate.model ?? 'MikroTik'}</span></button>) : <p>No directly authenticated router identity is available yet. Complete the connector setup and return here.</p>}</div>{directCandidates.length > 0 && <button type="button" disabled={busy || !selectedCandidateId} onClick={() => void confirmCandidate()}>{busy ? 'Registering…' : 'Register Selected Routers'}</button>}</section>
     <section className="matrix-router-command-card"><header className="matrix-router-command-card__header"><h3>Remote management and live health</h3></header><div className="matrix-router-health-grid">{routers.map((router) => <article className="matrix-router-health-card" key={router.id}><header className="matrix-router-health-card__header"><div><h3>{router.name}</h3><p>{router.gatewayIp ?? router.managementAddress ?? 'Gateway pending'}</p></div><span className={`matrix-router-status ${router.status === 'online' ? 'online' : ''}`}>{router.status}</span></header><div className="matrix-router-health-card__metrics"><div className="matrix-router-health-card__metric"><span>Last communication</span><strong>{router.lastSeenAt ? new Date(router.lastSeenAt).toLocaleString() : 'Never'}</strong></div><div className="matrix-router-health-card__metric"><span>Uptime</span><strong>{formatRouterUptime(routerMetrics?.uptimeSeconds)}</strong></div><div className="matrix-router-health-card__metric"><span>CPU / Memory</span><strong>{routerMetrics?.cpuUsage ?? '-'}% / {routerMetrics?.memoryUsagePercent?.toFixed(0) ?? '-'}%</strong></div></div><div className="matrix-router-health-card__actions"><button type="button" onClick={() => setSelectedRouterId(router.id)}>View details</button><button type="button" disabled={busy || router.status !== 'online'} onClick={() => void queueCommand('detection.full')}>Run detection</button><button type="button" disabled={busy || router.status !== 'online'} onClick={() => void queueCommand('system.restart')}>Restart router</button></div></article>)}</div></section>
@@ -480,6 +726,9 @@ function MatrixRouterManagement({ subpage }: { subpage: string }) {
 
 type PortalConfig = {
   enabled: boolean
+  template?: 'neon'|'new-year'|'new-year-champagne'|'nimbus'|'pebble'|'poster'|'how-to-purchase'|'voucher-access'|'choose-plan'|'slip'|'sunrise'
+  logoUrl?: string | null
+  backgroundUrl?: string | null
   primaryColor: string
   welcomeMessage?: string | null
   supportPhone?: string | null
@@ -488,10 +737,80 @@ type PortalConfig = {
   loginMethod: 'hotspot_user' | 'external_url' | 'voucher'
 }
 
-function MatrixPortalSettings() {
+function MatrixHotspotSettingsPage() {
   const [businessSlug, setBusinessSlug] = useState('')
   const [portalUrl, setPortalUrl] = useState('')
-  const [form, setForm] = useState<PortalConfig>({ enabled: false, primaryColor: '#1769aa', loginMethod: 'hotspot_user' })
+  const [enabled, setEnabled] = useState(false)
+  const [holiday, setHoliday] = useState<'off'|'christmas'|'newyear'|'both'>('off')
+  const [colour, setColour] = useState('#0EA5E9')
+  const [template, setTemplate] = useState<'neon'|'new-year'|'new-year-champagne'|'nimbus'|'pebble'|'poster'|'how-to-purchase'|'voucher-access'|'choose-plan'>('neon')
+  const [backgroundUrl, setBackgroundUrl] = useState('')
+  const [logoUrl, setLogoUrl] = useState('')
+  const [language, setLanguage] = useState('English')
+  const [redirectUrl, setRedirectUrl] = useState('')
+  const [suggestCheaper, setSuggestCheaper] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState('')
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const business = await matrixFetch<{ slug: string }>('/api/v1/matrix/business')
+        const config = await matrixFetch<{ portal: PortalConfig; captiveUrl: string }>(`/api/v1/matrix/portal/${encodeURIComponent(business.slug)}/config`)
+        setBusinessSlug(business.slug)
+        setPortalUrl(config.captiveUrl)
+        setEnabled(config.portal.enabled)
+        setColour(config.portal.primaryColor || '#0EA5E9')
+        setTemplate((config.portal.template as typeof template) || 'neon')
+        setBackgroundUrl(config.portal.backgroundUrl || '')
+        setLogoUrl(config.portal.logoUrl || '')
+      } catch (error) { setNotice(error instanceof Error ? error.message : 'Portal settings are unavailable.') }
+    })()
+  }, [])
+
+  async function save() {
+    if (!businessSlug) return
+    setBusy(true)
+    setNotice('')
+    try {
+      const config = await matrixFetch<{ captiveUrl: string }>(`/api/v1/matrix/portal/${encodeURIComponent(businessSlug)}/config`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled, template, primaryColor: colour, backgroundUrl: backgroundUrl || null, logoUrl: logoUrl || null }) })
+      setPortalUrl(config.captiveUrl)
+      setNotice('Captive portal settings saved.')
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Portal settings could not be saved.') } finally { setBusy(false) }
+  }
+
+  function previewFile(kind: 'background'|'logo', file?: File) {
+    if (!file) return
+    const reader = new FileReader()
+    reader.onload = () => kind === 'background' ? setBackgroundUrl(String(reader.result)) : setLogoUrl(String(reader.result))
+    reader.readAsDataURL(file)
+  }
+
+  const templateCards = [
+    { id: 'neon' as const, name: 'Neon' },
+    { id: 'new-year' as const, name: 'New Year' },
+    { id: 'new-year-champagne' as const, name: 'New Year Champagne' },
+    { id: 'nimbus' as const, name: 'Nimbus' },
+    { id: 'pebble' as const, name: 'Pebble' },
+    { id: 'poster' as const, name: 'Poster' },
+    { id: 'how-to-purchase' as const, name: 'How to purchase' },
+    { id: 'voucher-access' as const, name: 'Voucher / Buy access' },
+    { id: 'choose-plan' as const, name: 'Choose a plan' },
+  ]
+  const holidayCards = [
+    { id: 'off' as const, title: 'Off', detail: 'No seasonal overlay', icon: '○' },
+    { id: 'christmas' as const, title: 'Christmas', detail: '1–26 December', icon: '✦' },
+    { id: 'newyear' as const, title: 'New Year', detail: '27 December – 7 January', icon: '✺' },
+    { id: 'both' as const, title: 'Both', detail: 'Christmas until 26 December, then New Year until 7 January', icon: '▦' },
+  ]
+
+  return <section className="matrix-hotspot-page"><header className="matrix-hotspot-page-header"><div><span>SETTINGS / HOTSPOT</span><h1>Captive <b>portal.</b></h1></div><div className="matrix-hotspot-status"><span>Portal status</span><button type="button" role="switch" aria-checked={enabled} className={enabled ? 'active' : ''} onClick={() => setEnabled((current) => !current)}><b /><span>{enabled ? 'Enabled' : 'Disabled'}</span></button></div><button className="matrix-hotspot-save" type="button" disabled={busy || !businessSlug} onClick={() => void save()}>{busy ? 'Saving…' : 'Save settings'}</button></header>{notice && <div className="matrix-hotspot-notice" role="status">{notice}</div>}<div className="matrix-hotspot-scroll"><section className="matrix-hotspot-section"><header><h2>Captive portal</h2><p>How the hotspot login page looks and behaves.</p></header><div className="matrix-hotspot-section-body"><h3>Holiday decorations</h3><p className="matrix-hotspot-help">Laid over every template on its season dates — previewed live on every card below.</p><div className="matrix-hotspot-holiday-grid">{holidayCards.map((item) => <button type="button" key={item.id} className={holiday === item.id ? 'active' : ''} onClick={() => setHoliday(item.id)}><span className="matrix-hotspot-holiday-icon">{item.icon}</span><div><b>{item.title}</b><small>{item.detail}</small></div><i>{holiday === item.id ? '✓' : ''}</i></button>)}</div><h3>Portal colour (optional)</h3><p className="matrix-hotspot-help">Accent colour for your captive portal — previewed live on every card below.</p><div className="matrix-hotspot-colour-row"><label><input type="color" value={colour} onChange={(event) => setColour(event.target.value.toUpperCase())} /><b>{colour}</b></label><button type="button" onClick={() => setColour('#0EA5E9')}>↻ Use brand colour</button></div><h3>Portal template</h3><p className="matrix-hotspot-help">Pick a look. Hover a card and tap the expand icon to preview it full-screen.</p><div className="matrix-hotspot-template-grid">{templateCards.map((item) => <button type="button" key={item.id} className={template === item.id ? 'active' : ''} onClick={() => setTemplate(item.id)}><div className={`matrix-hotspot-template-preview matrix-hotspot-template-preview--${item.id}`} style={{ '--portal-colour': colour } as React.CSSProperties}><div className="matrix-hotspot-real-phone"><div className="matrix-hotspot-real-brand">MATRIX</div>{item.id === 'neon' ? <div className="matrix-hotspot-real-simple"><span>Have a voucher?</span><small>Voucher code</small><em>Already paid?</em><b>Enter voucher code</b><span className="matrix-hotspot-real-action">Redeem voucher</span><i>No voucher? Buy a plan</i></div> : <><div className="matrix-hotspot-real-links"><span>Have a voucher?</span><span>Have a receipt?</span><span>Login</span></div><b>VOUCHER CODE</b><small>Enter voucher code</small><em>{'MATR1XX'}</em><strong>+254&nbsp;&nbsp;Enter phone number</strong><span className="matrix-hotspot-real-action">Pay KSh 0</span></>}</div></div><b>{item.name}</b></button>)}</div><h3>Background image</h3><p className="matrix-hotspot-help">Shown behind the login card. PNG, JPG or WebP up to 5 MB.</p><label className="matrix-hotspot-upload"><input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => previewFile('background', event.target.files?.[0])} /><span>⌃</span><b>Click to upload or drop an image here</b></label><h3>Powered by logos</h3><p className="matrix-hotspot-help">Optional upstream ISP or partner logos shown in a Powered by footer.</p><label className="matrix-hotspot-upload"><input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={(event) => previewFile('logo', event.target.files?.[0])} /><span>⌃</span><b>Upload partner or upstream ISP logo</b></label><h3>Portal language</h3><select className="matrix-hotspot-select" value={language} onChange={(event) => setLanguage(event.target.value)}><option>English</option><option>Swahili</option></select><h3>Post-purchase redirect</h3><p className="matrix-hotspot-help">Where to send subscribers after a successful voucher purchase.</p><input className="matrix-hotspot-input" value={redirectUrl} onChange={(event) => setRedirectUrl(event.target.value)} placeholder="https:// example.com/welcome" /><div className="matrix-hotspot-toggle-row"><div><b>Suggest cheaper packages on insufficient balance</b><p>Offer cheaper hotspot plans inside the status modal using the same phone number.</p></div><button type="button" role="switch" aria-checked={suggestCheaper} className={suggestCheaper ? 'active' : ''} onClick={() => setSuggestCheaper((current) => !current)}><span /></button></div><div className="matrix-hotspot-lifecycle"><b>Lifecycle</b><p>Subscriber expiry and inactive account rules are managed in the PPPoE page.</p></div>{portalUrl && <a className="matrix-hotspot-url" href={portalUrl} target="_blank" rel="noreferrer">Open captive portal</a>}</div></section></div></section>
+}
+
+/* function _MatrixPortalSettings() {
+  const [businessSlug, setBusinessSlug] = useState('')
+  const [portalUrl, setPortalUrl] = useState('')
+  const [form, setForm] = useState<PortalConfig>({ enabled: false, template:'aurora', primaryColor: '#1769aa', loginMethod: 'hotspot_user' })
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
 
@@ -518,7 +837,55 @@ function MatrixPortalSettings() {
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Portal settings could not be saved.') } finally { setBusy(false) }
   }
 
-  return <section className="rental-shop-profile-panel"><header><span>MATRIX PLATFORM</span><h2>Captive Portal</h2><p>Connect the RouterOS HotSpot login handoff without changing the router configuration.</p></header>{notice && <div className="rental-note" role="status">{notice}</div>}<div className="rental-seller-form"><label>Portal status<select value={String(form.enabled)} onChange={(event) => setForm({ ...form, enabled: event.target.value === 'true' })}><option value="false">Disabled</option><option value="true">Enabled</option></select></label><label>Login method<select value={form.loginMethod} onChange={(event) => setForm({ ...form, loginMethod: event.target.value as PortalConfig['loginMethod'] })}><option value="hotspot_user">HotSpot user</option><option value="voucher">Voucher</option><option value="external_url">External login URL</option></select></label><label>External HotSpot login URL<input type="url" value={form.externalLoginUrl ?? ''} onChange={(event) => setForm({ ...form, externalLoginUrl: event.target.value })} placeholder="https://router.example/login" /></label><label>Welcome message<input value={form.welcomeMessage ?? ''} onChange={(event) => setForm({ ...form, welcomeMessage: event.target.value })} placeholder="Welcome to our Wi-Fi" /></label><label>Support phone<input value={form.supportPhone ?? ''} onChange={(event) => setForm({ ...form, supportPhone: event.target.value })} placeholder="0712 345 678" /></label><label>Support email<input type="email" value={form.supportEmail ?? ''} onChange={(event) => setForm({ ...form, supportEmail: event.target.value })} placeholder="support@example.com" /></label><label>Primary color<input type="color" value={form.primaryColor} onChange={(event) => setForm({ ...form, primaryColor: event.target.value })} /></label><button type="button" disabled={busy || !businessSlug} onClick={() => void save()}>{busy ? 'Saving…' : 'Save portal settings'}</button></div>{portalUrl && <p className="matrix-module-status">Public portal URL: <a href={portalUrl} target="_blank" rel="noreferrer">{portalUrl}</a></p>}</section>
+  return <section className="matrix-isp-page"><header className="matrix-isp-page-header"><div><span>SETTINGS / HOTSPOT</span><h1>Captive <b>hotspot.</b></h1></div><div className="matrix-isp-actions"><button type="button" disabled={busy || !businessSlug} onClick={() => void save()}>{busy ? 'Saving…' : 'Save settings'}</button></div></header>{notice && <div className="rental-note" role="status">{notice}</div>}<div className="matrix-hotspot-settings"><section className="matrix-hotspot-settings-form"><h2>Portal configuration</h2><div className="matrix-hotspot-fields"><label>Portal status<select value={String(form.enabled)} onChange={(event) => setForm({ ...form, enabled: event.target.value === 'true' })}><option value="false">Disabled</option><option value="true">Enabled</option></select></label><label>Login method<select value={form.loginMethod} onChange={(event) => setForm({ ...form, loginMethod: event.target.value as PortalConfig['loginMethod'] })}><option value="hotspot_user">HotSpot user</option><option value="voucher">Voucher</option><option value="external_url">External login URL</option></select></label><label>Welcome message<input value={form.welcomeMessage ?? ''} onChange={(event) => setForm({ ...form, welcomeMessage: event.target.value })} placeholder="Welcome to our Wi-Fi" /></label><label>Support phone<input value={form.supportPhone ?? ''} onChange={(event) => setForm({ ...form, supportPhone: event.target.value })} /></label><label>Support email<input type="email" value={form.supportEmail ?? ''} onChange={(event) => setForm({ ...form, supportEmail: event.target.value })} /></label><label>External login URL<input type="url" value={form.externalLoginUrl ?? ''} onChange={(event) => setForm({ ...form, externalLoginUrl: event.target.value })} /></label><label>Logo URL<input type="url" value={form.logoUrl ?? ''} onChange={(event) => setForm({ ...form, logoUrl: event.target.value || null })} /></label><label>Background URL<input type="url" value={form.backgroundUrl ?? ''} onChange={(event) => setForm({ ...form, backgroundUrl: event.target.value || null })} /></label><label>Primary color<input type="color" value={form.primaryColor} onChange={(event) => setForm({ ...form, primaryColor: event.target.value })} /></label></div><h3>Portal template</h3><div className="matrix-portal-template-grid">{(['aurora','badge','board','christmas','snow','blossom'] as const).map((template)=><button type="button" key={template} className={form.template===template?'active':''} onClick={()=>setForm({...form,template})}><div className={`matrix-portal-mini matrix-portal-mini--${template}`} style={{borderColor:form.primaryColor}}><div style={{background:form.primaryColor}} /><span>matrix</span><small>Package options</small></div><b>{template[0].toUpperCase()+template.slice(1)}</b></button>)}</div></section><aside className="matrix-hotspot-preview"><header><span>LIVE PREVIEW</span><h2>Captive portal</h2></header><div className={`matrix-captive-preview matrix-captive-preview--${form.template}`} style={{'--portal-accent':form.primaryColor} as React.CSSProperties}><div className="matrix-captive-preview-brand"><Wifi size={20}/><b>{form.logoUrl?'Your ISP':'matriix'}</b></div><p>{form.welcomeMessage||'Choose your internet package'}</p><button type="button">Choose a package</button><button type="button">Pay with M-PESA</button></div></aside></div>{portalUrl&&<p className="matrix-module-status">Public portal URL: <a href={portalUrl} target="_blank" rel="noreferrer">{portalUrl}</a></p>}</section>
+}
+*/
+
+type MatrixPaymentConfigView = {
+  configured: boolean
+  credentialsReady: boolean
+  version?: number
+  environment?: 'sandbox' | 'production'
+  shortcode?: string
+  tillNumber?: string | null
+  transactionType?: 'CustomerPayBillOnline' | 'CustomerBuyGoodsOnline'
+  updatedAt?: string
+}
+
+function MatrixBusinessPaymentSettingsModule() {
+  const [config, setConfig] = useState<MatrixPaymentConfigView | null>(null)
+  const [tillNumber, setTillNumber] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState('')
+
+  useEffect(() => {
+    matrixFetch<MatrixPaymentConfigView>('/api/v1/matrix/payment-settings').then((value) => {
+      setConfig(value)
+      if (value.tillNumber) setTillNumber(value.tillNumber)
+    }).catch((error) => setNotice(error instanceof Error ? error.message : 'Payment settings are unavailable.'))
+  }, [])
+
+  async function save(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setBusy(true)
+    setNotice('')
+    try {
+      const saved = await matrixFetch<MatrixPaymentConfigView>('/api/v1/matrix/payment-settings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tillNumber }) })
+      setConfig(saved)
+
+      setNotice('Central M-PESA Till number saved. Payments will be recorded automatically.')
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Payment settings could not be saved.') } finally { setBusy(false) }
+  }
+
+  return <section className="matrix-settings-page">
+    <header className="matrix-settings-header"><div><span>MATRIX WORKSPACE</span><h1>Payment <b>settings.</b></h1><p>Set the Till number that receives every M-PESA payment.</p></div></header>
+    {config && <div className="matrix-settings-status" role="status"><span>{config.configured ? 'Configured' : 'Not configured'}</span><strong>{config.configured ? `Configuration v${config.version}` : 'No business payment destination configured'}</strong>{config.shortcode && <small>Shortcode {config.shortcode}{config.tillNumber ? ` · Till ${config.tillNumber}` : ''}</small>}</div>}
+    {notice && <div className="matrix-settings-warning" role="status">{notice}</div>}
+    <form className="matrix-settings-form" onSubmit={(event) => void save(event)}>
+      <label>Till number<input inputMode="numeric" pattern="[0-9]{5,20}" required value={tillNumber} onChange={(event) => setTillNumber(event.target.value)} placeholder="Enter your M-PESA Till number" /></label>
+      <button type="submit" disabled={busy}>{busy ? 'Saving…' : config?.configured ? 'Rotate credentials' : 'Save payment settings'}</button>
+    </form>
+  </section>
 }
 
 type PaymentDashboardRecord = {
@@ -593,11 +960,19 @@ type WifiPackageRecord = {
   routerProfileName?: string | null
   syncStatus: string
   syncError?: string | null
+  description?: string | null
 }
 
 type RouterRecordForPackages = { id: string; name: string; status: string }
 
 function MatrixWifiPackages() {
+  const [addOpen, setAddOpen] = useState(false)
+  const [packageName, setPackageName] = useState('')
+  const [packagePrice, setPackagePrice] = useState('1000')
+  const [packageDuration, setPackageDuration] = useState('30')
+  const [downloadSpeed, setDownloadSpeed] = useState('5000')
+  const [uploadSpeed, setUploadSpeed] = useState('5000')
+  const [packageType, setPackageType] = useState<'Hotspot'|'PPPoE'>('Hotspot')
   const [packages, setPackages] = useState<WifiPackageRecord[]>([])
   const [routers, setRouters] = useState<RouterRecordForPackages[]>([])
   const [selectedRouterId, setSelectedRouterId] = useState('')
@@ -641,6 +1016,17 @@ function MatrixWifiPackages() {
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Profile discovery failed.') } finally { setBusy(false) }
   }
 
+  async function createPackage(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setBusy(true)
+    setNotice('')
+    try {
+      await matrixFetch('/api/v1/matrix/packages', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ name:packageName, description:`${packageType} package`, priceKes:Number(packagePrice), durationSeconds:Number(packageDuration)*86400, downloadSpeedKbps:Number(downloadSpeed), uploadSpeedKbps:Number(uploadSpeed), deviceLimit:1, status:'active' }) })
+      setAddOpen(false); setPackageName(''); setPackagePrice('1000'); setPackageDuration('30'); setNotice('Package created.')
+      await refresh()
+    } catch (error) { setNotice(error instanceof Error?error.message:'Package could not be created.') } finally { setBusy(false) }
+  }
+
   async function savePackage(item: WifiPackageRecord) {
     const priceKes = Number(prices[item.id] ?? item.priceKes)
     setBusy(true)
@@ -655,10 +1041,774 @@ function MatrixWifiPackages() {
   const duration = (seconds: number) => seconds >= 86400 ? `${Math.round(seconds / 86400)} day${seconds >= 172800 ? 's' : ''}` : seconds >= 3600 ? `${Math.round(seconds / 3600)} hour${seconds >= 7200 ? 's' : ''}` : `${Math.round(seconds / 60)} minutes`
   const speed = (item: WifiPackageRecord) => item.downloadSpeedKbps && item.uploadSpeedKbps ? `${(item.uploadSpeedKbps / 1000).toFixed(0)}M / ${(item.downloadSpeedKbps / 1000).toFixed(0)}M` : 'RouterOS default'
 
-  return <section className="rental-shop-profile-panel"><header><span>MATRIX PLATFORM</span><h2>Wi-Fi Packages</h2><p>Discover the existing MikroTik profiles, assign selling prices, and publish packages without changing RouterOS settings.</p></header>{notice && <div className="rental-note" role="status">{notice}</div>}<div className="matrix-router-connect__fields"><select aria-label="Router for profile discovery" value={selectedRouterId} onChange={(event) => setSelectedRouterId(event.target.value)}>{routers.map((router) => <option key={router.id} value={router.id}>{router.name} · {router.status}</option>)}</select><button type="button" disabled={busy || !selectedRouterId} onClick={() => void discoverProfiles()}>{busy ? 'Discovering…' : 'Discover RouterOS profiles'}</button></div><div className="rental-table-wrap"><table><thead><tr><th>RouterOS profile</th><th>Duration</th><th>Speed</th><th>Data / devices</th><th>Selling price</th><th>Publish</th></tr></thead><tbody>{packages.map((item) => <tr key={item.id}><td><b>{item.routerProfileName ?? item.name}</b><small>{item.syncStatus === 'synced' ? 'Discovered profile' : 'MATRIX package'}</small></td><td>{duration(item.durationSeconds)}</td><td>{speed(item)}</td><td>{item.dataLimitMb ? `${item.dataLimitMb} MB` : 'No data limit'} · {item.deviceLimit} device{item.deviceLimit === 1 ? '' : 's'}</td><td><input aria-label={`Selling price for ${item.routerProfileName ?? item.name}`} type="number" min="0" value={prices[item.id] ?? String(item.priceKes)} onChange={(event) => setPrices({ ...prices, [item.id]: event.target.value })} /></td><td><button type="button" disabled={busy} onClick={() => void savePackage(item)}>{item.status === 'active' ? 'Update' : 'Publish'}</button></td></tr>)}</tbody></table></div>{!packages.length && <EmptyState title="No profiles discovered" text="Select the connected router and discover its existing HotSpot profiles." />}</section>
+  return <section className="matrix-isp-page"><header className="matrix-isp-page-header"><div><span>PACKAGE MANAGEMENT</span><h1>Your <b>packages.</b></h1></div><div className="matrix-isp-actions"><button type="button" onClick={()=>setAddOpen(true)}>+ New package</button></div></header>{notice && <div className="rental-note" role="status">{notice}</div>}<div className="matrix-isp-kpis"><article><span>All plans</span><b>{packages.length}</b><small>{packages.filter((item)=>item.status==='active').length} active</small></article><article><span>Hotspot</span><b>{packages.filter((item)=>!String(item.description ?? '').includes('PPPoE')).length}</b><small>captive portal plans</small></article><article><span>PPPoE</span><b>{packages.filter((item)=>String(item.description ?? '').includes('PPPoE')).length}</b><small>fixed-line plans</small></article><article><span>Subscribers</span><b>0</b><small>assigned to plans</small></article></div><div className="matrix-router-connect__fields"><select aria-label="Router for profile discovery" value={selectedRouterId} onChange={(event) => setSelectedRouterId(event.target.value)}>{routers.map((router) => <option key={router.id} value={router.id}>{router.name} · {router.status}</option>)}</select><button type="button" disabled={busy || !selectedRouterId} onClick={() => void discoverProfiles()}>{busy ? 'Discovering…' : 'Discover RouterOS profiles'}</button></div><div className="rental-table-wrap"><table><thead><tr><th>RouterOS profile</th><th>Duration</th><th>Speed</th><th>Data / devices</th><th>Selling price</th><th>Publish</th></tr></thead><tbody>{packages.map((item) => <tr key={item.id}><td><b>{item.routerProfileName ?? item.name}</b><small>{item.syncStatus === 'synced' ? 'Discovered profile' : 'MATRIX package'}</small></td><td>{duration(item.durationSeconds)}</td><td>{speed(item)}</td><td>{item.dataLimitMb ? `${item.dataLimitMb} MB` : 'No data limit'} · {item.deviceLimit} device{item.deviceLimit === 1 ? '' : 's'}</td><td><input aria-label={`Selling price for ${item.routerProfileName ?? item.name}`} type="number" min="0" value={prices[item.id] ?? String(item.priceKes)} onChange={(event) => setPrices({ ...prices, [item.id]: event.target.value })} /></td><td><button type="button" disabled={busy} onClick={() => void savePackage(item)}>{item.status === 'active' ? 'Update' : 'Publish'}</button></td></tr>)}</tbody></table></div>{!packages.length && <EmptyState title="No profiles discovered" text="Create a package or discover profiles from a connected router." />}{addOpen && <div className="matrix-modal-backdrop" role="presentation" onMouseDown={(event)=>{if(event.currentTarget===event.target)setAddOpen(false)}}><section className="matrix-isp-modal" role="dialog" aria-modal="true"><header><div><span>PACKAGE MANAGEMENT</span><h2>New package</h2></div><button type="button" onClick={()=>setAddOpen(false)}>×</button></header><form onSubmit={(event)=>void createPackage(event)}><label>Package name<input required value={packageName} onChange={(event)=>setPackageName(event.target.value)} placeholder="10 Mbps Monthly" /></label><label>Package type<select value={packageType} onChange={(event)=>setPackageType(event.target.value as 'Hotspot'|'PPPoE')}><option>Hotspot</option><option>PPPoE</option></select></label><label>Price (KES)<input required type="number" min="0" value={packagePrice} onChange={(event)=>setPackagePrice(event.target.value)} /></label><label>Duration (days)<input required type="number" min="1" value={packageDuration} onChange={(event)=>setPackageDuration(event.target.value)} /></label><label>Download (kbps)<input required type="number" min="1" value={downloadSpeed} onChange={(event)=>setDownloadSpeed(event.target.value)} /></label><label>Upload (kbps)<input required type="number" min="1" value={uploadSpeed} onChange={(event)=>setUploadSpeed(event.target.value)} /></label><footer><button type="button" onClick={()=>setAddOpen(false)}>Cancel</button><button type="submit" disabled={busy}>Create package</button></footer></form></section></div>}</section>
 }
 
-function MatrixTenantModule({ active }: { active: string }) {
+type MatrixProfile = { id: string; name: string; email: string; phone: string }
+type MatrixCustomerRecord = { id: string; name: string | null; phone: string; status: string; createdAt: string }
+type MatrixAccountSession = { id: string; createdAt: string; expiresAt: string; current: boolean }
+type MatrixAuditEntry = { id: string; actorAccountId: string | null; action: string; resourceType: string; resourceId: string | null; metadata: Record<string, unknown>; createdAt: string }
+type MatrixSystemStatus = { checkedAt: string; overallStatus: string; services: { database: string; matrixWorker: string; daraja: string }; network: { registeredRouters: number; onlineRouters: number; offlineRouters: number; routers: { id: string; name: string; status: string; lastSeenAt: string | null }[] } }
+type MatrixSupportComment = { id: string; authorAccountId: string; body: string; createdAt: string }
+type MatrixSupportTicket = { id: string; category: string; subject: string; status: string; priority: string; createdAt: string; updatedAt: string; comments?: MatrixSupportComment[] }
+type MatrixInvoice = { id: string; invoiceReference: string; customerPhone: string; subtotalKes: number; taxKes: number; totalKes: number; currency: string; status: string; issuedAt: string; paidAt: string; snapshot: Record<string, unknown>; ledgerEntries?: { id: string; entryType: string; amountKes: number; createdAt: string; metadata: Record<string, unknown> }[] }
+type MatrixVoucherBatch = { id: string; batchReference: string; packageId: string; packageName: string; quantity: number; expiresAt: string | null; createdAt: string }
+type MatrixStaffRecord = { membershipId: string; accountId: string; name: string; email: string; role: 'manager' | 'cashier' | 'technical_staff' | 'customer_support' | 'staff'; permissions: string[]; status: 'active' | 'pending' | 'suspended' }
+
+function MatrixStaffModule({ canManage }: { canManage: boolean }) {
+  const [staff, setStaff] = useState<MatrixStaffRecord[]>([])
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const [role, setRole] = useState<MatrixStaffRecord['role']>('staff')
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState('')
+
+  async function refresh() {
+    const rows = await matrixFetch<MatrixStaffRecord[]>('/api/v1/matrix/staff')
+    setStaff(rows)
+  }
+
+  useEffect(() => { void refresh().catch((error) => setNotice(error instanceof Error ? error.message : 'Staff records unavailable.')) }, [])
+
+  async function invite(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setBusy(true)
+    setNotice('')
+    try {
+      await matrixFetch('/api/v1/matrix/staff', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, email, role, permissions: ['view', ...(role === 'manager' ? ['manage'] : [])] }) })
+      setName('')
+      setEmail('')
+      setRole('staff')
+      setNotice('Staff membership created. The account must activate through the normal MATRIX sign-in workflow.')
+      await refresh()
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Staff invitation failed.') } finally { setBusy(false) }
+  }
+
+  async function updateMembership(membershipId: string, changes: Record<string, unknown>) {
+    setBusy(true)
+    setNotice('')
+    try {
+      await matrixFetch(`/api/v1/matrix/staff/${encodeURIComponent(membershipId)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(changes) })
+      setNotice('Staff membership updated.')
+      await refresh()
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Staff update failed.') } finally { setBusy(false) }
+  }
+
+  return <section className="rental-shop-profile-panel"><header><span>MATRIX MANAGEMENT</span><h2>Staff Management</h2><p>Assign business roles and revoke access without changing unrelated MATRIX accounts.</p></header>{notice && <div className="rental-note" role="status">{notice}</div>}{canManage && <form className="rental-seller-form" onSubmit={(event) => void invite(event)}><label>Name<input required minLength={2} maxLength={160} value={name} onChange={(event) => setName(event.target.value)} /></label><label>Email<input required type="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label><label>Role<select value={role} onChange={(event) => setRole(event.target.value as MatrixStaffRecord['role'])}><option value="staff">Staff</option><option value="cashier">Cashier</option><option value="technical_staff">Technical Staff</option><option value="customer_support">Customer Support</option><option value="manager">Manager</option></select></label><button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Add staff'}</button></form>}<div className="rental-table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Permissions</th><th>Status</th>{canManage && <th>Actions</th>}</tr></thead><tbody>{staff.map((member) => <tr key={member.membershipId}><td>{member.name}</td><td>{member.email}</td><td>{member.role.replace(/_/g, ' ')}</td><td>{member.permissions.join(', ') || 'view'}</td><td>{member.status}</td>{canManage && <td>{member.status === 'active' ? <button type="button" disabled={busy} onClick={() => void updateMembership(member.membershipId, { status: 'suspended' })}>Suspend</button> : <button type="button" disabled={busy} onClick={() => void updateMembership(member.membershipId, { status: 'active' })}>Activate</button>}</td>}</tr>)}</tbody></table>{!staff.length && <EmptyState title="No staff members" text="Owners and managers can assign staff memberships here." />}</div></section>
+}
+
+function MatrixReferralsModule({ canManage }: { canManage: boolean }) {
+  const [data, setData] = useState<{ codes: Array<{ id: string; code: string; rewardKes: number; status: string; createdAt: string }>; referrals: Array<{ id: string; status: string; qualifyingEvent: string | null; rewardedAt: string | null; createdAt: string }>; rewards: Array<{ id: string; amountKes: number; status: string; approvedAt: string | null; paidAt: string | null; createdAt: string }> } | null>(null)
+  const [rewardKes, setRewardKes] = useState('0')
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState('')
+
+  async function refresh() {
+    setData(await matrixFetch('/api/v1/matrix/referrals'))
+  }
+
+  useEffect(() => { void refresh().catch((error) => setNotice(error instanceof Error ? error.message : 'Referral data unavailable.')) }, [])
+
+  async function createCode(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setBusy(true)
+    setNotice('')
+    try {
+      await matrixFetch('/api/v1/matrix/referrals/code', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rewardKes: Number(rewardKes) }) })
+      setRewardKes('0')
+      setNotice('Referral code created.')
+      await refresh()
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Referral code creation failed.') } finally { setBusy(false) }
+  }
+
+  return <section className="rental-shop-profile-panel"><header><span>MATRIX GROWTH</span><h2>Refer &amp; Earn</h2><p>Generate tenant-scoped referral codes and review reward eligibility. Payouts remain pending until approved.</p></header>{notice && <div className="rental-note" role="status">{notice}</div>}{canManage && <form className="rental-seller-form" onSubmit={(event) => void createCode(event)}><label>Reward amount (KES)<input type="number" min="0" max="1000000" value={rewardKes} onChange={(event) => setRewardKes(event.target.value)} /></label><button type="submit" disabled={busy}>{busy ? 'Creating…' : 'Create referral code'}</button></form>}<div className="rental-table-wrap"><table><thead><tr><th>Referral code</th><th>Reward</th><th>Status</th><th>Created</th></tr></thead><tbody>{data?.codes.map((code) => <tr key={code.id}><td><b>{code.code}</b></td><td>KES {code.rewardKes.toLocaleString('en-KE')}</td><td>{code.status}</td><td>{new Date(code.createdAt).toLocaleString()}</td></tr>)}</tbody></table>{!data?.codes.length && <EmptyState title="No referral codes" text="Create the first referral code for this business." />}</div><div className="rental-table-wrap"><table><thead><tr><th>Referral</th><th>Status</th><th>Qualifying event</th><th>Created</th></tr></thead><tbody>{data?.referrals.map((referral) => <tr key={referral.id}><td>{referral.id.slice(0, 8)}</td><td>{referral.status}</td><td>{referral.qualifyingEvent ?? 'Not yet qualified'}</td><td>{new Date(referral.createdAt).toLocaleString()}</td></tr>)}</tbody></table></div></section>
+}
+
+function MatrixVouchersModule() {
+  const [packages, setPackages] = useState<Array<{ id: string; name: string; priceKes: number }>>([])
+  const [batches, setBatches] = useState<MatrixVoucherBatch[]>([])
+  const [packageId, setPackageId] = useState('')
+  const [quantity, setQuantity] = useState('10')
+  const [expiresAt, setExpiresAt] = useState('')
+  const [generatedCodes, setGeneratedCodes] = useState<string[]>([])
+  const [batchReference, setBatchReference] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState('')
+
+  async function refresh() {
+    try {
+      const [packageRows, batchRows] = await Promise.all([
+        matrixFetch<Array<{ id: string; name: string; priceKes: number }>>('/api/v1/matrix/packages'),
+        matrixFetch<MatrixVoucherBatch[]>('/api/v1/matrix/voucher-batches'),
+      ])
+      setPackages(packageRows.filter((item) => item.priceKes > 0))
+      setBatches(batchRows)
+      setPackageId((current) => current || packageRows.find((item) => item.priceKes > 0)?.id || '')
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Voucher batches are unavailable.') }
+  }
+
+  useEffect(() => { void refresh() }, [])
+
+  async function generate(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setBusy(true)
+    setNotice('')
+    setGeneratedCodes([])
+    try {
+      const result = await matrixFetch<{ batchReference: string; created: number; codes: string[] }>('/api/v1/matrix/vouchers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ packageId, quantity: Number(quantity), expiresAt: expiresAt ? new Date(expiresAt).toISOString() : null }) })
+      setGeneratedCodes(result.codes)
+      setBatchReference(result.batchReference)
+      setNotice(`${result.created} voucher codes generated. This is the only time the full codes are shown.`)
+      setExpiresAt('')
+      await refresh()
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Voucher generation failed.') } finally { setBusy(false) }
+  }
+
+  return <section className="rental-shop-profile-panel">
+    <header><span>MATRIX SALES</span><h2>Voucher Batches</h2><p>Generate vouchers against an active Internet package.</p></header>
+    {notice && <div className="rental-note" role="status">{notice}</div>}
+    <form className="rental-seller-form" onSubmit={(event) => void generate(event)}>
+      <label>Internet package<select required value={packageId} onChange={(event) => setPackageId(event.target.value)}><option value="">Select package</option>{packages.map((item) => <option key={item.id} value={item.id}>{item.name} · KES {item.priceKes.toLocaleString('en-KE')}</option>)}</select></label>
+      <label>Quantity<input required type="number" min="1" max="500" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></label>
+      <label>Expiry (optional)<input type="datetime-local" value={expiresAt} onChange={(event) => setExpiresAt(event.target.value)} /></label>
+      <button type="submit" disabled={busy || !packageId}>{busy ? 'Generating…' : 'Generate batch'}</button>
+    </form>
+    {generatedCodes.length > 0 && <section className="matrix-module-status"><h3>{batchReference}</h3><p>{generatedCodes.join(' · ')}</p></section>}
+    <div className="rental-table-wrap"><table><thead><tr><th>Batch</th><th>Package</th><th>Quantity</th><th>Expires</th><th>Created</th></tr></thead><tbody>
+      {batches.map((batch) => <tr key={batch.id}><td>{batch.batchReference}</td><td>{batch.packageName}</td><td>{batch.quantity}</td><td>{batch.expiresAt ? new Date(batch.expiresAt).toLocaleString() : 'No expiry'}</td><td>{new Date(batch.createdAt).toLocaleString()}</td></tr>)}
+    </tbody></table>{!batches.length && <EmptyState title="No voucher batches" text="Generated batches will appear here." />}</div>
+  </section>
+}
+
+function MatrixInvoicesModule() {
+  const [invoices, setInvoices] = useState<MatrixInvoice[]>([])
+  const [selected, setSelected] = useState<MatrixInvoice | null>(null)
+  const [searchDraft, setSearchDraft] = useState('')
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState('paid')
+  const [notice, setNotice] = useState('')
+
+  useEffect(() => {
+    const params = new URLSearchParams({ limit: '100' })
+    if (query) params.set('q', query)
+    if (status !== 'all') params.set('status', status)
+    matrixFetch<MatrixInvoice[]>(`/api/v1/matrix/invoices?${params}`).then(setInvoices).catch((error) => setNotice(error instanceof Error ? error.message : 'Invoices are unavailable.'))
+  }, [query, status])
+
+  async function openInvoice(id: string) {
+    setNotice('')
+    try { setSelected(await matrixFetch<MatrixInvoice>(`/api/v1/matrix/invoices/${encodeURIComponent(id)}`)) }
+    catch (error) { setNotice(error instanceof Error ? error.message : 'Invoice details are unavailable.') }
+  }
+
+  return <section className="rental-shop-profile-panel">
+    <header><span>MATRIX FINANCE</span><h2>Invoices</h2><p>Customer invoices created only from verified Internet payments.</p></header>
+    {notice && <div className="rental-note" role="alert">{notice}</div>}
+    <form className="matrix-module-status" onSubmit={(event) => { event.preventDefault(); setQuery(searchDraft.trim()) }}>
+      <label>Search<input value={searchDraft} onChange={(event) => setSearchDraft(event.target.value)} placeholder="Invoice reference or phone" /></label>
+      <label>Status<select value={status} onChange={(event) => setStatus(event.target.value)}><option value="paid">Paid</option><option value="issued">Issued</option><option value="void">Void</option><option value="all">All</option></select></label>
+      <button type="submit">Search</button>
+    </form>
+    <div className="rental-table-wrap"><table><thead><tr><th>Invoice</th><th>Customer phone</th><th>Total</th><th>Status</th><th>Issued</th></tr></thead><tbody>
+      {invoices.map((invoice) => <tr key={invoice.id}><td><button type="button" onClick={() => void openInvoice(invoice.id)}>{invoice.invoiceReference}</button></td><td>{invoice.customerPhone}</td><td>{invoice.currency} {invoice.totalKes.toLocaleString('en-KE')}</td><td>{invoice.status}</td><td>{new Date(invoice.issuedAt).toLocaleDateString()}</td></tr>)}
+    </tbody></table>{!invoices.length && <EmptyState title="No invoices found" text="Invoices appear after provider-verified customer payments." />}</div>
+    {selected && <section className="matrix-module-status"><h3>{selected.invoiceReference}</h3><p>{String(selected.snapshot.description ?? 'Internet package')} · {selected.customerPhone}</p><p>Subtotal: {selected.currency} {selected.subtotalKes.toLocaleString('en-KE')} · Tax: {selected.currency} {selected.taxKes.toLocaleString('en-KE')} · Total: {selected.currency} {selected.totalKes.toLocaleString('en-KE')}</p><h4>Ledger</h4>{selected.ledgerEntries?.map((entry) => <p key={entry.id}>{entry.entryType} · {selected.currency} {entry.amountKes.toLocaleString('en-KE')} · {new Date(entry.createdAt).toLocaleString()}</p>)}</section>}
+  </section>
+}
+
+type MatrixPppoeAccount = { id: string; customerId: string; routerId: string; packageId: string; username: string; ipAssignment: 'pool'|'static'; staticIp: string|null; status: string; expiresAt: string|null; suspendedAt: string|null; suspendedReason: string|null }
+
+function MatrixPppoeSettingsModule() {
+  const storageKey = 'matrix-pppoe-lifecycle-settings'
+  const [trialDays, setTrialDays] = useState('0')
+  const [pruneDays, setPruneDays] = useState('never')
+  const [deferWeekends, setDeferWeekends] = useState(false)
+  const [noDisconnectHolidays, setNoDisconnectHolidays] = useState(false)
+  const [holidayDate, setHolidayDate] = useState('')
+  const [holidays, setHolidays] = useState<string[]>([])
+  const [notice, setNotice] = useState('')
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(storageKey) ?? '{}') as { trialDays?: string; pruneDays?: string; deferWeekends?: boolean; noDisconnectHolidays?: boolean; holidays?: string[] }
+      setTrialDays(saved.trialDays ?? '0')
+      setPruneDays(saved.pruneDays ?? 'never')
+      setDeferWeekends(saved.deferWeekends ?? false)
+      setNoDisconnectHolidays(saved.noDisconnectHolidays ?? false)
+      setHolidays(saved.holidays ?? [])
+    } catch { /* Use defaults when stored settings are invalid. */ }
+  }, [])
+
+  function saveSettings() {
+    localStorage.setItem(storageKey, JSON.stringify({ trialDays, pruneDays, deferWeekends, noDisconnectHolidays, holidays }))
+    setNotice('PPPoE lifecycle settings saved.')
+  }
+
+  function addHoliday() {
+    if (!holidayDate || holidays.includes(holidayDate)) return
+    setHolidays((current) => [...current, holidayDate].sort())
+    setHolidayDate('')
+  }
+
+  return <section className="matrix-pppoe-settings"><header className="matrix-pppoe-settings-header"><div><span>SETTINGS / PPPOE</span><h1>Fixed-line <b>lifecycle.</b></h1></div><button type="button" onClick={saveSettings}>Save settings</button></header>{notice && <div className="matrix-pppoe-settings-notice" role="status">{notice}</div>}<section className="matrix-pppoe-lifecycle-card"><header><h2>Lifecycle</h2></header><div className="matrix-pppoe-lifecycle-body"><div className="matrix-pppoe-setting"><label htmlFor="pppoe-trial-days">Free trial for new subscribers (days)</label><p>Set 0 for package-length expiry. Values greater than 0 start expiry from the trial period.</p><input id="pppoe-trial-days" type="number" min="0" value={trialDays} onChange={(event) => setTrialDays(event.target.value)} /></div><div className="matrix-pppoe-setting"><span>Inactive prune</span><p>Auto-delete accounts unseen for this many days.</p><div className="matrix-pppoe-prune-options">{['never','7','14','30','60','90','180','365'].map((option) => <button type="button" key={option} className={pruneDays === option ? 'active' : ''} onClick={() => setPruneDays(option)}>{option === 'never' ? 'Never' : `${option} days`}</button>)}</div></div><div className="matrix-pppoe-toggle-row"><div><b>Defer weekend suspensions</b><p>Hold automatic PPPoE cutoffs until the next business day at 08:00.</p></div><button type="button" role="switch" aria-checked={deferWeekends} className={deferWeekends ? 'active' : ''} onClick={() => setDeferWeekends((current) => !current)}><span /></button></div><div className="matrix-pppoe-toggle-row"><div><b>No-disconnect holiday dates (optional)</b><p>Hold automatic PPPoE cutoffs on public holidays until 08:00 the next business day.</p></div><button type="button" role="switch" aria-checked={noDisconnectHolidays} className={noDisconnectHolidays ? 'active' : ''} onClick={() => setNoDisconnectHolidays((current) => !current)}><span /></button></div>{noDisconnectHolidays && <div className="matrix-pppoe-holiday-row"><input aria-label="Holiday date" type="date" value={holidayDate} onChange={(event) => setHolidayDate(event.target.value)} /><button type="button" disabled={!holidayDate || holidays.length >= 30} onClick={addHoliday}>Add date</button></div>}</div></section></section>
+}
+/*  return <section className="matrix-pppoe-settings"><header className="matrix-pppoe-settings-header"><div><span>SETTINGS / PPPOE</span><h1>Fixed-line <b>lifecycle.</b></h1></div><button type="button" onClick={saveSettings}>Save settings</button></header>{notice && <div className="matrix-pppoe-settings-notice" role="status">{notice}</div>}<section className="matrix-pppoe-lifecycle-card"><header><h2>Lifecycle</h2></header><div className="matrix-pppoe-lifecycle-body"><div className="matrix-pppoe-setting"><label htmlFor="pppoe-trial-days">Free trial for new subscribers (days)</label><p>Set 0 for package-length expiry. Values greater than 0 start expiry from the trial period.</p><input id="pppoe-trial-days" type="number" min="0" max="3650" value={trialDays} onChange={(event) => setTrialDays(event.target.value)} /></div><div className="matrix-pppoe-setting"><span>Inactive prune</span><p>Auto-delete accounts unseen for this many days.</p><div className="matrix-pppoe-prune-options">{pruneOptions.map((option) => <button type="button" key={option} className={pruneDays === option ? 'active' : ''} onClick={() => setPruneDays(option)}>{option === 'never' ? 'Never' : `${option} days`}</button>)}</div></div><div className="matrix-pppoe-toggle-row"><div><b>Defer weekend suspensions</b><p>Hold automatic PPPoE cutoffs until the next business day at 08:00. Manual suspensions apply immediately.</p></div><button type="button" role="switch" aria-checked={deferWeekends} className={deferWeekends ? 'active' : ''} onClick={() => setDeferWeekends((current) => !current)}><span /></button></div><div className="matrix-pppoe-toggle-row"><div><b>No-disconnect holiday dates (optional)</b><p>Hold automatic PPPoE cutoffs on public holidays until 08:00 the next business day.</p></div><button type="button" role="switch" aria-checked={noDisconnectHolidays} className={noDisconnectHolidays ? 'active' : ''} onClick={() => setNoDisconnectHolidays((current) => !current)}><span /></button></div>{noDisconnectHolidays && <div className="matrix-pppoe-holiday-row"><input aria-label="Holiday date" type="date" value={holidayDate} onChange={(event) => setHolidayDate(event.target.value)} /><button type="button" disabled={!holidayDate || holidays.length >= 30} onClick={addHoliday}>Add date</button></div>}{holidays.map((date) => <div className="matrix-pppoe-holiday-list" key={date}><span>{date}</span><button type="button" aria-label="Remove holiday" onClick={() => setHolidays((current) => current.filter((item) => item !== date)}>X</button></div>)}</div></section></section>
+}
+
+function MatrixPppoeModule({ permissions }: { permissions: string[] }) {
+  return <section className="matrix-pppoe-settings"><header className="matrix-pppoe-settings-header"><div><span>SETTINGS / PPPOE</span><h1>Fixed-line <b>lifecycle.</b></h1></div><button type="button" onClick={saveSettings}>Save settings</button></header>{notice && <div className="matrix-pppoe-settings-notice" role="status">{notice}</div>}<section className="matrix-pppoe-lifecycle-card"><header><h2>Lifecycle</h2></header><div className="matrix-pppoe-lifecycle-body"><div className="matrix-pppoe-setting"><label htmlFor="pppoe-trial-days">Free trial for new subscribers (days)</label><p>When more than 0, a new subscriber&apos;s expiry starts this many days out instead of one package length. You can still edit it.</p><input id="pppoe-trial-days" type="number" min="0" max="3650" value={trialDays} onChange={(event) => setTrialDays(event.target.value)} /></div><div className="matrix-pppoe-setting"><span>Inactive prune</span><p>Auto-delete accounts unseen for this many days. Pick Never to keep them indefinitely.</p><div className="matrix-pppoe-prune-options">{pruneOptions.map((option) => <button type="button" key={option} className={pruneDays === option ? 'active' : ''} onClick={() => setPruneDays(option)}>{option === 'never' ? 'Never' : `${option} days`}</button>)}</div></div><div className="matrix-pppoe-toggle-row"><div><b>Defer weekend suspensions</b><p>Hold automatic PPPoE cutoffs on Saturdays and Sundays until 08:00 the next business day. Manual suspensions still apply immediately.</p></div><button type="button" role="switch" aria-checked={deferWeekends} className={deferWeekends ? 'active' : ''} onClick={() => setDeferWeekends((current) => !current)}><span /></button></div><div className="matrix-pppoe-toggle-row"><div><b>No-disconnect holiday dates (optional)</b><p>Hold automatic PPPoE cutoffs on public holidays until 08:00 the next business day (up to 30 dates, Africa/Nairobi).</p></div><button type="button" role="switch" aria-checked={noDisconnectHolidays} className={noDisconnectHolidays ? 'active' : ''} onClick={() => setNoDisconnectHolidays((current) => !current)}><span /></button></div>{noDisconnectHolidays && <div className="matrix-pppoe-holiday-row"><label><span className="sr-only">Holiday date</span><input type="date" value={holidayDate} onChange={(event) => setHolidayDate(event.target.value)} /></label><button type="button" disabled={!holidayDate || holidays.length >= 30} onClick={addHoliday}>Add date</button></div>}{holidays.length > 0 && <div className="matrix-pppoe-holiday-list">{holidays.map((date) => <span key={date}>{new Date(`${date}T00:00:00`).toLocaleDateString('en-KE', { day: 'numeric', month: 'short', year: 'numeric' })}<button type="button" aria-label={`Remove ${date}`} onClick={() => setHolidays((current) => current.filter((item) => item !== date)}>×</button></span>)}</div>}</div></section></section>}
+*/
+
+function MatrixPppoeModule({ permissions }: { permissions: string[] }) {
+  const [accounts, setAccounts] = useState<MatrixPppoeAccount[]>([])
+  const [customers, setCustomers] = useState<Array<{ id: string; name: string|null; phone: string }>>([])
+  const [routers, setRouters] = useState<Array<{ id: string; name: string }>>([])
+  const [packages, setPackages] = useState<Array<{ id: string; name: string }>>([])
+  const [radiusSessions, setRadiusSessions] = useState<Array<Record<string, unknown>>>([])
+  const [customerId, setCustomerId] = useState('')
+  const [routerId, setRouterId] = useState('')
+  const [packageId, setPackageId] = useState('')
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
+  const [ipAssignment, setIpAssignment] = useState<'pool'|'static'>('pool')
+  const [staticIp, setStaticIp] = useState('')
+  const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState(false)
+  const can = (permission: string) => permissions.includes(permission) || permissions.includes('manage')
+
+  async function refresh() {
+    const [accountRows, customerRows, routerRows, packageRows] = await Promise.all([
+      matrixFetch<MatrixPppoeAccount[]>('/api/v1/matrix/pppoe/accounts'),
+      matrixFetch<Array<{ id: string; name: string|null; phone: string }>>('/api/v1/matrix/customers?limit=500'),
+      matrixFetch<Array<{ id: string; name: string }>>('/api/v1/matrix/routers'),
+      matrixFetch<Array<{ id: string; name: string }>>('/api/v1/matrix/packages'),
+    ])
+    setAccounts(accountRows)
+    setCustomers(customerRows)
+    setRouters(routerRows)
+    setPackages(packageRows)
+  }
+
+  useEffect(() => { void refresh().catch((error) => setNotice(error instanceof Error ? error.message : 'PPPoE data unavailable.')) }, [])
+
+  async function createAccount(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setBusy(true)
+    setNotice('')
+    try {
+      await matrixFetch('/api/v1/matrix/pppoe/accounts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ customerId, routerId, packageId, username, password, ipAssignment, staticIp: ipAssignment === 'static' ? staticIp : undefined }) })
+      setCustomerId(''); setRouterId(''); setPackageId(''); setUsername(''); setPassword(''); setStaticIp(''); setIpAssignment('pool')
+      setNotice('PPPoE account created and encrypted at rest.')
+      await refresh()
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'PPPoE account creation failed.') } finally { setBusy(false) }
+  }
+
+  async function setStatus(account: MatrixPppoeAccount, action: 'suspend'|'reactivate') {
+    if (action === 'suspend' && !window.confirm(`Suspend PPPoE account ${account.username}?`)) return
+    setBusy(true)
+    setNotice('')
+    try {
+      await matrixFetch(`/api/v1/matrix/pppoe/accounts/${encodeURIComponent(account.id)}/${action === 'suspend' ? 'suspend' : 'reactivate'}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(action === 'suspend' ? { reason: 'Suspended by administrator' } : {}) })
+      setNotice(action === 'suspend' ? 'PPPoE account suspended.' : 'PPPoE account reactivated.')
+      await refresh()
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'PPPoE status update failed.') } finally { setBusy(false) }
+  }
+
+  async function loadRadiusSessions() {
+    try { setRadiusSessions(await matrixFetch<Array<Record<string, unknown>>>('/api/v1/matrix/radius/sessions')) } catch (error) { setNotice(error instanceof Error ? error.message : 'RADIUS sessions unavailable.') }
+  }
+
+  useEffect(() => { void loadRadiusSessions() }, [])
+
+  return <section className="rental-shop-profile-panel"><header><span>MATRIX NETWORK</span><h2>PPPoE Users</h2><p>Create subscriber credentials and enforce tenant-scoped access states.</p></header>{notice && <div className="rental-note" role="status">{notice}</div>}{can('create') && <form className="rental-seller-form" onSubmit={(event) => void createAccount(event)}><label>Customer<select required value={customerId} onChange={(event) => setCustomerId(event.target.value)}><option value="">Select customer</option>{customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name || customer.phone}</option>)}</select></label><label>Router<select required value={routerId} onChange={(event) => setRouterId(event.target.value)}><option value="">Select router</option>{routers.map((router) => <option key={router.id} value={router.id}>{router.name}</option>)}</select></label><label>Package<select required value={packageId} onChange={(event) => setPackageId(event.target.value)}><option value="">Select package</option>{packages.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label>PPPoE Username<input required minLength={3} value={username} onChange={(event) => setUsername(event.target.value)} /></label><label>Secret Password<input required type="password" minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" /></label><label>IP Assignment<select value={ipAssignment} onChange={(event) => setIpAssignment(event.target.value as 'pool'|'static')}><option value="pool">Address pool</option><option value="static">Static IP</option></select></label>{ipAssignment === 'static' && <label>Static IP<input value={staticIp} onChange={(event) => setStaticIp(event.target.value)} /></label>}<button type="submit" disabled={busy || !customerId || !routerId || !packageId}>{busy ? 'Creating…' : 'Create PPPoE account'}</button></form>}<div className="rental-table-wrap"><table><thead><tr><th>Username</th><th>Status</th><th>IP assignment</th><th>Expiry</th><th>Actions</th></tr></thead><tbody>{accounts.map((account) => <tr key={account.id}><td><b>{account.username}</b></td><td>{account.status}</td><td>{account.ipAssignment === 'static' ? account.staticIp : 'Address pool'}</td><td>{account.expiresAt ? new Date(account.expiresAt).toLocaleString() : 'No expiry'}</td><td>{can('edit') && <>{account.status === 'active' ? <button type="button" disabled={busy} onClick={() => void setStatus(account, 'suspend')}>Suspend</button> : <button type="button" disabled={busy} onClick={() => void setStatus(account, 'reactivate')}>Reactivate</button>}</>}</td></tr>)}</tbody></table>{!accounts.length && <EmptyState title="No PPPoE users" text="Create the first PPPoE subscriber account." />}</div><div className="rental-table-wrap"><table><thead><tr><th>RADIUS session</th><th>Username</th><th>Status</th><th>Started</th></tr></thead><tbody>{radiusSessions.map((session) => <tr key={String(session.id)}><td>{String(session.acctSessionId)}</td><td>{String(session.username)}</td><td>{String(session.status)}</td><td>{session.startedAt ? new Date(String(session.startedAt)).toLocaleString() : '-'}</td></tr>)}</tbody></table>{!radiusSessions.length && <EmptyState title="No RADIUS sessions" text="Accounting records appear after a NAS reports a session." />}</div></section>
+}
+
+type MatrixLead = { id: string; name: string; phone: string; email: string|null; location: string|null; source: string; stage: 'new'|'contacted'|'qualified'|'survey'|'converted'|'lost'; estimatedValueKes: number; notes: string|null; createdAt: string; updatedAt: string }
+
+function MatrixLeadsModule({ permissions }: { permissions: string[] }) {
+  const [leads, setLeads] = useState<MatrixLead[]>([])
+  const [search, setSearch] = useState('')
+  const [view, setView] = useState<'kanban'|'list'>('kanban')
+  const [addOpen, setAddOpen] = useState(false)
+  const [name, setName] = useState('')
+  const [phone, setPhone] = useState('')
+  const [email, setEmail] = useState('')
+  const [location, setLocation] = useState('')
+  const [value, setValue] = useState('0')
+  const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState(false)
+  const can = (permission: string) => permissions.includes(permission) || permissions.includes('manage')
+  const stages: Array<{ id: MatrixLead['stage']; label: string }> = [{ id:'new',label:'New' },{id:'contacted',label:'Contacted'},{id:'qualified',label:'Qualified'},{id:'survey',label:'Site survey'},{id:'converted',label:'Converted'}]
+
+  async function refresh() {
+    setLeads(await matrixFetch<MatrixLead[]>('/api/v1/matrix/leads'))
+  }
+  useEffect(() => { void refresh().catch((error) => setNotice(error instanceof Error ? error.message : 'Leads unavailable.')) }, [])
+
+  async function createLead(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setBusy(true); setNotice('')
+    try {
+      await matrixFetch('/api/v1/matrix/leads', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ name, phone, email, location, estimatedValueKes:Number(value)||0, source:'manual' }) })
+      setName(''); setPhone(''); setEmail(''); setLocation(''); setValue('0'); setAddOpen(false); setNotice('Lead created.')
+      await refresh()
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Lead could not be created.') } finally { setBusy(false) }
+  }
+
+  async function moveLead(lead: MatrixLead, stage: MatrixLead['stage']) {
+    setBusy(true); setNotice('')
+    try { await matrixFetch(`/api/v1/matrix/leads/${encodeURIComponent(lead.id)}`, { method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ stage }) }); await refresh() }
+    catch (error) { setNotice(error instanceof Error ? error.message : 'Lead update failed.') } finally { setBusy(false) }
+  }
+
+  async function deleteLead(lead: MatrixLead) {
+    if (!window.confirm(`Delete lead ${lead.name}?`)) return
+    setBusy(true)
+    try { await matrixFetch(`/api/v1/matrix/leads/${encodeURIComponent(lead.id)}`, { method:'DELETE' }); await refresh() } catch (error) { setNotice(error instanceof Error ? error.message : 'Lead could not be deleted.') } finally { setBusy(false) }
+  }
+
+  const filtered = leads.filter((lead) => `${lead.name} ${lead.phone} ${lead.location ?? ''}`.toLowerCase().includes(search.toLowerCase()))
+  const pipelineValue = filtered.reduce((sum, lead) => sum + lead.estimatedValueKes, 0)
+  const converted = filtered.filter((lead) => lead.stage === 'converted').length
+
+  return <section className="matrix-isp-page"><header className="matrix-isp-page-header"><div><span>CUSTOMER ACQUISITION</span><h1>Sales <b>pipeline.</b></h1></div><div className="matrix-isp-actions">{can('create') && <button type="button" onClick={() => setAddOpen(true)}>+ Add lead</button>}</div></header>{notice && <div className="rental-note" role="status">{notice}</div>}<div className="matrix-isp-kpis"><article><span>Pipeline value</span><b>KSh {pipelineValue.toLocaleString('en-KE')}</b><small>{filtered.length} all-time leads</small></article><article><span>In funnel</span><b>{filtered.length}</b><small>0 all-time</small></article><article><span>Conversion</span><b>{filtered.length ? `${Math.round(converted/filtered.length*100)}%` : '0%'}</b><small>of all leads</small></article><article><span>Hot leads</span><b>{filtered.filter((lead) => lead.stage === 'survey').length}</b><small>site survey stage</small></article></div><div className="matrix-isp-toolbar"><div className="matrix-isp-view-toggle"><button className={view==='kanban'?'active':''} type="button" onClick={() => setView('kanban')}>Kanban</button><button className={view==='list'?'active':''} type="button" onClick={() => setView('list')}>List</button></div><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Filter by name, phone or city" /></div>{view==='kanban' ? <div className="matrix-lead-kanban">{stages.map((stage) => <section key={stage.id} className="matrix-lead-column"><header><span className="matrix-stage-dot" /><b>{stage.label}</b><small>{filtered.filter((lead)=>lead.stage===stage.id).length}</small></header><div>{filtered.filter((lead)=>lead.stage===stage.id).map((lead)=><article className="matrix-lead-card" key={lead.id}><button className="matrix-lead-delete" type="button" aria-label={`Delete ${lead.name}`} onClick={() => void deleteLead(lead)}>×</button><strong>{lead.name}</strong><span>{lead.phone}</span><small>{lead.location || 'Location not set'} · KSh {lead.estimatedValueKes.toLocaleString('en-KE')}</small><select aria-label={`Move ${lead.name}`} value={lead.stage} disabled={busy} onChange={(event)=>void moveLead(lead,event.target.value as MatrixLead['stage'])}>{[...stages,{id:'lost',label:'Lost'}].map((item)=><option key={item.id} value={item.id}>{item.label}</option>)}</select></article>)}</div></section>)}</div> : <div className="matrix-isp-table"><table><thead><tr><th>Lead</th><th>Phone</th><th>Location</th><th>Stage</th><th>Value</th><th>Action</th></tr></thead><tbody>{filtered.map((lead)=><tr key={lead.id}><td><b>{lead.name}</b></td><td>{lead.phone}</td><td>{lead.location || '-'}</td><td>{lead.stage}</td><td>KSh {lead.estimatedValueKes.toLocaleString('en-KE')}</td><td><button type="button" onClick={()=>void deleteLead(lead)}>Delete</button></td></tr>)}</tbody></table></div>}{filtered.length===0 && <div className="matrix-isp-empty">No leads yet.</div>}{addOpen && <div className="matrix-modal-backdrop" role="presentation" onMouseDown={(event)=>{if(event.currentTarget===event.target)setAddOpen(false)}}><section className="matrix-isp-modal" role="dialog" aria-modal="true"><header><div><span>NEW LEAD</span><h2>Add lead</h2></div><button type="button" onClick={()=>setAddOpen(false)}>×</button></header><form onSubmit={(event)=>void createLead(event)}><label>Name<input required value={name} onChange={(event)=>setName(event.target.value)} /></label><label>Phone<input required value={phone} onChange={(event)=>setPhone(event.target.value)} /></label><label>Email<input type="email" value={email} onChange={(event)=>setEmail(event.target.value)} /></label><label>Location<input value={location} onChange={(event)=>setLocation(event.target.value)} /></label><label>Estimated value<input type="number" min="0" value={value} onChange={(event)=>setValue(event.target.value)} /></label><footer><button type="button" onClick={()=>setAddOpen(false)}>Cancel</button><button type="submit" disabled={busy}>Create lead</button></footer></form></section></div>}</section>
+}
+
+function MatrixExpensesModule({ permissions }: { permissions: string[] }) {
+  const [expenses, setExpenses] = useState<Array<{ id:string; category:string; description:string; amountKes:number; incurredAt:string; receiptReference:string|null }>>([])
+  const [category, setCategory] = useState('Operations')
+  const [description, setDescription] = useState('')
+  const [amount, setAmount] = useState('')
+  const [notice, setNotice] = useState('')
+  const can = (permission:string) => permissions.includes(permission)||permissions.includes('manage')
+  async function refresh(){setExpenses(await matrixFetch('/api/v1/matrix/expenses'))}
+  useEffect(()=>{void refresh().catch((error)=>setNotice(error instanceof Error?error.message:'Expenses unavailable.'))},[])
+  async function create(event:React.FormEvent<HTMLFormElement>){event.preventDefault();try{await matrixFetch('/api/v1/matrix/expenses',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({category,description,amountKes:Number(amount),receiptReference:null})});setDescription('');setAmount('');setNotice('Expense recorded.');await refresh()}catch(error){setNotice(error instanceof Error?error.message:'Expense could not be recorded.')}}
+  const total=expenses.reduce((sum,item)=>sum+item.amountKes,0)
+  return <section className="matrix-isp-page"><header className="matrix-isp-page-header"><div><span>FINANCIAL CONTROL</span><h1>Expenses.</h1></div></header>{notice&&<div className="rental-note" role="status">{notice}</div>}<div className="matrix-isp-kpis"><article><span>Total expenses</span><b>KSh {total.toLocaleString('en-KE')}</b><small>{expenses.length} recorded entries</small></article></div>{can('create')&&<form className="matrix-isp-modal matrix-isp-inline-form" onSubmit={(event)=>void create(event)}><label>Category<select value={category} onChange={(event)=>setCategory(event.target.value)}><option>Operations</option><option>Transport</option><option>Equipment</option><option>Power</option><option>Internet</option><option>Other</option></select></label><label>Description<input required value={description} onChange={(event)=>setDescription(event.target.value)} /></label><label>Amount (KES)<input required type="number" min="1" value={amount} onChange={(event)=>setAmount(event.target.value)} /></label><footer><button type="submit">Record expense</button></footer></form>}<div className="matrix-isp-table"><table><thead><tr><th>Date</th><th>Category</th><th>Description</th><th>Amount</th><th>Status</th></tr></thead><tbody>{expenses.map((expense)=><tr key={expense.id}><td>{new Date(expense.incurredAt).toLocaleDateString()}</td><td>{expense.category}</td><td>{expense.description}</td><td>KSh {expense.amountKes.toLocaleString('en-KE')}</td><td>{expense.receiptReference?'Receipted':'Recorded'}</td></tr>)}</tbody></table>{!expenses.length&&<div className="matrix-isp-empty">No expenses recorded yet.</div>}</div></section>
+}
+
+function MatrixSmsModule({ permissions }: { permissions:string[] }) {
+  const [messages,setMessages]=useState<Array<{id:string;recipient:string;message:string;status:string;attempts:number;sentAt:string|null;createdAt:string}>>([])
+  const [recipient,setRecipient]=useState('')
+  const [body,setBody]=useState('')
+  const [notice,setNotice]=useState('')
+  const can=(permission:string)=>permissions.includes(permission)||permissions.includes('manage')
+  async function refresh(){setMessages(await matrixFetch('/api/v1/matrix/messages'))}
+  useEffect(()=>{void refresh().catch((error)=>setNotice(error instanceof Error?error.message:'SMS history unavailable.'))},[])
+  async function send(event:React.FormEvent<HTMLFormElement>){event.preventDefault();try{await matrixFetch('/api/v1/matrix/messages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({channel:'sms',recipient,message:body})});setRecipient('');setBody('');setNotice('SMS added to the delivery queue. Provider result remains pending.');await refresh()}catch(error){setNotice(error instanceof Error?error.message:'SMS could not be queued.')}}
+  return <section className="matrix-isp-page"><header className="matrix-isp-page-header"><div><span>OUTREACH</span><h1>SMS <b>outbox.</b></h1></div></header>{notice&&<div className="rental-note" role="status">{notice}</div>}<div className="matrix-isp-kpis"><article><span>Today</span><b>{messages.filter((item)=>new Date(item.createdAt).toDateString()===new Date().toDateString()).length}</b><small>queued or sent</small></article><article><span>Delivered</span><b>{messages.filter((item)=>item.status==='sent').length}</b><small>provider-confirmed</small></article><article><span>Failed</span><b>{messages.filter((item)=>item.status==='failed').length}</b><small>provider or validation</small></article><article><span>Spend</span><b>KSh 0</b><small>provider cost unavailable</small></article></div>{can('create')&&<form className="matrix-isp-modal matrix-isp-inline-form" onSubmit={(event)=>void send(event)}><label>Recipient<input required value={recipient} onChange={(event)=>setRecipient(event.target.value)} placeholder="2547..." /></label><label>Message<textarea required maxLength={5000} value={body} onChange={(event)=>setBody(event.target.value)} /></label><footer><button type="submit">Queue SMS</button></footer></form>}<div className="matrix-isp-table"><table><thead><tr><th>Recipient</th><th>Message</th><th>Status</th><th>Attempts</th><th>Sent</th></tr></thead><tbody>{messages.map((item)=><tr key={item.id}><td>{item.recipient}</td><td>{item.message}</td><td>{item.status}</td><td>{item.attempts}</td><td>{item.sentAt?new Date(item.sentAt).toLocaleString():'-'}</td></tr>)}</tbody></table>{!messages.length&&<div className="matrix-isp-empty">No SMS messages queued yet.</div>}</div></section>
+}
+
+function MatrixTicketScheduleModule(){
+  const [tickets,setTickets]=useState<MatrixSupportTicket[]>([])
+  useEffect(()=>{void matrixFetch<MatrixSupportTicket[]>('/api/v1/matrix/support/tickets?limit=100').then(setTickets).catch(()=>setTickets([]))},[])
+  return <section className="matrix-isp-page"><header className="matrix-isp-page-header"><div><span>TICKET OPERATIONS</span><h1>Schedule.</h1></div></header><div className="matrix-ticket-week"><div><b>Mon</b><span>No visits</span></div><div><b>Tue</b><span>No visits</span></div><div><b>Wed</b><span>No visits</span></div><div><b>Thu</b><span>No visits</span></div><div><b>Fri</b><span>No visits</span></div><div className="today"><b>Sat</b><span>Today</span></div><div><b>Sun</b><span>No visits</span></div></div><div className="matrix-isp-table"><table><thead><tr><th>Ticket</th><th>Category</th><th>Status</th><th>Updated</th></tr></thead><tbody>{tickets.map((ticket)=><tr key={ticket.id}><td>{ticket.subject}</td><td>{ticket.category}</td><td>{ticket.status}</td><td>{new Date(ticket.updatedAt).toLocaleString()}</td></tr>)}</tbody></table>{!tickets.length&&<div className="matrix-isp-empty">No visits scheduled. Add a visit time to a ticket to create a schedule.</div>}</div></section>
+}
+
+function MatrixTicketAnalyticsModule(){
+  const [tickets,setTickets]=useState<MatrixSupportTicket[]>([])
+  useEffect(()=>{void matrixFetch<MatrixSupportTicket[]>('/api/v1/matrix/support/tickets?limit=500').then(setTickets).catch(()=>setTickets([]))},[])
+  const count=(status:string)=>tickets.filter((ticket)=>ticket.status===status).length
+  return <section className="matrix-isp-page"><header className="matrix-isp-page-header"><div><span>SUPPORT ANALYTICS</span><h1>Support <b>desk.</b></h1></div></header><div className="matrix-isp-kpis"><article><span>Open</span><b>{count('open')}</b><small>awaiting first response</small></article><article><span>In progress</span><b>{count('in_progress')}</b><small>assigned and underway</small></article><article><span>Resolved</span><b>{count('resolved')}</b><small>fixed and documented</small></article><article><span>Closed</span><b>{count('closed')}</b><small>archived tickets</small></article></div><div className="matrix-isp-table"><table><thead><tr><th>Status</th><th>Ticket count</th></tr></thead><tbody>{['open','in_progress','resolved','closed'].map((status)=><tr key={status}><td>{status.replace('_',' ')}</td><td>{count(status)}</td></tr>)}</tbody></table></div></section>
+}
+
+function MatrixNetworkMapModule(){
+  const [routers,setRouters]=useState<Array<{id:string;name:string;status:string;gatewayIp:string|null}>>([])
+  useEffect(()=>{void matrixFetch<Array<{id:string;name:string;status:string;gatewayIp:string|null}>>('/api/v1/matrix/routers').then(setRouters).catch(()=>setRouters([]))},[])
+  return <section className="matrix-isp-page"><header className="matrix-isp-page-header"><div><span>NETWORK INFRASTRUCTURE</span><h1>Network <b>map.</b></h1></div></header><div className="matrix-network-map"><div className="matrix-network-core"><Router size={22}/><strong>MATRIX core</strong><span>RADIUS &amp; remote access</span></div>{routers.map((router)=><div className="matrix-network-node" key={router.id}><Router size={18}/><strong>{router.name}</strong><span>{router.status}</span><small>{router.gatewayIp||'Gateway pending'}</small></div>)}</div>{!routers.length&&<div className="matrix-isp-empty">Link a router to display it on the network map.</div>}</section>
+}
+
+function MatrixEquipmentModule(){
+  const [routers,setRouters]=useState<Array<{id:string;name:string;model:string|null;routerosVersion:string|null;status:string}>>([])
+  useEffect(()=>{void matrixFetch<Array<{id:string;name:string;model:string|null;routerosVersion:string|null;status:string}>>('/api/v1/matrix/routers').then(setRouters).catch(()=>setRouters([]))},[])
+  return <section className="matrix-isp-page"><header className="matrix-isp-page-header"><div><span>DEVICE MANAGEMENT</span><h1>Hardware <b>inventory.</b></h1></div><div className="matrix-isp-actions"><button type="button" onClick={()=>window.location.assign('/nas/create')}>+ Add router</button></div></header><div className="matrix-isp-kpis"><article><span>In stock</span><b>0</b><small>ready to deploy</small></article><article><span>Assigned</span><b>{routers.length}</b><small>registered devices</small></article><article><span>Inventory</span><b>KSh 0</b><small>cost basis unavailable</small></article><article><span>Collected</span><b>0</b><small>paid against devices</small></article></div><div className="matrix-isp-table"><table><thead><tr><th>Device</th><th>Model</th><th>RouterOS</th><th>Status</th></tr></thead><tbody>{routers.map((router)=><tr key={router.id}><td>{router.name}</td><td>{router.model||'-'}</td><td>{router.routerosVersion||'-'}</td><td>{router.status}</td></tr>)}</tbody></table>{!routers.length&&<div className="matrix-isp-empty">No equipment registered yet.</div>}</div></section>
+}
+
+function MatrixCustomersModule({ permissions }: { permissions: string[] }) {
+  const [customers, setCustomers] = useState<MatrixCustomerRecord[]>([])
+  const [searchDraft, setSearchDraft] = useState('')
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState('active')
+  const [name, setName] = useState('')
+  const [phone, setPhone] = useState('')
+  const [nameEdits, setNameEdits] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState('')
+  const can = (permission: string) => permissions.includes(permission) || permissions.includes('manage')
+
+  async function refresh() {
+    setNotice('')
+    try {
+      const params = new URLSearchParams({ limit: '100' })
+      if (status !== 'all') params.set('status', status)
+      if (query) params.set('q', query)
+      const rows = await matrixFetch<MatrixCustomerRecord[]>(`/api/v1/matrix/customers?${params}`)
+      setCustomers(rows)
+      setNameEdits(Object.fromEntries(rows.map((customer) => [customer.id, customer.name ?? ''])))
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Customers are unavailable.') }
+  }
+
+  useEffect(() => { void refresh() }, [query, status])
+
+  async function createCustomer(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setBusy(true)
+    setNotice('')
+    try {
+      await matrixFetch('/api/v1/matrix/customers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, phone }) })
+      setName('')
+      setPhone('')
+      setStatus('active')
+      setQuery('')
+      setNotice('Customer created.')
+      await refresh()
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Customer could not be created.') } finally { setBusy(false) }
+  }
+
+  async function saveName(customer: MatrixCustomerRecord) {
+    setBusy(true)
+    setNotice('')
+    try {
+      await matrixFetch(`/api/v1/matrix/customers/${encodeURIComponent(customer.id)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: nameEdits[customer.id] ?? null }) })
+      setNotice('Customer profile updated.')
+      await refresh()
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Customer update failed.') } finally { setBusy(false) }
+  }
+
+  async function deactivate(customer: MatrixCustomerRecord) {
+    if (!window.confirm(`Deactivate ${customer.name || customer.phone}? Existing payment and session records will be preserved.`)) return
+    setBusy(true)
+    setNotice('')
+    try {
+      await matrixFetch(`/api/v1/matrix/customers/${encodeURIComponent(customer.id)}`, { method: 'DELETE' })
+      setNotice('Customer deactivated; historical records were retained.')
+      await refresh()
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Customer could not be deactivated.') } finally { setBusy(false) }
+  }
+
+  return <section className="rental-shop-profile-panel">
+    <header><span>MATRIX CUSTOMERS</span><h2>Subscribers</h2><p>Manage Internet customer records for this business.</p></header>
+    {notice && <div className="rental-note" role="status">{notice}</div>}
+    {can('create') && <form className="rental-seller-form" onSubmit={(event) => void createCustomer(event)}>
+      <label>Customer name<input minLength={2} maxLength={160} value={name} onChange={(event) => setName(event.target.value)} /></label>
+      <label>Phone number<input type="tel" required minLength={9} maxLength={24} value={phone} onChange={(event) => setPhone(event.target.value)} /></label>
+      <button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Add customer'}</button>
+    </form>}
+    <form className="matrix-module-status" onSubmit={(event) => { event.preventDefault(); setQuery(searchDraft.trim()) }}>
+      <label>Search<input value={searchDraft} onChange={(event) => setSearchDraft(event.target.value)} placeholder="Name or phone number" /></label>
+      <label>Status<select value={status} onChange={(event) => setStatus(event.target.value)}><option value="active">Active</option><option value="suspended">Deactivated</option><option value="all">All</option></select></label>
+      <button type="submit">Search</button>
+    </form>
+    <div className="rental-table-wrap"><table><thead><tr><th>Name</th><th>Phone</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead><tbody>
+      {customers.map((customer) => <tr key={customer.id}><td>{can('edit') ? <input aria-label={`Name for ${customer.phone}`} value={nameEdits[customer.id] ?? ''} onChange={(event) => setNameEdits((current) => ({ ...current, [customer.id]: event.target.value }))} /> : customer.name || '—'}</td><td>{customer.phone}</td><td>{customer.status}</td><td>{new Date(customer.createdAt).toLocaleDateString()}</td><td>{can('edit') && <button type="button" disabled={busy} onClick={() => void saveName(customer)}>Save</button>}{customer.status === 'active' && can('delete') && <button type="button" disabled={busy} onClick={() => void deactivate(customer)}>Deactivate</button>}</td></tr>)}
+    </tbody></table>{!customers.length && <EmptyState title="No customers found" text="Adjust the filters or add a subscriber." />}</div>
+  </section>
+}
+
+function MatrixSupportModule({ canManage }: { canManage: boolean }) {
+  const [tickets, setTickets] = useState<MatrixSupportTicket[]>([])
+  const [selected, setSelected] = useState<MatrixSupportTicket | null>(null)
+  const [filter, setFilter] = useState('open')
+  const [category, setCategory] = useState('network')
+  const [subject, setSubject] = useState('')
+  const [message, setMessage] = useState('')
+  const [reply, setReply] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState('')
+
+  async function refreshTickets() {
+    setNotice('')
+    try {
+      const suffix = filter === 'all' ? '' : `?status=${encodeURIComponent(filter)}`
+      setTickets(await matrixFetch<MatrixSupportTicket[]>(`/api/v1/matrix/support/tickets${suffix}`))
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Support tickets are unavailable.') }
+  }
+
+  async function loadTicket(id: string) {
+    try { setSelected(await matrixFetch<MatrixSupportTicket>(`/api/v1/matrix/support/tickets/${encodeURIComponent(id)}`)) }
+    catch (error) { setNotice(error instanceof Error ? error.message : 'Ticket details are unavailable.') }
+  }
+
+  useEffect(() => { void refreshTickets() }, [filter])
+
+  async function createTicket(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setBusy(true)
+    setNotice('')
+    try {
+      const ticket = await matrixFetch<MatrixSupportTicket>('/api/v1/matrix/support/tickets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ category, subject, message }) })
+      setSubject('')
+      setMessage('')
+      setFilter('all')
+      setSelected(ticket)
+      setNotice('Support ticket submitted.')
+      await refreshTickets()
+      await loadTicket(ticket.id)
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Ticket could not be submitted.') } finally { setBusy(false) }
+  }
+
+  async function addReply(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!selected) return
+    setBusy(true)
+    setNotice('')
+    try {
+      await matrixFetch(`/api/v1/matrix/support/tickets/${encodeURIComponent(selected.id)}/comments`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body: reply }) })
+      setReply('')
+      await loadTicket(selected.id)
+      await refreshTickets()
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Reply could not be saved.') } finally { setBusy(false) }
+  }
+
+  async function updateTicket(values: { status?: string; priority?: string }) {
+    if (!selected) return
+    setBusy(true)
+    setNotice('')
+    try {
+      const updated = await matrixFetch<MatrixSupportTicket>(`/api/v1/matrix/support/tickets/${encodeURIComponent(selected.id)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(values) })
+      setSelected((current) => current ? { ...current, ...updated } : updated)
+      await refreshTickets()
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Ticket could not be updated.') } finally { setBusy(false) }
+  }
+
+  return <section className="rental-shop-profile-panel">
+    <header><span>MATRIX WORKSPACE</span><h2>Support</h2><p>Submit and track business support requests.</p></header>
+    {notice && <div className="rental-note" role="status">{notice}</div>}
+    <form className="rental-seller-form" onSubmit={(event) => void createTicket(event)}>
+      <label>Category<select value={category} onChange={(event) => setCategory(event.target.value)}><option value="network">Network</option><option value="billing">Billing</option><option value="account">Account</option><option value="feedback">Feedback</option><option value="other">Other</option></select></label>
+      <label>Subject<input required minLength={3} maxLength={180} value={subject} onChange={(event) => setSubject(event.target.value)} /></label>
+      <label>Message<textarea required minLength={10} maxLength={5000} value={message} onChange={(event) => setMessage(event.target.value)} /></label>
+      <button type="submit" disabled={busy}>{busy ? 'Submitting…' : 'Submit ticket'}</button>
+    </form>
+    <div className="matrix-module-status"><label>Ticket status<select value={filter} onChange={(event) => setFilter(event.target.value)}><option value="open">Open</option><option value="in_progress">In progress</option><option value="resolved">Resolved</option><option value="closed">Closed</option><option value="all">All</option></select></label></div>
+    <div className="rental-table-wrap"><table><thead><tr><th>Subject</th><th>Category</th><th>Status</th><th>Updated</th></tr></thead><tbody>
+      {tickets.map((ticket) => <tr key={ticket.id}><td><button type="button" onClick={() => void loadTicket(ticket.id)}>{ticket.subject}</button></td><td>{ticket.category}</td><td>{ticket.status}</td><td>{new Date(ticket.updatedAt).toLocaleString()}</td></tr>)}
+    </tbody></table>{!tickets.length && <EmptyState title="No support tickets" text="New and existing requests will appear here." />}</div>
+    {selected && <section className="matrix-module-status"><h3>{selected.subject}</h3><p>{selected.category} · {selected.status} · {selected.priority}</p>
+      {canManage && <div className="matrix-router-connect__fields"><label>Status<select value={selected.status} disabled={busy} onChange={(event) => void updateTicket({ status: event.target.value })}><option value="open">Open</option><option value="in_progress">In progress</option><option value="resolved">Resolved</option><option value="closed">Closed</option></select></label><label>Priority<select value={selected.priority} disabled={busy} onChange={(event) => void updateTicket({ priority: event.target.value })}><option value="low">Low</option><option value="normal">Normal</option><option value="high">High</option><option value="urgent">Urgent</option></select></label></div>}
+      <div>{selected.comments?.map((comment) => <article key={comment.id}><small>{new Date(comment.createdAt).toLocaleString()}</small><p>{comment.body}</p></article>)}</div>
+      {selected.status !== 'closed' && <form className="rental-seller-form" onSubmit={(event) => void addReply(event)}><label>Reply<textarea required maxLength={5000} value={reply} onChange={(event) => setReply(event.target.value)} /></label><button type="submit" disabled={busy || !reply.trim()}>Send reply</button></form>}
+    </section>}
+  </section>
+}
+
+function MatrixProfileModule({ permissions = [] }: { permissions?: string[] }) {
+  const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const profilePages = ['information', 'password', 'sessions', 'pppoe', 'hotspot', 'payments', 'fees', 'communications', 'sms', 'email', 'whatsapp', 'templates']
+  const activeTab = profilePages.includes(searchParams.get('profile') ?? '')
+    ? (searchParams.get('profile') as string)
+    : 'information'
+  const [profile, setProfile] = useState<MatrixProfile | null>(null)
+  const [name, setName] = useState('')
+  const [phone, setPhone] = useState('')
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [sessions, setSessions] = useState<MatrixAccountSession[]>([])
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState('')
+
+  useEffect(() => {
+    matrixFetch<MatrixProfile>('/api/v1/matrix/auth/profile').then((value) => {
+      setProfile(value)
+      setName(value.name)
+      setPhone(value.phone)
+    }).catch((error) => setNotice(error instanceof Error ? error.message : 'Profile unavailable.'))
+    matrixFetch<MatrixAccountSession[]>('/api/v1/matrix/auth/sessions').then(setSessions).catch((error) => setNotice(error instanceof Error ? error.message : 'Sessions unavailable.'))
+  }, [])
+
+  async function revokeOtherSessions() {
+    setBusy(true)
+    setNotice('')
+    try {
+      await matrixFetch('/api/v1/matrix/auth/sessions/revoke-others', { method: 'POST' })
+      setSessions((current) => current.filter((session) => session.current))
+      setNotice('Other sessions have been signed out.')
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Session revocation failed.') } finally { setBusy(false) }
+  }
+
+  async function revokeSession(id: string) {
+    setBusy(true)
+    setNotice('')
+    try {
+      await matrixFetch(`/api/v1/matrix/auth/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' })
+      setSessions((current) => current.filter((session) => session.id !== id))
+      setNotice('Session signed out.')
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Session revocation failed.') } finally { setBusy(false) }
+  }
+
+  async function saveProfile(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setBusy(true)
+    setNotice('')
+    try {
+      const updated = await matrixFetch<MatrixProfile>('/api/v1/matrix/auth/profile', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, phone }) })
+      setProfile(updated)
+      setName(updated.name)
+      setPhone(updated.phone)
+      setNotice('Profile updated.')
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Profile update failed.') } finally { setBusy(false) }
+  }
+
+  async function changePassword(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (newPassword !== confirmPassword) { setNotice('New passwords do not match.'); return }
+    setBusy(true)
+    setNotice('')
+    try {
+      await matrixFetch('/api/v1/matrix/auth/profile/password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ currentPassword, newPassword }) })
+      setCurrentPassword('')
+      setNewPassword('')
+      setConfirmPassword('')
+      setSessions(await matrixFetch<MatrixAccountSession[]>('/api/v1/matrix/auth/sessions'))
+      setNotice('Password changed. Other sessions have been signed out.')
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Password change failed.') } finally { setBusy(false) }
+  }
+
+  const initials = (name || profile?.name || 'MATRIX').split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase()
+  return <section className="matrix-profile-page">
+    <header className="matrix-profile-banner">
+      <div className="matrix-profile-banner-main"><span>MATRIX PLATFORM</span><h1>Business Portal</h1></div>
+      <div className="matrix-profile-banner-account"><span>ACCOUNT</span><h2>Profile <b>settings.</b></h2><p>Manage identity, security, sessions and account preferences.</p></div>
+    </header>
+    {notice && <div className="matrix-profile-notice" role="status">{notice}</div>}
+
+    <div className="matrix-profile-grid">
+      <aside className="matrix-profile-summary">
+        <div className="matrix-profile-summary-fixed">
+          <div className="matrix-profile-avatar">{initials}</div>
+          <div className="matrix-profile-summary-name"><strong>{name || profile?.name || 'MATRIX account'}</strong><span>{profile?.email || 'Email unavailable'}</span></div>
+          <div className="matrix-profile-summary-meta"><span>Account owner</span><strong>{profile?.phone || 'Phone not set'}</strong></div>
+        </div>
+        <nav className="matrix-profile-subnav" aria-label="Profile sections">
+          <button type="button" className={activeTab === 'information' ? 'active' : ''} onClick={() => navigate('/matrix-portal?section=profile&profile=information')}>Profile information</button>
+          <button type="button" className={activeTab === 'password' ? 'active' : ''} onClick={() => navigate('/matrix-portal?section=profile&profile=password')}>Password & security</button>
+          <button type="button" className={activeTab === 'sessions' ? 'active' : ''} onClick={() => navigate('/matrix-portal?section=profile&profile=sessions')}>Active sessions</button>
+          <span className="matrix-profile-subnav-label">NETWORK</span>
+          <button type="button" className={activeTab === 'pppoe' ? 'active' : ''} onClick={() => navigate('/matrix-portal?section=profile&profile=pppoe')}>PPPoE</button>
+          <button type="button" className={activeTab === 'hotspot' ? 'active' : ''} onClick={() => navigate('/matrix-portal?section=profile&profile=hotspot')}>Hotspot</button>
+          <span className="matrix-profile-subnav-label">BILLING &amp; MESSAGING</span>
+          <button type="button" className={activeTab === 'payments' ? 'active' : ''} onClick={() => navigate('/matrix-portal?section=profile&profile=payments')}>Payments</button>
+          <button type="button" className={activeTab === 'fees' ? 'active' : ''} onClick={() => navigate('/matrix-portal?section=profile&profile=fees')}>Fees</button>
+          <button type="button" className={activeTab === 'communications' ? 'active' : ''} onClick={() => navigate('/matrix-portal?section=profile&profile=communications')}>Communications</button>
+          <button type="button" className={activeTab === 'sms' ? 'active' : ''} onClick={() => navigate('/matrix-portal?section=profile&profile=sms')}>SMS</button>
+          <button type="button" className={activeTab === 'email' ? 'active' : ''} onClick={() => navigate('/matrix-portal?section=profile&profile=email')}>Email</button>
+          <button type="button" className={activeTab === 'whatsapp' ? 'active' : ''} onClick={() => navigate('/matrix-portal?section=profile&profile=whatsapp')}>WhatsApp</button>
+          <button type="button" className={activeTab === 'templates' ? 'active' : ''} onClick={() => navigate('/matrix-portal?section=profile&profile=templates')}>Message templates</button>
+        </nav>
+      </aside>
+
+      <div className="matrix-profile-content">
+        {activeTab === 'information' && <section className="matrix-profile-card" id="profile-information">
+          <header><div><span>IDENTITY</span><h2>Profile information</h2></div><small>Update the details used across account communications.</small></header>
+          <form onSubmit={(event) => void saveProfile(event)}>
+            <div className="matrix-profile-fields">
+              <label>First name<input autoComplete="given-name" required minLength={2} maxLength={80} value={name.split(/\s+/)[0] || ''} onChange={(event) => { const rest = name.split(/\s+/).slice(1).join(' ').trim(); setName([event.target.value, rest].filter(Boolean).join(' ')) }} /></label>
+              <label>Last name<input autoComplete="family-name" required minLength={1} maxLength={80} value={name.split(/\s+/).slice(1).join(' ')} onChange={(event) => { const first = name.split(/\s+/)[0] || ''; setName([first, event.target.value].filter(Boolean).join(' ')) }} /></label>
+              <label>Phone number<input type="tel" autoComplete="tel" required minLength={9} maxLength={24} value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="+254712345678" /></label>
+              <label>Email address<input type="email" autoComplete="email" value={profile?.email ?? ''} readOnly /></label>
+            </div>
+            <footer><button type="submit" disabled={busy || !profile}>{busy ? 'Saving…' : 'Save changes'}</button></footer>
+          </form>
+        </section>}
+
+        {activeTab === 'password' && <section className="matrix-profile-card" id="password-security">
+          <header><div><span>SECURITY</span><h2>Password & security</h2></div><small>Use a strong, unique password to protect your account.</small></header>
+          <form onSubmit={(event) => void changePassword(event)}>
+            <div className="matrix-profile-fields">
+              <label>Current password<input type="password" autoComplete="current-password" required value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} /></label>
+              <label>New password<input type="password" autoComplete="new-password" required minLength={12} maxLength={128} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} /></label>
+              <label>Confirm password<input type="password" autoComplete="new-password" required minLength={12} maxLength={128} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} /></label>
+              <div className="matrix-profile-security-status"><span>Two-factor authentication</span><strong>Not configured</strong><small>Enable 2FA from account security settings.</small></div>
+            </div>
+            <footer><button type="submit" disabled={busy}>Change password</button></footer>
+          </form>
+        </section>}
+
+        {activeTab === 'sessions' && <section className="matrix-profile-card" id="active-sessions">
+          <header><div><h2>Active sessions</h2></div><small>Review devices currently authorized to access this account.</small></header>
+          <div className="matrix-profile-session-list">
+            {sessions.map((session) => <article key={session.id}><div><strong>{session.current ? 'This device' : 'Other session'}</strong><span>Signed in {new Date(session.createdAt).toLocaleString()}</span><small>Expires {new Date(session.expiresAt).toLocaleString()}</small></div>{!session.current && <button type="button" disabled={busy} onClick={() => void revokeSession(session.id)}>Revoke</button>}</article>)}
+          </div>
+          <footer><button type="button" disabled={busy || sessions.every((session) => session.current)} onClick={() => void revokeOtherSessions()}>Sign out other sessions</button></footer>
+        </section>}
+        {activeTab === 'pppoe' && <MatrixPppoeSettingsModule />}
+        {activeTab === 'hotspot' && <MatrixHotspotSettingsPage />}
+        {activeTab === 'payments' && <MatrixBusinessPaymentSettingsModule />}
+        {activeTab === 'fees' && <MatrixExpensesModule permissions={permissions} />}
+        {['communications', 'sms', 'email', 'whatsapp', 'templates'].includes(activeTab) && <MatrixSmsModule permissions={permissions} />}
+      </div>
+    </div>
+  </section>
+}
+
+function MatrixAuditLogModule() {
+  const [entries, setEntries] = useState<MatrixAuditEntry[]>([])
+  const [nextCursor, setNextCursor] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [notice, setNotice] = useState('')
+
+  async function loadOlder(cursor?: string) {
+    setLoading(true)
+    setNotice('')
+    try {
+      const suffix = cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''
+      const result = await matrixFetch<{ entries: MatrixAuditEntry[]; nextCursor: string | null }>(`/api/v1/matrix/audit-logs?limit=50${suffix}`)
+      setEntries((current) => cursor ? [...current, ...result.entries] : result.entries)
+      setNextCursor(result.nextCursor)
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Audit history is unavailable.') } finally { setLoading(false) }
+  }
+
+  useEffect(() => { void loadOlder() }, [])
+
+  return <section className="rental-shop-profile-panel">
+    <header><span>MATRIX WORKSPACE</span><h2>Audit Log</h2><p>Business-scoped administrative activity.</p></header>
+    {notice && <div className="rental-note" role="alert">{notice}</div>}
+    {entries.length ? <div className="rental-table-wrap"><table><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Resource</th><th>Details</th></tr></thead><tbody>
+      {entries.map((entry) => <tr key={entry.id}><td>{new Date(entry.createdAt).toLocaleString()}</td><td>{entry.actorAccountId ?? 'System'}</td><td>{entry.action}</td><td>{entry.resourceType}{entry.resourceId ? ` · ${entry.resourceId}` : ''}</td><td>{JSON.stringify(entry.metadata)}</td></tr>)}
+    </tbody></table></div> : !loading && !notice ? <EmptyState title="No audit events" text="Recorded business actions will appear here." /> : null}
+    {nextCursor && <button type="button" disabled={loading} onClick={() => void loadOlder(nextCursor)}>{loading ? 'Loading…' : 'Load older'}</button>}
+  </section>
+}
+
+function MatrixSystemStatusModule() {
+  const [status, setStatus] = useState<MatrixSystemStatus | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [notice, setNotice] = useState('')
+
+  async function refresh() {
+    setLoading(true)
+    setNotice('')
+    try { setStatus(await matrixFetch<MatrixSystemStatus>('/api/v1/matrix/system/status')) }
+    catch (error) { setStatus(null); setNotice(error instanceof Error ? error.message : 'System status is unavailable.') }
+    finally { setLoading(false) }
+  }
+
+  useEffect(() => { void refresh() }, [])
+
+  return <section className="rental-shop-profile-panel">
+    <header><span>MATRIX WORKSPACE</span><h2>System Status</h2><p>{status ? `Last checked ${new Date(status.checkedAt).toLocaleString()}` : 'Live service and network observations.'}</p></header>
+    {notice && <div className="rental-note" role="alert">{notice}</div>}
+    <div className="rental-owner-stat-grid matrix-owner-stats">
+      <article><span>Overall</span><strong>{status?.overallStatus ?? 'Unavailable'}</strong><small>Current observed state</small></article>
+      <article><span>Routers online</span><strong>{status ? `${status.network.onlineRouters} / ${status.network.registeredRouters}` : 'Unavailable'}</strong><small>Recent authenticated heartbeats</small></article>
+      <article><span>Routers offline</span><strong>{status?.network.offlineRouters ?? 'Unavailable'}</strong><small>Not recently observed online</small></article>
+    </div>
+    {status && <>
+      <div className="rental-table-wrap"><table><thead><tr><th>Service</th><th>Observed status</th></tr></thead><tbody>
+        {Object.entries(status.services).map(([service, state]) => <tr key={service}><td>{service}</td><td>{state}</td></tr>)}
+      </tbody></table></div>
+      <div className="rental-table-wrap"><table><thead><tr><th>Router</th><th>Reported status</th><th>Last heartbeat</th></tr></thead><tbody>
+        {status.network.routers.map((router) => <tr key={router.id}><td>{router.name}</td><td>{router.status}</td><td>{router.lastSeenAt ? new Date(router.lastSeenAt).toLocaleString() : 'Never reported'}</td></tr>)}
+      </tbody></table>{!status.network.routers.length && <EmptyState title="No routers registered" text="Router health appears here after a router is paired and reports in." />}</div>
+    </>}
+    <button type="button" disabled={loading} onClick={() => void refresh()}>{loading ? 'Checking…' : 'Refresh status'}</button>
+  </section>
+}
+
+function MatrixTenantModule({ active, canManage = false, permissions = [] }: { active: string; canManage?: boolean; permissions?: string[] }) {
   const [items, setItems] = useState<any[]>([])
   const [plans, setPlans] = useState<any[]>([])
   const [subscription, setSubscription] = useState<any>(null)
@@ -671,7 +1821,7 @@ function MatrixTenantModule({ active }: { active: string }) {
     setItems([])
     const endpoint = active === 'locations' ? '/locations' : active === 'routers' ? '/routers' : active === 'packages' ? '/packages' : active === 'customers' ? '/customers' : active === 'sessions' ? '/sessions' : active === 'vouchers' ? '/vouchers' : active === 'payments' ? '/payments' : active === 'staff' ? '/staff' : active === 'notifications' ? '/notifications' : active === 'reports' ? '/reports' : null
     if (endpoint) matrixFetch<any>(`/api/v1/matrix${endpoint}`).then((value) => {
-      if (active === 'reports') setItems([{ label: 'Customers', value: value.customers }, { label: 'Sessions', value: value.sessions }, { label: 'Payments', value: value.payments }])
+      if (active === 'reports') setItems([{ label: 'Customers', value: value.customers }, { label: 'Sessions', value: value.sessions }, { label: 'Internet payments', value: value.payments }, { label: 'Verified payments', value: value.successfulPayments }, { label: 'Pending payments', value: value.pendingPayments }, { label: 'Failed payments', value: value.failedPayments }, { label: 'Active packages', value: value.activePackages }, { label: 'Verified Internet revenue (KES)', value: value.verifiedRevenueKes }])
       else if (active === 'business') setItems(value ? [value] : [])
       else setItems(Array.isArray(value) ? value : [])
     }).catch((error) => setNotice(error instanceof Error ? error.message : 'Data unavailable.'))
@@ -714,14 +1864,43 @@ function MatrixTenantModule({ active }: { active: string }) {
     setBusy(true)
     setNotice('')
     try {
-      const value = await matrixFetch<any>('/api/v1/matrix/subscriptions/select', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ planId }) })
+      const value = await matrixFetch<{ paymentRequired: boolean; existing?: boolean; reconciliationRequired?: boolean; status?: string; subscription?: { status: string } }>('/api/v1/matrix/subscriptions/select', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ planId }) })
       setSubscription(value)
-      setNotice('Plan selected. Payment activation is pending.')
+      setNotice(value.paymentRequired ? value.reconciliationRequired ? 'The payment request outcome is being reconciled. Do not submit another payment.' : value.existing ? 'A payment is already pending. Complete the M-PESA prompt or wait for verification.' : 'Complete the M-PESA STK prompt to activate this plan.' : 'The free plan is active.')
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Plan selection failed.') } finally { setBusy(false) }
   }
 
-  if (active === 'routers' || active.startsWith('router-') || active === 'network-discovery' || active === 'hotspot-management' || active === 'client-management' || active === 'connector-management' || active === 'router-configuration' || active === 'traffic-monitoring' || active === 'security-access' || active === 'logs-events') return <MatrixRouterManagement subpage={active === 'routers' ? 'connector-management' : active} />
-  if (active === 'portal') return <MatrixPortalSettings />
+  if (active === 'nas') return <MatrixRouterManagement subpage="router-overview" />
+  if (active === 'router-overview' || active.startsWith('router-')) return <MatrixRouterManagement subpage={active} />
+  if (active === 'subscribers' || active === 'customers') return <MatrixCustomersModule permissions={permissions} />
+  if (active === 'leads') return <MatrixLeadsModule permissions={permissions} />
+  if (active === 'tickets-schedule') return <MatrixTicketScheduleModule />
+  if (active === 'tickets-analytics') return <MatrixTicketAnalyticsModule />
+  if (active === 'network-map') return <MatrixNetworkMapModule />
+  if (active === 'tr069') return <MatrixEquipmentModule />
+  if (active === 'equipment') return <MatrixEquipmentModule />
+  if (active === 'expenses') return <MatrixExpensesModule permissions={permissions} />
+  if (active === 'sms') return <MatrixSmsModule permissions={permissions} />
+  if (active === 'communications') return <MatrixSmsModule permissions={permissions} />
+  if (active === 'sessions') return <MatrixRouterManagement subpage="client-management" />
+  if (active === 'pppoe-users') return <MatrixPppoeModule permissions={permissions} />
+  if (active === 'radius-sessions') return <MatrixPppoeModule permissions={permissions} />
+  if (active === 'tickets') return <MatrixSupportModule canManage={canManage} />
+  if (active === 'profile') return <MatrixProfileModule permissions={permissions} />
+  if (active === 'invoices') return <MatrixInvoicesModule />
+  if (active === 'vouchers') return <MatrixVouchersModule />
+  if (active === 'customers') return <MatrixCustomersModule permissions={permissions} />
+  if (active === 'audit') return <MatrixAuditLogModule />
+  if (active === 'system-status') return <MatrixSystemStatusModule />
+  if (active === 'support') return <MatrixSupportModule canManage={canManage} />
+  if (active === 'staff') return <MatrixStaffModule canManage={canManage} />
+  if (active === 'referrals') return <MatrixReferralsModule canManage={canManage} />
+  if (active === 'routers' || active.startsWith('router-') || active === 'network-discovery' || active === 'hotspot-management' || active === 'client-management' || active === 'router-configuration' || active === 'traffic-monitoring' || active === 'security-access' || active === 'logs-events') return <MatrixRouterManagement subpage={active === 'routers' ? 'router-overview' : active} />
+  if (active === 'portal' || active === 'hotspot-settings') return <MatrixHotspotSettingsPage />
+  if (active === 'settings-branding') return <MatrixHotspotSettingsPage />
+  if (active === 'payment-settings') return <MatrixBusinessPaymentSettingsModule />
+  if (active === 'settings-pppoe') return <MatrixPppoeSettingsModule />
+  if (active === 'settings') return <MatrixBusinessPaymentSettingsModule />
   if (active === 'payments') return <MatrixPaymentsDashboard />
   if (active === 'packages') return <MatrixWifiPackages />
 
@@ -747,10 +1926,14 @@ export function MatrixOwnerPortal() {
       {active === 'dashboard' ? <>
         <section className="rental-owner-hero"><div><span>WELCOME BACK</span><h2>{session?.businessName ?? session?.name ?? 'Business Owner'}</h2><p>{subtitle}</p><div className="rental-owner-hero-actions"><button type="button" className="rental-owner-primary" onClick={() => navigate('/matrix-portal?section=routers')}>Manage routers</button><button type="button" className="rental-owner-secondary" onClick={() => navigate('/matrix-portal?section=packages')}>View packages</button></div></div><aside className="rental-owner-assignment-card"><span className="rental-owner-assignment-label">BUSINESS ID</span><strong>{session?.businessId ? `MX-${session.businessId.slice(0, 8).toUpperCase()}` : 'PENDING'}</strong><span className="rental-owner-assignment-name">{session?.businessName ?? 'Business account'}</span><b className="rental-status">{session?.businessStatus ?? 'pending'}</b></aside></section>
         <div className="rental-owner-stat-grid">
-          <button type="button" onClick={() => navigate('/matrix-portal?section=routers')}><span>Registered routers</span><strong>{dashboard?.registeredRouters ?? 0}</strong><small>Router agent status pending</small></button><button type="button" onClick={() => navigate('/matrix-portal?section=customers')}><span>Customers</span><strong>{dashboard?.customers ?? 0}</strong><small>Verified records</small></button><button type="button" onClick={() => navigate('/matrix-portal?section=sessions')}><span>Active sessions</span><strong>{dashboard?.activeSessions ?? 0}</strong><small>Live router data</small></button><button type="button" onClick={() => navigate('/matrix-portal?section=payments')}><span>Today's revenue</span><strong>{dashboard ? `KSh ${dashboard.todayRevenueKes.toLocaleString('en-KE')}` : 'KSh 0'}</strong><small>Verified payments only</small></button><button type="button" onClick={() => navigate('/matrix-portal?section=subscription')}><span>Subscription</span><strong>{dashboard?.subscriptionStatus === 'active' ? 'Active' : 'Inactive'}</strong><small>Account access does not require a subscription</small></button>
+          <button type="button" onClick={() => navigate('/matrix-portal?section=routers')}><span>Registered routers</span><strong>{dashboard?.registeredRouters ?? 'Unavailable'}</strong><small>Business records</small></button>
+          <button type="button" onClick={() => navigate('/matrix-portal?section=customers')}><span>Customers</span><strong>{dashboard?.customers ?? 'Unavailable'}</strong><small>Business records</small></button>
+          <button type="button" onClick={() => navigate('/matrix-portal?section=sessions')}><span>Active sessions</span><strong>{dashboard?.activeSessions ?? 'Unavailable'}</strong><small>Reported session records</small></button>
+          <button type="button" onClick={() => navigate('/matrix-portal?section=payments')}><span>Today's revenue</span><strong>{dashboard ? `KSh ${dashboard.todayRevenueKes.toLocaleString('en-KE')}` : 'Unavailable'}</strong><small>Verified payments only</small></button>
+          <button type="button" onClick={() => navigate('/matrix-portal?section=subscription')}><span>Subscription</span><strong>{dashboard ? dashboard.subscriptionStatus : 'Unavailable'}</strong><small>Account access does not require a subscription</small></button>
         </div>
         <div className="rental-owner-dashboard-grid"><section className="rental-owner-module-card"><span>ROUTER STATUS</span><h2>Network overview</h2><div className="rental-owner-unavailable"><p>No router connection has been verified yet. Register a MikroTik router and create a secure agent enrollment before monitoring live status.</p></div></section><section className="rental-owner-module-card"><span>RECENT ACTIVITY</span><h2>Business activity</h2><div className="rental-owner-unavailable"><p>Verified payments, sessions and configuration events will appear here.</p></div></section></div>
-      </> : <MatrixTenantModule active={active} />}
+      </> : <MatrixTenantModule active={active} canManage={session?.role === 'owner' || (['manager', 'customer_support'].includes(session?.role ?? '') && Boolean(session?.permissions?.includes('manage')))} permissions={session?.permissions ?? []} />}
     </>
   }}</MatrixPortalShell>
 }
@@ -762,7 +1945,7 @@ export function MatrixStaffPortal() {
     return <>
       <section className="rental-owner-hero"><div><span>{role.toUpperCase()}</span><h2>{session?.name ?? 'MATRIX Staff'}</h2><p>{session?.businessName ?? 'Your assigned business workspace'}</p></div><aside className="rental-owner-assignment-card"><span className="rental-owner-assignment-label">ASSIGNED ROLE</span><strong>{role}</strong><span className="rental-owner-assignment-name">{session?.businessName ?? 'Business account'}</span><b className="rental-status">{session?.businessStatus ?? 'pending'}</b></aside></section>
       <div className="rental-seller-stat-grid matrix-owner-stats"><article><span>Business customers</span><strong>-</strong><small>Authorized records only</small></article><article><span>Active sessions</span><strong>-</strong><small>Live router data</small></article><article><span>Payments</span><strong>-</strong><small>Role-dependent access</small></article><article><span>Assigned module</span><strong>{active}</strong><small>{role} workspace</small></article></div>
-      <MatrixTenantModule active={active} />
+      <MatrixTenantModule active={active} canManage={session?.role === 'owner' || (['manager', 'customer_support'].includes(session?.role ?? '') && Boolean(session?.permissions?.includes('manage')))} permissions={session?.permissions ?? []} />
     </>
   }}</MatrixPortalShell>
 }

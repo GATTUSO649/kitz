@@ -396,6 +396,17 @@ test('short-code MATRIX bootstrap reaches authentication without an Origin heade
   assert.equal((await response.json()).error.code, 'MATRIX_PAIRING_INVALID')
 })
 
+test('MATRIX desktop owner login reaches authentication without a browser Origin header', async () => {
+  const response = await fetch(`${origin}/api/v1/matrix/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-matrix-client': 'matrix-network-connector' },
+    body: JSON.stringify({ email: 'desktop-origin-probe@example.test', password: 'invalid-password' }),
+  })
+  assert.ok([401, 503].includes(response.status))
+  const body = await response.json()
+  assert.ok(['MATRIX_INVALID_CREDENTIALS', 'MATRIX_DATABASE_UNAVAILABLE'].includes(body.error.code))
+})
+
 test('Daraja callbacks reject requests without the configured secret path', async () => {
   const response = await fetch(`${origin}/api/v1/marketplace/payments/callback/not-a-secret`, {
     method: 'POST',
@@ -614,16 +625,16 @@ test('database configuration accepts the shared postgres database only with matc
   }), /MARKETPLACE_DATABASE_SCHEMA/)
 })
 
-test('MarketHub prefers DATABASE_URL and uses MARKETPLACE_DATABASE_URL only as a compatible fallback', () => {
+test('MarketHub prefers its dedicated runtime URL while requiring the same customer database', () => {
   const shared = getMarketplaceDatabaseConfig({
-    DATABASE_URL: 'postgresql://marketplace_app:approved-secret@db.example.supabase.co:5432/postgres',
-    MARKETPLACE_DATABASE_URL: 'postgresql://marketplace_app:stale-secret@db.example.supabase.co:5432/postgres',
+    DATABASE_URL: 'postgresql://kitz_runtime:approved-secret@db.example.supabase.co:5432/postgres',
+    MARKETPLACE_DATABASE_URL: 'postgresql://markethub_runtime:marketplace-secret@db.example.supabase.co:5432/postgres',
     MARKETPLACE_DATABASE_NAME: 'postgres',
     MARKETPLACE_DATABASE_HOST: 'db.example.supabase.co',
     MARKETPLACE_DATABASE_SCHEMA: 'marketplace',
     NODE_ENV: 'development',
   })
-  assert.equal(shared?.connectionString.startsWith('postgresql://marketplace_app:approved-secret@'), true)
+  assert.equal(shared?.connectionString.startsWith('postgresql://markethub_runtime:marketplace-secret@'), true)
   const fallback = getMarketplaceDatabaseConfig({
     MARKETPLACE_DATABASE_URL: 'postgresql://marketplace_app:approved-secret@db.example.supabase.co:5432/postgres',
     MARKETPLACE_DATABASE_NAME: 'postgres',
@@ -639,14 +650,6 @@ test('MarketHub prefers DATABASE_URL and uses MARKETPLACE_DATABASE_URL only as a
     MARKETPLACE_DATABASE_SCHEMA: 'marketplace',
     NODE_ENV: 'development',
   }), /must target the same customer database/)
-  assert.throws(() => getMarketplaceDatabaseConfig({
-    DATABASE_URL: 'postgresql://other_role:secret@db.example.supabase.co:5432/postgres',
-    MARKETPLACE_DATABASE_URL: 'postgresql://marketplace_app:approved-secret@db.example.supabase.co:5432/postgres',
-    MARKETPLACE_DATABASE_NAME: 'postgres',
-    MARKETPLACE_DATABASE_HOST: 'db.example.supabase.co',
-    MARKETPLACE_DATABASE_SCHEMA: 'marketplace',
-    NODE_ENV: 'development',
-  }), /same approved runtime database login/)
 })
 
 test('production database configuration requires verified TLS and its CA', () => {

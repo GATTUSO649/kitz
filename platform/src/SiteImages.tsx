@@ -32,6 +32,7 @@ export function SiteImagesProvider({ children }: PropsWithChildren) {
   const [content, setContent] = useState<SiteContentOverrides>({})
 
   useEffect(() => {
+    if (import.meta.env.DEV && !import.meta.env.VITE_KITZ_ORIGIN) return
     const controller = new AbortController()
     const kitzOrigin = import.meta.env.VITE_KITZ_ORIGIN || window.location.origin
     fetch(new URL('/api/v1/store/site-images', kitzOrigin), { signal: controller.signal, credentials: 'omit' })

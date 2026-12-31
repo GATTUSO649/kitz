@@ -166,8 +166,12 @@ public sealed class RouterOsApiClient : IAsyncDisposable, IRouterInterfaceConfig
     {
         var identity = await QueryOneAsync("/system/identity/print", cancellationToken);
         var resource = await QueryOneAsync("/system/resource/print", cancellationToken);
-        var routerboard = await QueryOneAsync("/system/routerboard/print", cancellationToken);
-        var packages = await QueryAsync("/system/package/print", cancellationToken);
+        var routerboard = new Dictionary<string, string>();
+        try { routerboard = await QueryOneAsync("/system/routerboard/print", cancellationToken); }
+        catch (RouterOsApiException) { }
+        var packages = new List<Dictionary<string, string>>();
+        try { packages.AddRange(await QueryAsync("/system/package/print", cancellationToken)); }
+        catch (RouterOsApiException) { }
         var wirelessAvailable = true;
         try { await QueryAsync("/interface/wireless/print", cancellationToken); }
         catch (RouterOsApiException) { wirelessAvailable = false; }
@@ -220,8 +224,38 @@ public sealed class RouterOsApiClient : IAsyncDisposable, IRouterInterfaceConfig
 
     public async Task<string> ExportConfigurationAsync(CancellationToken cancellationToken = default)
     {
-        var rows = await QueryAsync("/export", cancellationToken);
-        var export = string.Join(Environment.NewLine, rows.Select(row => Value(row, "ret", "")).Where(line => !string.IsNullOrEmpty(line)));
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(20));
+        var token = timeout.Token;
+        var chunks = new List<string>();
+        await _requestLock.WaitAsync(token);
+        try
+        {
+            await WriteSentenceAsync(new[] { "/export" }, token);
+            while (true)
+            {
+                var response = await ReadSentenceAsync(token);
+                if (response.Count == 0) continue;
+                if (response[0] == "!done")
+                {
+                    var values = ParseWords(response.Skip(1));
+                    if (values.TryGetValue("ret", out var ret) && !string.IsNullOrWhiteSpace(ret))
+                        chunks.Add(ret);
+                    break;
+                }
+                if (response[0] is "!trap" or "!fatal")
+                    throw new RouterOsApiException(Value(ParseWords(response.Skip(1)), "message", "RouterOS rejected the configuration export."));
+                var row = ParseWords(response.Skip(1));
+                if (row.TryGetValue("ret", out var line) && !string.IsNullOrWhiteSpace(line))
+                    chunks.Add(line);
+            }
+        }
+        finally
+        {
+            _requestLock.Release();
+        }
+
+        var export = string.Join(Environment.NewLine, chunks);
         if (string.IsNullOrWhiteSpace(export))
             throw new InvalidOperationException("RouterOS returned an empty configuration export; no change will be attempted.");
         return export;
@@ -411,6 +445,50 @@ public sealed class RouterOsApiClient : IAsyncDisposable, IRouterInterfaceConfig
     public Task<IReadOnlyList<Dictionary<string, string>>> ReadHotspotSessionsAsync(CancellationToken cancellationToken = default) => QueryAsync("/ip/hotspot/active/print", cancellationToken);
     public Task<IReadOnlyList<Dictionary<string, string>>> ReadHotspotProfilesAsync(CancellationToken cancellationToken = default) => QueryAsync("/ip/hotspot/user/profile/print", cancellationToken);
     public Task<IReadOnlyList<Dictionary<string, string>>> ReadSystemLogsAsync(CancellationToken cancellationToken = default) => QueryAsync("/log/print", cancellationToken);
+    public Task<IReadOnlyList<Dictionary<string, string>>> ReadServicesAsync(CancellationToken cancellationToken = default) => QueryAsync("/ip/service/print", cancellationToken);
+    public Task<IReadOnlyList<Dictionary<string, string>>> ReadCertificatesAsync(CancellationToken cancellationToken = default) => QueryAsync("/certificate/print", cancellationToken);
+
+    public async Task<Dictionary<string, string>> EnsureApiSslCertificateAsync(string name, string commonName, string ipAddress, int daysValid, CancellationToken cancellationToken = default)
+    {
+        var existing = await ReadCertificatesAsync(cancellationToken);
+        var certificate = existing.SingleOrDefault(row => string.Equals(Value(row, "name", ""), name, StringComparison.OrdinalIgnoreCase));
+        if (certificate is null)
+        {
+            await ExecuteAsync(RouterOsCommands.AddSelfSignedCertificate(name, commonName, ipAddress, daysValid), cancellationToken);
+            var matches = await ReadCertificatesAsync(cancellationToken);
+            certificate = matches.SingleOrDefault(row => string.Equals(Value(row, "name", ""), name, StringComparison.OrdinalIgnoreCase));
+            if (certificate is null) throw new InvalidOperationException("RouterOS did not verify creation of the API-SSL certificate.");
+        }
+
+        if (!string.Equals(Value(certificate, "trusted", "false"), "true", StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(Value(certificate, "valid", "true"), "true", StringComparison.OrdinalIgnoreCase))
+        {
+            await ExecuteAsync(RouterOsCommands.SignCertificate(name), cancellationToken);
+            var matches = await ReadCertificatesAsync(cancellationToken);
+            certificate = matches.SingleOrDefault(row => string.Equals(Value(row, "name", ""), name, StringComparison.OrdinalIgnoreCase));
+            if (certificate is null) throw new InvalidOperationException("RouterOS did not verify the signed API-SSL certificate.");
+        }
+        return certificate;
+    }
+
+    public async Task<Dictionary<string, string>> EnableApiSslAsync(string certificateName, string allowedAddress, CancellationToken cancellationToken = default)
+    {
+        var services = await ReadServicesAsync(cancellationToken);
+        var apiSsl = services.SingleOrDefault(row => string.Equals(Value(row, "name", ""), "api-ssl", StringComparison.OrdinalIgnoreCase));
+        if (apiSsl is null) throw new InvalidOperationException("RouterOS api-ssl service is not available on this device.");
+        var id = Value(apiSsl, ".id", "");
+        if (string.IsNullOrWhiteSpace(id)) throw new InvalidOperationException("RouterOS did not return an ID for the api-ssl service.");
+
+        await ExecuteAsync(RouterOsCommands.SetApiSslService(id, certificateName, allowedAddress, false), cancellationToken);
+        var verifiedServices = await ReadServicesAsync(cancellationToken);
+        var verified = verifiedServices.SingleOrDefault(row => string.Equals(Value(row, "name", ""), "api-ssl", StringComparison.OrdinalIgnoreCase));
+        if (verified is null
+            || !string.Equals(Value(verified, "certificate", ""), certificateName, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(Value(verified, "disabled", "true"), "false", StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(Value(verified, "available-from", ""), allowedAddress, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("RouterOS did not verify the api-ssl certificate, allowed address or enabled state.");
+        return verified;
+    }
 
     public async Task<Dictionary<string, string>> AddHotspotUserAsync(string username, string password, string profile, string comment, CancellationToken cancellationToken = default)
     {

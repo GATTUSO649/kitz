@@ -20,6 +20,8 @@ export type MarketplaceEmailKind =
   | 'seller_account_verification'
   | 'seller_password_reset'
   | 'seller_password_reset_completed'
+  | 'matrix_password_reset'
+  | 'matrix_password_reset_completed'
   | 'marketplace_admin_invitation'
   | 'marketplace_admin_verification'
   | 'admin_custom_message'
@@ -71,6 +73,8 @@ const eventCopy: Record<MarketplaceEmailKind, { subject: string; intro: string }
   seller_account_verification: { subject: 'Verify your MarketHub seller account', intro: 'Confirm your email address to activate your seller account.' },
   seller_password_reset: { subject: 'Reset your MarketHub seller password', intro: 'Use this one-time link to choose a new password. It expires in one hour.' },
   seller_password_reset_completed: { subject: 'Your MarketHub seller password was changed', intro: 'Your seller account password was changed. All existing seller sessions have been signed out.' },
+  matrix_password_reset: { subject: 'Reset your MATRIX account password', intro: 'Use this one-time link to choose a new MATRIX password. It expires in 30 minutes.' },
+  matrix_password_reset_completed: { subject: 'Your MATRIX password was changed', intro: 'Your MATRIX account password was changed. All existing sessions have been signed out.' },
   marketplace_admin_invitation: { subject: 'MATRIX second-hand admin invitation', intro: 'A marketplace Super Admin invited you to manage second-hand listings.' },
   marketplace_admin_verification: { subject: 'Verify your MarketHub administrator account', intro: 'Your password is set. Confirm your email address to activate Second-hand admin access.' },
   admin_custom_message: { subject: 'A message from MarketHub', intro: '' },

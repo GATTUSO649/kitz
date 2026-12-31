@@ -77,7 +77,7 @@ export function inspectMigration(name, sql) {
     name,
     targets,
     schemas: [...new Set(targets.map(({ schema }) => schema))].sort(),
-    tableCreates: [...cleaned.matchAll(/\bCREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+(?:"marketplace"\s*\.\s*)?"?(marketplace_[a-z0-9_]+)"?/gi)].map((match) => match[1]),
+    tableCreates: extractMarketplaceTableCreates(cleaned),
     indexes: (cleaned.match(/\bCREATE\s+(?:UNIQUE\s+)?INDEX\b/gi) ?? []).length,
     constraints: (cleaned.match(/\bADD\s+CONSTRAINT\b/gi) ?? []).length,
     foreignKeys: (cleaned.match(/\bFOREIGN\s+KEY\b/gi) ?? []).length,
@@ -88,6 +88,18 @@ export function inspectMigration(name, sql) {
     riskyOperations,
     hasPublicPolicy: /\bCREATE\s+POLICY\b[\s\S]{0,300}?\bTO\s+(?:PUBLIC|anon|authenticated)\b[\s\S]{0,300}?\bUSING\s*\(\s*true\s*\)/i.test(cleaned),
   }
+}
+
+function extractMarketplaceTableCreates(sql) {
+  const tableNames = new Set()
+  const patterns = [
+    /\bCREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+(?:"marketplace"\s*\.\s*)?"?(marketplace_[a-z0-9_]+)"?/gi,
+    /\bCREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+(?:"marketplace"|marketplace)\s*\.\s*(?:"([^"\n]+)"|([a-zA-Z_][a-zA-Z0-9_$]*))/gi,
+  ]
+  for (const pattern of patterns) {
+    for (const match of sql.matchAll(pattern)) tableNames.add(match[1] ?? match[2])
+  }
+  return [...tableNames]
 }
 
 export function isMarketplaceMigration(record, marketplaceMigrationIds = new Set()) {
@@ -202,10 +214,10 @@ export async function buildReport({ strictMarketplace = false, changedList, base
   const drizzleTableOrigins = new Map()
   for (const file of drizzleFiles) {
     const source = stripComments(await readFile(file, 'utf8'))
-    for (const match of source.matchAll(/\bCREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+(?:"marketplace"\s*\.\s*)?"?(marketplace_[a-z0-9_]+)"?/gi)) {
-      const origins = drizzleTableOrigins.get(match[1]) ?? []
+    for (const tableName of extractMarketplaceTableCreates(source)) {
+      const origins = drizzleTableOrigins.get(tableName) ?? []
       origins.push(path.relative(repositoryDir, file).replaceAll(path.sep, '/'))
-      drizzleTableOrigins.set(match[1], origins)
+      drizzleTableOrigins.set(tableName, origins)
     }
   }
   const latestSnapshotIndex = JSON.parse(await readFile(path.join(marketplaceMigrationsDir, 'meta', '_journal.json'), 'utf8')).entries.at(-1)?.idx

@@ -11,9 +11,8 @@ import { SellerForgotPasswordPage, SellerPortalPage, SellerResetPasswordPage, Se
 import { RentalSellerLoginPage, RentalShopActivationPage, SecondHandSellerLoginPage } from './SellerAuthPages'
 import { RentalSellerPortalPage } from './RentalSellerPortal'
 import { MatrixPlatformLandingPage } from './MatrixPlatformLanding'
-import { MatrixConnectorPage } from './MatrixConnectorPage'
 import { MatrixPlatformFaqPage, MatrixPlatformFeaturesPage, MatrixPlatformHowItWorksPage, MatrixPlatformPricingPage, MatrixPlatformSecurityPage } from './MatrixPlatformPages'
-import { MatrixLoginPage, MatrixRegisterPage } from './MatrixAuthPages'
+import { MatrixLoginPage, MatrixPasswordResetPage, MatrixRegisterPage } from './MatrixAuthPages'
 import { MatrixAdminPortal, MatrixCaptivePortal, MatrixNetworkDiscoveryPage, MatrixOwnerPortal, MatrixStaffPortal } from './MatrixPortals'
 import { KitsAuthPage, KitsCartPage, KitsPage, KitsProductDetailPage, RentalPublicShopPage, RentalShopHomePage, RentalShopLegalPage, RentalShopProductPage, RentalShopsDirectoryPage } from './RentalShopfrontPages'
 import { RentalProductCreatePage } from './RentalProductCreatePage'
@@ -1580,8 +1579,6 @@ export function App() {
     <Route path="/kits/*" element={<KitsPage />} />
     <Route path="/marketplace" element={<MarketplaceHome />} />
     <Route path="/mikrotik-management" element={<MatrixPlatformLandingPage />} />
-    <Route path="/mikrotik-management/connector" element={<MatrixConnectorPage />} />
-    <Route path="/connector" element={<MatrixConnectorPage />} />
     <Route path="/features" element={<MatrixPlatformFeaturesPage />} />
     <Route path="/how-it-works" element={<MatrixPlatformHowItWorksPage />} />
     <Route path="/pricing" element={<MatrixPlatformPricingPage />} />
@@ -1594,7 +1591,43 @@ export function App() {
     <Route path="/matrix-platform/faqs" element={<MatrixPlatformFaqPage />} />
     <Route path="/matrix-register" element={<MatrixRegisterPage />} />
     <Route path="/matrix-login" element={<MatrixLoginPage />} />
+    <Route path="/matrix-password-reset" element={<MatrixPasswordResetPage />} />
+    <Route path="/matrix-password-reset" element={<MatrixPasswordResetPage />} />
+    <Route path="/dashboard" element={<MatrixOwnerPortal />} />
+    <Route path="/dashboard/nas" element={<MatrixOwnerPortal />} />
+    <Route path="/dashboard/nas/:subpage" element={<MatrixOwnerPortal />} />
+    <Route path="/dashboard/nas/create" element={<MatrixOwnerPortal />} />
+    <Route path="/matrix-portal/nas/create" element={<MatrixOwnerPortal />} />
+    <Route path="/nas" element={<MatrixOwnerPortal />} />
+    <Route path="/nas/create" element={<MatrixOwnerPortal />} />
+    <Route path="/users" element={<MatrixOwnerPortal />} />
+    <Route path="/active-users" element={<MatrixOwnerPortal />} />
+    <Route path="/leads" element={<MatrixOwnerPortal />} />
+    <Route path="/tickets" element={<MatrixOwnerPortal />} />
+    <Route path="/tickets/schedule" element={<MatrixOwnerPortal />} />
+    <Route path="/tickets/analytics" element={<MatrixOwnerPortal />} />
+    <Route path="/network-map" element={<MatrixOwnerPortal />} />
+    <Route path="/tr069" element={<MatrixOwnerPortal />} />
+    <Route path="/cpe" element={<MatrixOwnerPortal />} />
+    <Route path="/equipment" element={<MatrixOwnerPortal />} />
+    <Route path="/packages" element={<MatrixOwnerPortal />} />
+    <Route path="/vouchers" element={<MatrixOwnerPortal />} />
+    <Route path="/payments" element={<MatrixOwnerPortal />} />
+    <Route path="/invoices" element={<MatrixOwnerPortal />} />
+    <Route path="/expenses" element={<MatrixOwnerPortal />} />
+    <Route path="/sms" element={<MatrixOwnerPortal />} />
+    <Route path="/communications" element={<MatrixOwnerPortal />} />
+    <Route path="/settings/branding" element={<MatrixOwnerPortal />} />
+    <Route path="/settings/network/hotspot" element={<MatrixOwnerPortal />} />
+    <Route path="/settings/network/pppoe" element={<MatrixOwnerPortal />} />
+    <Route path="/settings/billing/payments" element={<MatrixOwnerPortal />} />
+    <Route path="/settings/billing/fees" element={<MatrixOwnerPortal />} />
+    <Route path="/settings/communications" element={<MatrixOwnerPortal />} />
+    <Route path="/email" element={<MatrixOwnerPortal />} />
+    <Route path="/whatsapp" element={<MatrixOwnerPortal />} />
     <Route path="/matrix-portal" element={<MatrixOwnerPortal />} />
+    <Route path="/matrix-portal/nas" element={<MatrixOwnerPortal />} />
+    <Route path="/matrix-portal/nas/:subpage" element={<MatrixOwnerPortal />} />
     <Route path="/matrix-portal/router/:subpage" element={<MatrixOwnerPortal />} />
     <Route path="/matrix-portal/network-discovery" element={<MatrixNetworkDiscoveryPage mode="owner" />} />
     <Route path="/matrix-portal/router-detection" element={<MatrixNetworkDiscoveryPage mode="owner" />} />

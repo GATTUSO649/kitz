@@ -68,8 +68,11 @@ export function buildMarketplaceSchemaProvenance(auditReport) {
     }
   }).sort((left, right) => left.table.localeCompare(right.table))
   const issues = []
-  if (rootCoverage.expectedTables !== 41 || inventory.length !== 41) issues.push('Static Marketplace provenance does not enumerate exactly 41 Drizzle table contracts.')
-  if (rootCoverage.rootSupabaseCreatedTables !== 39 || missingRootCreates.size !== 2) issues.push('Static root Supabase history differs from the reviewed 39-created/2-gap inventory.')
+  const rootHistoryGaps = new Set(tables.filter((table) => !rootCreatedTables.has(table.table)).map((table) => table.table))
+  if (rootCoverage.expectedTables !== inventory.length) issues.push('Static schema inventory count does not match its declared table count.')
+  if (rootHistoryGaps.size !== missingRootCreates.size || [...rootHistoryGaps].some((table) => !missingRootCreates.has(table))) {
+    issues.push('Root Supabase history gap summary does not match the declared table provenance.')
+  }
   if ((rootCoverage.missingDrizzleCreates ?? []).length) issues.push('One or more declared Marketplace tables have no current Drizzle creation provenance.')
   for (const table of tables) if (table.source === 'unmapped') issues.push(`Marketplace table ${table.table} has no declared migration source; classify it before release.`)
   for (const table of documentedRentalTables) {

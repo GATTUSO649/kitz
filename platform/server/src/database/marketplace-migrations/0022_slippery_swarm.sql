@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "matrix_platform_hotspot_sessions_business_id_uq" ON "marketplace"."matrix_platform_hotspot_sessions" USING btree ("business_id","id");

@@ -87,7 +87,7 @@ export async function runMatrixWorkerJobs(): Promise<number> {
   processed += timedOutCommands.length
 
   const stalePayments = await database.update(matrixPlatformPayments)
-    .set({ status: 'failed', callbackPayload: { reason: 'Pending payment reconciliation timeout' }, updatedAt: now })
+    .set({ status: 'ambiguous', provisioningError: 'No provider result was received before the reconciliation timeout.', updatedAt: now })
     .where(and(eq(matrixPlatformPayments.status, 'pending'), lt(matrixPlatformPayments.createdAt, new Date(now.getTime() - 10 * 60_000))))
     .returning({ id: matrixPlatformPayments.id })
   processed += stalePayments.length

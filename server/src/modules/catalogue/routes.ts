@@ -114,8 +114,13 @@ catalogueRouter.get('/store/branding', async (_request, response) => {
   catalogueRouter.get('/store/site-content', async (_request, response) => {
     if (!db) return response.status(503).json({ error: { code: 'SITE_CONTENT_UNAVAILABLE', message: 'Site content is unavailable.' } })
     const keys = ['terms', 'privacy', 'kitzFooterDescription', 'kitzFooterCopyright', 'platformFooterNotice', 'platformFacebookUrl', 'platformXUrl', 'platformYoutubeUrl', 'platformWhatsappPhone', 'platformContactEmail', 'platformContactPhone'].map((field) => `siteContent:${field}`)
-    const settings = await db.select({ key: applicationSettings.key, value: applicationSettings.value }).from(applicationSettings)
-      .where(inArray(applicationSettings.key, [...keys, 'facebookUrl', 'xUrl', 'whatsappNumber']))
+    let settings: Array<{ key: string; value: unknown }>
+    try {
+      settings = await db.select({ key: applicationSettings.key, value: applicationSettings.value }).from(applicationSettings)
+        .where(inArray(applicationSettings.key, [...keys, 'facebookUrl', 'xUrl', 'whatsappNumber']))
+    } catch {
+      return response.status(503).json({ error: { code: 'SITE_CONTENT_DATABASE_UNAVAILABLE', message: 'Site content is temporarily unavailable.' } })
+    }
     const content = Object.fromEntries(settings.flatMap(({ key, value }) => {
       if (key === 'facebookUrl') return [['platformFacebookUrl', value]]
       if (key === 'xUrl') return [['platformXUrl', value]]
@@ -129,8 +134,13 @@ catalogueRouter.get('/store/branding', async (_request, response) => {
 
   catalogueRouter.get('/store/site-images', async (_request, response) => {
     if (!db) return response.status(503).json({ error: { code: 'SITE_IMAGES_UNAVAILABLE', message: 'Site images are unavailable.' } })
-    const settings = await db.select({ key: applicationSettings.key, value: applicationSettings.value }).from(applicationSettings)
-      .where(inArray(applicationSettings.key, siteImageSlotKeys.map((slot) => `siteImage:${slot}`)))
+    let settings: Array<{ key: string; value: unknown }>
+    try {
+      settings = await db.select({ key: applicationSettings.key, value: applicationSettings.value }).from(applicationSettings)
+        .where(inArray(applicationSettings.key, siteImageSlotKeys.map((slot) => `siteImage:${slot}`)))
+    } catch {
+      return response.status(503).json({ error: { code: 'SITE_IMAGES_DATABASE_UNAVAILABLE', message: 'Site images are temporarily unavailable.' } })
+    }
     const images = Object.fromEntries(settings.flatMap(({ key, value }) => {
       const slot = key.replace(/^siteImage:/, '')
       return siteImageSlotKeys.includes(slot as typeof siteImageSlotKeys[number]) && isSiteImageUrl(value) ? [[slot, value]] : []

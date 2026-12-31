@@ -1,4 +1,4 @@
-import { bigint, boolean, check, index, integer, jsonb, pgSchema, text, timestamp, uniqueIndex, uuid, varchar, type AnyPgColumn } from 'drizzle-orm/pg-core'
+import { bigint, boolean, check, foreignKey, index, integer, jsonb, pgSchema, text, timestamp, uniqueIndex, uuid, varchar, type AnyPgColumn } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 
 const marketplaceSchema = pgSchema('marketplace')
@@ -657,6 +657,41 @@ export const matrixPlatformSessions = marketplaceSchema.table('matrix_platform_s
   index('matrix_platform_sessions_account_idx').on(table.accountId, table.expiresAt),
 ])
 
+export const matrixPasswordResetTokens = marketplaceSchema.table('matrix_password_reset_tokens', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  accountId: uuid('account_id').notNull().references(() => matrixPlatformAccounts.id, { onDelete: 'cascade' }),
+  tokenHash: varchar('token_hash', { length: 64 }).notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+  createdAt: createdAt(),
+}, (table) => [
+  uniqueIndex('matrix_password_reset_token_hash_uq').on(table.tokenHash),
+  index('matrix_password_reset_account_idx').on(table.accountId, table.expiresAt),
+])
+
+export const matrixLoginAttempts = marketplaceSchema.table('matrix_login_attempts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  accountId: uuid('account_id').references(() => matrixPlatformAccounts.id, { onDelete: 'set null' }),
+  emailNormalized: varchar('email_normalized', { length: 254 }).notNull(),
+  ipHash: varchar('ip_hash', { length: 64 }).notNull(),
+  succeeded: boolean('succeeded').notNull(),
+  createdAt: createdAt(),
+}, (table) => [
+  index('matrix_login_attempts_email_idx').on(table.emailNormalized, table.createdAt),
+  index('matrix_login_attempts_ip_idx').on(table.ipHash, table.createdAt),
+])
+
+export const matrixAccount2fa = marketplaceSchema.table('matrix_account_2fa', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  accountId: uuid('account_id').notNull().references(() => matrixPlatformAccounts.id, { onDelete: 'cascade' }),
+  secretEncrypted: text('secret_encrypted').notNull(),
+  enabled: boolean('enabled').notNull().default(false),
+  verifiedAt: timestamp('verified_at', { withTimezone: true }),
+  recoveryCodesEncrypted: text('recovery_codes_encrypted'),
+  createdAt: createdAt(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [uniqueIndex('matrix_account_2fa_account_uq').on(table.accountId)])
+
 export const matrixPlatformBusinesses = marketplaceSchema.table('matrix_platform_businesses', {
   id: uuid('id').primaryKey().defaultRandom(),
   publicId: varchar('public_id', { length: 32 }).notNull(),
@@ -714,6 +749,9 @@ export const matrixPlatformRouters = marketplaceSchema.table('matrix_platform_ro
   businessId: uuid('business_id').notNull().references(() => matrixPlatformBusinesses.id, { onDelete: 'cascade' }),
   locationId: uuid('location_id').references(() => matrixPlatformLocations.id, { onDelete: 'set null' }),
   name: varchar('name', { length: 160 }).notNull(),
+  identity: varchar('identity', { length: 160 }),
+  description: text('description'),
+  provisioningStatus: varchar('provisioning_status', { length: 24 }).notNull().default('not_started'),
   model: varchar('model', { length: 120 }),
   routerosVersion: varchar('routeros_version', { length: 80 }),
   gatewayIp: varchar('gateway_ip', { length: 45 }),
@@ -726,6 +764,76 @@ export const matrixPlatformRouters = marketplaceSchema.table('matrix_platform_ro
   createdAt: createdAt(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [index('matrix_platform_routers_business_idx').on(table.businessId, table.status)])
+
+export const matrixRouterProvisioningTokens = marketplaceSchema.table('matrix_router_provisioning_tokens', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  businessId: uuid('business_id').notNull().references(() => matrixPlatformBusinesses.id, { onDelete: 'cascade' }),
+  routerId: uuid('router_id').notNull().references(() => matrixPlatformRouters.id, { onDelete: 'cascade' }),
+  tokenHash: varchar('token_hash', { length: 64 }).notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+  revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  status: varchar('status', { length: 24 }).notNull().default('active'),
+  createdAt: createdAt(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex('matrix_router_provisioning_token_hash_uq').on(table.tokenHash),
+  index('matrix_router_provisioning_router_idx').on(table.routerId, table.status, table.expiresAt),
+  index('matrix_router_provisioning_business_idx').on(table.businessId, table.status),
+])
+
+export const matrixRouterProvisioningAttempts = marketplaceSchema.table('matrix_router_provisioning_attempts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  businessId: uuid('business_id').notNull().references(() => matrixPlatformBusinesses.id, { onDelete: 'cascade' }),
+  routerId: uuid('router_id').notNull().references(() => matrixPlatformRouters.id, { onDelete: 'cascade' }),
+  tokenId: uuid('token_id').notNull().references(() => matrixRouterProvisioningTokens.id, { onDelete: 'cascade' }),
+  stage: varchar('stage', { length: 32 }).notNull(),
+  status: varchar('status', { length: 24 }).notNull(),
+  ipAddress: varchar('ip_address', { length: 45 }),
+  userAgent: varchar('user_agent', { length: 255 }),
+  details: text('details'),
+  createdAt: createdAt(),
+}, (table) => [index('matrix_router_provision_attempt_router_idx').on(table.routerId, table.createdAt)])
+
+export const matrixRouterConnectionSessions = marketplaceSchema.table('matrix_router_connection_sessions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  businessId: uuid('business_id').notNull().references(() => matrixPlatformBusinesses.id, { onDelete: 'cascade' }),
+  routerId: uuid('router_id').notNull().references(() => matrixPlatformRouters.id, { onDelete: 'cascade' }),
+  tokenId: uuid('token_id').notNull().references(() => matrixRouterProvisioningTokens.id, { onDelete: 'cascade' }),
+  sessionSecretHash: varchar('session_secret_hash', { length: 64 }).notNull(),
+  status: varchar('status', { length: 24 }).notNull().default('pending'),
+  ipAddress: varchar('ip_address', { length: 45 }),
+  connectedAt: timestamp('connected_at', { withTimezone: true }),
+  lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  createdAt: createdAt(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [index('matrix_router_connection_router_idx').on(table.routerId, table.status, table.lastSeenAt)])
+
+export const matrixRouterHeartbeats = marketplaceSchema.table('matrix_router_heartbeats', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  businessId: uuid('business_id').notNull().references(() => matrixPlatformBusinesses.id, { onDelete: 'cascade' }),
+  routerId: uuid('router_id').notNull().references(() => matrixPlatformRouters.id, { onDelete: 'cascade' }),
+  sessionId: uuid('session_id').references(() => matrixRouterConnectionSessions.id, { onDelete: 'cascade' }),
+  identity: varchar('identity', { length: 160 }),
+  model: varchar('model', { length: 120 }),
+  routerosVersion: varchar('routeros_version', { length: 80 }),
+  ipAddress: varchar('ip_address', { length: 45 }),
+  uptimeSeconds: integer('uptime_seconds'),
+  cpuUsage: integer('cpu_usage'),
+  memoryUsagePercent: integer('memory_usage_percent'),
+  createdAt: createdAt(),
+}, (table) => [index('matrix_router_heartbeat_router_idx').on(table.routerId, table.createdAt)])
+
+export const matrixRouterSyncHistory = marketplaceSchema.table('matrix_router_sync_history', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  businessId: uuid('business_id').notNull().references(() => matrixPlatformBusinesses.id, { onDelete: 'cascade' }),
+  routerId: uuid('router_id').notNull().references(() => matrixPlatformRouters.id, { onDelete: 'cascade' }),
+  syncType: varchar('sync_type', { length: 40 }).notNull(),
+  status: varchar('status', { length: 24 }).notNull(),
+  details: text('details'),
+  createdAt: createdAt(),
+}, (table) => [index('matrix_router_sync_router_idx').on(table.routerId, table.createdAt)])
 
 export const matrixPlatformHotspotPackages = marketplaceSchema.table('matrix_platform_hotspot_packages', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -747,7 +855,30 @@ export const matrixPlatformHotspotPackages = marketplaceSchema.table('matrix_pla
   routerProfileName: varchar('router_profile_name', { length: 80 }),
   createdAt: createdAt(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-}, (table) => [index('matrix_platform_packages_business_idx').on(table.businessId, table.status)])
+}, (table) => [index('matrix_platform_packages_business_idx').on(table.businessId, table.status), uniqueIndex('matrix_platform_packages_business_id_uq').on(table.businessId, table.id)])
+
+export const matrixPlatformLeads = marketplaceSchema.table('matrix_platform_leads', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  businessId: uuid('business_id').notNull().references(() => matrixPlatformBusinesses.id, { onDelete: 'cascade' }),
+  name: varchar('name', { length: 160 }).notNull(),
+  phone: varchar('phone', { length: 24 }).notNull(),
+  email: varchar('email', { length: 254 }),
+  location: varchar('location', { length: 240 }),
+  source: varchar('source', { length: 40 }).notNull().default('manual'),
+  stage: varchar('stage', { length: 24 }).notNull().default('new'),
+  estimatedValueKes: bigint('estimated_value_kes', { mode: 'number' }).notNull().default(0),
+  notes: text('notes'),
+  assignedAccountId: uuid('assigned_account_id').references(() => matrixPlatformAccounts.id, { onDelete: 'set null' }),
+  createdByAccountId: uuid('created_by_account_id').references(() => matrixPlatformAccounts.id, { onDelete: 'set null' }),
+  convertedCustomerId: uuid('converted_customer_id').references(() => matrixPlatformCustomers.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index('matrix_platform_leads_business_stage_idx').on(table.businessId, table.stage, table.updatedAt),
+  index('matrix_platform_leads_business_phone_idx').on(table.businessId, table.phone),
+  check('matrix_platform_leads_stage_ck', sql`${table.stage} IN ('new','contacted','qualified','survey','converted','lost')`),
+  check('matrix_platform_leads_source_ck', sql`${table.source} IN ('manual','website','referral','campaign','walk_in','import')`),
+])
 
 export const matrixPlatformCustomers = marketplaceSchema.table('matrix_platform_customers', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -776,12 +907,149 @@ export const matrixPlatformHotspotSessions = marketplaceSchema.table('matrix_pla
   bytesIn: bigint('bytes_in', { mode: 'number' }).notNull().default(0),
   bytesOut: bigint('bytes_out', { mode: 'number' }).notNull().default(0),
   createdAt: createdAt(),
-}, (table) => [index('matrix_platform_sessions_business_status_idx').on(table.businessId, table.status, table.startedAt)])
+}, (table) => [
+  uniqueIndex('matrix_platform_hotspot_sessions_business_id_uq').on(table.businessId, table.id),
+  index('matrix_platform_sessions_business_status_idx').on(table.businessId, table.status, table.startedAt),
+])
+
+export const matrixRadiusNas = marketplaceSchema.table('matrix_radius_nas', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  businessId: uuid('business_id').notNull().references(() => matrixPlatformBusinesses.id, { onDelete: 'cascade' }),
+  routerId: uuid('router_id').notNull().references(() => matrixPlatformRouters.id, { onDelete: 'cascade' }),
+  name: varchar('name', { length: 160 }).notNull(),
+  identifier: varchar('identifier', { length: 255 }).notNull(),
+  secretEncrypted: text('secret_encrypted'),
+  coaPort: integer('coa_port').notNull().default(3799),
+  status: varchar('status', { length: 24 }).notNull().default('active'),
+  createdAt: createdAt(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex('matrix_radius_nas_business_id_uq').on(table.businessId, table.id),
+  uniqueIndex('matrix_radius_nas_router_uq').on(table.businessId, table.routerId),
+  uniqueIndex('matrix_radius_nas_identifier_uq').on(table.businessId, table.identifier),
+  check('matrix_radius_nas_status_ck', sql`${table.status} IN ('active', 'disabled')`),
+  check('matrix_radius_nas_coa_port_ck', sql`${table.coaPort} BETWEEN 1 AND 65535`),
+])
+
+export const matrixPlatformPppoeAccounts = marketplaceSchema.table('matrix_platform_pppoe_accounts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  businessId: uuid('business_id').notNull().references(() => matrixPlatformBusinesses.id, { onDelete: 'cascade' }),
+  customerId: uuid('customer_id').notNull().references(() => matrixPlatformCustomers.id, { onDelete: 'restrict' }),
+  routerId: uuid('router_id').notNull().references(() => matrixPlatformRouters.id, { onDelete: 'restrict' }),
+  packageId: uuid('package_id').notNull().references(() => matrixPlatformHotspotPackages.id, { onDelete: 'restrict' }),
+  username: varchar('username', { length: 160 }).notNull(),
+  passwordEncrypted: text('password_encrypted').notNull(),
+  ipAssignment: varchar('ip_assignment', { length: 24 }).notNull().default('pool'),
+  staticIp: varchar('static_ip', { length: 45 }),
+  status: varchar('status', { length: 24 }).notNull().default('active'),
+  expiresAt: timestamp('expires_at', { withTimezone: true }),
+  suspendedAt: timestamp('suspended_at', { withTimezone: true }),
+  suspendedReason: text('suspended_reason'),
+  createdAt: createdAt(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex('matrix_pppoe_business_id_uq').on(table.businessId, table.id),
+  uniqueIndex('matrix_pppoe_username_uq').on(table.businessId, table.username),
+  index('matrix_pppoe_business_status_idx').on(table.businessId, table.status, table.expiresAt),
+  index('matrix_pppoe_customer_idx').on(table.businessId, table.customerId, table.status),
+  check('matrix_pppoe_ip_assignment_ck', sql`${table.ipAssignment} IN ('pool', 'static')`),
+  check('matrix_pppoe_status_ck', sql`${table.status} IN ('active', 'suspended', 'expired', 'disabled')`),
+])
+
+export const matrixRadiusSessions = marketplaceSchema.table('matrix_radius_sessions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  businessId: uuid('business_id').notNull().references(() => matrixPlatformBusinesses.id, { onDelete: 'cascade' }),
+  nasId: uuid('nas_id').notNull(),
+  pppoeAccountId: uuid('pppoe_account_id'),
+  hotspotSessionId: uuid('hotspot_session_id'),
+  acctSessionId: varchar('acct_session_id', { length: 128 }).notNull(),
+  username: varchar('username', { length: 160 }).notNull(),
+  framedIp: varchar('framed_ip', { length: 45 }),
+  callingStationId: varchar('calling_station_id', { length: 64 }),
+  startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
+  endedAt: timestamp('ended_at', { withTimezone: true }),
+  status: varchar('status', { length: 24 }).notNull().default('active'),
+  bytesIn: bigint('bytes_in', { mode: 'number' }).notNull().default(0),
+  bytesOut: bigint('bytes_out', { mode: 'number' }).notNull().default(0),
+  packetsIn: bigint('packets_in', { mode: 'number' }).notNull().default(0),
+  packetsOut: bigint('packets_out', { mode: 'number' }).notNull().default(0),
+  terminationCause: varchar('termination_cause', { length: 80 }),
+  createdAt: createdAt(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  foreignKey({ name: 'matrix_radius_business_nas_fk', columns: [table.businessId, table.nasId], foreignColumns: [matrixRadiusNas.businessId, matrixRadiusNas.id] }).onDelete('restrict'),
+  foreignKey({ name: 'matrix_radius_business_pppoe_fk', columns: [table.businessId, table.pppoeAccountId], foreignColumns: [matrixPlatformPppoeAccounts.businessId, matrixPlatformPppoeAccounts.id] }).onDelete('set null'),
+  foreignKey({ name: 'matrix_radius_business_hotspot_fk', columns: [table.businessId, table.hotspotSessionId], foreignColumns: [matrixPlatformHotspotSessions.businessId, matrixPlatformHotspotSessions.id] }).onDelete('set null'),
+  uniqueIndex('matrix_radius_session_uq').on(table.businessId, table.nasId, table.acctSessionId),
+  index('matrix_radius_sessions_active_idx').on(table.businessId, table.status, table.startedAt),
+  check('matrix_radius_status_ck', sql`${table.status} IN ('active', 'stopped', 'expired', 'rejected')`),
+])
+
+export const matrixRadcheck = marketplaceSchema.table('radcheck', {
+  id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+  businessId: uuid('business_id').notNull().references(() => matrixPlatformBusinesses.id, { onDelete: 'cascade' }),
+  username: varchar('username', { length: 64 }).notNull(),
+  attribute: varchar('attribute', { length: 64 }).notNull(),
+  op: varchar('op', { length: 2 }).notNull().default(':='),
+  value: varchar('value', { length: 253 }).notNull(),
+  createdAt: createdAt(),
+}, (table) => [index('radcheck_business_username_idx').on(table.businessId, table.username)])
+
+export const matrixRadreply = marketplaceSchema.table('radreply', {
+  id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+  businessId: uuid('business_id').notNull().references(() => matrixPlatformBusinesses.id, { onDelete: 'cascade' }),
+  username: varchar('username', { length: 64 }).notNull(),
+  attribute: varchar('attribute', { length: 64 }).notNull(),
+  op: varchar('op', { length: 2 }).notNull().default(':='),
+  value: varchar('value', { length: 253 }).notNull(),
+  createdAt: createdAt(),
+}, (table) => [index('radreply_business_username_idx').on(table.businessId, table.username)])
+
+export const matrixRadusergroup = marketplaceSchema.table('radusergroup', {
+  id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+  businessId: uuid('business_id').notNull().references(() => matrixPlatformBusinesses.id, { onDelete: 'cascade' }),
+  username: varchar('username', { length: 64 }).notNull(),
+  groupname: varchar('groupname', { length: 64 }).notNull(),
+  priority: integer('priority').notNull().default(1),
+}, (table) => [index('radusergroup_business_username_idx').on(table.businessId, table.username, table.priority)])
+
+export const matrixPppoeEvents = marketplaceSchema.table('matrix_pppoe_events', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  businessId: uuid('business_id').notNull().references(() => matrixPlatformBusinesses.id, { onDelete: 'cascade' }),
+  accountId: uuid('account_id').notNull(),
+  actorAccountId: uuid('actor_account_id').references(() => matrixPlatformAccounts.id, { onDelete: 'set null' }),
+  eventType: varchar('event_type', { length: 40 }).notNull(),
+  previousStatus: varchar('previous_status', { length: 24 }),
+  nextStatus: varchar('next_status', { length: 24 }),
+  details: jsonb('details').$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: createdAt(),
+}, (table) => [
+  foreignKey({ name: 'matrix_pppoe_event_account_fk', columns: [table.businessId, table.accountId], foreignColumns: [matrixPlatformPppoeAccounts.businessId, matrixPlatformPppoeAccounts.id] }).onDelete('cascade'),
+  index('matrix_pppoe_events_account_idx').on(table.businessId, table.accountId, table.createdAt),
+])
+
+export const matrixPlatformVoucherBatches = marketplaceSchema.table('matrix_platform_voucher_batches', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  businessId: uuid('business_id').notNull().references(() => matrixPlatformBusinesses.id, { onDelete: 'restrict' }),
+  packageId: uuid('package_id').notNull(),
+  createdBy: uuid('created_by').references(() => matrixPlatformAccounts.id, { onDelete: 'set null' }),
+  batchReference: varchar('batch_reference', { length: 48 }).notNull(),
+  quantity: integer('quantity').notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }),
+  createdAt: createdAt(),
+}, (table) => [
+  uniqueIndex('matrix_platform_voucher_batches_business_id_uq').on(table.businessId, table.id),
+  uniqueIndex('matrix_platform_voucher_batches_reference_uq').on(table.businessId, table.batchReference),
+  foreignKey({ name: 'matrix_platform_voucher_batches_package_fk', columns: [table.businessId, table.packageId], foreignColumns: [matrixPlatformHotspotPackages.businessId, matrixPlatformHotspotPackages.id] }).onDelete('restrict'),
+  index('matrix_platform_voucher_batches_business_idx').on(table.businessId, table.createdAt),
+  check('matrix_platform_voucher_batches_quantity_ck', sql`${table.quantity} BETWEEN 1 AND 500`),
+])
 
 export const matrixPlatformVouchers = marketplaceSchema.table('matrix_platform_vouchers', {
   id: uuid('id').primaryKey().defaultRandom(),
   businessId: uuid('business_id').notNull().references(() => matrixPlatformBusinesses.id, { onDelete: 'cascade' }),
   packageId: uuid('package_id').notNull().references(() => matrixPlatformHotspotPackages.id, { onDelete: 'restrict' }),
+  batchId: uuid('batch_id'),
   codeHash: varchar('code_hash', { length: 64 }).notNull(),
   codeHint: varchar('code_hint', { length: 12 }).notNull(),
   status: varchar('status', { length: 24 }).notNull().default('unused'),
@@ -790,7 +1058,12 @@ export const matrixPlatformVouchers = marketplaceSchema.table('matrix_platform_v
   redeemedByDeviceId: uuid('redeemed_by_device_id').references(() => matrixCustomerDevices.id, { onDelete: 'set null' }),
   createdAt: createdAt(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-}, (table) => [uniqueIndex('matrix_platform_vouchers_code_uq').on(table.codeHash), index('matrix_platform_vouchers_business_status_idx').on(table.businessId, table.status)])
+}, (table) => [
+  uniqueIndex('matrix_platform_vouchers_code_uq').on(table.codeHash),
+  index('matrix_platform_vouchers_business_status_idx').on(table.businessId, table.status),
+  foreignKey({ name: 'matrix_platform_vouchers_business_batch_fk', columns: [table.businessId, table.batchId], foreignColumns: [matrixPlatformVoucherBatches.businessId, matrixPlatformVoucherBatches.id] }).onDelete('restrict'),
+  index('matrix_platform_vouchers_batch_idx').on(table.businessId, table.batchId, table.createdAt),
+])
 
 export const matrixPlatformPayments = marketplaceSchema.table('matrix_platform_payments', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -800,6 +1073,7 @@ export const matrixPlatformPayments = marketplaceSchema.table('matrix_platform_p
   customerId: uuid('customer_id').references(() => matrixPlatformCustomers.id, { onDelete: 'set null' }),
   phone: varchar('phone', { length: 24 }).notNull(),
   amountKes: bigint('amount_kes', { mode: 'number' }).notNull(),
+  paymentConfigId: uuid('payment_config_id'),
   checkoutRequestId: varchar('checkout_request_id', { length: 160 }),
   merchantRequestId: varchar('merchant_request_id', { length: 160 }),
   receiptNumber: varchar('receipt_number', { length: 80 }),
@@ -812,8 +1086,33 @@ export const matrixPlatformPayments = marketplaceSchema.table('matrix_platform_p
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
   index('matrix_platform_payments_business_idx').on(table.businessId, table.purpose, table.status, table.createdAt),
+  index('matrix_platform_payments_config_idx').on(table.paymentConfigId, table.createdAt),
+  foreignKey({ name: 'matrix_platform_payments_business_config_fk', columns: [table.businessId, table.paymentConfigId], foreignColumns: [matrixPlatformPaymentConfigs.businessId, matrixPlatformPaymentConfigs.id] }).onDelete('restrict'),
   uniqueIndex('matrix_platform_payments_receipt_uq').on(table.receiptNumber),
   check('matrix_platform_payments_purpose_ck', sql`${table.purpose} IN ('hotspot', 'subscription')`),
+])
+
+export const matrixPlatformPaymentConfigs = marketplaceSchema.table('matrix_platform_payment_configs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  businessId: uuid('business_id').notNull().references(() => matrixPlatformBusinesses.id, { onDelete: 'cascade' }),
+  version: integer('version').notNull(),
+  environment: varchar('environment', { length: 16 }).notNull(),
+  shortcode: varchar('shortcode', { length: 20 }).notNull(),
+  tillNumber: varchar('till_number', { length: 20 }),
+  transactionType: varchar('transaction_type', { length: 40 }).notNull(),
+  credentialsCiphertext: text('credentials_ciphertext').notNull(),
+  active: boolean('active').notNull().default(true),
+  createdBy: uuid('created_by').references(() => matrixPlatformAccounts.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex('matrix_platform_payment_configs_business_version_uq').on(table.businessId, table.version),
+  uniqueIndex('matrix_platform_payment_configs_business_id_uq').on(table.businessId, table.id),
+  uniqueIndex('matrix_platform_payment_configs_active_business_uq').on(table.businessId).where(sql`${table.active}`),
+  index('matrix_platform_payment_configs_business_idx').on(table.businessId, table.active, table.version),
+  check('matrix_platform_payment_configs_version_ck', sql`${table.version} > 0`),
+  check('matrix_platform_payment_configs_environment_ck', sql`${table.environment} IN ('sandbox', 'production')`),
+  check('matrix_platform_payment_configs_transaction_ck', sql`${table.transactionType} IN ('CustomerPayBillOnline', 'CustomerBuyGoodsOnline')`),
 ])
 
 export const matrixPlatformSubscriptionPlans = marketplaceSchema.table('matrix_platform_subscription_plans', {
@@ -862,6 +1161,176 @@ export const matrixPlatformAuditLogs = marketplaceSchema.table('matrix_platform_
   metadata: jsonb('metadata').$type<Record<string, unknown>>().notNull().default({}),
   createdAt: createdAt(),
 }, (table) => [index('matrix_platform_audit_business_idx').on(table.businessId, table.createdAt)])
+
+export const matrixPlatformSupportTickets = marketplaceSchema.table('matrix_platform_support_tickets', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  businessId: uuid('business_id').notNull().references(() => matrixPlatformBusinesses.id, { onDelete: 'cascade' }),
+  createdByAccountId: uuid('created_by_account_id').notNull().references(() => matrixPlatformAccounts.id, { onDelete: 'restrict' }),
+  category: varchar('category', { length: 32 }).notNull(),
+  subject: varchar('subject', { length: 180 }).notNull(),
+  status: varchar('status', { length: 24 }).notNull().default('open'),
+  priority: varchar('priority', { length: 16 }).notNull().default('normal'),
+  createdAt: createdAt(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+}, (table) => [
+  uniqueIndex('matrix_platform_support_ticket_business_id_uq').on(table.businessId, table.id),
+  index('matrix_platform_support_ticket_business_idx').on(table.businessId, table.status, table.updatedAt),
+  index('matrix_platform_support_ticket_creator_idx').on(table.createdByAccountId, table.createdAt),
+  check('matrix_platform_support_ticket_category_ck', sql`${table.category} IN ('billing', 'network', 'account', 'feedback', 'other')`),
+  check('matrix_platform_support_ticket_status_ck', sql`${table.status} IN ('open', 'in_progress', 'resolved', 'closed')`),
+  check('matrix_platform_support_ticket_priority_ck', sql`${table.priority} IN ('low', 'normal', 'high', 'urgent')`),
+])
+
+export const matrixPlatformSupportComments = marketplaceSchema.table('matrix_platform_support_comments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  businessId: uuid('business_id').notNull().references(() => matrixPlatformBusinesses.id, { onDelete: 'cascade' }),
+  ticketId: uuid('ticket_id').notNull(),
+  authorAccountId: uuid('author_account_id').notNull().references(() => matrixPlatformAccounts.id, { onDelete: 'restrict' }),
+  body: text('body').notNull(),
+  createdAt: createdAt(),
+}, (table) => [
+  foreignKey({ name: 'matrix_platform_support_comment_ticket_fk', columns: [table.businessId, table.ticketId], foreignColumns: [matrixPlatformSupportTickets.businessId, matrixPlatformSupportTickets.id] }).onDelete('cascade'),
+  check('matrix_platform_support_comment_body_ck', sql`char_length(${table.body}) BETWEEN 1 AND 5000`),
+  index('matrix_platform_support_comment_ticket_idx').on(table.businessId, table.ticketId, table.createdAt),
+])
+
+export const matrixPlatformReferralCodes = marketplaceSchema.table('matrix_platform_referral_codes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  businessId: uuid('business_id').notNull().references(() => matrixPlatformBusinesses.id, { onDelete: 'cascade' }),
+  accountId: uuid('account_id').notNull().references(() => matrixPlatformAccounts.id, { onDelete: 'cascade' }),
+  code: varchar('code', { length: 32 }).notNull(),
+  rewardKes: bigint('reward_kes', { mode: 'number' }).notNull().default(0),
+  status: varchar('status', { length: 24 }).notNull().default('active'),
+  createdAt: createdAt(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex('matrix_platform_referral_codes_business_id_uq').on(table.businessId, table.id),
+  uniqueIndex('matrix_platform_referral_codes_code_uq').on(table.code),
+  index('matrix_platform_referral_codes_business_idx').on(table.businessId, table.status, table.createdAt),
+  check('matrix_platform_referral_codes_reward_ck', sql`${table.rewardKes} >= 0`),
+  check('matrix_platform_referral_codes_status_ck', sql`${table.status} IN ('active', 'disabled')`),
+])
+
+export const matrixPlatformReferrals = marketplaceSchema.table('matrix_platform_referrals', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  businessId: uuid('business_id').notNull().references(() => matrixPlatformBusinesses.id, { onDelete: 'cascade' }),
+  referralCodeId: uuid('referral_code_id').notNull(),
+  referredAccountId: uuid('referred_account_id').notNull().references(() => matrixPlatformAccounts.id, { onDelete: 'cascade' }),
+  status: varchar('status', { length: 24 }).notNull().default('pending'),
+  qualifyingEvent: varchar('qualifying_event', { length: 80 }),
+  rewardedAt: timestamp('rewarded_at', { withTimezone: true }),
+  createdAt: createdAt(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex('matrix_platform_referrals_business_id_uq').on(table.businessId, table.id),
+  foreignKey({ name: 'matrix_platform_referrals_business_code_fk', columns: [table.businessId, table.referralCodeId], foreignColumns: [matrixPlatformReferralCodes.businessId, matrixPlatformReferralCodes.id] }).onDelete('restrict'),
+  uniqueIndex('matrix_platform_referrals_account_uq').on(table.referredAccountId),
+  index('matrix_platform_referrals_business_status_idx').on(table.businessId, table.status, table.createdAt),
+  check('matrix_platform_referrals_status_ck', sql`${table.status} IN ('pending', 'qualified', 'rewarded', 'cancelled')`),
+])
+
+export const matrixPlatformReferralRewards = marketplaceSchema.table('matrix_platform_referral_rewards', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  businessId: uuid('business_id').notNull().references(() => matrixPlatformBusinesses.id, { onDelete: 'cascade' }),
+  referralId: uuid('referral_id').notNull(),
+  accountId: uuid('account_id').notNull().references(() => matrixPlatformAccounts.id, { onDelete: 'cascade' }),
+  amountKes: bigint('amount_kes', { mode: 'number' }).notNull(),
+  status: varchar('status', { length: 24 }).notNull().default('pending'),
+  idempotencyKey: varchar('idempotency_key', { length: 160 }).notNull(),
+  approvedAt: timestamp('approved_at', { withTimezone: true }),
+  paidAt: timestamp('paid_at', { withTimezone: true }),
+  createdAt: createdAt(),
+}, (table) => [
+  foreignKey({ name: 'matrix_platform_referral_rewards_business_referral_fk', columns: [table.businessId, table.referralId], foreignColumns: [matrixPlatformReferrals.businessId, matrixPlatformReferrals.id] }).onDelete('restrict'),
+  uniqueIndex('matrix_platform_referral_rewards_idempotency_uq').on(table.businessId, table.idempotencyKey),
+  index('matrix_platform_referral_rewards_business_status_idx').on(table.businessId, table.status, table.createdAt),
+  check('matrix_platform_referral_rewards_amount_ck', sql`${table.amountKes} > 0`),
+  check('matrix_platform_referral_rewards_status_ck', sql`${table.status} IN ('pending', 'approved', 'paid', 'cancelled')`),
+])
+
+export const matrixPlatformExpenses = marketplaceSchema.table('matrix_platform_expenses', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  businessId: uuid('business_id').notNull().references(() => matrixPlatformBusinesses.id, { onDelete: 'cascade' }),
+  category: varchar('category', { length: 64 }).notNull(),
+  description: varchar('description', { length: 240 }).notNull(),
+  amountKes: bigint('amount_kes', { mode: 'number' }).notNull(),
+  incurredAt: timestamp('incurred_at', { withTimezone: true }).notNull().defaultNow(),
+  receiptReference: varchar('receipt_reference', { length: 120 }),
+  createdByAccountId: uuid('created_by_account_id').references(() => matrixPlatformAccounts.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index('matrix_platform_expenses_business_date_idx').on(table.businessId, table.incurredAt),
+  check('matrix_platform_expenses_amount_ck', sql`${table.amountKes} > 0`),
+])
+
+export const matrixPlatformMessages = marketplaceSchema.table('matrix_platform_messages', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  businessId: uuid('business_id').notNull().references(() => matrixPlatformBusinesses.id, { onDelete: 'cascade' }),
+  channel: varchar('channel', { length: 24 }).notNull(),
+  recipient: varchar('recipient', { length: 254 }).notNull(),
+  message: text('message').notNull(),
+  status: varchar('status', { length: 24 }).notNull().default('queued'),
+  providerReference: varchar('provider_reference', { length: 180 }),
+  errorCode: varchar('error_code', { length: 64 }),
+  attempts: integer('attempts').notNull().default(0),
+  sentAt: timestamp('sent_at', { withTimezone: true }),
+  createdByAccountId: uuid('created_by_account_id').references(() => matrixPlatformAccounts.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index('matrix_platform_messages_business_status_idx').on(table.businessId, table.status, table.createdAt),
+  check('matrix_platform_messages_channel_ck', sql`${table.channel} IN ('sms','email','whatsapp')`),
+  check('matrix_platform_messages_status_ck', sql`${table.status} IN ('queued','sending','sent','failed','uncertain')`),
+])
+
+export const matrixPlatformInvoices = marketplaceSchema.table('matrix_platform_invoices', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  businessId: uuid('business_id').notNull().references(() => matrixPlatformBusinesses.id, { onDelete: 'restrict' }),
+  paymentId: uuid('payment_id').notNull(),
+  customerId: uuid('customer_id').references(() => matrixPlatformCustomers.id, { onDelete: 'set null' }),
+  invoiceReference: varchar('invoice_reference', { length: 48 }).notNull(),
+  customerPhone: varchar('customer_phone', { length: 24 }).notNull(),
+  currency: varchar('currency', { length: 3 }).notNull().default('KES'),
+  subtotalKes: bigint('subtotal_kes', { mode: 'number' }).notNull(),
+  taxKes: bigint('tax_kes', { mode: 'number' }).notNull().default(0),
+  totalKes: bigint('total_kes', { mode: 'number' }).notNull(),
+  status: varchar('status', { length: 16 }).notNull().default('paid'),
+  snapshot: jsonb('snapshot').$type<Record<string, unknown>>().notNull().default({}),
+  issuedAt: timestamp('issued_at', { withTimezone: true }).notNull().defaultNow(),
+  paidAt: timestamp('paid_at', { withTimezone: true }).notNull(),
+  createdAt: createdAt(),
+}, (table) => [
+  uniqueIndex('matrix_platform_invoices_payment_uq').on(table.paymentId),
+  uniqueIndex('matrix_platform_invoices_business_reference_uq').on(table.businessId, table.invoiceReference),
+  uniqueIndex('matrix_platform_invoices_business_id_uq').on(table.businessId, table.id),
+  foreignKey({ name: 'matrix_platform_invoices_business_payment_fk', columns: [table.businessId, table.paymentId], foreignColumns: [matrixPlatformPayments.businessId, matrixPlatformPayments.id] }).onDelete('restrict'),
+  index('matrix_platform_invoices_business_date_idx').on(table.businessId, table.issuedAt),
+  check('matrix_platform_invoices_currency_ck', sql`${table.currency} = 'KES'`),
+  check('matrix_platform_invoices_amount_ck', sql`${table.subtotalKes} >= 0 AND ${table.taxKes} >= 0 AND ${table.totalKes} = ${table.subtotalKes} + ${table.taxKes}`),
+  check('matrix_platform_invoices_status_ck', sql`${table.status} IN ('paid', 'issued', 'void')`),
+])
+
+export const matrixPlatformLedgerEntries = marketplaceSchema.table('matrix_platform_ledger_entries', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  businessId: uuid('business_id').notNull().references(() => matrixPlatformBusinesses.id, { onDelete: 'restrict' }),
+  invoiceId: uuid('invoice_id').notNull(),
+  paymentId: uuid('payment_id').notNull(),
+  entryType: varchar('entry_type', { length: 24 }).notNull(),
+  amountKes: bigint('amount_kes', { mode: 'number' }).notNull(),
+  currency: varchar('currency', { length: 3 }).notNull().default('KES'),
+  idempotencyKey: varchar('idempotency_key', { length: 160 }).notNull(),
+  metadata: jsonb('metadata').$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: createdAt(),
+}, (table) => [
+  foreignKey({ name: 'matrix_platform_ledger_entries_business_invoice_fk', columns: [table.businessId, table.invoiceId], foreignColumns: [matrixPlatformInvoices.businessId, matrixPlatformInvoices.id] }).onDelete('restrict'),
+  foreignKey({ name: 'matrix_platform_ledger_entries_business_payment_fk', columns: [table.businessId, table.paymentId], foreignColumns: [matrixPlatformPayments.businessId, matrixPlatformPayments.id] }).onDelete('restrict'),
+  uniqueIndex('matrix_platform_ledger_entries_business_idempotency_uq').on(table.businessId, table.idempotencyKey),
+  index('matrix_platform_ledger_entries_business_date_idx').on(table.businessId, table.createdAt),
+  check('matrix_platform_ledger_entries_type_ck', sql`${table.entryType} IN ('internet_payment', 'refund', 'adjustment')`),
+  check('matrix_platform_ledger_entries_amount_ck', sql`${table.amountKes} <> 0 AND ${table.currency} = 'KES'`),
+])
 
 export const matrixPlatformAdminAssignments = marketplaceSchema.table('matrix_platform_admin_assignments', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -955,6 +1424,7 @@ export const matrixCaptivePortals = marketplaceSchema.table('matrix_captive_port
   supportEmail: varchar('support_email', { length: 254 }),
   externalLoginUrl: text('external_login_url'),
   loginMethod: varchar('login_method', { length: 40 }).notNull().default('hotspot_user'),
+  template: varchar('template', { length: 40 }).notNull().default('aurora'),
   readinessStatus: varchar('readiness_status', { length: 40 }).notNull().default('not_configured'),
   lastReadinessAt: timestamp('last_readiness_at', { withTimezone: true }),
   createdAt: createdAt(),

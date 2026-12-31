@@ -1,0 +1,11 @@
+supabase/.temp/
+platform/Matrix.NetworkConnector/
+platform/marketplace-preflight-diagnostics/backups/
+platform/scripts/probe-matrix-login.mjs
+platform/scripts/set-owner-password-test.mjs
+infra/
+docker-compose*.yml
+.env
+.env.*
+platform/.env
+platform/.env.*

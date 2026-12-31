@@ -1,15 +1,16 @@
 import { randomBytes } from 'node:crypto'
-import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm'
+import { and, desc, eq, gt, inArray, ne, sql } from 'drizzle-orm'
 import { Router } from 'express'
 import { z } from 'zod'
 import { database } from '../../database/connection.js'
-import { marketplaceAdminUsers, marketplaceContactUnlocks, marketplaceCounties, marketplacePaymentCallbacks, marketplacePayments, marketplaceProductAccess, marketplaceProducts, marketplaceRentalInvoices, marketplaceRentalPayments, marketplaceRentalPlans, marketplaceSellers, marketplaceSettings, marketplaceShopSubscriptionPayments, marketplaceShopSubscriptions, matrixPlatformPayments, matrixAccessActivations, matrixRouterCommands, matrixPlatformHotspotPackages, matrixPlatformRouters } from '../../database/schema.js'
+import { marketplaceAdminUsers, marketplaceContactUnlocks, marketplaceCounties, marketplacePaymentCallbacks, marketplacePayments, marketplaceProductAccess, marketplaceProducts, marketplaceRentalInvoices, marketplaceRentalPayments, marketplaceRentalPlans, marketplaceSellers, marketplaceSettings, marketplaceShopSubscriptionPayments, marketplaceShopSubscriptions, matrixPlatformPayments, matrixAccessActivations, matrixRouterCommands, matrixPlatformHotspotPackages, matrixPlatformRouters, matrixPlatformSubscriptions, matrixPlatformAuditLogs, matrixPlatformPaymentConfigs, matrixPlatformInvoices, matrixPlatformLedgerEntries } from '../../database/schema.js'
 import { optionalMarketplaceSeller, type MarketplaceSellerSession } from '../marketplace/seller-portal.js'
 import { createListingReference, createSecret, hashSecret, normalizeKenyanPhone, parseMarketplaceFeeRanges, resolveFeeForPrice } from '../marketplace/security.js'
 import { enqueueMarketplaceEmail } from '../email/outbox.js'
 import { listingExpiryAt } from '../marketplace/expiry.js'
 import { assertDarajaConfigured, callbackFailureStatus, DarajaRequestError, DarajaUnavailableError, initiateStkPush, parseDarajaTimestamp, paymentCallbackFingerprint, queryStkPayment, verifyCallbackToken, verifyMarketplaceStkCallback } from './daraja.js'
 import { createAccountRateLimiter, createSecurityRateLimiter } from '../../security/distributed-rate-limit.js'
+import { decryptMatrixDarajaSecrets, matrixDarajaEnvironment } from './matrix-payment-credentials.js'
 
 export const paymentRouter = Router()
 
@@ -456,13 +457,9 @@ paymentRouter.post('/callback/:token', async (request, response) => {
       createdAt: marketplaceRentalPayments.createdAt,
     }).from(marketplaceRentalPayments).where(eq(marketplaceRentalPayments.checkoutRequestId, callback.CheckoutRequestID)).limit(1)
     if (!rentalPayment) {
-      const [matrixPayment] = await database.select({ id: matrixPlatformPayments.id, businessId: matrixPlatformPayments.businessId, customerId: matrixPlatformPayments.customerId, packageId: matrixPlatformPayments.packageId, amountKes: matrixPlatformPayments.amountKes, phone: matrixPlatformPayments.phone, merchantRequestId: matrixPlatformPayments.merchantRequestId, checkoutRequestId: matrixPlatformPayments.checkoutRequestId, status: matrixPlatformPayments.status, callbackPayload: matrixPlatformPayments.callbackPayload, createdAt: matrixPlatformPayments.createdAt }).from(matrixPlatformPayments).where(eq(matrixPlatformPayments.checkoutRequestId, callback.CheckoutRequestID)).limit(1)
+      const [matrixPayment] = await database.select({ id: matrixPlatformPayments.id, businessId: matrixPlatformPayments.businessId, purpose: matrixPlatformPayments.purpose, paymentConfigId: matrixPlatformPayments.paymentConfigId, customerId: matrixPlatformPayments.customerId, packageId: matrixPlatformPayments.packageId, amountKes: matrixPlatformPayments.amountKes, phone: matrixPlatformPayments.phone, merchantRequestId: matrixPlatformPayments.merchantRequestId, checkoutRequestId: matrixPlatformPayments.checkoutRequestId, status: matrixPlatformPayments.status, callbackPayload: matrixPlatformPayments.callbackPayload, createdAt: matrixPlatformPayments.createdAt }).from(matrixPlatformPayments).where(and(eq(matrixPlatformPayments.checkoutRequestId, callback.CheckoutRequestID), eq(matrixPlatformPayments.merchantRequestId, callback.MerchantRequestID))).limit(1)
       if (!matrixPayment) {
         response.status(503).json({ ResultCode: 1, ResultDesc: 'Payment request is not ready for verification; retry callback.' })
-        return
-      }
-      if (callback.MerchantRequestID !== matrixPayment.merchantRequestId) {
-        response.status(200).json({ ResultCode: 0, ResultDesc: 'Accepted' })
         return
       }
       if (resultCode === '0') {
@@ -473,7 +470,13 @@ paymentRouter.post('/callback/:token', async (request, response) => {
         const receipt = typeof receiptValue === 'string' ? receiptValue : ''
         const transactionAt = parseDarajaTimestamp(values.get('TransactionDate'))
         try {
-          const verified = await queryStkPayment(callback.CheckoutRequestID)
+          let darajaEnvironment: NodeJS.ProcessEnv | undefined
+          if (matrixPayment.paymentConfigId) {
+            const [paymentConfig] = await database.select().from(matrixPlatformPaymentConfigs).where(and(eq(matrixPlatformPaymentConfigs.id, matrixPayment.paymentConfigId), eq(matrixPlatformPaymentConfigs.businessId, matrixPayment.businessId))).limit(1)
+            if (!paymentConfig) return response.status(503).json({ ResultCode: 1, ResultDesc: 'Business payment configuration is unavailable; retry callback.' })
+            darajaEnvironment = matrixDarajaEnvironment(paymentConfig, decryptMatrixDarajaSecrets(paymentConfig.credentialsCiphertext, paymentConfig))
+          }
+          const verified = await queryStkPayment(callback.CheckoutRequestID, darajaEnvironment ? { env: darajaEnvironment } : {})
           const matches = verifyMarketplaceStkCallback({
             callbackResultCode: resultCode,
             callbackCheckoutRequestId: callback.CheckoutRequestID,
@@ -493,10 +496,52 @@ paymentRouter.post('/callback/:token', async (request, response) => {
             const now = new Date()
             const devicePayload = matrixPayment.callbackPayload && typeof matrixPayment.callbackPayload === 'object' ? matrixPayment.callbackPayload : {}
             await database.transaction(async (transaction) => {
-              await transaction.update(matrixPlatformPayments).set({ status: 'succeeded', amountKes: amount, receiptNumber: receipt || null, verifiedAt: now, provisioningStatus: 'pending', callbackPayload: { ...devicePayload, checkoutRequestId: callback.CheckoutRequestID, merchantRequestId: callback.MerchantRequestID, receipt }, updatedAt: now }).where(and(eq(matrixPlatformPayments.id, matrixPayment.id), eq(matrixPlatformPayments.status, 'pending')))
+              const [settledPayment] = await transaction.update(matrixPlatformPayments).set({ status: 'succeeded', amountKes: amount, receiptNumber: receipt || null, verifiedAt: now, provisioningStatus: 'pending', callbackPayload: { ...devicePayload, checkoutRequestId: callback.CheckoutRequestID, merchantRequestId: callback.MerchantRequestID, receipt }, updatedAt: now }).where(and(eq(matrixPlatformPayments.id, matrixPayment.id), inArray(matrixPlatformPayments.status, ['pending', 'ambiguous']))).returning({ id: matrixPlatformPayments.id })
+              if (!settledPayment) return
+              if (matrixPayment.purpose === 'subscription') {
+                const subscriptionId = typeof devicePayload.subscriptionId === 'string' ? devicePayload.subscriptionId : ''
+                const planId = typeof devicePayload.planId === 'string' ? devicePayload.planId : ''
+                const expiresAt = new Date(now)
+                expiresAt.setUTCMonth(expiresAt.getUTCMonth() + 1)
+                const [activated] = subscriptionId && planId ? await transaction.update(matrixPlatformSubscriptions).set({ status: 'active', startsAt: now, expiresAt, gracePeriodEndsAt: null, updatedAt: now }).where(and(eq(matrixPlatformSubscriptions.id, subscriptionId), eq(matrixPlatformSubscriptions.businessId, matrixPayment.businessId), eq(matrixPlatformSubscriptions.planId, planId), eq(matrixPlatformSubscriptions.status, 'pending'))).returning({ id: matrixPlatformSubscriptions.id }) : []
+                if (!activated) {
+                  await transaction.update(matrixPlatformPayments).set({ provisioningStatus: 'failed', provisioningError: 'Verified payment has no matching pending MATRIX subscription.', updatedAt: now }).where(eq(matrixPlatformPayments.id, matrixPayment.id))
+                  await transaction.insert(matrixPlatformAuditLogs).values({ businessId: matrixPayment.businessId, actorAccountId: null, action: 'subscription.activation_failed', resourceType: 'matrix_platform_payment', resourceId: matrixPayment.id, metadata: { receipt, reason: 'pending_subscription_not_found' } })
+                  return
+                }
+                await transaction.update(matrixPlatformSubscriptions).set({ status: 'cancelled', updatedAt: now }).where(and(eq(matrixPlatformSubscriptions.businessId, matrixPayment.businessId), ne(matrixPlatformSubscriptions.id, activated.id), inArray(matrixPlatformSubscriptions.status, ['active', 'grace'])))
+                await transaction.update(matrixPlatformPayments).set({ provisioningStatus: 'activated', provisioningError: null, updatedAt: now }).where(eq(matrixPlatformPayments.id, matrixPayment.id))
+                await transaction.insert(matrixPlatformAuditLogs).values({ businessId: matrixPayment.businessId, actorAccountId: null, action: 'subscription.payment_verified', resourceType: 'matrix_platform_subscription', resourceId: activated.id, metadata: { receipt, amountKes: amount } })
+                return
+              }
+              const [packageSnapshot] = matrixPayment.packageId ? await transaction.select({ name: matrixPlatformHotspotPackages.name }).from(matrixPlatformHotspotPackages).where(and(eq(matrixPlatformHotspotPackages.id, matrixPayment.packageId), eq(matrixPlatformHotspotPackages.businessId, matrixPayment.businessId))).limit(1) : []
+              const invoiceReference = `MXI-${matrixPayment.id.replace(/-/g, '').toUpperCase()}`
+              const [invoice] = await transaction.insert(matrixPlatformInvoices).values({
+                businessId: matrixPayment.businessId,
+                paymentId: matrixPayment.id,
+                customerId: matrixPayment.customerId,
+                invoiceReference,
+                customerPhone: matrixPayment.phone,
+                subtotalKes: amount,
+                taxKes: 0,
+                totalKes: amount,
+                status: 'paid',
+                snapshot: { description: packageSnapshot?.name ?? 'Internet package', packageId: matrixPayment.packageId, receipt, verifiedAt: now.toISOString() },
+                issuedAt: now,
+                paidAt: now,
+              }).onConflictDoNothing({ target: matrixPlatformInvoices.paymentId }).returning({ id: matrixPlatformInvoices.id })
+              if (invoice) await transaction.insert(matrixPlatformLedgerEntries).values({
+                businessId: matrixPayment.businessId,
+                invoiceId: invoice.id,
+                paymentId: matrixPayment.id,
+                entryType: 'internet_payment',
+                amountKes: amount,
+                idempotencyKey: `internet-payment:${matrixPayment.id}`,
+                metadata: { receipt, phone: matrixPayment.phone, packageId: matrixPayment.packageId },
+              }).onConflictDoNothing({ target: [matrixPlatformLedgerEntries.businessId, matrixPlatformLedgerEntries.idempotencyKey] })
               const [existing] = await transaction.select({ id: matrixAccessActivations.id }).from(matrixAccessActivations).where(eq(matrixAccessActivations.paymentId, matrixPayment.id)).limit(1)
               if (!existing) {
-                const [packageRow] = matrixPayment.packageId ? await transaction.select().from(matrixPlatformHotspotPackages).where(eq(matrixPlatformHotspotPackages.id, matrixPayment.packageId)).limit(1) : [undefined]
+                const [packageRow] = matrixPayment.packageId ? await transaction.select().from(matrixPlatformHotspotPackages).where(and(eq(matrixPlatformHotspotPackages.id, matrixPayment.packageId), eq(matrixPlatformHotspotPackages.businessId, matrixPayment.businessId))).limit(1) : [undefined]
                 const [router] = packageRow?.routerId ? await transaction.select({ id: matrixPlatformRouters.id }).from(matrixPlatformRouters).where(and(eq(matrixPlatformRouters.id, packageRow.routerId), eq(matrixPlatformRouters.businessId, matrixPayment.businessId), eq(matrixPlatformRouters.status, 'online'))).limit(1) : []
                 if (!packageRow || !router) {
                   await transaction.update(matrixPlatformPayments).set({ provisioningStatus: 'failed', provisioningError: !router ? 'The package router is offline or unavailable.' : 'Purchased package is unavailable.', updatedAt: now }).where(eq(matrixPlatformPayments.id, matrixPayment.id))
@@ -527,7 +572,7 @@ paymentRouter.post('/callback/:token', async (request, response) => {
           return
         }
       }
-      await database.update(matrixPlatformPayments).set({ status: 'failed', provisioningStatus: 'failed', provisioningError: 'Payment verification did not match the selected package amount, phone number or Daraja callback.', callbackPayload: { resultCode, resultDesc: safeCallbackDescription(callback.ResultDesc), mismatch: 'callback_verification_failed' }, updatedAt: new Date() }).where(and(eq(matrixPlatformPayments.id, matrixPayment.id), eq(matrixPlatformPayments.status, 'pending')))
+      await database.update(matrixPlatformPayments).set({ status: 'failed', provisioningStatus: 'failed', provisioningError: 'Payment verification did not match the selected package amount, phone number or Daraja callback.', callbackPayload: { resultCode, resultDesc: safeCallbackDescription(callback.ResultDesc), mismatch: 'callback_verification_failed' }, updatedAt: new Date() }).where(and(eq(matrixPlatformPayments.id, matrixPayment.id), inArray(matrixPlatformPayments.status, ['pending', 'ambiguous'])))
       response.status(200).json({ ResultCode: 0, ResultDesc: 'Accepted' })
       return
     }
