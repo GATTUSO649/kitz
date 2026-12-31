@@ -4,17 +4,17 @@ import { BarChart3, Boxes, CircleDollarSign, Crown, LogIn, Megaphone, MonitorCog
 import './admin-access.css'
 
 const portals = [
-  { title: 'Super Admin', detail: 'System-wide administration and management', bullets: ['Administrators and roles', 'Permissions and governance', 'Security oversight and reports'], href: '/admin/login/super-admin', icon: Crown, tone: 'violet' },
-  { title: 'IT Admin', detail: 'IT operations and technical monitoring', bullets: ['System monitoring', 'Infrastructure operations', 'Security operations'], href: '/admin/login/it-admin', icon: MonitorCog, tone: 'blue' },
-  { title: 'Shop Admin', detail: 'KitCulture shop operations and management', bullets: ['Orders and fulfillment', 'Products, catalogue and stock', 'Customers, delivery and business settings'], href: '/admin/login/shop-admin', icon: ShoppingCart, tone: 'green' },
-  { title: 'Kits Admin', detail: 'Dedicated football-kits portal access', bullets: ['Kits catalogue and products', 'Kits orders and payments', 'Customer checkout records'], href: '/admin/login/kits-admin', icon: Shirt, tone: 'blue' },
-  { title: 'Finance Admin', detail: 'Payments, revenue and financial management', bullets: ['Payment management', 'Revenue analytics', 'Financial reports'], href: '/admin/login/finance-admin', icon: CircleDollarSign, tone: 'orange' },
-  { title: 'Inventory Admin', detail: 'Stock and inventory management', bullets: ['Stock management', 'Stock movements', 'Inventory analytics'], href: '/admin/login/inventory-admin', icon: Boxes, tone: 'teal' },
-  { title: 'Marketing Admin', detail: 'Campaigns and marketing activities', bullets: ['Campaign management', 'Customer notifications', 'Marketing analytics'], href: '/admin/login/marketing-admin', icon: Megaphone, tone: 'pink' },
-  { title: 'Content Admin', detail: 'Products and content operations', bullets: ['Catalogue content', 'Categories and taxonomy', 'Homepage content'], href: '/admin/login/content-admin', icon: BarChart3, tone: 'indigo' },
+  { title: 'Super Admin', detail: 'System-wide administration and management', bullets: ['Administrators and roles', 'Permissions and governance', 'Security oversight and reports'], href: '/super-admin/login', icon: Crown, tone: 'violet' },
+  { title: 'IT Admin', detail: 'IT operations and technical monitoring', bullets: ['System monitoring', 'Infrastructure operations', 'Security operations'], href: '/operations', icon: MonitorCog, tone: 'blue' },
+  { title: 'Shop Admin', detail: 'KitCulture shop operations and management', bullets: ['Orders and fulfillment', 'Products, catalogue and stock', 'Customers, delivery and business settings'], href: '/sales-admin/login', icon: ShoppingCart, tone: 'green' },
+  { title: 'Kits Admin', detail: 'Dedicated football-kits portal access', bullets: ['Kits catalogue and products', 'Kits orders and payments', 'Customer checkout records'], href: '/kits-admin/login', icon: Shirt, tone: 'blue' },
+  { title: 'Finance Admin', detail: 'Payments, revenue and financial management', bullets: ['Payment management', 'Revenue analytics', 'Financial reports'], href: '/finance-admin/login', icon: CircleDollarSign, tone: 'orange' },
+  { title: 'Inventory Admin', detail: 'Stock and inventory management', bullets: ['Stock management', 'Stock movements', 'Inventory analytics'], href: '/inventory-admin/login', icon: Boxes, tone: 'teal' },
+  { title: 'Marketing Admin', detail: 'Campaigns and marketing activities', bullets: ['Campaign management', 'Customer notifications', 'Marketing analytics'], href: '/marketing-admin/login', icon: Megaphone, tone: 'pink' },
+  { title: 'Content Admin', detail: 'Products and content operations', bullets: ['Catalogue content', 'Categories and taxonomy', 'Homepage content'], href: '/content-admin/login', icon: BarChart3, tone: 'indigo' },
   { title: 'Second-Hand Admin', detail: 'Marketplace operations and management', bullets: ['Listing moderation', 'Seller support', 'Marketplace payments'], href: '/admin/marketplace/login', icon: Store, tone: 'green' },
   { title: 'Rental Admin', detail: 'Manage rental shop accounts and applications', bullets: ['Review rental applications', 'Manage rental shop accounts', 'Suspend or reactivate rental access'], href: '/admin/marketplace/rental/login', icon: Store, tone: 'teal' },
-  { title: 'Laundry Admin', detail: 'Laundry administration access', bullets: ['Role-bound sign-in', 'Laundry operations status', 'Laundry settings and bookings'], href: '/admin/login/laundry-admin', icon: Shirt, tone: 'pink' },
+  { title: 'Laundry Admin', detail: 'Laundry administration access', bullets: ['Role-bound sign-in', 'Laundry operations status', 'Laundry settings and bookings'], href: '/laundry-admin/login', icon: Shirt, tone: 'pink' },
 ] as const
 
 async function activateRequest<T>(path: string, body: Record<string, unknown>) {

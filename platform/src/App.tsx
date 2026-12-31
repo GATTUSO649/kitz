@@ -7,8 +7,13 @@ import { SiteContentParagraphs, SiteContentValue, SiteImage, usePlatformSiteCont
 import { marketplaceEmptyState } from './marketplace-landing-content'
 import { SellListingPage, SubmissionStatusPage } from './SellListingPage'
 import { MarketplaceAdminPage } from './MarketplaceAdmin'
+import { AdminRoute } from '../../src/pages/AdminPages'
+import { KitsAdminPortal } from '../../src/pages/KitsAdminPortal'
+import { OperationsRoute } from '../../src/pages/OperationsPages'
+import { RolePortalRoute } from '../../src/pages/RolePortalPages'
+import { SuperAdminRoute } from '../../src/pages/SuperAdminPages'
+import { SuperAdminConsole } from '../../src/pages/SuperAdminConsole'
 import { AdminAccessPage, AdminActivationPage } from './AdminAccessPage'
-import { AdminLoginPage, AdminPortalPage } from './AdminLoginPage'
 import { SellerForgotPasswordPage, SellerPortalPage, SellerResetPasswordPage, SellerSignupPage, SellerVerifyPage } from './SellerPortal'
 import { RentalSellerLoginPage, RentalShopActivationPage, SecondHandSellerLoginPage } from './SellerAuthPages'
 import { RentalSellerPortalPage } from './RentalSellerPortal'
@@ -1697,22 +1702,30 @@ export function App() {
     <Route path="/privacy" element={<LegalPage kind="privacy" />} />
     <Route path="/error-503" element={<ServiceUnavailablePage />} />
     <Route path="/admin/access" element={<AdminAccessPage />} />
+    <Route path="/super-admin/login" element={<SuperAdminRoute />} />
+    <Route path="/super-admin/signup" element={<SuperAdminRoute />} />
+    <Route path="/super-admin/verify" element={<SuperAdminRoute />} />
+    <Route path="/super-admin/fingerprint-verification" element={<SuperAdminRoute />} />
+    <Route path="/super-admin/fingerprint-enrollment" element={<SuperAdminRoute />} />
+    <Route path="/super-admin/*" element={<SuperAdminConsole />} />
+    <Route path="/operations" element={<OperationsRoute />} />
+    <Route path="/kits-admin/login" element={<KitsAdminPortal />} />
+    <Route path="/kits-admin/dashboard" element={<KitsAdminPortal />} />
+    <Route path="/kits-admin/*" element={<KitsAdminPortal />} />
+    <Route path="/sales-admin/:subpage" element={<AdminRoute />} />
+    <Route path="/sales-admin" element={<AdminRoute />} />
+    <Route path="/finance-admin/:subpage" element={<RolePortalRoute />} />
+    <Route path="/finance-admin" element={<RolePortalRoute />} />
+    <Route path="/inventory-admin/:subpage" element={<RolePortalRoute />} />
+    <Route path="/inventory-admin" element={<RolePortalRoute />} />
+    <Route path="/marketing-admin/:subpage" element={<RolePortalRoute />} />
+    <Route path="/marketing-admin" element={<RolePortalRoute />} />
+    <Route path="/content-admin/:subpage" element={<RolePortalRoute />} />
+    <Route path="/content-admin" element={<RolePortalRoute />} />
+    <Route path="/laundry-admin/:subpage" element={<RolePortalRoute />} />
+    <Route path="/laundry-admin" element={<RolePortalRoute />} />
     <Route path="/admin/activate" element={<AdminActivationPage />} />
-    <Route path="/admin/login/:role" element={<AdminLoginPage />} />
-    <Route path="/super-admin/dashboard" element={<AdminPortalPage />} />
-    <Route path="/operations" element={<AdminPortalPage />} />
-    <Route path="/sales-admin/dashboard" element={<AdminPortalPage />} />
-    <Route path="/kits-admin/dashboard" element={<AdminPortalPage />} />
-    <Route path="/finance-admin/dashboard" element={<AdminPortalPage />} />
-    <Route path="/inventory-admin/dashboard" element={<AdminPortalPage />} />
-    <Route path="/marketing-admin/dashboard" element={<AdminPortalPage />} />
-    <Route path="/content-admin/dashboard" element={<AdminPortalPage />} />
-    <Route path="/laundry-admin/dashboard" element={<AdminPortalPage />} />
-    <Route path="/marketplace-admin/dashboard" element={<AdminPortalPage />} />
-    <Route path="/marketplace-admin/rental-applications" element={<AdminPortalPage />} />
-    <Route path="/marketplace-admin/support" element={<AdminPortalPage />} />
-    <Route path="/marketplace-admin/finance" element={<AdminPortalPage />} />
-    <Route path="/marketplace-admin/moderation" element={<AdminPortalPage />} />
+
     <Route path="/admin/marketplace/login" element={<MarketplaceAdminPage />} />
     <Route path="/admin/marketplace/rental/login" element={<MarketplaceAdminPage />} />
     <Route path="/admin/marketplace/activate" element={<MarketplaceAdminPage />} />
