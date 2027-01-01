@@ -1608,10 +1608,7 @@ export function App() {
     <Route path="/nas/create" element={<MatrixOwnerPortal />} />
     <Route path="/users" element={<MatrixOwnerPortal />} />
     <Route path="/active-users" element={<MatrixOwnerPortal />} />
-    <Route path="/leads" element={<MatrixOwnerPortal />} />
-    <Route path="/tickets" element={<MatrixOwnerPortal />} />
-    <Route path="/tickets/schedule" element={<MatrixOwnerPortal />} />
-    <Route path="/tickets/analytics" element={<MatrixOwnerPortal />} />
+
     <Route path="/network-map" element={<MatrixOwnerPortal />} />
     <Route path="/tr069" element={<MatrixOwnerPortal />} />
     <Route path="/cpe" element={<MatrixOwnerPortal />} />
