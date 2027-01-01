@@ -420,6 +420,20 @@
       "approvalReference": null,
       "dependencies": ["20261231010000"],
       "description": "Grant the MarketHub runtime least-privilege read/update access to the rental shop M-Pesa Till column."
+    },
+    {
+      "id": "20270101000000",
+      "owner": "marketplace",
+      "file": "supabase/migrations/20270101000000_rental_shop_delivery_locations.sql",
+      "sha256": "D18227B6E1E70F44C2C976943A91678645F4D8D59047879A24063024D555D5E0",
+      "targetSchema": "marketplace",
+      "reviewStatus": "reviewed",
+      "approvalStatus": "approved",
+      "executionStatus": "pending",
+      "executionEvidence": null,
+      "approvalReference": "VSCODE-APPROVED-20270101000000",
+      "dependencies": ["20261231010000"],
+      "description": "Add owner-configured rental shop delivery and collection locations."
     }
   ]
 }

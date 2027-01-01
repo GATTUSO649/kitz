@@ -457,12 +457,14 @@ rentalSellerRouter.get('/shop', requireRentalSeller, async (_request, response, 
   try {
     const context = rentalContext(response)
     const seller = currentSeller(response)
-    const [profile] = await database.select({ id: marketplaceShops.id, name: marketplaceShops.name, slug: marketplaceShops.slug, description: marketplaceShops.description, status: marketplaceShops.status, logoUrl: marketplaceShops.logoUrl, coverUrl: marketplaceShops.coverUrl, category: marketplaceShops.category, mpesaTillNumber: marketplaceShops.mpesaTillNumber })
+    const [profile] = await database.select({ id: marketplaceShops.id, name: marketplaceShops.name, slug: marketplaceShops.slug, description: marketplaceShops.description, status: marketplaceShops.status, logoUrl: marketplaceShops.logoUrl, coverUrl: marketplaceShops.coverUrl, category: marketplaceShops.category, mpesaTillNumber: marketplaceShops.mpesaTillNumber, deliveryLocations: marketplaceShops.deliveryLocations })
       .from(marketplaceShops).where(eq(marketplaceShops.sellerAccountId, seller.id)).limit(1)
+    let deliveryLocations: string[] = []
+    try { const parsedLocations = JSON.parse(profile?.deliveryLocations || '[]'); deliveryLocations = Array.isArray(parsedLocations) ? parsedLocations : [] } catch { deliveryLocations = [] }
     response.setHeader('Cache-Control', 'no-store')
     response.json({ data: {
       physicalShop: { id: context.unitId, number: context.unitNumber, name: context.unitName, building: context.building, market: context.market, town: context.town, location: context.exactLocation, floor: context.floor, sizeSqm: context.sizeSqm, photographs: context.photographs },
-      profile: profile ? { ...profile, whatsapp: seller.whatsapp } : null,
+      profile: profile ? { ...profile, deliveryLocations, whatsapp: seller.whatsapp } : null,
       tenancy: { reference: context.tenancyReference, status: context.tenancyStatus, startsAt: context.startsAt, endsAt: context.endsAt, monthlyRentKes: context.monthlyRentKes, securityDepositKes: context.securityDepositKes },
     } })
   } catch (error) { next(error) }
@@ -476,6 +478,7 @@ const profileSchema = z.object({
   logoUrl: profileImageSchema,
   coverUrl: profileImageSchema,
   mpesaTillNumber: z.string().trim().nullable().refine((value) => value === null || /^\d{5,20}$/.test(value), { message: 'Enter a valid 5 to 20 digit M-Pesa Till number.' }),
+  deliveryLocations: z.array(z.string().trim().min(2).max(160)).max(30).optional().default([]),
   whatsapp: z.string().trim().max(24).optional().or(z.literal('')).nullable(),
 }).strict()
 
@@ -485,9 +488,9 @@ rentalSellerRouter.patch('/shop/profile', requireRentalSeller, async (request, r
   if (!database) return unavailable(response)
   try {
     const seller = currentSeller(response)
-    const { mpesaTillNumber, whatsapp, ...shopProfile } = parsed.data
+    const { mpesaTillNumber, deliveryLocations, whatsapp, ...shopProfile } = parsed.data
     const [profile] = await database.transaction(async (transaction) => {
-      const updated = await transaction.update(marketplaceShops).set({ ...shopProfile, mpesaTillNumber: mpesaTillNumber || null, updatedAt: new Date() })
+      const updated = await transaction.update(marketplaceShops).set({ ...shopProfile, mpesaTillNumber: mpesaTillNumber || null, deliveryLocations: JSON.stringify(deliveryLocations), updatedAt: new Date() })
         .where(eq(marketplaceShops.sellerAccountId, seller.id)).returning({ id: marketplaceShops.id })
       if (updated[0] && whatsapp !== undefined) {
         await transaction.update(marketplaceSellers).set({ whatsapp: whatsapp ? normalizeKenyanPhone(whatsapp) : null })
@@ -816,9 +819,13 @@ rentalSellerRouter.post('/products', requireRentalSeller, async (request, respon
   if (!database) return unavailable(response)
   try {
     const seller = currentSeller(response)
-    const [shop] = await database.select({ id: marketplaceShops.id }).from(marketplaceShops)
+    const [shop] = await database.select({ id: marketplaceShops.id, mpesaTillNumber: marketplaceShops.mpesaTillNumber, deliveryLocations: marketplaceShops.deliveryLocations }).from(marketplaceShops)
       .where(and(eq(marketplaceShops.sellerAccountId, seller.id), eq(marketplaceShops.status, 'active'))).limit(1)
     if (!shop) return response.status(409).json({ error: { code: 'RENTAL_PUBLIC_SHOP_REQUIRED', message: 'An active rental shop profile is required to add products.' } })
+    if (!shop.mpesaTillNumber) return response.status(409).json({ error: { code: 'RENTAL_PAYMENT_TILL_REQUIRED', message: 'Add your M-Pesa Till number in the shop profile before posting products.' } })
+    let deliveryLocations: string[] = []
+    try { const parsedLocations = JSON.parse(shop.deliveryLocations || '[]'); deliveryLocations = Array.isArray(parsedLocations) ? parsedLocations : [] } catch { deliveryLocations = [] }
+    if (!deliveryLocations.length) return response.status(409).json({ error: { code: 'RENTAL_DELIVERY_LOCATIONS_REQUIRED', message: 'Add at least one delivery or collection location in the shop profile before posting products.' } })
     const entitlement = await getSubscriptionEntitlement(seller.id)
     if (!entitlement?.active) return response.status(402).json({ error: { code: 'SUBSCRIPTION_REQUIRED', message: 'Select an active subscription plan before publishing products.' } })
     if (!rentalSubscriptionAllowsPublish(entitlement.subscription?.status ?? null, entitlement.subscription?.expiresAt ?? null, entitlement.plan?.listingAllowance ?? 0, entitlement.publishedProducts)) return response.status(402).json({ error: { code: 'SUBSCRIPTION_PRODUCT_LIMIT', message: 'You have reached the maximum number of active products allowed by your current plan. Upgrade your subscription to publish more products.' } })

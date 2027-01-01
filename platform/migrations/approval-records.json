@@ -82,6 +82,23 @@
       },
       "decision": "pending",
       "evidenceReference": null
+    },
+    {
+      "requestKey": "20270101000000:schema_change",
+      "approvalRecordId": "VSCODE-APPROVED-20270101000000",
+      "migrationId": "20270101000000",
+      "checksum": "D18227B6E1E70F44C2C976943A91678645F4D8D59047879A24063024D555D5E0",
+      "projectReference": "qpfrobbaqblamgrbhjup",
+      "targetSchema": "marketplace",
+      "reviewer": "georgepickens765@gmail.com",
+      "approvedAt": "2027-01-01T20:30:00Z",
+      "approvalType": "schema_change",
+      "scope": {
+        "operations": ["add_column", "add_comment", "grant_update"],
+        "affectedTables": ["marketplace_shops"]
+      },
+      "decision": "approved",
+      "evidenceReference": "VSCODE-APPROVED"
     }
   ]
 }

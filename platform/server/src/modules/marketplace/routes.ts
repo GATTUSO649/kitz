@@ -23,15 +23,15 @@ const rentalRequestSchema = z.object({
   productSlug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(180),
   customerName: z.string().trim().min(2).max(160),
   customerPhone: z.string().trim().min(7).max(16),
-  customerEmail: z.string().trim().email().max(254).optional(),
+  customerEmail: z.string().trim().email().max(254),
   county: z.string().trim().max(100).optional(),
   town: z.string().trim().max(100).optional(),
   area: z.string().trim().max(160).optional(),
-  startAt: z.string().datetime(),
-  endAt: z.string().datetime(),
+  startAt: z.string().datetime().optional(),
+  endAt: z.string().datetime().optional(),
   quantity: z.number().int().min(1).max(5).default(1),
-  notes: z.string().trim().max(2000).optional(),
-}).refine((value) => new Date(value.endAt).getTime() > new Date(value.startAt).getTime(), { message: 'End date must be after start date.', path: ['endAt'] })
+  purchaseMode: z.boolean().default(false),
+}).refine((value) => value.purchaseMode || (value.startAt && value.endAt && new Date(value.endAt).getTime() > new Date(value.startAt).getTime()), { message: 'End date must be after start date.', path: ['endAt'] })
 
 marketplaceRouter.post('/rental-requests', rentalRequestLimiter, async (request, response, next) => {
   if (!database) return response.status(503).json({ error: { code: 'RENTAL_REQUESTS_UNAVAILABLE', message: 'Rental requests are temporarily unavailable.' } })
@@ -48,26 +48,30 @@ marketplaceRouter.post('/rental-requests', rentalRequestLimiter, async (request,
       rentalAvailableTo: marketplaceProducts.rentalAvailableTo,
       status: marketplaceProducts.status,
       expiresAt: marketplaceProducts.expiresAt,
-    }).from(marketplaceProducts).where(and(eq(marketplaceProducts.slug, input.data.productSlug), eq(marketplaceProducts.status, 'published'), eq(marketplaceProducts.rentalAvailable, true), gt(marketplaceProducts.expiresAt, new Date()))).limit(1)
-    if (!product?.shopId || !product.rentalAvailable) return response.status(404).json({ error: { code: 'RENTAL_PRODUCT_NOT_FOUND', message: 'This rental product is not available.' } })
+    }).from(marketplaceProducts).where(and(eq(marketplaceProducts.slug, input.data.productSlug), eq(marketplaceProducts.status, 'published'), gt(marketplaceProducts.expiresAt, new Date()))).limit(1)
+    if (!product?.shopId || (!input.data.purchaseMode && !product.rentalAvailable)) return response.status(404).json({ error: { code: 'RENTAL_PRODUCT_NOT_FOUND', message: 'This shop product is not available.' } })
 
-    const startAt = new Date(input.data.startAt)
-    const endAt = new Date(input.data.endAt)
-    if (product.rentalAvailableFrom && startAt < product.rentalAvailableFrom) return response.status(409).json({ error: { code: 'RENTAL_DATES_UNAVAILABLE', message: 'The rental period starts before this product is available.' } })
-    if (product.rentalAvailableTo && endAt > product.rentalAvailableTo) return response.status(409).json({ error: { code: 'RENTAL_DATES_UNAVAILABLE', message: 'The rental period extends beyond this product availability.' } })
-    const [conflict] = await database.select({ id: marketplaceProductRentalRequests.id })
-      .from(marketplaceProductRentalRequests)
-      .where(and(
-        eq(marketplaceProductRentalRequests.productId, product.id),
-        inArray(marketplaceProductRentalRequests.status, ['pending', 'accepted', 'active']),
-        lt(marketplaceProductRentalRequests.startAt, endAt),
-        gt(marketplaceProductRentalRequests.endAt, startAt),
-      )).limit(1)
+    const now = new Date()
+    const startAt = input.data.startAt ? new Date(input.data.startAt) : now
+    const endAt = input.data.endAt ? new Date(input.data.endAt) : new Date(now.getTime() + 86_400_000)
+    if (!input.data.purchaseMode && product.rentalAvailableFrom && startAt < product.rentalAvailableFrom) return response.status(409).json({ error: { code: 'RENTAL_DATES_UNAVAILABLE', message: 'The rental period starts before this product is available.' } })
+    if (!input.data.purchaseMode && product.rentalAvailableTo && endAt > product.rentalAvailableTo) return response.status(409).json({ error: { code: 'RENTAL_DATES_UNAVAILABLE', message: 'The rental period extends beyond this product availability.' } })
+    let conflict: { id: string } | undefined
+    if (!input.data.purchaseMode) {
+      [conflict] = await database.select({ id: marketplaceProductRentalRequests.id })
+        .from(marketplaceProductRentalRequests)
+        .where(and(
+          eq(marketplaceProductRentalRequests.productId, product.id),
+          inArray(marketplaceProductRentalRequests.status, ['pending', 'accepted', 'active']),
+          lt(marketplaceProductRentalRequests.startAt, endAt),
+          gt(marketplaceProductRentalRequests.endAt, startAt),
+        )).limit(1)
+    }
     if (conflict) return response.status(409).json({ error: { code: 'RENTAL_DATES_UNAVAILABLE', message: 'This product is unavailable for part or all of the selected rental period.' } })
 
-    const days = Math.max(1, Math.ceil((endAt.getTime() - startAt.getTime()) / 86_400_000))
-    const dailyRateKes = product.rentalDailyRateKes ?? product.priceKes
-    const estimatedTotalKes = dailyRateKes * days * input.data.quantity
+    const days = input.data.purchaseMode ? 1 : Math.max(1, Math.ceil((endAt.getTime() - startAt.getTime()) / 86_400_000))
+    const dailyRateKes = input.data.purchaseMode ? product.priceKes : (product.rentalDailyRateKes ?? product.priceKes)
+    const estimatedTotalKes = input.data.purchaseMode ? product.priceKes * input.data.quantity : dailyRateKes * days * input.data.quantity
     const reference = `RR-${randomBytes(7).toString('hex').toUpperCase()}`
     const [requestRow] = await database.insert(marketplaceProductRentalRequests).values({
       reference,
@@ -84,7 +88,7 @@ marketplaceRouter.post('/rental-requests', rentalRequestLimiter, async (request,
       quantity: input.data.quantity,
       dailyRateKes,
       estimatedTotalKes,
-      notes: input.data.notes,
+
       status: 'pending',
     }).returning({ reference: marketplaceProductRentalRequests.reference, status: marketplaceProductRentalRequests.status, estimatedTotalKes: marketplaceProductRentalRequests.estimatedTotalKes })
     response.status(201).json({ data: { ...requestRow, startAt: startAt.toISOString(), endAt: endAt.toISOString(), quantity: input.data.quantity } })
@@ -581,15 +585,41 @@ marketplaceRouter.get('/shops/:slug', async (request, response, next) => {
       coverUrl: marketplaceShops.coverUrl,
       categoryName: sql<string | null>`coalesce(${marketplaceShopCategories.name}, ${marketplaceShops.category})`,
       categorySlug: marketplaceShopCategories.slug,
+      deliveryLocations: marketplaceShops.deliveryLocations,
       status: marketplaceShops.status,
     }).from(marketplaceShops)
       .leftJoin(marketplaceShopCategories, eq(marketplaceShops.categoryId, marketplaceShopCategories.id))
       .where(and(eq(marketplaceShops.slug, slug.data), eq(marketplaceShops.status, 'active')))
       .limit(1)
     if (!shop) return response.status(404).json({ error: { code: 'SHOP_NOT_FOUND', message: 'This shop is not available.' } })
+    let deliveryLocations: string[] = []
+    try { const parsedLocations = JSON.parse(typeof shop.deliveryLocations === 'string' ? shop.deliveryLocations : '[]'); deliveryLocations = Array.isArray(parsedLocations) ? parsedLocations : [] } catch { deliveryLocations = [] }
     response.setHeader('Cache-Control', 'no-store')
-    response.json({ data: shop })
-  } catch (error) { next(error) }
+    response.json({ data: { ...shop, deliveryLocations } })
+  } catch (error) {
+    const dbError = safeDatabaseError(error)
+    if (dbError?.code === '42703') {
+      const [shop] = await database.select({
+        id: marketplaceShops.id,
+        name: marketplaceShops.name,
+        slug: marketplaceShops.slug,
+        description: marketplaceShops.description,
+        logoUrl: marketplaceShops.logoUrl,
+        coverUrl: marketplaceShops.coverUrl,
+        categoryName: sql<string | null>`coalesce(${marketplaceShopCategories.name}, ${marketplaceShops.category})`,
+        categorySlug: marketplaceShopCategories.slug,
+        status: marketplaceShops.status,
+      }).from(marketplaceShops)
+        .leftJoin(marketplaceShopCategories, eq(marketplaceShops.categoryId, marketplaceShopCategories.id))
+        .where(and(eq(marketplaceShops.slug, slug.data), eq(marketplaceShops.status, 'active')))
+        .limit(1)
+      if (!shop) return response.status(404).json({ error: { code: 'SHOP_NOT_FOUND', message: 'This shop is not available.' } })
+      response.setHeader('Cache-Control', 'no-store')
+      response.json({ data: { ...shop, deliveryLocations: [] } })
+      return
+    }
+    next(error)
+  }
 })
 
 marketplaceRouter.get('/shops/:slug/products', async (request, response, next) => {

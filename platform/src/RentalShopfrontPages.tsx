@@ -18,6 +18,7 @@ type Shop = {
   coverUrl: string | null
   categoryName: string | null
   categorySlug: string | null
+  deliveryLocations?: string[]
 }
 
 type ShopProduct = {
@@ -83,7 +84,6 @@ function ShopProductCard({ product, shopSlug }: { product: ShopProduct; shopSlug
       <Link className="kits-product-image-link" to={productPath} aria-label={`View ${product.title}`}>
         {imageUrl && !imageError ? <img src={imageUrl} alt={product.title} loading="lazy" onError={() => setImageError(true)} /> : <div className="kits-product-image-empty"><Store size={32} /><span>Image unavailable</span></div>}
       </Link>
-      <span className="kits-condition-badge">{product.rentalAvailable ? 'Rental' : product.category || 'Shop'}</span>
       {imageUrls.length > 1 && <><button className="kits-gallery-previous" type="button" aria-label="Previous product image" onClick={(event) => { event.preventDefault(); setImageError(false); setImageIndex((index) => (index - 1 + imageUrls.length) % imageUrls.length) }}><ArrowLeft size={16} /></button><button className="kits-gallery-next" type="button" aria-label="Next product image" onClick={(event) => { event.preventDefault(); setImageError(false); setImageIndex((index) => (index + 1) % imageUrls.length) }}><ArrowRight size={16} /></button></>}
       <span className="kits-image-count"><ImageIcon size={14} /> {imageUrls.length ? imageIndex + 1 : 0} / {imageUrls.length}</span>
     </div>
@@ -132,7 +132,7 @@ function RentalShopHeader() {
   return <header className="marketplace-header rental-shop-header">
     <Link to="/rental-shop" className="market-brand" aria-label="MATRIX Rental Shop home"><SiteImage slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" /></Link>
     <nav aria-label="Rental shop navigation"><Link className="market-home" to="/rental-shop">All Products</Link><Link to="/rental-shop/rental-products">Rental Products</Link><Link to="/shops">Browse Shops</Link></nav>
-    <div className="market-actions"><Link className="rental-cart-link" to="/rental-shop" aria-label={`Rental cart, ${cartCount} items`}><ShoppingCart size={20} /><b>{cartCount}</b></Link><Link className="rent-shop-link" to="/rental-shop/signin">Rent a Shop</Link><Link className="rental-login-link" to="/rental-shop/signin">Login Shop</Link></div>
+    <div className="market-actions"><Link className="kits-cart-link" to="/rental-shop" aria-label={`Rental cart, ${cartCount} items`}><ShoppingCart size={20} /><b>{cartCount}</b></Link><Link className="rent-shop-link" to="/rental-shop/signin">Rent a Shop</Link><Link className="rental-login-link" to="/rental-shop/signin">Login Shop</Link></div>
   </header>
 }
 
@@ -312,13 +312,15 @@ export function RentalShopProductPage() {
   const [customerPhone, setCustomerPhone] = useState('')
   const [customerEmail, setCustomerEmail] = useState('')
   const [rentalArea, setRentalArea] = useState('')
-  const [rentalNotes, setRentalNotes] = useState('')
+
   const [rentalBusy, setRentalBusy] = useState(false)
   const [rentalError, setRentalError] = useState('')
   const [rentalPaymentStatus, setRentalPaymentStatus] = useState<'idle' | 'pending' | 'succeeded' | 'failed' | 'ambiguous'>('idle')
   const [rentalCheckoutOpen, setRentalCheckoutOpen] = useState(false)
   const [rentalResult, setRentalResult] = useState<{ reference: string; status: string; estimatedTotalKes: number } | null>(null)
   const location = useLocation()
+  const ownerWhatsappNumber = normalizeWhatsAppNumber(product?.sellerWhatsapp ?? '')
+  const ownerWhatsappHref = ownerWhatsappNumber ? `https://wa.me/${ownerWhatsappNumber}?text=${encodeURIComponent(`Hello, I am interested in ${product?.title ?? 'this shop product'}.`)}` : null
 
   useEffect(() => {
     if ((location.state as { openRentalPayment?: boolean } | null)?.openRentalPayment) {
@@ -354,7 +356,7 @@ export function RentalShopProductPage() {
           startAt: new Date(`${rentalStart}T00:00:00.000Z`).toISOString(),
           endAt: new Date(`${rentalEnd}T00:00:00.000Z`).toISOString(),
           quantity: rentalQuantity,
-          notes: rentalNotes,
+          purchaseMode: !product.rentalAvailable,
         }),
       })
       const payload = await response.json().catch(() => ({})) as { data?: { reference: string; status: string; estimatedTotalKes: number }; error?: { message?: string } }
@@ -400,10 +402,11 @@ export function RentalShopProductPage() {
       {error ? <div className="catalogue-message" role="alert"><CircleAlert /><strong>Product unavailable</strong><span>{error}</span></div>
         : !product ? <div className="catalogue-message"><strong>Loading product</strong></div>
           : <article className="rental-product-detail-content"><div className="rental-product-detail-image">{product.imageUrl && <img src={product.imageUrl} alt={product.title} />}</div><div><span className="hero-eyebrow">{shop?.name ?? 'MATRIX RENTAL SHOP'}</span><h1>{product.title}</h1><p className="rental-product-price">{product.rentalAvailable ? `KSh ${new Intl.NumberFormat('en-KE').format(product.rentalDailyRateKes ?? product.priceKes)} / day` : `KSh ${new Intl.NumberFormat('en-KE').format(product.priceKes)}`}</p><p>{product.description || (product.rentalAvailable ? 'Request this product from the shop for your preferred rental period.' : 'This product is listed by the shop.')}</p><dl><div><dt>Category</dt><dd>{product.category}</dd></div><div><dt>Condition</dt><dd>{product.condition.replaceAll('_', ' ')}</dd></div><div><dt>Location</dt><dd>{[product.town, product.county].filter(Boolean).join(', ') || 'Kenya'}</dd></div><div><dt>Pricing</dt><dd>{product.negotiable ? 'Negotiable price' : product.rentalAvailable ? 'Fixed rental rate' : 'Fixed price'}</dd></div></dl>
-            {product.rentalAvailable && rentalCheckoutOpen && <div className="rental-checkout-overlay" role="dialog" aria-modal="true" aria-label="Rental M-Pesa checkout" onMouseDown={(event) => { if (event.target === event.currentTarget) setRentalCheckoutOpen(false) }}><div className="rental-checkout-modal"><button className="rental-checkout-close" type="button" aria-label="Close rental checkout" onClick={() => setRentalCheckoutOpen(false)}>×</button><div className="rental-checkout-heading"><span>SECURE RENTAL CHECKOUT</span><h2>{product.title}</h2><p>{`KSh ${new Intl.NumberFormat('en-KE').format(product.rentalDailyRateKes ?? product.priceKes)} / day`}</p></div><form className="rental-product-request-form" onSubmit={submitRentalRequest}>
+            <div className="kits-detail-actions shop-detail-actions"><button type="button" onClick={() => setRentalCheckoutOpen(true)}><Zap size={18} fill="currentColor" />Buy Now</button>{ownerWhatsappHref ? <a href={ownerWhatsappHref} target="_blank" rel="noreferrer"><FaWhatsapp size={20} />Chat on WhatsApp</a> : <button type="button" disabled><FaWhatsapp size={20} />Chat on WhatsApp</button>}</div>
+            {rentalCheckoutOpen && <div className="rental-checkout-overlay" role="dialog" aria-modal="true" aria-label="Shop M-Pesa checkout" onMouseDown={(event) => { if (event.target === event.currentTarget) setRentalCheckoutOpen(false) }}><div className="rental-checkout-modal"><button className="rental-checkout-close" type="button" aria-label="Close rental checkout" onClick={() => setRentalCheckoutOpen(false)}>×</button><div className="rental-checkout-heading"><span>SECURE RENTAL CHECKOUT</span><h2>{product.title}</h2><p>{`KSh ${new Intl.NumberFormat('en-KE').format(product.rentalDailyRateKes ?? product.priceKes)} / day`}</p></div><form className="rental-product-request-form" onSubmit={submitRentalRequest}>
               <h2>Request this product</h2>
-              <div className="rental-request-fields"><label>Start date<input type="date" required min={today} value={rentalStart} onChange={(event) => setRentalStart(event.target.value)} /></label><label>End date<input type="date" required min={rentalStart} value={rentalEnd} onChange={(event) => setRentalEnd(event.target.value)} /></label><label>Quantity<input type="number" required min="1" max="5" value={rentalQuantity} onChange={(event) => setRentalQuantity(Math.max(1, Math.min(5, Number(event.target.value))))} /></label></div>
-              <label>Full name<input required minLength={2} maxLength={160} value={customerName} onChange={(event) => setCustomerName(event.target.value)} /></label><label>Phone number<input required type="tel" minLength={7} maxLength={16} value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} placeholder="0712 345 678" /></label><label>Email address (optional)<input type="email" maxLength={254} value={customerEmail} onChange={(event) => setCustomerEmail(event.target.value)} /></label><label>Delivery or collection area<input maxLength={160} value={rentalArea} onChange={(event) => setRentalArea(event.target.value)} placeholder="Town, estate or pickup point" /></label><label>Rental notes<textarea maxLength={2000} rows={4} value={rentalNotes} onChange={(event) => setRentalNotes(event.target.value)} placeholder="Purpose, delivery details or special conditions" /></label>
+              <div className="rental-request-fields">{product.rentalAvailable && <><label>Start date<input type="date" required min={today} value={rentalStart} onChange={(event) => setRentalStart(event.target.value)} /></label><label>End date<input type="date" required min={rentalStart} value={rentalEnd} onChange={(event) => setRentalEnd(event.target.value)} /></label></>}<label>Quantity<input type="number" required min="1" max="5" value={rentalQuantity} onChange={(event) => setRentalQuantity(Math.max(1, Math.min(5, Number(event.target.value))))} /></label></div>
+              <label>Full name<input required minLength={2} maxLength={160} value={customerName} onChange={(event) => setCustomerName(event.target.value)} /></label><label>Phone number<input required type="tel" minLength={7} maxLength={16} value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} placeholder="0712 345 678" /></label><label>Email address<input required type="email" maxLength={254} value={customerEmail} onChange={(event) => setCustomerEmail(event.target.value)} /></label><label>Delivery or collection location{(shop?.deliveryLocations?.length ?? 0) > 0 ? <select required value={rentalArea} onChange={(event) => setRentalArea(event.target.value)}><option value="">Select a shop location</option>{shop?.deliveryLocations?.map((location) => <option key={location} value={location}>{location}</option>)}</select> : <input required maxLength={160} value={rentalArea} onChange={(event) => setRentalArea(event.target.value)} placeholder="The shop has not listed a location" />}</label>
               {rentalError && <p className="rental-request-error" role="alert">{rentalError}</p>}<button className="seller-primary-button" type="submit" disabled={rentalBusy}>{rentalBusy ? 'Submitting payment…' : 'Pay with M-Pesa'} <ArrowRight size={16} /></button>
               {rentalResult && <div className="rental-request-success" role="status"><Check size={18} /><div><strong>{rentalPaymentStatus === 'succeeded' ? 'Payment succeeded' : rentalPaymentStatus === 'pending' ? 'Approve the M-Pesa prompt' : rentalPaymentStatus === 'failed' ? 'M-Pesa payment failed' : 'Rental request submitted'}</strong><span>Reference {rentalResult.reference} · Estimate KSh {new Intl.NumberFormat('en-KE').format(rentalResult.estimatedTotalKes)}{rentalPaymentStatus === 'pending' ? ' · Enter your M-Pesa PIN on your phone' : ''}</span></div></div>}
             </form></div></div>}

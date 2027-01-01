@@ -153,6 +153,7 @@ export const marketplaceShops = marketplaceSchema.table('marketplace_shops', {
   categoryId: uuid('category_id').references(() => marketplaceShopCategories.id, { onDelete: 'set null' }),
   category: varchar('category', { length: 120 }),
   mpesaTillNumber: varchar('mpesa_till_number', { length: 20 }),
+  deliveryLocations: text('delivery_locations').notNull().default('[]'),
   status: varchar('status', { length: 24 }).notNull().default('active'),
   createdAt: createdAt(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
