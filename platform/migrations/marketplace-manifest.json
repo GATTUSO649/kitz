@@ -429,8 +429,8 @@
       "targetSchema": "marketplace",
       "reviewStatus": "reviewed",
       "approvalStatus": "approved",
-      "executionStatus": "pending",
-      "executionEvidence": null,
+      "executionStatus": "applied",
+      "executionEvidence": "VSCODE-LIVE-EXECUTION-20270101",
       "approvalReference": "VSCODE-APPROVED-20270101000000",
       "dependencies": ["20261231010000"],
       "description": "Add owner-configured rental shop delivery and collection locations."
