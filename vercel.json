@@ -129,6 +129,14 @@
       "destination": { "service": "kitz_api" }
     },
     {
+      "source": "/api/router",
+      "destination": { "service": "marketplace_api" }
+    },
+    {
+      "source": "/api/router/(.*)",
+      "destination": { "service": "marketplace_api" }
+    },
+    {
       "source": "/api/(.*)",
       "destination": { "service": "kitz_api" }
     },

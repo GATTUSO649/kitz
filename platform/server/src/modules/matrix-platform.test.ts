@@ -8,6 +8,7 @@ test('Matrix API rewrites target the Marketplace service', async () => {
   const vercel = JSON.parse(await readFile(new URL('vercel.json', workspace), 'utf8'))
   const rewrites = vercel.rewrites as Array<{ source: string; destination: { service?: string } }>
   assert.ok(rewrites.some((rewrite) => rewrite.source === '/api/v1/matrix/(.*)' && rewrite.destination.service === 'marketplace_api'))
+  assert.ok(rewrites.some((rewrite) => rewrite.source === '/api/router/(.*)' && rewrite.destination.service === 'marketplace_api'))
 })
 
 test('Matrix registration UI has no business address field and no action arrows', async () => {
