@@ -3,9 +3,9 @@ import type { RequestHandler } from 'express'
 type CacheEntry = { body: string; expiresAt: number }
 
 const cache = new Map<string, CacheEntry>()
-const cacheTtlMs = 10_000
+const cacheTtlMs = 60_000
 const cacheLimit = 250
-const cacheControl = 'public, max-age=10, stale-while-revalidate=30'
+const cacheControl = 'public, max-age=60, stale-while-revalidate=300'
 const cacheablePaths = new Set([
   '/api/v1/categories',
   '/api/v1/marketplace',

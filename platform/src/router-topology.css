@@ -1,0 +1,104 @@
+.router-topology-shell{display:grid;gap:10px;min-width:0;color:#e9f5ff}
+.router-topology-header{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid rgba(75,178,231,.24);padding:4px 2px 10px}
+.router-topology-header>div:first-child{min-width:0}
+.router-topology-header span{color:#39bfff;font-size:9px;font-weight:900;letter-spacing:.1em}
+.router-topology-header h2{margin:4px 0;color:#f2f8fc;font-size:18px}
+.router-topology-header p{margin:0;color:#8ba8bc;font-size:10px}
+.router-topology-header-status{display:grid;justify-items:end;gap:5px;flex:none}
+.router-topology-header-status>span{display:flex;align-items:center;gap:7px;border:1px solid #28556f;border-radius:20px;padding:6px 10px;color:#a8c3d5;font-size:9px;font-weight:900}
+.router-topology-header-status>span i{width:8px;height:8px;border-radius:50%;background:#687b91}
+.router-topology-header-status>span.online{border-color:#08733e;color:#52e28b}
+.router-topology-header-status>span.online i{background:#19d66a;box-shadow:0 0 9px #19d66a}
+.router-topology-header-status>span.topology-state--online{border-color:#08733e;color:#52e28b}
+.router-topology-header-status>span.topology-state--online i{background:#19d66a;box-shadow:0 0 9px #19d66a}
+.router-topology-header-status>span.topology-state--degraded,.router-topology-header-status>span.topology-state--connecting,.router-topology-header-status>span.topology-state--initializing{border-color:#9c6a1e;color:#ffd47d}
+.router-topology-header-status>span.topology-state--degraded i,.router-topology-header-status>span.topology-state--connecting i,.router-topology-header-status>span.topology-state--initializing i{background:#f5b941;box-shadow:0 0 8px #f5b941}
+.router-topology-header-status>span.topology-state--offline,.router-topology-header-status>span.topology-state--authentication-failure,.router-topology-header-status>span.topology-state--connection-timeout,.router-topology-header-status>span.topology-state--api-unavailable,.router-topology-header-status>span.topology-state--configuration-error{border-color:#86383c;color:#ff9a94}
+.router-topology-header-status>span.topology-state--offline i,.router-topology-header-status>span.topology-state--authentication-failure i,.router-topology-header-status>span.topology-state--connection-timeout i,.router-topology-header-status>span.topology-state--api-unavailable i,.router-topology-header-status>span.topology-state--configuration-error i{background:#f04747;box-shadow:0 0 8px #f04747}
+.router-topology-header-status>small{color:#8ba8bc;font-size:9px}
+.router-simulator-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:6px;border:1px solid #264c65;border-radius:5px;background:#061426;padding:8px}
+.router-simulator-toolbar>span{margin-right:auto;color:#39bfff;font-size:9px;font-weight:900;letter-spacing:.08em}
+.router-simulator-toolbar button{min-height:30px;border:1px solid #28556f;border-radius:4px;background:#0a2337;color:#dcebf5;padding:0 8px;font-size:9px;font-weight:800;cursor:pointer}
+.router-simulator-toolbar button:hover{border-color:#39bfff;color:#fff}
+.router-topology-scroll{width:100%;max-height:none;overflow:hidden;overscroll-behavior:contain;border:1px solid #143951;border-radius:5px;background:#020b14;touch-action:pan-x pan-y;scrollbar-color:#14638e #071523;scrollbar-width:thin}
+.router-topology-svg{display:block;width:100%;height:auto;min-width:0;aspect-ratio:1200/760;background:#020b14}
+.topology-background{fill:#020b14}
+.topology-grid-line{stroke:#12314a;stroke-width:.7;opacity:.6}
+.topology-router-top,.topology-router-face{fill:#030b13;stroke:#e5f4ff;stroke-width:2.2}
+.topology-router-top{fill:#06111d}
+.topology-router-edge{fill:none;stroke:#38617b;stroke-width:1}
+.topology-brand{fill:#f4f8fc;font-size:20px;font-style:italic;font-weight:800}
+.topology-model{fill:#8ba8bc;font-size:9px;letter-spacing:.08em}
+.topology-power-socket{fill:#030a11;stroke:#b8d2e3;stroke-width:1.6}
+.topology-reset{fill:#0a1722;stroke:#a7c3d5;stroke-width:1.6}
+.topology-led{fill:#152633;stroke:#547184;stroke-width:1}
+.topology-led.on{fill:#1bdd6f;stroke:#9cffbf;filter:url(#router-topology-glow)}
+.topology-led.blue{fill:#14b8ff;stroke:#a4e7ff;filter:url(#router-topology-glow)}
+.topology-led.error{fill:#f04747;stroke:#ffb1a7;filter:url(#router-topology-glow)}
+.topology-led.unknown{fill:#e2a53a;stroke:#ffe09a}
+.topology-led.off{fill:#0b141b;stroke:#435562}
+.topology-micro-label,.topology-port-name{fill:#9eb8c9;font-size:8px;text-anchor:middle}
+.topology-port{cursor:pointer;outline:none}
+.topology-port-frame{fill:#07131e;stroke:#e3f2fb;stroke-width:1.6}
+.topology-port-well{fill:#02070c;stroke:#6f91a5;stroke-width:1}
+.topology-port-pin{stroke:#8da8b8;stroke-width:1.2}
+.topology-port-number{fill:#eef7ff;text-anchor:middle;font-size:12px;font-weight:800}
+.topology-port.selected .topology-port-frame,.topology-port:focus .topology-port-frame{stroke:#31c8ff;stroke-width:3;filter:url(#router-topology-glow)}
+.topology-port--active .topology-port-frame{stroke:#39d989}
+.topology-port--error .topology-port-frame{stroke:#ee5656}
+.topology-traffic-blink{fill:none;stroke:#30e5a0;stroke-width:1.4;transform-box:fill-box;transform-origin:center;animation:topology-led-pulse 1s ease-out infinite}
+.topology-wan path:not(.topology-cloud):not(.topology-traffic-pulse){fill:none;stroke:#18ca8a;stroke-width:4}
+.topology-wan--disconnected path:not(.topology-cloud):not(.topology-traffic-pulse){stroke:#e34c53;stroke-dasharray:6 7}
+.topology-wan--unknown path:not(.topology-cloud):not(.topology-traffic-pulse){stroke:#71899a;stroke-dasharray:5 6}
+.topology-cloud{fill:#071d30;stroke:#31c8ff;stroke-width:2.5;filter:url(#router-topology-glow)}
+.topology-internet-globe{fill:none;stroke:#32ccff;stroke-width:2}
+.topology-globe-line{fill:none;stroke:#32ccff;stroke-width:1.2}
+.topology-label{fill:#eff8ff;text-anchor:middle;font-size:12px;font-weight:800}
+.topology-small-label{fill:#8fc5e1;text-anchor:middle;font-size:8px;font-weight:800}
+.topology-link{fill:none;stroke:#456779;stroke-width:3}
+.topology-link--connected{stroke:#13bfe9}
+.topology-link--active{stroke:#24d785}
+.topology-link--disconnected{stroke:#e34c53;stroke-dasharray:7 7}
+.topology-link--unknown{stroke:#627b8c;stroke-dasharray:5 6}
+.topology-traffic-pulse{fill:none;stroke-width:3;stroke-dasharray:3 12;animation:topology-flow 1.2s linear infinite}
+.topology-traffic-pulse--down{stroke:#27c7ff}
+.topology-traffic-pulse--up{stroke:#1be18b;animation-direction:reverse;animation-duration:1.6s}
+.topology-device{cursor:pointer;outline:none}
+.topology-device.selected .topology-node-body,.topology-device:focus .topology-node-body{stroke:#31c8ff;stroke-width:3;filter:url(#router-topology-glow)}
+.topology-node-body,.topology-client-screen{fill:#061321;stroke:#d9eef8;stroke-width:1.8}
+.topology-switch-label{fill:#e8f4fb;text-anchor:middle;font-size:10px;font-weight:800}
+.topology-switch-port{fill:#0b2638;stroke:#46bfff;stroke-width:1}
+.topology-wifi-mark{fill:none;stroke:#26caff;stroke-width:2}
+.topology-client-base,.topology-client-home{fill:#061321;stroke:#d9eef8;stroke-width:1.5}
+.topology-device-name{fill:#e9f5ff;text-anchor:middle;font-size:10px;font-weight:800}
+.topology-device-meta{fill:#8ba8bc;text-anchor:middle;font-size:8px}
+.topology-legend text{fill:#91afc0;font-size:9px}
+.topology-traffic-legend{fill:none;stroke:#20c5ef;stroke-width:3;stroke-dasharray:3 7;animation:topology-flow 1.3s linear infinite}
+.router-topology-detail{border:1px solid #1b4a66;border-radius:5px;background:#061523;padding:12px}
+.router-topology-detail>header{display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px solid #16364c;padding-bottom:8px}
+.router-topology-detail>header span{color:#39bfff;font-size:8px;font-weight:900;letter-spacing:.1em}
+.router-topology-detail h3{margin:4px 0;color:#e9f5ff;font-size:13px}
+.router-topology-detail>header button{width:30px;height:30px;display:grid;place-items:center;border:1px solid #28556f;border-radius:4px;background:#071a29;color:#dcebf5;cursor:pointer}
+.router-topology-detail dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 12px;margin:0;padding:4px 0}
+.router-topology-detail dl>div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid #102c40;padding:7px 0}
+.router-topology-detail dt{color:#8ba8bc;font-size:9px}
+.router-topology-detail dd{margin:0;color:#e4f2fb;text-align:right;font-size:9px;font-weight:700;overflow-wrap:anywhere}
+.router-topology-detail-actions{display:flex;gap:7px;padding-top:8px}
+.router-topology-detail-actions button{min-height:30px;border:1px solid #28556f;border-radius:4px;background:#0a2337;color:#dcebf5;padding:0 9px;font-size:9px;font-weight:800}
+.router-topology-empty{display:flex;align-items:center;gap:7px;margin:0;border-left:3px solid #d59b3a;background:#111b20;color:#b9c9d2;padding:9px 11px;font-size:10px}
+.router-topology-canvas-controls{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#8ba8bc;font-size:9px}
+.router-topology-canvas-controls>div{display:flex;align-items:center;gap:5px}
+.router-topology-canvas-controls button{min-width:30px;height:30px;border:1px solid #28556f;border-radius:4px;background:#0a2337;color:#dcebf5;padding:0 8px;font-size:9px;font-weight:800;cursor:pointer}
+.router-topology-canvas-controls button:hover{border-color:#39bfff;color:#fff}
+.topology-info-card rect{fill:#061523;stroke:#1b4a66;stroke-width:1.2}
+.topology-info-title{fill:#39bfff;font-size:8px;font-weight:900;letter-spacing:.08em}
+.topology-info-key{fill:#8ba8bc;font-size:9px}
+.topology-info-value{fill:#e5f3fb;font-size:10px;font-weight:800}
+.topology-info-upload{fill:#1be18b}
+.topology-info-download{fill:#27c7ff}
+.topology-info-small{fill:#71899a;font-size:8px}
+@keyframes topology-flow{to{stroke-dashoffset:-30}}
+@keyframes topology-led-pulse{0%{opacity:.9;transform:scale(.75)}100%{opacity:0;transform:scale(1.7)}}
+.matrix-dashboard-topology{width:100%;min-width:0}
+@media(prefers-reduced-motion:reduce){.topology-traffic-pulse,.topology-traffic-legend,.topology-traffic-blink{animation:none}}
+@media(max-width:700px){.router-topology-header{align-items:flex-start;flex-direction:column}.router-topology-header-status{justify-items:start;grid-template-columns:auto auto;align-items:center}.router-topology-scroll{max-height:none}.router-topology-svg{min-width:0}.router-topology-detail dl{grid-template-columns:repeat(2,minmax(0,1fr))}.router-simulator-toolbar>span{width:100%}}

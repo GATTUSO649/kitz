@@ -60,7 +60,7 @@ for (const additionalOrigin of (process.env.PLATFORM_ALLOWED_ORIGINS ?? '').spli
   allowedOrigins.add(additionalOrigin)
 }
 if (process.env.NODE_ENV !== 'production') {
-  for (const host of ['127.0.0.1', 'localhost']) for (const port of [5173, 5174, 5178]) allowedOrigins.add(`http://${host}:${port}`)
+  for (const host of ['127.0.0.1', 'localhost']) for (const port of [5173, 5174, 5178, 5180]) allowedOrigins.add(`http://${host}:${port}`)
 }
 app.use(cors({ origin: (origin, callback) => callback(null, !origin || allowedOrigins.has(origin)), credentials: true, methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'] }))
 app.use((request, response, next) => {

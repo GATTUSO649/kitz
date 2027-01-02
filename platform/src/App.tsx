@@ -17,7 +17,7 @@ import { SellerForgotPasswordPage, SellerPortalPage, SellerResetPasswordPage, Se
 import { RentalSellerLoginPage, RentalShopActivationPage, SecondHandSellerLoginPage } from './SellerAuthPages'
 import { RentalSellerPortalPage } from './RentalSellerPortal'
 import { MatrixPlatformLandingPage } from './MatrixPlatformLanding'
-import { MatrixPlatformFaqPage, MatrixPlatformFeaturesPage, MatrixPlatformHowItWorksPage, MatrixPlatformPricingPage, MatrixPlatformSecurityPage } from './MatrixPlatformPages'
+import { MatrixPlatformFaqPage, MatrixPlatformFeaturesPage, MatrixPlatformHowItWorksPage } from './MatrixPlatformPages'
 import { MatrixLoginPage, MatrixPasswordResetPage, MatrixRegisterPage } from './MatrixAuthPages'
 import { MatrixAdminPortal, MatrixCaptivePortal, MatrixNetworkDiscoveryPage, MatrixOwnerPortal, MatrixStaffPortal } from './MatrixPortals'
 import { KitsAuthPage, KitsCartPage, KitsPage, KitsProductDetailPage, RentalPublicShopPage, RentalShopHomePage, RentalShopLegalPage, RentalShopProductPage, RentalShopsDirectoryPage } from './RentalShopfrontPages'
@@ -1587,13 +1587,11 @@ export function App() {
     <Route path="/mikrotik-management" element={<MatrixPlatformLandingPage />} />
     <Route path="/features" element={<MatrixPlatformFeaturesPage />} />
     <Route path="/how-it-works" element={<MatrixPlatformHowItWorksPage />} />
-    <Route path="/pricing" element={<MatrixPlatformPricingPage />} />
-    <Route path="/security" element={<MatrixPlatformSecurityPage />} />
+
     <Route path="/faq" element={<MatrixPlatformFaqPage />} />
     <Route path="/matrix-platform/features" element={<MatrixPlatformFeaturesPage />} />
     <Route path="/matrix-platform/how-it-works" element={<MatrixPlatformHowItWorksPage />} />
-    <Route path="/matrix-platform/pricing" element={<MatrixPlatformPricingPage />} />
-    <Route path="/matrix-platform/security" element={<MatrixPlatformSecurityPage />} />
+
     <Route path="/matrix-platform/faqs" element={<MatrixPlatformFaqPage />} />
     <Route path="/matrix-register" element={<MatrixRegisterPage />} />
     <Route path="/matrix-login" element={<MatrixLoginPage />} />

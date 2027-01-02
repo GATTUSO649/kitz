@@ -1,7 +1,8 @@
 import { ArrowLeft, ArrowRight, BarChart3, CheckCircle2, CircleDollarSign, KeyRound, MapPin, RadioTower, Router, ShieldCheck, TicketCheck, Users, Wifi } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { FaWhatsapp } from 'react-icons/fa6'
+import { FaFacebookF, FaInstagram, FaTelegram, FaTiktok, FaWhatsapp, FaXTwitter, FaYoutube } from 'react-icons/fa6'
+import { marketplaceFetch } from './api'
 import { SiteImage } from './SiteImages'
 
 const features: Array<{ icon: ReactNode; title: string; text: string }> = [
@@ -9,7 +10,7 @@ const features: Array<{ icon: ReactNode; title: string; text: string }> = [
   { icon: <Wifi />, title: 'Automated hotspot management', text: 'Structure hotspot packages and plan tenant-owned access activation.' },
   { icon: <CircleDollarSign />, title: 'M-PESA STK Push payments', text: 'Separate customer hotspot collections from MATRIXX subscription revenue.' },
   { icon: <Users />, title: 'Customer management', text: 'Maintain tenant-isolated customer records and purchase history.' },
-  { icon: <RadioTower />, title: 'Live connection monitoring', text: 'Display actual router-reported sessions only when a connector is available.' },
+  { icon: <RadioTower />, title: 'Live connection monitoring', text: 'Display actual router-reported sessions after WinBox provisioning and RouterOS heartbeat.' },
   { icon: <TicketCheck />, title: 'Voucher generation', text: 'Generate secure vouchers with package assignment and print-ready layouts.' },
   { icon: <MapPin />, title: 'Multiple locations', text: 'Group routers, packages and reports beneath each business location.' },
   { icon: <BarChart3 />, title: 'Revenue analytics', text: 'Compare verified transactions, packages and location performance.' },
@@ -23,7 +24,7 @@ const plans = [
   { name: 'Professional', price: 'KSh 3,000', period: '/ month', routers: 'Up to 15 routers', features: ['Multiple locations', 'Staff accounts', 'Advanced analytics'] },
 ]
 const faqs = [
-  ['Do I need to expose my RouterOS API publicly?', 'No. The proposed integration uses a secure outbound connector or agent so routers behind NAT can communicate safely.'],
+  ['Do I need to expose my RouterOS API publicly?', 'No. The provisioning script is run once in WinBox and uses a secure outbound heartbeat, so public RouterOS management ports are not required.'],
   ['Is M-PESA ready for live use?', 'M-PESA integration is a separate production gate requiring Daraja credentials, callback verification and hardware testing.'],
   ['Can one business manage multiple locations?', 'Yes. The target architecture associates routers, packages and reports with business-owned locations.'],
   ['Can businesses see each other data?', 'No. Every tenant record must be server-authorized through authenticated business membership.'],
@@ -35,8 +36,7 @@ export function MatrixPlatformHeader({ active }: { active?: string }) {
     ['Home', '/mikrotik-management'],
     ['Features', '/features'],
     ['How It Works', '/how-it-works'],
-    ['Pricing', '/pricing'],
-    ['Security', '/security'],
+
     ['FAQs', '/faq'],
   ]
   useEffect(() => { window.scrollTo({ top: 0, behavior: 'auto' }) }, [location.pathname])
@@ -48,7 +48,23 @@ export function MatrixPlatformHeader({ active }: { active?: string }) {
 }
 
 function MatrixPlatformPageFrame({ eyebrow, title, description, children }: { eyebrow: string; title: string; description: string; children: ReactNode }) {
-  return <main className="matrix-platform-page matrix-platform-subpage"><MatrixPlatformHeader /><section className="matrix-platform-page-hero"><Link to="/mikrotik-management" className="matrix-platform-back"><ArrowLeft size={15} /> Product overview</Link><span>{eyebrow}</span><h1>{title}</h1><p>{description}</p></section>{children}<footer className="matrix-platform-footer"><Link to="/" aria-label="MATRIX home"><SiteImage slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" /></Link><span>© {new Date().getFullYear()} MATRIX PLATFORM</span><a href="https://wa.me/254768755779" target="_blank" rel="noreferrer"><FaWhatsapp /> WhatsApp</a></footer></main>
+  const [social, setSocial] = useState({ facebookUrl: null as string|null, instagramUrl: null as string|null, tiktokUrl: null as string|null, xUrl: null as string|null, youtubeUrl: null as string|null, telegramUrl: null as string|null, whatsappUrl: null as string|null })
+  useEffect(() => {
+    const controller = new AbortController()
+    marketplaceFetch('/api/v1/marketplace/settings/footer-social-links', { signal: controller.signal })
+      .then(async (response) => { if (!response.ok) return; const payload = await response.json() as { data?: typeof social }; if (payload.data) setSocial(payload.data) })
+      .catch(() => undefined)
+    return () => controller.abort()
+  }, [])
+  return <main className="matrix-platform-page matrix-platform-subpage"><MatrixPlatformHeader /><section className="matrix-platform-page-hero"><Link to="/mikrotik-management" className="matrix-platform-back"><ArrowLeft size={15} /> Product overview</Link><span>{eyebrow}</span><h1>{title}</h1><p>{description}</p></section>{children}<footer className="matrix-platform-footer"><Link to="/" aria-label="MATRIX home"><SiteImage slot="platform-brand-logo" fallback="/images/Glossy%20Blue%20and%20Gold%20Matrix%20Logo.png" alt="MATRIX" /></Link><span>© {new Date().getFullYear()} MATRIX PLATFORM</span><div className="market-footer-social kits-footer-social" role="group" aria-label="MATRIX social accounts">
+      {social.facebookUrl ? <a className="kits-social-facebook" href={social.facebookUrl} target="_blank" rel="noreferrer" aria-label="MATRIX on Facebook"><FaFacebookF /></a> : <span className="kits-social-disabled" aria-label="Facebook link not configured"><FaFacebookF /></span>}
+      {social.instagramUrl ? <a className="kits-social-instagram" href={social.instagramUrl} target="_blank" rel="noreferrer" aria-label="MATRIX on Instagram"><FaInstagram /></a> : <span className="kits-social-disabled" aria-label="Instagram link not configured"><FaInstagram /></span>}
+      {social.tiktokUrl ? <a className="kits-social-tiktok" href={social.tiktokUrl} target="_blank" rel="noreferrer" aria-label="MATRIX on TikTok"><FaTiktok /></a> : <span className="kits-social-disabled" aria-label="TikTok link not configured"><FaTiktok /></span>}
+      {social.xUrl ? <a className="kits-social-x" href={social.xUrl} target="_blank" rel="noreferrer" aria-label="MATRIX on X"><FaXTwitter /></a> : <span className="kits-social-disabled" aria-label="X link not configured"><FaXTwitter /></span>}
+      {social.youtubeUrl ? <a className="kits-social-youtube" href={social.youtubeUrl} target="_blank" rel="noreferrer" aria-label="MATRIX on YouTube"><FaYoutube /></a> : <span className="kits-social-disabled" aria-label="YouTube link not configured"><FaYoutube /></span>}
+      {social.telegramUrl ? <a className="kits-social-telegram" href={social.telegramUrl} target="_blank" rel="noreferrer" aria-label="MATRIX on Telegram"><FaTelegram /></a> : <span className="kits-social-disabled" aria-label="Telegram link not configured"><FaTelegram /></span>}
+      {social.whatsappUrl ? <a className="kits-social-whatsapp" href={social.whatsappUrl} target="_blank" rel="noreferrer" aria-label="MATRIX on WhatsApp"><FaWhatsapp /></a> : <span className="kits-social-disabled" aria-label="WhatsApp link not configured"><FaWhatsapp /></span>}
+    </div></footer></main>
 }
 
 export function MatrixPlatformFeaturesPage() {

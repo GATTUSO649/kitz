@@ -14,6 +14,8 @@ import { requireMarketplacePermission } from './admin/marketplace-auth.js'
 import { workerHealthSnapshot } from '../workers/health.js'
 import { enqueueMarketplaceEmail } from './email/outbox.js'
 import { decryptMatrixRouterCredentials, encryptMatrixRouterCredentials, probeRouterOsRest, MatrixRouterCredentialError } from './routers/routeros-rest.js'
+import { isRouterSimulationEnabled, isMpesaSimulationEnabled, matrixRouterSimulator, type SimulatorAction } from './routers/simulator.js'
+import { buildMatrixProvisionDownloadCommand, buildMatrixProvisionScript } from './routers/matrix-provision-script.js'
 
 const cookieName = 'mh_matrix_session'
 const sessionLifetimeMs = 7 * 24 * 60 * 60 * 1000
@@ -152,7 +154,7 @@ matrixRouterProvisionRouter.post('/provision/generate', requireMatrixSession, re
     await database.insert(matrixRouterProvisioningAttempts).values({ businessId: session.businessId, routerId: router.id, tokenId: created.id, stage: 'generate', status: 'completed', ipAddress: request.ip, userAgent: request.get('user-agent') ?? null, details: 'Provisioning token generated.' })
     const publicOrigin = (process.env.MARKETHUB_PUBLIC_URL || process.env.PLATFORM_ORIGIN || 'https://matrixx.co.ke').replace(/\/$/, '')
     const provisionUrl = `${publicOrigin}/api/router/provision/${token}`
-    const command = `:do { /ip firewall mangle remove [find comment="MATRIX HTTPS MSS"] } on-error={}; /tool fetch mode=https check-certificate=yes url="${provisionUrl}" dst-path="matrix-provision.rsc"; :delay 2s; /import matrix-provision.rsc; /file remove matrix-provision.rsc;`
+    const command = buildMatrixProvisionDownloadCommand(publicOrigin, token)
     response.status(201).json({ data: { routerId: router.id, token, expiresAt, provisionUrl, setupCommand: command } })
   } catch (error) { next(error) }
 })
@@ -228,7 +230,7 @@ matrixRouterProvisionRouter.post('/:id/regenerate-token', requireMatrixSession, 
     const [created] = await database.insert(matrixRouterProvisioningTokens).values({ businessId: session.businessId, routerId: router.id, tokenHash: tokenHash(token), expiresAt, status: 'active' }).returning()
     const publicOrigin = (process.env.MARKETHUB_PUBLIC_URL || process.env.PLATFORM_ORIGIN || 'https://matrixx.co.ke').replace(/\/$/, '')
     const provisionUrl = `${publicOrigin}/api/router/provision/${token}`
-    const setupCommand = `:do { /ip firewall mangle remove [find comment="MATRIX HTTPS MSS"] } on-error={}; /tool fetch mode=https check-certificate=yes url="${provisionUrl}" dst-path="matrix-provision.rsc"; :delay 2s; /import matrix-provision.rsc; /file remove matrix-provision.rsc;`
+    const setupCommand = buildMatrixProvisionDownloadCommand(publicOrigin, token)
     await database.update(matrixPlatformRouters).set({ updatedAt: new Date() }).where(eq(matrixPlatformRouters.id, router.id))
     await database.insert(matrixRouterSyncHistory).values({ businessId: session.businessId, routerId: router.id, syncType: 'token_regenerated', status: 'completed', details: 'Provisioning token regenerated.' })
     response.json({ data: { token, expiresAt, provisionUrl, setupCommand, tokenId: created?.id } })
@@ -957,6 +959,7 @@ matrixPlatformDataRouter.post('/routers', requireMatrixSession, requireMatrixPer
       await database.update(matrixPlatformRouters).set({ credentialsEncrypted, updatedAt: new Date() }).where(and(eq(matrixPlatformRouters.id, router.id), eq(matrixPlatformRouters.businessId, session.businessId)))
       router.credentialsEncrypted = credentialsEncrypted
     }
+    if (isRouterSimulationEnabled()) matrixRouterSimulator.start(router.id)
     response.status(201).json({ data: { ...router, credentialsEncrypted: undefined } })
   } catch (error) { next(error) }
 })
@@ -1112,8 +1115,7 @@ matrixPlatformDataRouter.post('/packages/:id/sync', requireMatrixSession, requir
     if (!item) return response.status(404).json({ error: { code: 'MATRIX_PACKAGE_NOT_FOUND', message: 'Active package not found.' } })
     if (!item.routerId) return response.status(409).json({ error: { code: 'MATRIX_PACKAGE_ROUTER_REQUIRED', message: 'Assign this package to a router before synchronizing its profile.' } })
     const [router] = await database.select({ id: matrixPlatformRouters.id, status: matrixPlatformRouters.status }).from(matrixPlatformRouters).where(and(eq(matrixPlatformRouters.id, item.routerId), eq(matrixPlatformRouters.businessId, session.businessId))).limit(1)
-    const [agent] = router ? await database.select({ id: matrixRouterAgents.id, status: matrixRouterAgents.status }).from(matrixRouterAgents).where(and(eq(matrixRouterAgents.routerId, router.id), eq(matrixRouterAgents.businessId, session.businessId))).limit(1) : [undefined]
-    if (!router || router.status !== 'online' || agent?.status !== 'active') return response.status(409).json({ error: { code: 'MATRIX_ROUTER_CONNECTOR_OFFLINE', message: 'An active connector heartbeat is required before package synchronization.' } })
+    if (!router || router.status !== 'online') return response.status(409).json({ error: { code: 'MATRIX_ROUTER_OFFLINE', message: 'The router must be online from its WinBox provisioning heartbeat before package synchronization.' } })
     const profileName = item.routerProfileName?.trim()
     if (!profileName) return response.status(409).json({ error: { code: 'MATRIX_PACKAGE_PROFILE_REQUIRED', message: 'Link this package to an existing MikroTik HotSpot profile before syncing.' } })
     const [updated] = await database.update(matrixPlatformHotspotPackages).set({ routerProfileName: profileName, syncStatus: 'queued', syncError: null, updatedAt: new Date() }).where(and(eq(matrixPlatformHotspotPackages.id, item.id), eq(matrixPlatformHotspotPackages.businessId, session.businessId))).returning()
@@ -1123,14 +1125,20 @@ matrixPlatformDataRouter.post('/packages/:id/sync', requireMatrixSession, requir
   } catch (error) { next(error) }
 })
 
+function isPppoePackage(description: string | null | undefined): boolean {
+  return /\bpppoe\b/i.test(description ?? '')
+}
+
 matrixPlatformDataRouter.get('/captive/:businessSlug/packages', async (request, response, next) => {
   if (!database) return
   try {
     const [business] = await database.select({ id: matrixPlatformBusinesses.id, name: matrixPlatformBusinesses.name, status: matrixPlatformBusinesses.status }).from(matrixPlatformBusinesses).where(eq(matrixPlatformBusinesses.slug, request.params.businessSlug)).limit(1)
     if (!business || business.status !== 'active') return response.status(404).json({ error: { code: 'MATRIX_CAPTIVE_UNAVAILABLE', message: 'This Wi-Fi portal is unavailable.' } })
-    const packages = await database.select({ id: matrixPlatformHotspotPackages.id, name: matrixPlatformHotspotPackages.name, priceKes: matrixPlatformHotspotPackages.priceKes, durationSeconds: matrixPlatformHotspotPackages.durationSeconds, downloadSpeedKbps: matrixPlatformHotspotPackages.downloadSpeedKbps, uploadSpeedKbps: matrixPlatformHotspotPackages.uploadSpeedKbps }).from(matrixPlatformHotspotPackages).where(and(eq(matrixPlatformHotspotPackages.businessId, business.id), eq(matrixPlatformHotspotPackages.status, 'active'))).orderBy(desc(matrixPlatformHotspotPackages.priceKes))
+    const [portal] = await database.select({ template: matrixCaptivePortals.template, enabled: matrixCaptivePortals.enabled, logoUrl: matrixCaptivePortals.logoUrl, backgroundUrl: matrixCaptivePortals.backgroundUrl, primaryColor: matrixCaptivePortals.primaryColor, welcomeMessage: matrixCaptivePortals.welcomeMessage, supportPhone: matrixCaptivePortals.supportPhone, supportEmail: matrixCaptivePortals.supportEmail, loginMethod: matrixCaptivePortals.loginMethod }).from(matrixCaptivePortals).where(eq(matrixCaptivePortals.businessId, business.id)).limit(1)
+    const packageRows = await database.select({ id: matrixPlatformHotspotPackages.id, name: matrixPlatformHotspotPackages.name, description: matrixPlatformHotspotPackages.description, priceKes: matrixPlatformHotspotPackages.priceKes, durationSeconds: matrixPlatformHotspotPackages.durationSeconds, dataLimitMb: matrixPlatformHotspotPackages.dataLimitMb, deviceLimit: matrixPlatformHotspotPackages.deviceLimit, downloadSpeedKbps: matrixPlatformHotspotPackages.downloadSpeedKbps, uploadSpeedKbps: matrixPlatformHotspotPackages.uploadSpeedKbps }).from(matrixPlatformHotspotPackages).where(and(eq(matrixPlatformHotspotPackages.businessId, business.id), eq(matrixPlatformHotspotPackages.status, 'active'))).orderBy(desc(matrixPlatformHotspotPackages.priceKes))
+    const packages = packageRows.filter((item) => !isPppoePackage(item.description)).map(({ description: _description, ...item }) => item)
     response.setHeader('Cache-Control', 'no-store')
-    response.json({ data: { business: { name: business.name }, packages } })
+    response.json({ data: { business: { name: business.name }, portal: portal ?? { template: 'aurora', enabled: true, logoUrl: null, backgroundUrl: null, primaryColor: '#1769aa', welcomeMessage: null, supportPhone: null, supportEmail: null, loginMethod: 'hotspot_user' }, packages } })
   } catch (error) { next(error) }
 })
 
@@ -1144,16 +1152,24 @@ matrixPlatformDataRouter.post('/captive/:businessSlug/payments', async (request,
     if (!business || business.status !== 'active') return response.status(404).json({ error: { code: 'MATRIX_CAPTIVE_UNAVAILABLE', message: 'This Wi-Fi portal is unavailable.' } })
     const [packageRow] = await database.select().from(matrixPlatformHotspotPackages).where(and(eq(matrixPlatformHotspotPackages.id, parsed.data.packageId), eq(matrixPlatformHotspotPackages.businessId, business.id), eq(matrixPlatformHotspotPackages.status, 'active'))).limit(1)
     if (!packageRow) return response.status(404).json({ error: { code: 'MATRIX_PACKAGE_NOT_FOUND', message: 'The selected package is unavailable.' } })
-    const [paymentConfig] = await database.select().from(matrixPlatformPaymentConfigs).where(and(eq(matrixPlatformPaymentConfigs.businessId, business.id), eq(matrixPlatformPaymentConfigs.active, true))).limit(1)
-    if (!paymentConfig) return response.status(503).json({ error: { code: 'MATRIX_BUSINESS_PAYMENT_NOT_CONFIGURED', message: 'This business has not configured its M-PESA payment destination.' } })
+    if (isPppoePackage(packageRow.description)) return response.status(404).json({ error: { code: 'MATRIX_PACKAGE_NOT_FOUND', message: 'The selected package is unavailable for HotSpot access.' } })
+    const mpesaSimulation = isMpesaSimulationEnabled()
+    const [paymentConfig] = mpesaSimulation
+      ? [null]
+      : await database.select().from(matrixPlatformPaymentConfigs).where(and(eq(matrixPlatformPaymentConfigs.businessId, business.id), eq(matrixPlatformPaymentConfigs.active, true))).limit(1)
+    if (!mpesaSimulation && !paymentConfig) return response.status(503).json({ error: { code: 'MATRIX_BUSINESS_PAYMENT_NOT_CONFIGURED', message: 'This business has not configured its M-PESA payment destination.' } })
     let merchantEnvironment: NodeJS.ProcessEnv
-    try {
-      const secrets = decryptMatrixDarajaSecrets(paymentConfig.credentialsCiphertext, paymentConfig)
-      merchantEnvironment = matrixDarajaEnvironment(paymentConfig, secrets)
-    } catch {
-      return response.status(503).json({ error: { code: 'MATRIX_BUSINESS_PAYMENT_CONFIGURATION_UNAVAILABLE', message: 'The business M-PESA configuration is unavailable. Contact the business owner.' } })
+    if (mpesaSimulation) {
+      merchantEnvironment = process.env
+    } else {
+      try {
+        const secrets = decryptMatrixDarajaSecrets(paymentConfig!.credentialsCiphertext, paymentConfig!)
+        merchantEnvironment = matrixDarajaEnvironment(paymentConfig!, secrets)
+      } catch {
+        return response.status(503).json({ error: { code: 'MATRIX_BUSINESS_PAYMENT_CONFIGURATION_UNAVAILABLE', message: 'The business M-PESA configuration is unavailable. Contact the business owner.' } })
+      }
+      if (getDarajaReadiness(merchantEnvironment).status !== 'ready') return response.status(503).json({ error: { code: 'MATRIX_BUSINESS_PAYMENT_CONFIGURATION_INVALID', message: 'The business M-PESA configuration is incomplete.' } })
     }
-    if (getDarajaReadiness(merchantEnvironment).status !== 'ready') return response.status(503).json({ error: { code: 'MATRIX_BUSINESS_PAYMENT_CONFIGURATION_INVALID', message: 'The business M-PESA configuration is incomplete.' } })
     let phone: string
     try { phone = normalizeKenyanPhone(parsed.data.phone) } catch { return response.status(400).json({ error: { code: 'INVALID_MATRIX_PHONE', message: 'Enter a valid Kenyan M-PESA phone number.' } }) }
     const [existingPayment] = await database.select({ id: matrixPlatformPayments.id, status: matrixPlatformPayments.status, checkoutRequestId: matrixPlatformPayments.checkoutRequestId }).from(matrixPlatformPayments).where(and(eq(matrixPlatformPayments.businessId, business.id), eq(matrixPlatformPayments.purpose, 'hotspot'), eq(matrixPlatformPayments.packageId, packageRow.id), eq(matrixPlatformPayments.phone, phone), gt(matrixPlatformPayments.createdAt, new Date(Date.now() - 15 * 60_000)), or(eq(matrixPlatformPayments.status, 'pending'), eq(matrixPlatformPayments.status, 'ambiguous')))).orderBy(desc(matrixPlatformPayments.createdAt)).limit(1)
@@ -1176,9 +1192,15 @@ matrixPlatformDataRouter.post('/captive/:businessSlug/payments', async (request,
         deviceId = createdDevice?.id ?? null
       }
     }
-    const [payment] = await database.insert(matrixPlatformPayments).values({ businessId: business.id, purpose: 'hotspot', packageId: packageRow.id, customerId, paymentConfigId: paymentConfig.id, phone, amountKes: packageRow.priceKes, status: 'pending', callbackPayload: { macAddress: parsed.data.macAddress ?? null, ipAddress: parsed.data.ipAddress ?? null, deviceId, loginUrl: parsed.data.loginUrl ?? null, chapId: parsed.data.chapId ?? null, chapChallenge: parsed.data.chapChallenge ?? null, dst: parsed.data.dst ?? null } }).returning({ id: matrixPlatformPayments.id })
+    const [payment] = await database.insert(matrixPlatformPayments).values({ businessId: business.id, purpose: 'hotspot', packageId: packageRow.id, customerId, paymentConfigId: mpesaSimulation ? null : paymentConfig!.id, phone, amountKes: packageRow.priceKes, status: 'pending', callbackPayload: { macAddress: parsed.data.macAddress ?? null, ipAddress: parsed.data.ipAddress ?? null, deviceId, loginUrl: parsed.data.loginUrl ?? null, chapId: parsed.data.chapId ?? null, chapChallenge: parsed.data.chapChallenge ?? null, dst: parsed.data.dst ?? null, mpesaSimulation } }).returning({ id: matrixPlatformPayments.id })
     if (!payment) throw new Error('MATRIX payment record creation failed.')
     try {
+      if (mpesaSimulation) {
+        const checkoutRequestId = `SIM-STK-${randomBytes(8).toString('hex').toUpperCase()}-TILL-1865761`
+        await database.update(matrixPlatformPayments).set({ checkoutRequestId, merchantRequestId: `SIM-MERCHANT-${payment.id.slice(0, 8).toUpperCase()}`, updatedAt: new Date() }).where(eq(matrixPlatformPayments.id, payment.id))
+        response.status(202).json({ data: { status: 'pending', paymentReference: payment.id, paymentId: payment.id, displayReference: paymentReference, simulated: true, message: 'Local M-PESA simulation ready. Confirm payment in the test controls.' } })
+        return
+      }
       const stk = await initiateStkPush({ phone, amountKes: packageRow.priceKes, paymentReference, description: `MATRIX ${packageRow.name}` }, { env: merchantEnvironment })
       await database.update(matrixPlatformPayments).set({ checkoutRequestId: stk.CheckoutRequestID, merchantRequestId: stk.MerchantRequestID, updatedAt: new Date() }).where(eq(matrixPlatformPayments.id, payment.id))
       response.status(202).json({ data: { status: 'pending', paymentReference: payment.id, paymentId: payment.id, displayReference: paymentReference, message: 'Check your phone and enter your M-PESA PIN.' } })
@@ -1189,6 +1211,64 @@ matrixPlatformDataRouter.post('/captive/:businessSlug/payments', async (request,
       if (definitelyFailed) return response.status(502).json({ error: { code: 'MATRIX_PAYMENT_REJECTED', message: 'M-PESA rejected the payment request.' } })
       return response.status(202).json({ data: { status: 'ambiguous', paymentReference: payment.id, paymentId: payment.id, reconciliationRequired: true } })
     }
+  } catch (error) { next(error) }
+})
+
+matrixPlatformDataRouter.post('/captive/:businessSlug/payments/:paymentId/simulate-success', async (request, response, next) => {
+  if (!isMpesaSimulationEnabled()) return response.status(404).json({ error: { code: 'MATRIX_MPESA_SIMULATION_UNAVAILABLE', message: 'M-PESA simulation is unavailable.' } })
+  if (!database) return
+  try {
+    const [business] = await database.select({ id: matrixPlatformBusinesses.id }).from(matrixPlatformBusinesses).where(eq(matrixPlatformBusinesses.slug, request.params.businessSlug)).limit(1)
+    if (!business) return response.status(404).json({ error: { code: 'MATRIX_BUSINESS_NOT_FOUND', message: 'Business portal not found.' } })
+    const [payment] = await database.select({ id: matrixPlatformPayments.id, packageId: matrixPlatformPayments.packageId, customerId: matrixPlatformPayments.customerId, phone: matrixPlatformPayments.phone, callbackPayload: matrixPlatformPayments.callbackPayload }).from(matrixPlatformPayments).where(and(eq(matrixPlatformPayments.id, request.params.paymentId), eq(matrixPlatformPayments.businessId, business.id), eq(matrixPlatformPayments.purpose, 'hotspot'))).limit(1)
+    if (!payment || !payment.packageId) return response.status(404).json({ error: { code: 'MATRIX_PAYMENT_NOT_FOUND', message: 'Simulated payment or package not found.' } })
+    const [packageRow] = await database.select().from(matrixPlatformHotspotPackages).where(and(eq(matrixPlatformHotspotPackages.id, payment.packageId), eq(matrixPlatformHotspotPackages.businessId, business.id))).limit(1)
+    if (!packageRow) return response.status(404).json({ error: { code: 'MATRIX_PACKAGE_NOT_FOUND', message: 'Simulated payment package not found.' } })
+    const [router] = packageRow.routerId
+      ? await database.select({ id: matrixPlatformRouters.id }).from(matrixPlatformRouters).where(and(eq(matrixPlatformRouters.id, packageRow.routerId), eq(matrixPlatformRouters.businessId, business.id))).limit(1)
+      : await database.select({ id: matrixPlatformRouters.id }).from(matrixPlatformRouters).where(eq(matrixPlatformRouters.businessId, business.id)).limit(1)
+    if (!router) return response.status(409).json({ error: { code: 'MATRIX_ROUTER_REQUIRED', message: 'Add a router before testing M-PESA activation.' } })
+    matrixRouterSimulator.start(router.id)
+    const now = new Date()
+    const expiresAt = new Date(now.getTime() + packageRow.durationSeconds * 1000)
+    const receiptNumber = `SIM${randomBytes(5).toString('hex').toUpperCase()}`
+    await database.update(matrixPlatformPayments).set({ status: 'succeeded', receiptNumber, verifiedAt: now, provisioningStatus: 'succeeded', provisioningError: null, callbackPayload: { ...(payment.callbackPayload ?? {}), mpesaSimulation: true, simulatedAt: now.toISOString() }, updatedAt: now }).where(eq(matrixPlatformPayments.id, payment.id))
+    let [activation] = await database.select().from(matrixAccessActivations).where(and(eq(matrixAccessActivations.paymentId, payment.id), eq(matrixAccessActivations.businessId, business.id))).limit(1)
+    const handoff = payment.callbackPayload ?? {}
+    const username = activation?.username ?? `SIM-${receiptNumber}`
+    if (activation) {
+      await database.update(matrixAccessActivations).set({ routerId: router.id, username, status: 'active', activatedAt: now, expiresAt, provisionAttempts: activation.provisionAttempts + 1, lastError: null, updatedAt: now }).where(eq(matrixAccessActivations.id, activation.id))
+      activation = { ...activation, routerId: router.id, username, status: 'active', activatedAt: now, expiresAt, updatedAt: now }
+    } else {
+      const [created] = await database.insert(matrixAccessActivations).values({ businessId: business.id, routerId: router.id, packageId: packageRow.id, customerId: payment.customerId, paymentId: payment.id, deviceId: typeof handoff.deviceId === 'string' ? handoff.deviceId : null, username, status: 'active', activationType: 'payment', activatedAt: now, expiresAt }).returning()
+      activation = created
+    }
+    if (!activation) throw new Error('MATRIX simulated activation failed.')
+    await database.insert(matrixRouterCommands).values({ businessId: business.id, routerId: router.id, commandType: 'hotspot.provision.user', payload: { activationId: activation.id, username, profileName: packageRow.routerProfileName ?? `matrix-${packageRow.id.slice(0, 12)}`, macAddress: typeof handoff.macAddress === 'string' ? handoff.macAddress : null, ipAddress: typeof handoff.ipAddress === 'string' ? handoff.ipAddress : null, expiresAt: expiresAt.toISOString(), durationSeconds: packageRow.durationSeconds, dataLimitMb: packageRow.dataLimitMb, downloadSpeedKbps: packageRow.downloadSpeedKbps, uploadSpeedKbps: packageRow.uploadSpeedKbps, deviceLimit: packageRow.deviceLimit, simulated: true }, status: 'succeeded', result: { status: 'succeeded', simulated: true }, startedAt: now, completedAt: now, expiresAt: new Date(now.getTime() + 10 * 60_000), updatedAt: now })
+    const [existingSession] = await database.select({ id: matrixPlatformHotspotSessions.id }).from(matrixPlatformHotspotSessions).where(and(eq(matrixPlatformHotspotSessions.businessId, business.id), eq(matrixPlatformHotspotSessions.activationId, activation.id))).limit(1)
+    if (existingSession) {
+      await database.update(matrixPlatformHotspotSessions).set({ routerId: router.id, ipAddress: typeof handoff.ipAddress === 'string' ? handoff.ipAddress : null, macAddress: typeof handoff.macAddress === 'string' ? handoff.macAddress : null, expiresAt, status: 'active', endedAt: null }).where(eq(matrixPlatformHotspotSessions.id, existingSession.id))
+    } else {
+      await database.insert(matrixPlatformHotspotSessions).values({ businessId: business.id, routerId: router.id, customerId: payment.customerId, packageId: packageRow.id, activationId: activation.id, username, ipAddress: typeof handoff.ipAddress === 'string' ? handoff.ipAddress : null, macAddress: typeof handoff.macAddress === 'string' ? handoff.macAddress : null, startedAt: now, expiresAt, status: 'active' })
+    }
+    response.json({ data: { status: 'connected', paymentId: payment.id, activationId: activation.id, username, expiresAt: expiresAt.toISOString(), receiptNumber, simulated: true } })
+  } catch (error) { next(error) }
+})
+
+matrixPlatformDataRouter.post('/captive/:businessSlug/payments/:paymentId/simulate-expire', async (request, response, next) => {
+  if (!isMpesaSimulationEnabled()) return response.status(404).json({ error: { code: 'MATRIX_MPESA_SIMULATION_UNAVAILABLE', message: 'M-PESA simulation is unavailable.' } })
+  if (!database) return
+  try {
+    const [business] = await database.select({ id: matrixPlatformBusinesses.id }).from(matrixPlatformBusinesses).where(eq(matrixPlatformBusinesses.slug, request.params.businessSlug)).limit(1)
+    if (!business) return response.status(404).json({ error: { code: 'MATRIX_BUSINESS_NOT_FOUND', message: 'Business portal not found.' } })
+    const [activation] = await database.select().from(matrixAccessActivations).where(and(eq(matrixAccessActivations.paymentId, request.params.paymentId), eq(matrixAccessActivations.businessId, business.id))).limit(1)
+    if (!activation) return response.status(404).json({ error: { code: 'MATRIX_ACTIVATION_NOT_FOUND', message: 'Simulated activation not found.' } })
+    const now = new Date()
+    await database.update(matrixAccessActivations).set({ status: 'expired', expiresAt: now, updatedAt: now }).where(eq(matrixAccessActivations.id, activation.id))
+    await database.update(matrixPlatformHotspotSessions).set({ status: 'expired', endedAt: now, expiresAt: now }).where(and(eq(matrixPlatformHotspotSessions.activationId, activation.id), eq(matrixPlatformHotspotSessions.status, 'active')))
+    await database.update(matrixPlatformPayments).set({ provisioningStatus: 'expired', updatedAt: now }).where(eq(matrixPlatformPayments.id, request.params.paymentId))
+    await database.insert(matrixRouterCommands).values({ businessId: business.id, routerId: activation.routerId, commandType: 'hotspot.revoke.user', payload: { activationId: activation.id, username: activation.username, simulated: true }, status: 'succeeded', result: { status: 'succeeded', simulated: true }, startedAt: now, completedAt: now, expiresAt: new Date(now.getTime() + 10 * 60_000), updatedAt: now })
+    response.json({ data: { status: 'expired', activationId: activation.id, username: activation.username, expiresAt: now.toISOString(), simulated: true } })
   } catch (error) { next(error) }
 })
 
@@ -1277,6 +1357,58 @@ matrixPlatformDataRouter.post('/routers/:id/test', requireMatrixSession, async (
   } catch (error) { next(error) }
 })
 
+const routerSimulationActionSchema = z.object({
+  action: z.enum(['start', 'stop', 'restart', 'disconnect-wan', 'reconnect-wan', 'interface-enable', 'interface-disable', 'interface-disconnect', 'interface-reconnect', 'generate-upload', 'generate-download', 'high-traffic', 'port-errors', 'overload', 'authentication-failure', 'timeout', 'clear-fault', 'device-connect', 'device-disconnect']),
+  interfaceName: z.string().regex(/^ether[1-5]$/).optional(),
+  deviceId: z.string().regex(/^sim-[a-z0-9-]+$/).optional(),
+}).strict().superRefine((value, context) => {
+  if (['interface-enable', 'interface-disable', 'interface-disconnect', 'interface-reconnect', 'port-errors'].includes(value.action) && !value.interfaceName) {
+    context.addIssue({ code: 'custom', message: 'Select an interface for this simulator action.', path: ['interfaceName'] })
+  }
+  if (['device-connect', 'device-disconnect'].includes(value.action) && !value.deviceId) {
+    context.addIssue({ code: 'custom', message: 'Select a simulated device for this action.', path: ['deviceId'] })
+  }
+})
+
+matrixPlatformDataRouter.get('/routers/:id/simulation', requireMatrixSession, requireMatrixPermission('view'), async (request, response, next) => {
+  if (!isRouterSimulationEnabled()) return response.status(404).json({ error: { code: 'MATRIX_SIMULATOR_UNAVAILABLE', message: 'Development simulation is unavailable.' } })
+  if (!database) return response.status(503).json({ error: { code: 'MATRIX_SIMULATOR_UNAVAILABLE', message: 'Development simulation is unavailable.' } })
+  try {
+    const session = currentMatrixSession(response)
+    if (!session.businessId) return response.status(404).json({ error: { code: 'MATRIX_BUSINESS_REQUIRED', message: 'A business profile is required.' } })
+    const routerId = String(request.params.id ?? '')
+    const [router] = await database.select({ id: matrixPlatformRouters.id }).from(matrixPlatformRouters).where(and(eq(matrixPlatformRouters.id, routerId), eq(matrixPlatformRouters.businessId, session.businessId))).limit(1)
+    if (!router) return response.status(404).json({ error: { code: 'MATRIX_ROUTER_NOT_FOUND', message: 'Router not found.' } })
+    response.setHeader('Cache-Control', 'no-store')
+    response.json({ data: { available: true, enabled: true, state: matrixRouterSimulator.get(routerId) } })
+  } catch (error) { next(error) }
+})
+
+matrixPlatformDataRouter.post('/routers/:id/simulation/actions', requireMatrixSession, requireMatrixPermission('manage'), async (request, response, next) => {
+  if (!isRouterSimulationEnabled()) return response.status(404).json({ error: { code: 'MATRIX_SIMULATOR_UNAVAILABLE', message: 'Development simulation is unavailable.' } })
+  if (!database) return response.status(503).json({ error: { code: 'MATRIX_SIMULATOR_UNAVAILABLE', message: 'Development simulation is unavailable.' } })
+  const parsed = routerSimulationActionSchema.safeParse(request.body)
+  if (!parsed.success) return response.status(400).json({ error: { code: 'INVALID_MATRIX_SIMULATOR_ACTION', message: 'Select a supported simulator action.' } })
+  try {
+    const session = currentMatrixSession(response)
+    if (!session.businessId) return response.status(404).json({ error: { code: 'MATRIX_BUSINESS_REQUIRED', message: 'A business profile is required.' } })
+    const routerId = String(request.params.id ?? '')
+    const [router] = await database.select({ id: matrixPlatformRouters.id }).from(matrixPlatformRouters).where(and(eq(matrixPlatformRouters.id, routerId), eq(matrixPlatformRouters.businessId, session.businessId))).limit(1)
+    if (!router) return response.status(404).json({ error: { code: 'MATRIX_ROUTER_NOT_FOUND', message: 'Router not found.' } })
+    const action = parsed.data.action as SimulatorAction
+    const state = action === 'start'
+      ? matrixRouterSimulator.start(routerId)
+      : action === 'stop'
+        ? matrixRouterSimulator.stop(routerId)
+        : matrixRouterSimulator.act(routerId, action, parsed.data.interfaceName ?? parsed.data.deviceId)
+    if (!state) return response.status(409).json({ error: { code: 'MATRIX_SIMULATOR_NOT_RUNNING', message: 'Start the development simulator first.' } })
+    response.setHeader('Cache-Control', 'no-store')
+    response.json({ data: { state } })
+  } catch (error) {
+    response.status(400).json({ error: { code: 'MATRIX_SIMULATOR_ACTION_FAILED', message: error instanceof Error ? error.message : 'Simulator action failed.' } })
+  }
+})
+
 matrixPlatformDataRouter.get('/routers/:id/snapshot', requireMatrixSession, async (request, response, next) => {
   if (!database) return
   try {
@@ -1317,8 +1449,7 @@ matrixPlatformDataRouter.post('/routers/:id/commands', requireMatrixSession, req
     if (!session.businessId) return response.status(404).json({ error: { code: 'MATRIX_BUSINESS_REQUIRED', message: 'A business profile is required.' } })
     const [router] = await database.select({ id: matrixPlatformRouters.id, status: matrixPlatformRouters.status }).from(matrixPlatformRouters).where(and(eq(matrixPlatformRouters.id, String(request.params.id ?? '')), eq(matrixPlatformRouters.businessId, session.businessId))).limit(1)
     if (!router) return response.status(404).json({ error: { code: 'MATRIX_ROUTER_NOT_FOUND', message: 'Router not found.' } })
-    const [agent] = await database.select({ status: matrixRouterAgents.status }).from(matrixRouterAgents).where(and(eq(matrixRouterAgents.routerId, router.id), eq(matrixRouterAgents.businessId, session.businessId))).limit(1)
-    if (router.status !== 'online' || agent?.status !== 'active') return response.status(409).json({ error: { code: 'MATRIX_ROUTER_CONNECTOR_OFFLINE', message: 'The router must have a recent authenticated connector heartbeat before remote commands can be queued.' } })
+    if (router.status !== 'online') return response.status(409).json({ error: { code: 'MATRIX_ROUTER_OFFLINE', message: 'The router must have a recent authenticated WinBox heartbeat before remote commands can be queued.' } })
     const [command] = await database.insert(matrixRouterCommands).values({ businessId: session.businessId, routerId: router.id, commandType: parsed.data.commandType, payload: parsed.data.payload, status: 'queued', expiresAt: new Date(Date.now() + 5 * 60_000), createdBy: session.accountId }).returning({ id: matrixRouterCommands.id, commandType: matrixRouterCommands.commandType, status: matrixRouterCommands.status, queuedAt: matrixRouterCommands.queuedAt })
     if (!command) throw new Error('MATRIX router command could not be queued.')
     await database.insert(matrixRouterEvents).values({ businessId: session.businessId, routerId: router.id, eventType: 'router.command_queued', payload: { commandId: command.id, commandType: command.commandType }, severity: 'warning' })
@@ -1334,8 +1465,8 @@ matrixPlatformDataRouter.post('/commands/:commandId/retry', requireMatrixSession
     const [command] = await database.select().from(matrixRouterCommands).where(and(eq(matrixRouterCommands.id, String(request.params.commandId ?? '')), eq(matrixRouterCommands.businessId, session.businessId))).limit(1)
     if (!command) return response.status(404).json({ error: { code: 'MATRIX_COMMAND_NOT_FOUND', message: 'Command not found.' } })
     if (!['failed', 'expired'].includes(command.status)) return response.status(409).json({ error: { code: 'MATRIX_COMMAND_NOT_RETRYABLE', message: 'Only failed or expired commands can be retried.' } })
-    const [agent] = await database.select({ status: matrixRouterAgents.status }).from(matrixRouterAgents).where(and(eq(matrixRouterAgents.routerId, command.routerId), eq(matrixRouterAgents.businessId, session.businessId))).limit(1)
-    if (agent?.status !== 'active') return response.status(409).json({ error: { code: 'MATRIX_ROUTER_CONNECTOR_OFFLINE', message: 'The router connector must be active before retrying this command.' } })
+    const [router] = await database.select({ status: matrixPlatformRouters.status }).from(matrixPlatformRouters).where(and(eq(matrixPlatformRouters.id, command.routerId), eq(matrixPlatformRouters.businessId, session.businessId))).limit(1)
+    if (router?.status !== 'online') return response.status(409).json({ error: { code: 'MATRIX_ROUTER_OFFLINE', message: 'The router must be online from WinBox provisioning before retrying this command.' } })
     const [updated] = await database.update(matrixRouterCommands).set({ status: 'queued', error: null, result: null, startedAt: null, completedAt: null, expiresAt: new Date(Date.now() + 5 * 60_000), updatedAt: new Date() }).where(and(eq(matrixRouterCommands.id, command.id), eq(matrixRouterCommands.businessId, session.businessId))).returning({ id: matrixRouterCommands.id, status: matrixRouterCommands.status })
     response.status(202).json({ data: updated })
   } catch (error) { next(error) }
@@ -1455,6 +1586,28 @@ matrixPlatformDataRouter.delete('/customers/:id', requireMatrixSession, requireM
   } catch (error) { next(error) }
 })
 
+const matrixDeviceQuerySchema = z.object({ q: z.string().trim().min(1).max(100).optional(), status: z.enum(['active', 'inactive']).optional(), limit: z.coerce.number().int().min(1).max(100).default(50), offset: z.coerce.number().int().min(0).max(100000).default(0) }).strict()
+matrixPlatformDataRouter.get('/devices', requireMatrixSession, requireMatrixPermission('view'), async (request, response, next) => {
+  const parsed = matrixDeviceQuerySchema.safeParse(request.query)
+  if (!parsed.success) return response.status(400).json({ error: { code: 'INVALID_MATRIX_DEVICE_QUERY', message: 'Check the device search and filters.' } })
+  if (!database) return
+  try {
+    const session = currentMatrixSession(response)
+    if (!session.businessId) return response.status(404).json({ error: { code: 'MATRIX_BUSINESS_REQUIRED', message: 'A business profile is required.' } })
+    const conditions = [eq(matrixCustomerDevices.businessId, session.businessId)]
+    if (parsed.data.status) conditions.push(eq(matrixCustomerDevices.active, parsed.data.status === 'active'))
+    if (parsed.data.q) {
+      const pattern = `%${parsed.data.q.replace(/[\\%_]/g, '\\$&')}%`
+      conditions.push(or(ilike(matrixCustomerDevices.macAddress, pattern), ilike(matrixCustomerDevices.ipAddress, pattern), ilike(matrixCustomerDevices.deviceName, pattern), ilike(matrixPlatformCustomers.name, pattern), ilike(matrixPlatformCustomers.phone, pattern))!)
+    }
+    const [devices, total] = await Promise.all([
+      database.select({ id: matrixCustomerDevices.id, customerId: matrixCustomerDevices.customerId, customerName: matrixPlatformCustomers.name, customerPhone: matrixPlatformCustomers.phone, macAddress: matrixCustomerDevices.macAddress, ipAddress: matrixCustomerDevices.ipAddress, deviceName: matrixCustomerDevices.deviceName, firstSeenAt: matrixCustomerDevices.firstSeenAt, lastSeenAt: matrixCustomerDevices.lastSeenAt, active: matrixCustomerDevices.active }).from(matrixCustomerDevices).innerJoin(matrixPlatformCustomers, and(eq(matrixPlatformCustomers.id, matrixCustomerDevices.customerId), eq(matrixPlatformCustomers.businessId, session.businessId))).where(and(...conditions)).orderBy(desc(matrixCustomerDevices.lastSeenAt)).limit(parsed.data.limit).offset(parsed.data.offset),
+      database.select({ value: count() }).from(matrixCustomerDevices).innerJoin(matrixPlatformCustomers, and(eq(matrixPlatformCustomers.id, matrixCustomerDevices.customerId), eq(matrixPlatformCustomers.businessId, session.businessId))).where(and(...conditions)),
+    ])
+    response.json({ data: { devices, total: total[0]?.value ?? 0, limit: parsed.data.limit, offset: parsed.data.offset } })
+  } catch (error) { next(error) }
+})
+
 matrixPlatformDataRouter.get('/sessions', requireMatrixSession, async (_request, response, next) => {
   if (!database) return
   try {
@@ -1470,9 +1623,20 @@ matrixPlatformDataRouter.post('/sessions/:id/disconnect', requireMatrixSession, 
   try {
     const session = currentMatrixSession(response)
     if (!session.businessId) return response.status(404).json({ error: { code: 'MATRIX_BUSINESS_REQUIRED', message: 'A business profile is required.' } })
-    const [updated] = await database.update(matrixPlatformHotspotSessions).set({ status: 'disconnect_pending', endedAt: new Date() }).where(and(eq(matrixPlatformHotspotSessions.id, String(request.params.id ?? '')), eq(matrixPlatformHotspotSessions.businessId, session.businessId))).returning({ id: matrixPlatformHotspotSessions.id })
-    if (!updated) return response.status(404).json({ error: { code: 'MATRIX_SESSION_NOT_FOUND', message: 'Session not found.' } })
-    response.status(202).json({ data: { disconnectRequested: true, executed: false, message: 'Disconnect requires the live MikroTik agent.' } })
+    const [target] = await database.select({ id: matrixPlatformHotspotSessions.id, routerId: matrixPlatformHotspotSessions.routerId, username: matrixPlatformHotspotSessions.username }).from(matrixPlatformHotspotSessions).where(and(eq(matrixPlatformHotspotSessions.id, String(request.params.id ?? '')), eq(matrixPlatformHotspotSessions.businessId, session.businessId), eq(matrixPlatformHotspotSessions.status, 'active'))).limit(1)
+    if (!target) return response.status(404).json({ error: { code: 'MATRIX_SESSION_NOT_FOUND', message: 'Active session not found.' } })
+    const [router] = await database.select({ status: matrixPlatformRouters.status }).from(matrixPlatformRouters).where(and(eq(matrixPlatformRouters.id, target.routerId), eq(matrixPlatformRouters.businessId, session.businessId))).limit(1)
+    if (router?.status !== 'online') return response.status(409).json({ error: { code: 'MATRIX_ROUTER_OFFLINE', message: 'The router must be online through WinBox provisioning before a session can be disconnected.' } })
+    const queued = await database.transaction(async (transaction) => {
+      const [updatedSession] = await transaction.update(matrixPlatformHotspotSessions).set({ status: 'disconnect_pending' }).where(and(eq(matrixPlatformHotspotSessions.id, target.id), eq(matrixPlatformHotspotSessions.businessId, session.businessId), eq(matrixPlatformHotspotSessions.status, 'active'))).returning({ id: matrixPlatformHotspotSessions.id, routerId: matrixPlatformHotspotSessions.routerId, username: matrixPlatformHotspotSessions.username })
+      if (!updatedSession) return null
+      const [command] = await transaction.insert(matrixRouterCommands).values({ businessId: session.businessId, routerId: updatedSession.routerId, commandType: 'hotspot.disconnect.user', payload: { username: updatedSession.username, hotspotSessionId: updatedSession.id }, status: 'queued', expiresAt: new Date(Date.now() + 5 * 60_000), createdBy: session.accountId }).returning({ id: matrixRouterCommands.id })
+      if (!command) throw new Error('MATRIX session disconnect command could not be queued.')
+      await transaction.insert(matrixPlatformAuditLogs).values({ businessId: session.businessId, actorAccountId: session.accountId, action: 'hotspot_session.disconnect_queued', resourceType: 'matrix_platform_hotspot_session', resourceId: updatedSession.id, metadata: { routerId: updatedSession.routerId, commandId: command.id } })
+      return { commandId: command.id }
+    })
+    if (!queued) return response.status(409).json({ error: { code: 'MATRIX_SESSION_NOT_ACTIVE', message: 'The session is no longer active or already has a disconnect request.' } })
+    response.status(202).json({ data: { disconnectRequested: true, executed: false, commandId: queued.commandId, status: 'queued' } })
   } catch (error) { next(error) }
 })
 
@@ -1558,6 +1722,7 @@ matrixPlatformDataRouter.get('/payments', requireMatrixSession, async (_request,
       activationExpiresAt: matrixAccessActivations.expiresAt,
       activationError: matrixAccessActivations.lastError,
       deviceMacAddress: matrixCustomerDevices.macAddress,
+      callbackPayload: matrixPlatformPayments.callbackPayload,
     }).from(matrixPlatformPayments)
       .leftJoin(matrixPlatformBusinesses, eq(matrixPlatformPayments.businessId, matrixPlatformBusinesses.id))
       .leftJoin(matrixPlatformHotspotPackages, eq(matrixPlatformPayments.packageId, matrixPlatformHotspotPackages.id))
@@ -1614,8 +1779,7 @@ matrixPlatformDataRouter.post('/payments/:id/retry-provisioning', requireMatrixS
     if (!payment || payment.status !== 'succeeded') return response.status(409).json({ error: { code: 'MATRIX_PAYMENT_NOT_RETRYABLE', message: 'Only a verified successful payment can be provisioned.' } })
     const [packageRow] = payment.packageId ? await database.select().from(matrixPlatformHotspotPackages).where(and(eq(matrixPlatformHotspotPackages.id, payment.packageId), eq(matrixPlatformHotspotPackages.businessId, session.businessId))).limit(1) : [undefined]
     const [router] = packageRow?.routerId ? await database.select({ id: matrixPlatformRouters.id, status: matrixPlatformRouters.status }).from(matrixPlatformRouters).where(and(eq(matrixPlatformRouters.id, packageRow.routerId), eq(matrixPlatformRouters.businessId, session.businessId))).limit(1) : [undefined]
-    const [agent] = router ? await database.select({ id: matrixRouterAgents.id, status: matrixRouterAgents.status }).from(matrixRouterAgents).where(and(eq(matrixRouterAgents.routerId, router.id), eq(matrixRouterAgents.businessId, session.businessId))).limit(1) : [undefined]
-    if (!packageRow || !router || router.status !== 'online' || agent?.status !== 'active') return response.status(409).json({ error: { code: 'MATRIX_ROUTER_CONNECTOR_OFFLINE', message: 'The package router must be online with an active connector before provisioning.' } })
+    if (!packageRow || !router || router.status !== 'online') return response.status(409).json({ error: { code: 'MATRIX_ROUTER_OFFLINE', message: 'The package router must be online through its WinBox provisioning heartbeat before provisioning.' } })
     let [activation] = await database.select().from(matrixAccessActivations).where(and(eq(matrixAccessActivations.paymentId, payment.id), eq(matrixAccessActivations.businessId, session.businessId))).limit(1)
     if (activation?.status === 'active') return response.json({ data: { status: 'connected', activationId: activation.id } })
     const now = new Date()
@@ -2574,8 +2738,12 @@ matrixPlatformDataRouter.post('/connector/commands/:id/ack', async (request, res
     if (!agent) return response.status(401).json({ error: { code: 'MATRIX_CONNECTOR_UNAUTHENTICATED', message: 'Connector is not active.' } })
     const now = new Date()
     const commandId = String(request.params.id ?? '')
-    const [existing] = await database.select({ id: matrixRouterCommands.id, status: matrixRouterCommands.status, commandType: matrixRouterCommands.commandType, payload: matrixRouterCommands.payload }).from(matrixRouterCommands).where(and(eq(matrixRouterCommands.id, commandId), eq(matrixRouterCommands.businessId, agent.businessId), eq(matrixRouterCommands.routerId, agent.routerId))).limit(1)
+    const [existing] = await database.select({ id: matrixRouterCommands.id, status: matrixRouterCommands.status, commandType: matrixRouterCommands.commandType, payload: matrixRouterCommands.payload, createdBy: matrixRouterCommands.createdBy }).from(matrixRouterCommands).where(and(eq(matrixRouterCommands.id, commandId), eq(matrixRouterCommands.businessId, agent.businessId), eq(matrixRouterCommands.routerId, agent.routerId))).limit(1)
     if (!existing) return response.status(404).json({ error: { code: 'MATRIX_COMMAND_NOT_FOUND', message: 'Command not found.' } })
+    if (existing.commandType === 'hotspot.disconnect.user' && parsed.data.status === 'succeeded') {
+      const expectedUsername = existing.payload && typeof existing.payload === 'object' && 'username' in existing.payload && typeof existing.payload.username === 'string' ? existing.payload.username : null
+      if (!expectedUsername || parsed.data.result?.disconnected !== true || parsed.data.result.username !== expectedUsername) return response.status(409).json({ error: { code: 'MATRIX_DISCONNECT_ACK_UNVERIFIED', message: 'The router did not confirm the requested session disconnect.' } })
+    }
     if (existing.status === 'succeeded' || existing.status === 'failed') {
       if (existing.status !== parsed.data.status) return response.status(409).json({ error: { code: 'MATRIX_COMMAND_ACK_CONFLICT', message: 'The command has already been acknowledged with a different terminal status.' } })
       return response.json({ data: { acknowledged: true, replay: true, id: existing.id, status: existing.status } })
@@ -2661,6 +2829,13 @@ matrixPlatformDataRouter.post('/connector/commands/:id/ack', async (request, res
       if (activationId) {
         await database.update(matrixAccessActivations).set({ status: parsed.data.status === 'succeeded' ? 'revoked' : 'failed', lastError: parsed.data.status === 'failed' ? parsed.data.error ?? 'HotSpot access revoke failed.' : null, updatedAt: now }).where(and(eq(matrixAccessActivations.id, activationId), eq(matrixAccessActivations.businessId, agent.businessId), eq(matrixAccessActivations.routerId, agent.routerId)))
       }
+    } else if (updated.commandType === 'hotspot.disconnect.user' && updated.payload && typeof updated.payload === 'object') {
+      const hotspotSessionId = 'hotspotSessionId' in updated.payload && typeof updated.payload.hotspotSessionId === 'string' ? updated.payload.hotspotSessionId : null
+      if (hotspotSessionId) {
+        const disconnected = parsed.data.status === 'succeeded' && parsed.data.result?.disconnected === true
+        const [reconciled] = await database.update(matrixPlatformHotspotSessions).set(disconnected ? { status: 'stopped', endedAt: now } : { status: 'active', endedAt: null }).where(and(eq(matrixPlatformHotspotSessions.id, hotspotSessionId), eq(matrixPlatformHotspotSessions.businessId, agent.businessId), eq(matrixPlatformHotspotSessions.routerId, agent.routerId), eq(matrixPlatformHotspotSessions.status, 'disconnect_pending'))).returning({ id: matrixPlatformHotspotSessions.id })
+        if (reconciled) await database.insert(matrixPlatformAuditLogs).values({ businessId: agent.businessId, actorAccountId: existing.createdBy, action: disconnected ? 'hotspot_session.disconnected' : 'hotspot_session.disconnect_failed', resourceType: 'matrix_platform_hotspot_session', resourceId: reconciled.id, metadata: { commandId: updated.id } })
+      }
     } else if (['hotspot.sync.package', 'hotspot.delete.package'].includes(updated.commandType) && updated.payload && typeof updated.payload === 'object') {
       const packageId = 'packageId' in updated.payload && typeof updated.payload.packageId === 'string' ? updated.payload.packageId : null
       if (packageId) {
@@ -2687,7 +2862,7 @@ matrixPlatformDataRouter.get('/captive/:businessSlug/status/:paymentReference', 
     const handoff = payment.callbackPayload && typeof payment.callbackPayload === 'object' ? payment.callbackPayload : {}
     const loginReady = activation?.status === 'provisioning' || activation?.status === 'active'
     response.json({ data: {
-      status: payment.status === 'succeeded' ? (activation?.status === 'active' ? 'connected' : activation?.status === 'provisioning' ? 'provisioned' : 'activating') : payment.status,
+      status: payment.status === 'succeeded' ? (activation?.status === 'active' ? 'connected' : activation?.status === 'provisioning' ? 'provisioned' : activation?.status === 'expired' || activation?.status === 'revoked' ? 'expired' : activation?.status === 'failed' ? 'failed' : 'activating') : payment.status,
       provisioningStatus: payment.provisioningStatus,
       expiresAt: activation?.expiresAt ?? null,
       receiptNumber: payment.receiptNumber,

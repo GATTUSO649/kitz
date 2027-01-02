@@ -363,13 +363,15 @@ test('public MATRIX X origin is allowed for seller login mutations', async () =>
 })
 
 test('development Vite fallback origin is allowed for mutations', async () => {
-  const response = await fetch(`${origin}/api/v1/marketplace/submissions`, {
-    method: 'POST',
-    headers: { Origin: 'http://127.0.0.1:5174', 'Content-Type': 'application/json' },
-    body: JSON.stringify({}),
-  })
-  assert.equal(response.status, 400)
-  assert.equal((await response.json()).error.code, 'INVALID_SUBMISSION')
+  for (const port of [5174, 5180]) {
+    const response = await fetch(`${origin}/api/v1/marketplace/submissions`, {
+      method: 'POST',
+      headers: { Origin: `http://127.0.0.1:${port}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    })
+    assert.equal(response.status, 400)
+    assert.equal((await response.json()).error.code, 'INVALID_SUBMISSION')
+  }
 })
 
 test('server-side MATRIX connector requests reach connector authentication without an Origin header', async () => {

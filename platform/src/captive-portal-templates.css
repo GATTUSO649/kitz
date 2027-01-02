@@ -1,0 +1,582 @@
+.matrix-package-filters {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) 150px 150px auto minmax(180px, 1fr);
+  align-items: end;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 12px;
+  border: 1px solid #dbe5ed;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.matrix-package-filters label {
+  display: grid;
+  gap: 6px;
+  color: #40566e;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.matrix-package-filters input,
+.matrix-package-filters select {
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  box-sizing: border-box;
+  padding: 0 9px;
+  border: 1px solid #dbe5ed;
+  border-radius: 4px;
+  color: #10284a;
+  background: #f8fafc;
+  font: inherit;
+}
+
+.matrix-package-filters > button {
+  min-height: 38px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 4px;
+  color: #fff;
+  background: #1769aa;
+  font: 700 11px 'DM Sans', sans-serif;
+  cursor: pointer;
+}
+
+.matrix-package-table input {
+  width: 110px;
+  min-width: 88px;
+}
+
+.matrix-captive-page--simple {
+  --matrix-captive-accent: #1769aa;
+  --matrix-captive-yellow: #f2b51e;
+  --matrix-captive-navy: #081d3a;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background-color: #081d3a;
+  background-image: url('/matrix-wifi-network.png');
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+
+.matrix-captive-card--simple {
+  width: min(440px, 100%);
+  min-height: 0;
+  display: grid;
+  gap: 16px;
+  border: 1px solid rgba(255,255,255,.18);
+  border-radius: 10px;
+  background: linear-gradient(108deg, #081d3a 0%, #0c3d63 62%, #1769aa 100%);
+  color: #fff;
+  padding: 22px;
+  box-shadow: 0 18px 50px rgba(3,18,36,.28);
+}
+
+.matrix-captive-card--simple .matrix-captive-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 14px;
+  justify-content: center;
+  text-align: center;
+  border-bottom: 3px solid var(--matrix-captive-yellow);
+}
+
+.matrix-captive-card--simple .matrix-captive-brand div {
+  display: grid;
+  gap: 2px;
+}
+
+.matrix-captive-card--simple .matrix-captive-brand b {
+  color: #fff;
+  font-size: 17px;
+}
+
+.matrix-captive-card--simple .matrix-captive-brand span {
+  color: rgba(255,255,255,.78);
+  font-size: 10px;
+}
+
+.matrix-captive-card--simple .matrix-captive-heading {
+  display: grid;
+  gap: 5px;
+  justify-items: center;
+  text-align: center;
+}
+
+.matrix-captive-card--simple .matrix-captive-heading span {
+  color: #f2b51e;
+  font-size: 9px;
+  font-weight: 900;
+}
+
+.matrix-captive-card--simple .matrix-captive-heading h1 {
+  margin: 0;
+  color: #fff;
+  font-size: 27px;
+  line-height: 1.12;
+}
+
+.matrix-captive-card--simple .matrix-captive-heading p {
+  margin: 0;
+  color: rgba(255,255,255,.82);
+  font-size: 11px;
+}
+
+.matrix-captive-card--simple .matrix-captive-packages {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+.matrix-captive-card--simple .matrix-captive-packages button {
+  min-height: 82px;
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid rgba(255,255,255,.38);
+  border-radius: 8px;
+  background: rgba(255,255,255,.12);
+  padding: 14px;
+  text-align: left;
+}
+
+.matrix-captive-card--simple .matrix-captive-packages button.active {
+  border-color: #f2b51e;
+  background: rgba(242,181,30,.18);
+  box-shadow: inset 4px 0 #f2b51e;
+}
+
+.matrix-captive-card--simple .matrix-captive-package-top {
+  display: grid;
+  gap: 5px;
+}
+
+.matrix-captive-card--simple .matrix-captive-package-top b {
+  color: #fff;
+  font-size: 13px;
+}
+
+.matrix-captive-card--simple .matrix-captive-package-top span {
+  color: rgba(255,255,255,.78);
+  font-size: 10px;
+}
+
+.matrix-captive-card--simple .matrix-captive-packages button strong {
+  color: #f2b51e;
+  font-size: 16px;
+}
+
+.matrix-captive-card--simple .matrix-captive-payment-methods {
+  margin-top: 2px;
+  border-color: #1769aa;
+  background: #1769aa;
+}
+
+.matrix-captive-card--simple .matrix-captive-payment-methods button {
+  color: #fff;
+}
+
+.matrix-captive-card--simple .matrix-captive-payment-methods button.active {
+  background: #f2b51e;
+  color: #081d3a;
+}
+
+.matrix-captive-card--simple .matrix-captive-phone,
+.matrix-captive-card--simple .matrix-captive-voucher label {
+  margin-top: 6px;
+  color: #fff;
+}
+
+.matrix-captive-card--simple label {
+  color: #fff;
+}
+
+.matrix-captive-card--simple .matrix-captive-phone,
+.matrix-captive-card--simple .matrix-captive-voucher input,
+.matrix-captive-card--simple .matrix-captive-phone input {
+  border-color: rgba(255,255,255,.38);
+  background: rgba(255,255,255,.10);
+  color: #fff;
+}
+
+.matrix-captive-card--simple .matrix-captive-phone span {
+  color: #fff;
+}
+
+.matrix-captive-card--simple .matrix-captive-phone input::placeholder,
+.matrix-captive-card--simple .matrix-captive-voucher input::placeholder {
+  color: rgba(255,255,255,.62);
+}
+
+.matrix-captive-card--simple .matrix-captive-pay {
+  min-height: 48px;
+  border: 0;
+  border-radius: 7px;
+  background: #f2b51e;
+  color: #081d3a;
+  font-weight: 900;
+}
+
+.matrix-captive-card--simple .matrix-captive-status {
+  border-left: 3px solid #f2b51e;
+  border-radius: 4px;
+  background: rgba(255,255,255,.12);
+  color: #fff;
+  padding: 10px;
+  font-size: 10px;
+}
+
+.matrix-captive-card--simple .matrix-captive-support,
+.matrix-captive-card--simple > small {
+  color: rgba(255,255,255,.78);
+  text-align: center;
+  font-size: 9px;
+}
+
+main.matrix-captive-page.matrix-captive-page--simple {
+  height: 100dvh !important;
+  min-height: 100dvh !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  background-color: #081d3a !important;
+  background-image: url('/matrix-wifi-network.png') !important;
+  background-position: center !important;
+  background-repeat: no-repeat !important;
+  background-size: cover !important;
+  background-attachment: fixed !important;
+}
+
+main.matrix-captive-page--simple section.matrix-captive-card--simple label,
+main.matrix-captive-page--simple section.matrix-captive-card--simple .matrix-captive-phone,
+main.matrix-captive-page--simple section.matrix-captive-card--simple .matrix-captive-voucher label {
+  color: #fff !important;
+}
+
+main.matrix-captive-page--simple section.matrix-captive-card--simple {
+  background: linear-gradient(108deg, #081d3a 0%, #0c3d63 62%, #1769aa 100%) !important;
+  background-color: #0c3d63 !important;
+  color: #fff !important;
+}
+
+@media (max-width: 560px) {
+  .matrix-captive-page--simple {
+    place-items: start center;
+    padding: 12px;
+  }
+
+  .matrix-captive-card--simple {
+    width: 100%;
+    min-height: calc(100dvh - 24px);
+    border-radius: 8px;
+    padding: 18px;
+  }
+
+  .matrix-captive-card--simple .matrix-captive-heading h1 {
+    font-size: 24px;
+  }
+
+  .matrix-captive-card--simple .matrix-captive-packages button {
+    min-height: 76px;
+  }
+}
+
+.matrix-captive-brand {
+  color: var(--matrix-captive-accent);
+}
+
+.matrix-captive-logo {
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+}
+
+.matrix-captive-packages button.active {
+  border-color: var(--matrix-captive-accent);
+  box-shadow: inset 0 0 0 1px var(--matrix-captive-accent);
+}
+
+.matrix-captive-packages button strong {
+  color: var(--matrix-captive-accent);
+}
+
+.matrix-captive-payment-methods {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin-top: 14px;
+  padding: 4px;
+  border: 1px solid #dbe5ed;
+  border-radius: 6px;
+  background: #f8fafc;
+}
+
+.matrix-captive-payment-methods button {
+  min-height: 40px;
+  border: 0;
+  border-radius: 4px;
+  color: #526579;
+  background: transparent;
+  font: 700 11px 'DM Sans', sans-serif;
+  cursor: pointer;
+}
+
+.matrix-captive-payment-methods button.active {
+  color: var(--matrix-captive-accent);
+  background: #fff;
+  box-shadow: 0 1px 4px #10284a18;
+}
+
+.matrix-captive-package-details {
+  grid-column: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: #687b91;
+  font-size: 10px;
+}
+
+.matrix-captive-package-details span + span::before {
+  content: '·';
+  margin-right: 8px;
+  color: #9aabba;
+}
+
+.matrix-captive-page[data-template='neon'],
+.matrix-captive-page[data-template='aurora'] {
+  background: radial-gradient(circle at 50% 20%, #2ec5d7 0, #0c3d63 38%, #071f3d 100%);
+}
+
+.matrix-captive-page[data-template='new-year'],
+.matrix-captive-page[data-template='christmas'],
+.matrix-captive-page[data-template='snow'] {
+  background: linear-gradient(145deg, #083b36, #0d6657 56%, #102f4d);
+}
+
+.matrix-captive-page[data-template='new-year-champagne'],
+.matrix-captive-page[data-template='sunrise'],
+.matrix-captive-page[data-template='blossom'],
+.matrix-captive-page[data-template='bloom'] {
+  background: linear-gradient(145deg, #f3e5d7, #e5f0eb 55%, #d9e7f3);
+}
+
+.matrix-captive-page[data-template='pebble'],
+.matrix-captive-page[data-template='nimbus'],
+.matrix-captive-page[data-template='badge'] {
+  background: linear-gradient(145deg, #dce8ef, #f4f7f8 55%, #dce9e3);
+}
+
+.matrix-captive-page[data-template='poster'] .matrix-captive-card,
+.matrix-captive-page[data-template='board'] .matrix-captive-card,
+.matrix-captive-page[data-template='slip'] .matrix-captive-card {
+  border-top: 5px solid var(--matrix-captive-accent);
+  border-radius: 3px;
+  box-shadow: 0 12px 32px rgba(2, 14, 35, .16);
+}
+
+.matrix-captive-page[data-template='poster'] .matrix-captive-card {
+  width: min(560px, 100%);
+}
+
+.matrix-captive-page[data-template='slip'] .matrix-captive-card {
+  width: min(440px, 100%);
+  border-style: dashed;
+}
+
+.matrix-captive-page[data-template='how-to-purchase'] .matrix-captive-heading,
+.matrix-captive-page[data-template='choose-plan'] .matrix-captive-heading,
+.matrix-captive-page[data-template='voucher-access'] .matrix-captive-heading {
+  padding-bottom: 12px;
+  border-bottom: 2px solid var(--matrix-captive-accent);
+}
+
+.matrix-captive-pay {
+  background: var(--matrix-captive-accent);
+}
+
+.matrix-captive-support {
+  display: block;
+  margin-top: 10px;
+}
+
+.matrix-captive-page[data-template='neon'] {
+  background: linear-gradient(145deg, #061528, #092b45 54%, #0b625e);
+}
+.matrix-captive-page[data-template='neon'] .matrix-captive-card {
+  border-color: #31c5c0;
+  box-shadow: 0 24px 60px rgba(2, 14, 35, .38), inset 0 0 0 1px rgba(49, 197, 192, .16);
+}
+.matrix-captive-page[data-template='neon'] .matrix-captive-heading span {
+  color: var(--matrix-captive-accent);
+  text-shadow: 0 0 14px color-mix(in srgb, var(--matrix-captive-accent), transparent 45%);
+}
+.matrix-captive-page[data-template='new-year'] {
+  background: linear-gradient(145deg, #073b35, #0d6657 52%, #183f52);
+}
+.matrix-captive-page[data-template='new-year'] .matrix-captive-card {
+  border-top: 5px solid #e6bf4f;
+}
+.matrix-captive-page[data-template='new-year'] .matrix-captive-heading span::before,
+.matrix-captive-page[data-template='new-year'] .matrix-captive-heading span::after {
+  content: '✦';
+  margin: 0 8px;
+  color: #d3a82e;
+}
+.matrix-captive-page[data-template='new-year-champagne'] {
+  background: linear-gradient(145deg, #f8eedc, #e6eddf 56%, #d7e6eb);
+}
+.matrix-captive-page[data-template='new-year-champagne'] .matrix-captive-card {
+  border-color: #d8c49b;
+  box-shadow: 0 18px 48px rgba(95, 73, 35, .18);
+}
+.matrix-captive-page[data-template='new-year-champagne'] .matrix-captive-heading span {
+  color: #9c7530;
+}
+.matrix-captive-page[data-template='nimbus'] {
+  background: linear-gradient(155deg, #dcebf5, #f5f8fa 48%, #cbdfe8);
+}
+.matrix-captive-page[data-template='nimbus'] .matrix-captive-card {
+  border-color: #bfd2df;
+  box-shadow: 0 18px 52px rgba(22, 57, 82, .16);
+}
+.matrix-captive-page[data-template='nimbus'] .matrix-captive-heading {
+  padding: 14px;
+  border-radius: 7px;
+  background: linear-gradient(130deg, #eff7fb, #dcebf5);
+}
+.matrix-captive-page[data-template='pebble'] {
+  background-color: #e7ece8;
+  background-image: repeating-linear-gradient(135deg, rgba(47, 76, 72, .035) 0 1px, transparent 1px 9px), linear-gradient(145deg, #dce5df, #f3f5ef);
+}
+.matrix-captive-page[data-template='pebble'] .matrix-captive-card {
+  border-color: #c9d3ca;
+  border-radius: 5px;
+  box-shadow: 0 12px 32px rgba(29, 56, 48, .13);
+}
+.matrix-captive-page[data-template='poster'] .matrix-captive-heading {
+  margin: 0 0 16px;
+  padding: 16px;
+  border-left: 5px solid var(--matrix-captive-accent);
+  background: #f2f6f8;
+}
+.matrix-captive-page[data-template='poster'] .matrix-captive-heading h1 {
+  font-size: 30px;
+  line-height: 1.03;
+}
+.matrix-captive-page[data-template='how-to-purchase'] .matrix-captive-card {
+  width: min(720px, 100%);
+}
+.matrix-captive-buy-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+}
+.matrix-captive-buy-steps li {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #dbe5ed;
+  border-radius: 6px;
+  padding: 9px;
+  color: #40566e;
+  font-size: 10px;
+  font-weight: 800;
+}
+.matrix-captive-buy-steps b {
+  width: 23px;
+  height: 23px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--matrix-captive-accent);
+  color: #fff;
+}
+.matrix-captive-template-note {
+  margin: 0 0 12px;
+  border-left: 3px solid var(--matrix-captive-accent);
+  padding: 8px 11px;
+  color: #526579;
+  background: #f3f7fa;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.matrix-captive-page[data-template='voucher-access'] .matrix-captive-payment-methods {
+  border-color: color-mix(in srgb, var(--matrix-captive-accent), white 55%);
+  background: color-mix(in srgb, var(--matrix-captive-accent), white 93%);
+}
+.matrix-captive-page[data-template='voucher-access'] .matrix-captive-payment-methods button.active {
+  color: #fff;
+  background: var(--matrix-captive-accent);
+}
+.matrix-captive-page[data-template='choose-plan'] .matrix-captive-packages button {
+  min-height: 124px;
+  border-left: 3px solid var(--matrix-captive-accent);
+}
+.matrix-captive-page[data-template='choose-plan'] .matrix-captive-package-top b {
+  font-size: 14px;
+}
+.matrix-captive-page[data-template='choose-plan'] .matrix-captive-package-top span {
+  color: var(--matrix-captive-accent);
+  font-weight: 800;
+}
+.matrix-captive-page[data-template='slip'] .matrix-captive-summary {
+  border-style: dashed;
+  background: #f8fafc;
+}
+.matrix-captive-page[data-template='sunrise'] .matrix-captive-card {
+  border-top: 5px solid #e58449;
+}
+.matrix-captive-page[data-template='sunrise'] .matrix-captive-heading span {
+  color: #c45d31;
+}
+.matrix-captive-page[data-template='bloom'] .matrix-captive-card,
+.matrix-captive-page[data-template='blossom'] .matrix-captive-card {
+  border-color: #b6d5c6;
+  box-shadow: 0 18px 46px rgba(32, 90, 62, .14);
+}
+.matrix-captive-page[data-template='bloom'] .matrix-captive-brand,
+.matrix-captive-page[data-template='blossom'] .matrix-captive-brand {
+  border-bottom-color: #cfe2d7;
+}
+.matrix-captive-page[data-template='board'] .matrix-captive-heading {
+  padding: 14px;
+  background: #f1f5f8;
+}
+@media (max-width: 560px) {
+  .matrix-captive-buy-steps { grid-template-columns: 1fr; }
+  .matrix-captive-buy-steps li { min-height: 38px; }
+  .matrix-captive-page[data-template='poster'] .matrix-captive-heading h1 { font-size: 25px; }
+  .matrix-captive-page[data-template='choose-plan'] .matrix-captive-packages button { min-height: 104px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .matrix-captive-page[data-template='neon'] .matrix-captive-card,
+  .matrix-captive-page[data-template='new-year'] .matrix-captive-card {
+    animation: matrix-captive-arrive .42s ease-out both;
+  }
+  @keyframes matrix-captive-arrive {
+    from { opacity: .7; transform: translateY(7px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
+
+@media (max-width: 800px) {
+  .matrix-package-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .matrix-package-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
