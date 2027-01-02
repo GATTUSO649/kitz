@@ -170,7 +170,7 @@ matrixRouterProvisionRouter.get('/provision/:token', async (request, response, n
     await database.update(matrixPlatformRouters).set({ updatedAt: new Date() }).where(eq(matrixPlatformRouters.id, record.routerId))
     await database.insert(matrixRouterProvisioningAttempts).values({ businessId: record.businessId, routerId: record.routerId, tokenId: record.id, stage: 'download', status: 'completed', ipAddress: request.ip, userAgent: request.get('user-agent') ?? null, details: 'Provisioning script downloaded.' })
     const publicOrigin = (process.env.MARKETHUB_PUBLIC_URL || process.env.PLATFORM_ORIGIN || 'https://matrixx.co.ke').replace(/\/$/, '')
-    const script = `:put "MATRIX: provisioning configuration started"; /system scheduler remove [find comment="MATRIX heartbeat"] on-error={}; /system scheduler add name="MATRIX heartbeat" interval=30s comment="MATRIX heartbeat" on-event="/tool fetch mode=https check-certificate=yes http-method=post http-header-field=\\\"authorization: Bearer ${token}\\\" http-data=\\\"{}\\\" url=\\\"${publicOrigin}/api/router/heartbeat\\\" dst-path=\\\"matrix-heartbeat.txt\\\""; /tool fetch mode=https check-certificate=yes http-method=post http-header-field="authorization: Bearer ${token}" http-data="{}" url="${publicOrigin}/api/router/provision/${token}/complete" dst-path="matrix-complete.txt"; :put "MATRIX: provisioning handshake submitted";`
+    const script = buildMatrixProvisionScript({ publicOrigin, token })
     response.setHeader('Cache-Control', 'no-store').type('text/plain').send(script)
   } catch (error) { next(error) }
 })

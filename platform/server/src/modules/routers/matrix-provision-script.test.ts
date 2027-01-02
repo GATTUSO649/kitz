@@ -37,6 +37,12 @@ test('MATRIXX provisioning download command preserves HTTPS certificate validati
   assert.match(command, /^\/file remove matrix-provision\.rsc$/m)
 })
 
+test('MATRIXX endpoint uses the centralized provisioning script builder', async () => {
+  const source = await import('node:fs/promises').then(({ readFile }) => readFile(new URL('../matrix-platform.ts', import.meta.url), 'utf8'))
+  assert.match(source, /const script = buildMatrixProvisionScript\(\{ publicOrigin, token \}\)/)
+  assert.doesNotMatch(source, /const script = `:put "MATRIX: provisioning configuration started"/)
+})
+
 test('MATRIXX provisioning builder rejects unsafe origins and empty tokens', () => {
   assert.throws(() => buildMatrixProvisionScript({ publicOrigin: 'javascript://example.test', token }))
   assert.throws(() => buildMatrixProvisionScript({ publicOrigin: origin, token: '  ' }))
