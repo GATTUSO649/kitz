@@ -1,0 +1,177 @@
+/* Enterprise captive portal presentation. Template IDs remain compatible. */
+.matrix-captive-page--simple {
+  background: #eef3f7;
+  background-image: none;
+}
+
+.matrix-captive-card--simple {
+  width: min(520px, 100%);
+  gap: 14px;
+  border: 1px solid #dbe5ed;
+  border-radius: 8px;
+  background: #fff;
+  color: #10284a;
+  box-shadow: 0 18px 44px rgba(7,31,61,.14);
+}
+
+.matrix-captive-card--simple .matrix-captive-brand {
+  justify-content: flex-start;
+  text-align: left;
+  border-bottom: 1px solid #e5edf4;
+}
+
+.matrix-captive-card--simple .matrix-captive-brand b,
+.matrix-captive-card--simple .matrix-captive-heading h1,
+.matrix-captive-card--simple .matrix-captive-package-top b {
+  color: #10284a;
+}
+
+.matrix-captive-card--simple .matrix-captive-brand span,
+.matrix-captive-card--simple .matrix-captive-heading p,
+.matrix-captive-card--simple .matrix-captive-package-top span,
+.matrix-captive-card--simple .matrix-captive-support,
+.matrix-captive-card--simple > small {
+  color: #687b91;
+}
+
+.matrix-captive-card--simple .matrix-captive-heading {
+  justify-items: start;
+  text-align: left;
+}
+
+.matrix-captive-card--simple .matrix-captive-heading span {
+  color: #1769aa;
+}
+
+.matrix-captive-card--simple .matrix-captive-packages button {
+  min-height: 72px;
+  border: 1px solid #dbe5ed;
+  border-radius: 6px;
+  background: #f8fafc;
+  box-shadow: none;
+}
+
+.matrix-captive-card--simple .matrix-captive-packages button.active {
+  border: 2px solid var(--matrix-captive-accent);
+  background: #edf4fa;
+  box-shadow: none;
+}
+
+.matrix-captive-card--simple .matrix-captive-packages button strong {
+  color: #1769aa;
+}
+
+.matrix-captive-card--simple .matrix-captive-payment-methods {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+}
+
+.matrix-captive-card--simple .matrix-captive-payment-methods button {
+  min-height: 42px;
+  border: 1px solid #dbe5ed;
+  border-radius: 5px;
+  background: #fff;
+  color: #40566e;
+}
+
+.matrix-captive-card--simple .matrix-captive-payment-methods button.active {
+  border-color: #1769aa;
+  background: #1769aa;
+  color: #fff;
+}
+
+.matrix-captive-card--simple label,
+.matrix-captive-card--simple .matrix-captive-phone,
+.matrix-captive-card--simple .matrix-captive-voucher label {
+  color: #40566e;
+}
+
+.matrix-captive-card--simple .matrix-captive-phone,
+.matrix-captive-card--simple .matrix-captive-voucher input,
+.matrix-captive-card--simple .matrix-captive-phone input {
+  border: 1px solid #dbe5ed;
+  background: #fff;
+  color: #10284a;
+}
+
+.matrix-captive-card--simple .matrix-captive-phone span {
+  color: #40566e;
+}
+
+.matrix-captive-card--simple .matrix-captive-phone input::placeholder,
+.matrix-captive-card--simple .matrix-captive-voucher input::placeholder {
+  color: #8b9aa8;
+}
+
+.matrix-captive-card--simple .matrix-captive-pay {
+  min-height: 46px;
+  border-radius: 6px;
+  background: #1769aa;
+  color: #fff;
+}
+
+.matrix-captive-card--simple .matrix-captive-status,
+.matrix-captive-card--simple .matrix-captive-summary {
+  border: 1px solid #dbe5ed;
+  border-left: 3px solid #1769aa;
+  border-radius: 5px;
+  background: #edf4fa;
+  color: #40566e;
+}
+
+.matrix-captive-template-note,
+.matrix-captive-buy-steps {
+  color: #687b91;
+}
+
+.matrix-captive-buy-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.matrix-captive-buy-steps li {
+  min-height: 54px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid #dbe5ed;
+  border-radius: 5px;
+  padding: 8px;
+  background: #f8fafc;
+  font-size: 9px;
+}
+
+.matrix-captive-buy-steps b {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 22px;
+  border-radius: 50%;
+  background: #1769aa;
+  color: #fff;
+}
+
+@media (max-width: 520px) {
+  .matrix-captive-page--simple {
+    align-items: start;
+    padding: 12px;
+  }
+
+  .matrix-captive-card--simple {
+    width: 100%;
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+  }
+
+  .matrix-captive-buy-steps {
+    grid-template-columns: 1fr;
+  }
+}

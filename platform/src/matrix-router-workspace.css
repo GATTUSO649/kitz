@@ -129,7 +129,7 @@
 .matrix-router-template-swatch b{color:var(--portal-accent);font-size:7px}
 .matrix-router-template-swatch i{font-size:10px;font-style:normal;font-weight:900}
 .matrix-router-template-swatch small{font-size:7px}
-.matrix-router-template-swatch--neon{background:linear-gradient(135deg,#061528,#0b625e)}
+ .matrix-router-template-swatch--neon{background:linear-gradient(135deg,#071f3d,#1769aa)}
 .matrix-router-template-swatch--new-year{background:linear-gradient(135deg,#073b35,#b28c39)}
 .matrix-router-template-swatch--new-year-champagne{background:linear-gradient(135deg,#f8eedc,#b5975a);color:#24352f}
 .matrix-router-template-swatch--nimbus{background:linear-gradient(135deg,#dcebf5,#f5f8fa);color:#18344b}

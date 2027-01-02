@@ -9,6 +9,7 @@ import './network-discovery.css'
 import './matrix-router-management.css'
 import './matrix-router-workspace.css'
 import './captive-portal-templates.css'
+import './enterprise-captive-theme.css'
 import { RouterTopology, deriveInterfaceRates, normalizeRouterDevices, normalizeRouterInterfaces, type InterfaceCounterSample } from './RouterTopology'
 
 type MatrixSession = { accountId: string; name: string; email: string; role: string; businessId: string | null; businessName: string | null; businessStatus: string | null; permissions?: string[] }
@@ -81,15 +82,15 @@ async function matrixFetch<T>(path: string, init?: RequestInit, options?: { disp
 }
 
 const matrixCaptivePortalTemplates = [
-  { id: 'neon', name: 'Neon', effect: 'High-contrast night access with electric accents.' },
-  { id: 'new-year', name: 'New Year', effect: 'Festive evergreen billing with celebratory details.' },
-  { id: 'new-year-champagne', name: 'New Year Champagne', effect: 'Warm metallic celebration with a refined finish.' },
-  { id: 'nimbus', name: 'Nimbus', effect: 'Airy cloud-inspired cards and soft blue surfaces.' },
-  { id: 'pebble', name: 'Pebble', effect: 'Quiet stone texture and rounded, compact choices.' },
-  { id: 'poster', name: 'Poster', effect: 'Bold headline, strong price, and graphic contrast.' },
-  { id: 'how-to-purchase', name: 'How to purchase', effect: 'A clear three-step path from plan to connection.' },
-  { id: 'voucher-access', name: 'Voucher / Buy access', effect: 'Balanced voucher redemption and paid access.' },
-  { id: 'choose-plan', name: 'Choose a plan', effect: 'Plan-first comparison with prominent durations.' },
+  { id: 'neon', name: 'Executive Navy', effect: 'Dark navy, structured hierarchy, and high-contrast actions.' },
+  { id: 'new-year', name: 'Corporate Green', effect: 'Professional green accent with a formal operational tone.' },
+  { id: 'new-year-champagne', name: 'Refined Blue', effect: 'Clean blue surfaces with restrained corporate branding.' },
+  { id: 'nimbus', name: 'Cloud Operations', effect: 'Light neutral workspace with clear package comparison.' },
+  { id: 'pebble', name: 'Minimal Access', effect: 'Low-noise layout optimized for fast customer decisions.' },
+  { id: 'poster', name: 'Enterprise Editorial', effect: 'Strong typography, prominent pricing, and concise content.' },
+  { id: 'how-to-purchase', name: 'Guided Checkout', effect: 'A controlled three-step flow from plan selection to payment.' },
+  { id: 'voucher-access', name: 'Voucher + M-PESA', effect: 'Balanced enterprise layout for voucher and paid access.' },
+  { id: 'choose-plan', name: 'Plan Comparison', effect: 'Comparison-first layout for duration, speed, and price.' },
 ] as const
 type MatrixCaptivePortalTemplate = (typeof matrixCaptivePortalTemplates)[number]['id']
 
