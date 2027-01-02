@@ -2,17 +2,16 @@
 .matrix-captive-page--simple {
   min-height: 100dvh;
   align-items: center;
-  overflow-y: auto;
+  overflow-y: visible;
   background: #eef3f7;
   background-image: none;
 }
 
 .matrix-captive-card--simple {
   width: min(420px, calc(100vw - 32px));
-  max-height: calc(100dvh - 32px);
-  overflow-y: auto;
-  gap: 10px;
-  gap: 14px;
+  max-height: none;
+  overflow-y: visible;
+  gap: 6px;
   border: 1px solid #dbe5ed;
   border-radius: 8px;
   background: #fff;
@@ -50,7 +49,7 @@
 }
 
  .matrix-captive-card--simple .matrix-captive-packages button {
-  min-height: 62px;
+  min-height: 54px;
   border: 1px solid #dbe5ed;
   border-radius: 6px;
   background: #f8fafc;
@@ -113,7 +112,7 @@
 }
 
 .matrix-captive-card--simple .matrix-captive-pay {
-  min-height: 46px;
+  min-height: 42px;
   border-radius: 6px;
   background: #1769aa;
   color: #fff;
@@ -210,6 +209,52 @@ main.matrix-captive-page--simple section.matrix-captive-card--simple .matrix-cap
   color: #fff !important;
 }
 
+/* Compact full-view form density. */
+main.matrix-captive-page--simple section.matrix-captive-card--simple {
+  padding: 12px !important;
+  gap: 6px !important;
+}
+
+main.matrix-captive-page--simple section.matrix-captive-card--simple .matrix-captive-brand {
+  padding-bottom: 6px;
+}
+
+main.matrix-captive-page--simple section.matrix-captive-card--simple .matrix-captive-heading {
+  gap: 3px;
+}
+
+main.matrix-captive-page--simple section.matrix-captive-card--simple .matrix-captive-heading h1 {
+  font-size: 22px !important;
+  line-height: 1.05;
+}
+
+main.matrix-captive-page--simple section.matrix-captive-card--simple .matrix-captive-heading p {
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+main.matrix-captive-page--simple section.matrix-captive-card--simple .matrix-captive-packages {
+  gap: 5px;
+}
+
+main.matrix-captive-page--simple section.matrix-captive-card--simple .matrix-captive-packages button {
+  min-height: 48px !important;
+  padding: 8px 10px !important;
+}
+
+main.matrix-captive-page--simple section.matrix-captive-card--simple .matrix-captive-payment-methods button {
+  min-height: 36px !important;
+}
+
+main.matrix-captive-page--simple section.matrix-captive-card--simple .matrix-captive-phone,
+main.matrix-captive-page--simple section.matrix-captive-card--simple .matrix-captive-phone input {
+  height: 40px;
+}
+
+main.matrix-captive-page--simple section.matrix-captive-card--simple .matrix-captive-pay {
+  min-height: 40px !important;
+}
+
 @media (max-width: 520px) {
   .matrix-captive-page--simple {
     align-items: start;
@@ -219,8 +264,8 @@ main.matrix-captive-page--simple section.matrix-captive-card--simple .matrix-cap
 
   .matrix-captive-card--simple {
     width: 100%;
-    max-height: calc(100dvh - 24px);
-    overflow-y: auto;
+    max-height: none;
+    overflow-y: visible;
     padding: 12px;
   }
 

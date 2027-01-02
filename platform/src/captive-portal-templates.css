@@ -240,9 +240,9 @@
 }
 
 main.matrix-captive-page.matrix-captive-page--simple {
-  height: 100dvh !important;
+  height: auto !important;
   min-height: 100dvh !important;
-  overflow-y: auto !important;
+  overflow-y: visible !important;
   overscroll-behavior: contain;
   background-color: #081d3a !important;
   background-image: url('/matrix-wifi-network.png') !important;
@@ -272,7 +272,7 @@ main.matrix-captive-page--simple section.matrix-captive-card--simple {
 
   .matrix-captive-card--simple {
     width: 100%;
-    min-height: calc(100dvh - 24px);
+    min-height: 0;
     border-radius: 8px;
     padding: 18px;
   }
