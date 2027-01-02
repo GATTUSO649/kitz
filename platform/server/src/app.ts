@@ -106,7 +106,9 @@ app.use((request, response, next) => {
     && (Boolean(request.get('x-matrix-agent-token')) || Boolean(request.get('x-matrix-pairing-code')))
   const matrixDesktopAuth = request.path.startsWith('/api/v1/matrix/auth/')
     && request.get('x-matrix-client') === 'matrix-network-connector'
-  if (connectorBootstrap || connectorRequest || matrixDesktopAuth) return next()
+  const routerProvisionRequest = request.path === '/api/router/heartbeat'
+    || /^\/api\/router\/provision\/[^/]+\/complete$/.test(request.path)
+  if (connectorBootstrap || connectorRequest || matrixDesktopAuth || routerProvisionRequest) return next()
   const origin = request.get('Origin')?.trim() ?? ''
   const sameHostOrigin = `${request.protocol}://${request.get('Host')}`
   if (!allowedOrigins.has(origin) && origin !== sameHostOrigin) {

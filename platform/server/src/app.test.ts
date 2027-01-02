@@ -374,6 +374,17 @@ test('development Vite fallback origin is allowed for mutations', async () => {
   }
 })
 
+test('server-to-router provisioning requests reach bearer authentication without an Origin header', async () => {
+  for (const path of ['/api/router/heartbeat', '/api/router/provision/test-token/complete']) {
+    const response = await fetch(`${origin}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    })
+    assert.ok([401, 410].includes(response.status))
+  }
+})
+
 test('server-side MATRIX connector requests reach connector authentication without an Origin header', async () => {
   const response = await fetch(`${origin}/api/v1/matrix/connector/heartbeat`, {
     method: 'POST',
